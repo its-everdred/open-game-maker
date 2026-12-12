@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include "runtime.h"
+#include "audio_out.h"
 #include "canvas.h"
 #include "image.h"
 
@@ -214,6 +215,7 @@ ogm_rt_t *ogm_rt_new(const ogm_opts_t *opts) {
   rt->epoch_ms = epoch_ms;
   rt->mem_kb = mem_kb;
   rt->real_time = opts->real_time;
+  rt->test_api = opts->test_api;
   rt->measuring_work = true;
   rt->wall_origin_ms = ogm_monotonic_ms();
 
@@ -418,6 +420,7 @@ bool ogm_rt_exit_requested(const ogm_rt_t *rt, int *code) {
 void ogm_rt_free(ogm_rt_t *rt) {
   if (!rt)
     return;
+  ogm_audio_out_close(rt->audio_out);
   if (rt->ctx) {
     JSContext *ctx = rt->ctx;
     JS_SetHostPromiseRejectionTracker(rt->js, NULL, NULL);

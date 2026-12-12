@@ -135,7 +135,7 @@ void ogm_format_color(uint32_t argb, char output[OGM_COLOR_TEXT_CAPACITY]) {
     snprintf(output, OGM_COLOR_TEXT_CAPACITY, "#%06x", argb & 0xffffffu);
     return;
   }
-  char fraction[8] = "0";
+  char fraction[12] = "0";
   if (alpha) {
     unsigned hundredths = (alpha * 100 + 127) / 255;
     if ((hundredths * 255 + 50) / 100 == alpha) {
@@ -147,6 +147,6 @@ void ogm_format_color(uint32_t argb, char output[OGM_COLOR_TEXT_CAPACITY]) {
       snprintf(fraction, sizeof(fraction), "0.%03u", (alpha * 1000 + 127) / 255);
     }
   }
-  snprintf(output, OGM_COLOR_TEXT_CAPACITY, "rgba(%u, %u, %u, %s)",
+  snprintf(output, OGM_COLOR_TEXT_CAPACITY, "rgba(%u, %u, %u, %.5s)",
            (argb >> 16) & 255, (argb >> 8) & 255, argb & 255, fraction);
 }

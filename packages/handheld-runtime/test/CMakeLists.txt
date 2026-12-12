@@ -70,3 +70,46 @@ ogm_test(canvas-present-752 run_canvas_features "-DSCREEN=752x560"
   "-DEXPECTED_FRAME=50377f4e51d811d83fa139291ecb8d1fb692eed948caa5de587965e8d05700ff")
 ogm_test(canvas-present-rotate180 run_canvas_features "-DSCREEN=640x480" "-DROTATION=--rotate180"
   "-DEXPECTED_FRAME=058fb47929128f496c33c2ca84cf191a54b3b43bd272885e37526ed3f3f8cf3a")
+
+ogm_test(platform-fs run_fs)
+ogm_test(platform-sys run_platform)
+ogm_test(platform-audio-cli run_platform)
+ogm_test(platform-input-replay run_platform)
+
+add_executable(ogmrt-evdev-test input/evdev_test.c)
+target_include_directories(ogmrt-evdev-test PRIVATE ../src/input)
+target_compile_options(ogmrt-evdev-test PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(ogmrt-evdev-test PRIVATE ogmcore)
+add_test(NAME platform-evdev COMMAND ogmrt-evdev-test)
+
+add_executable(ogmrt-audio-out-test audio_out/sink_test.c)
+target_include_directories(ogmrt-audio-out-test PRIVATE ../src/audio_out)
+target_compile_options(ogmrt-audio-out-test PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(ogmrt-audio-out-test PRIVATE ogmcore)
+add_test(NAME platform-audio-out COMMAND ogmrt-audio-out-test)
+
+file(GLOB platform_presenters CONFIGURE_DEPENDS "../src/present/*.c")
+foreach(backend IN ITEMS fbdev sdl2)
+  add_executable(ogmrt-${backend}-test "present/${backend}_test.c" ${platform_presenters})
+  target_include_directories(ogmrt-${backend}-test PRIVATE ../src/present)
+  target_compile_options(ogmrt-${backend}-test PRIVATE -Wall -Wextra -Werror)
+  target_link_libraries(ogmrt-${backend}-test PRIVATE ogmcore ${CMAKE_DL_LIBS})
+  add_test(NAME platform-${backend} COMMAND ogmrt-${backend}-test)
+endforeach()
+target_compile_definitions(ogmrt-fbdev-test PRIVATE OGM_TEST_FB)
+set_tests_properties(platform-sdl2 PROPERTIES SKIP_RETURN_CODE 77)
+
+if(CMAKE_CROSSCOMPILING AND CMAKE_SYSROOT AND CMAKE_CROSSCOMPILING_EMULATOR)
+  find_program(OGM_PACKAGE_NODE node)
+  find_program(OGM_PACKAGE_TAR tar)
+  find_program(OGM_PACKAGE_READELF readelf)
+  find_program(OGM_PACKAGE_ZIP zip)
+  find_program(OGM_PACKAGE_UNZIP unzip)
+  if(OGM_PACKAGE_NODE AND OGM_PACKAGE_TAR AND OGM_PACKAGE_READELF AND OGM_PACKAGE_ZIP AND OGM_PACKAGE_UNZIP)
+    list(GET CMAKE_CROSSCOMPILING_EMULATOR 0 ogm_package_qemu)
+    add_test(NAME platform-miyoo-package COMMAND "${CMAKE_COMMAND}" -E env
+      "QEMU_ARM=${ogm_package_qemu}" "OGM_PRESENTER=none"
+      sh "${CMAKE_CURRENT_SOURCE_DIR}/pkg-run.sh" "$<TARGET_FILE:ogmrt>" "${CMAKE_SYSROOT}")
+    set_tests_properties(platform-miyoo-package PROPERTIES TIMEOUT 120)
+  endif()
+endif()

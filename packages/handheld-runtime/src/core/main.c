@@ -1,8 +1,11 @@
 #define _POSIX_C_SOURCE 200809L
 
+#include "audio_out.h"
 #include "cli_game.h"
-#include "ogm.h"
+#include "cli_present.h"
+#include "input.h"
 #include "replay.h"
+#include "runtime.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -23,6 +26,9 @@ typedef struct {
   const char *game_dir;
   const char *host;
   const char *replay;
+  const char *presenter;
+  const char *input;
+  const char *input_replay;
   const char *trace;
   const char *stats;
   uint32_t ticks;
@@ -54,6 +60,7 @@ static void usage(void) {
         "--stats-json <file>\n"
         "  --dump-screen <T>:<path.png|.ppm>  --screen 640x480|752x560  --rotate180\n"
         "  --logical <W>x<H>  --seed <u32>  --pad-id <profile>\n"
+        "  --presenter fbdev|sdl2|none  --input <device>  --input-replay <file>\n"
         "  --test-api  --real-time  --quiet  --version\n",
         stderr);
 }
@@ -136,6 +143,8 @@ static const char *parse_args(cli_t *cli, int argc, char **argv) {
   } paths[] = {
       {"--game", &cli->game_dir},    {"--host", &cli->host},
       {"--replay", &cli->replay},    {"--trace", &cli->trace},
+      {"--presenter", &cli->presenter}, {"--input", &cli->input},
+      {"--input-replay", &cli->input_replay},
       {"--stats-json", &cli->stats}, {"--pad-id", &cli->runtime.pad_id},
   };
   for (int arg = 1; arg < argc; arg++) {
@@ -185,6 +194,15 @@ static const char *parse_args(cli_t *cli, int argc, char **argv) {
     return argc == 2 ? NULL : "--version";
   if ((cli->bundle != NULL) == (cli->game_dir != NULL))
     return "specify a bundle path or --game";
+  if (!cli->presenter)
+    cli->presenter = getenv("OGM_PRESENTER");
+  if (!cli->presenter || !*cli->presenter)
+    cli->presenter = "none";
+  if (strcmp(cli->presenter, "none") && strcmp(cli->presenter, "fbdev") &&
+      strcmp(cli->presenter, "sdl2"))
+    return "--presenter must be fbdev, sdl2 or none";
+  if (cli->input && cli->input_replay)
+    return "specify --input or --input-replay";
   uint32_t limit = cli->ticks ? cli->ticks : UINT32_MAX;
   for (size_t i = 0; i < cli->dump_count; i++) {
     if (cli->dumps[i].tick >= limit)
@@ -249,7 +267,10 @@ static int run_ticks(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
       break;
     if (cli->runtime.real_time && !pace_tick(&start, tick))
       return OGM_ERROR;
-    ogm_rt_set_pad(rt, ogm_replay_mask(replay, tick));
+    if (cli->replay)
+      ogm_rt_set_pad(rt, ogm_replay_mask(replay, tick));
+    if (ogm_input_tick(rt->input, tick) < 0)
+      return OGM_ERROR;
     int status = ogm_run_tick(rt, tick);
     stats->work = ogm_rt_work_units(rt) - stats->boot;
     if (status)
@@ -294,8 +315,16 @@ static int run_ticks(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
 static int run_game(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
                     const char *entry) {
   ogm_replay_t replay = {0};
-  int status = 0;
-  if (cli->replay) {
+  cli_present_t display = {0};
+  ogm_input_t input;
+  int status = ogm_input_open(&input, cli->input, cli->input_replay) < 0
+                   ? OGM_ERROR
+                   : OGM_OK;
+  rt->audio_out =
+      ogm_audio_out_open(getenv("OGM_AUDIO"), NULL, &rt->audio_sample_rate);
+  rt->input = &input;
+  rt->pad_replay = cli->replay != NULL;
+  if (!status && cli->replay) {
     if (suffix(cli->replay, ".json"))
       status = ogm_rt_load_replay_record(rt, cli->replay);
     else
@@ -317,11 +346,14 @@ static int run_game(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
     }
   }
   if (!status)
+    status = cli_present_attach(&display, rt, cli->presenter, cli->rotate180);
+  if (!status)
     status = run_ticks(cli, stats, rt, &replay, trace);
   if (trace && fclose(trace) != 0 && !status) {
     perror(cli->trace);
     status = 1;
   }
+  cli_present_close(&display);
   ogm_replay_free(&replay);
   const char *state = NULL;
   if (!status && cli->state_json)
@@ -342,6 +374,8 @@ static int run_game(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
     stats->outcome = status ? "error" : "ok";
   else
     stats->outcome = status == OGM_OOM ? "oom" : status ? "error" : "ok";
+  ogm_input_close(&input);
+  rt->input = NULL;
   return status;
 }
 

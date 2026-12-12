@@ -44,6 +44,14 @@ struct ogm_rt {
   int bundle_fd;
   bool bundle_dir_fixed;
   bool real_time;
+  bool test_api;
+  bool pad_replay;
+  struct ogm_input *input;
+  struct ogm_audio_out *audio_out;
+  unsigned audio_sample_rate;
+  double battery_until;
+  int battery_percent;
+  bool battery_charging;
   bool measuring_work;
   bool exit_requested;
   int exit_code;

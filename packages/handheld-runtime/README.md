@@ -63,3 +63,44 @@ Run `pnpm test:browser` from this package to compare the same conformance pages
 in ogmrt and Chromium. Install Chromium with `pnpm exec playwright install chromium`.
 After an SDK subset change, regenerate the checked-in header with
 `node scripts/gen-subset.mjs > src/bind/subset_gen.h`.
+
+## Miyoo Mini and Mini Flip
+
+Stage an SD-card tree from the pinned `armhf-miyoo` build and a directory
+containing the Player's `host.js` and `player.js` bundles.
+
+```sh
+./scripts/stage-miyoo.sh --version 0.3.0 --ogmrt build/arm/ogmrt \
+  --js /path/to/player-js --out build/card --pak --zip
+```
+
+Copy the staged `App` and `OGM` directories to the card root, or extract the
+ZIP there. `App/OGM/launch.sh` reads the installed version from
+`OGM/runtime/current`. The versioned tree holds the executable, the firmware
+launcher, JS bundles, and the Miyoo profile. `--pak` and `--zip` write
+archives next to the staged card directory.
+
+On the device, the launcher defaults to `OGM_PRESENTER=fbdev`, leaves the
+firmware's video mode in place, and opens `/dev/input/event0` without grabbing
+it. Set `OGM_PRESENTER=sdl2` to try the firmware's SDL2 driver or `none` for
+headless use. Set `OGM_ROTATE=0` or `180` to override the presenter's rotation.
+The standalone CLI defaults to headless and accepts `--presenter`,
+`--input <device>`, or `--input-replay <file>`. Raw input replay lines contain
+`tick code value` in tick order, with value 1 for press and 0 for release.
+`ogm.input.drain()` supplies those raw events to the host. The host applies the
+staged profile and calls `ogm.input.setPadMask()`.
+
+`ogm.fs` uses absolute paths below `OGM_ROOT`, `OGM_APP` or `OGM_RUN`.
+`ogm.sys` supplies device status, the wall clock and random bytes. Set
+`OGM_AUDIO=null` to bypass OSS. The runtime opens the selected sink and
+negotiates its sample rate. The HX-10 mixer supplies the PCM callback.
+
+```sh
+./test/pkg-run.sh build/arm/ogmrt "$OGM_MIYOO_SYSROOT"
+OGM_PRESENTER=sdl2 LD_LIBRARY_PATH=/path/to/armhf/sdl2 \
+  ./test/pkg-run.sh build/arm/ogmrt "$OGM_MIYOO_SYSROOT"
+```
+
+The second test uses the SDL dummy video driver and requires a compatible ARM
+SDL2 shared library. Both commands compare the runtime's frame to the same
+checked-in golden.
