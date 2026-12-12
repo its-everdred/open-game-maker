@@ -158,6 +158,10 @@ export function Chat({
       const result = await admitJob(editJobRequest(target, text, start, admissionKeyRef.current.key));
       if (result.kind === 'refused') {
         setPendingText(text);
+        if (waitingForAdmin && result.error !== 'energy_limit_reached') {
+          setAdmissionError('The build still exceeds the available allowance.');
+        }
+        setWaitingForAdmin(false);
         if (result.error === 'energy_limit_reached') {
           const saved = { text, resetsAt: result.resetsAt };
           saveRefusedRequest(limitScope, saved);
@@ -193,6 +197,7 @@ export function Chat({
 
   const choose = (offer: SupportedOffer) => {
     if (offer === 'queue') return retry('at_reset');
+    setAdmissionError('');
     setWaitingForAdmin(true);
   };
 

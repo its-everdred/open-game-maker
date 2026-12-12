@@ -231,6 +231,12 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     doc: 'separate owner/repository for games created by the QA account',
   },
   {
+    name: 'OGM_QA_AIUR_RELEASE_DIR',
+    unit: 'api',
+    kind: 'path',
+    doc: 'development Aiur release used only by the isolated review-daemon check',
+  },
+  {
     name: 'OGM_BUILDER_BOT_TOKEN',
     unit: 'api',
     kind: 'secret',
