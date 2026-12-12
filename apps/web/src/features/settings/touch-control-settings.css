@@ -17,6 +17,7 @@
   flex: 0 0 min(84px, 28%);
   min-width: 0;
   font: var(--ogm-component-menu-font);
+  line-height: normal;
   overflow-wrap: anywhere;
 }
 

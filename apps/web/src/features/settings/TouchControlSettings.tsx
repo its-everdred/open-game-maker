@@ -45,6 +45,7 @@ export function TouchControlSettings({
           value={settings.touchSide ?? 'right'}
           options={sides}
           disabled={mode === 'hide'}
+          dimDisabledGroup
           onValueChange={(value) => onSettings({ touchSide: value === 'left' ? 'left' : 'right' })}
         />
       </GlassRow>

@@ -707,8 +707,8 @@ textarea.ogm-glass-input {
   color: var(--ogm-ink-dark);
   background: var(--ogm-glass-gloss), var(--ogm-ink-ink);
 }
-.ogm-glass-segmented[aria-disabled='true'],
-.ogm-glass-segmented:not([aria-disabled='true']) > button:disabled {
+.ogm-glass-segmented[data-dim-disabled-group='true'],
+.ogm-glass-segmented:not([data-dim-disabled-group='true']) > button:disabled {
   opacity: var(--ogm-segment-disabled-opacity, var(--ogm-component-disabled-opacity));
 }
 .ogm-glass-segmented > button:disabled {

@@ -19,7 +19,7 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Switch | `.switch[role=switch]` | 52×32, gloss knob; on = green. |
 | Select | `GlassSelect` | Field-sized dark glass with the shared rim and a chevron; for more than four fixed choices (core #2422). |
 | Checkbox | `GlassCheckbox` | 24 px rounded square, ticked = chat blue with a dark tick; for items saved later (a live setting is a Switch; core #2422). |
-| Segmented | `.seg`, `GlassSegmented` | Pill track, with an ink fill, gloss and dark text on the selected option. A disabled group dims together and its options are disabled. Used for Play/Edit, scope, role, text size, controller settings and admin tabs. |
+| Segmented | `.seg`, `GlassSegmented` | Pill track, with an ink fill, gloss and dark text on the selected option. `dimDisabledGroup` dims the entire track when the group is disabled. Used for Play/Edit, scope, role, text size, controller settings and admin tabs. |
 | Slider | `.slider` | 8 px track, green fill, 26 px gloss knob, speaker icon. |
 | Host Back | `.orb` | Orb top left over a game, ← icon, `aria-label` Back (or the game's label). On every game screen but the title and live play (core #2180); a game cannot leave a player without it on a menu. |
 | Leave game | `.orb`, PauseMenu artboards | In every game menu, sign-out icon, `aria-label` Leave game, no visible label. Goes to the games list; in an online match it leaves the room first. |
