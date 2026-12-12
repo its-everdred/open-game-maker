@@ -2,15 +2,15 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { cardById, loadCatalog, loadIndex, packOf } from '@ogm/asset-cards';
-import { updateAssetAllowlist, updateAssetPackRules } from '@ogm/contracts';
+import { updateAssetAllowlist, updateAssetDecisions, updateAssetPackRules } from '@ogm/contracts';
 
 import {
   allowlistPath,
   readAllowlist,
+  readAssetDecisions,
   readPackRules,
   readSelection,
   withAllowlistLock,
-  writeAllowlist,
   writeSelection,
 } from '../../assets-allowlist.js';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
@@ -78,6 +78,7 @@ export const command: GmCommand = {
     withAllowlistLock(file, () => {
       const current = readAllowlist(allowlistPath(ctx.cwd));
       const rules = readPackRules(file);
+      const decisions = readAssetDecisions(file);
       const packs = new Set(rules.packs.map(({ id }) => id));
       const inherited = args.filter((id) => packs.has(packOf(id) ?? ''));
       const next = updateAssetAllowlist(
@@ -89,8 +90,18 @@ export const command: GmCommand = {
         rules,
         flags.remove === true ? { exclusions: inherited } : { restore: args },
       );
-      if (JSON.stringify(nextRules) !== JSON.stringify(rules)) writeSelection(file, next, nextRules);
-      else writeAllowlist(file, next);
+      const at = new Date().toISOString();
+      const nextDecisions = updateAssetDecisions(
+        decisions,
+        args.map((id) => ({
+          id,
+          state: flags.remove === true ? ('not-yet' as const) : ('allowed' as const),
+          at,
+          decidedBy: addedBy,
+          ...(note ? { note } : {}),
+        })),
+      );
+      writeSelection(file, next, nextRules, nextDecisions);
     });
     return EXIT.ok;
   },

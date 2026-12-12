@@ -74,9 +74,13 @@ export async function prepareAudioPreviews(
   pack: string,
   cards: readonly AssetCard[],
   writeJson: (path: string, value: unknown) => Promise<void>,
-  generate: (path: string) => Promise<number[]> = generateWaveform,
-  canDecode: (card: AssetCard) => boolean = () => true,
+  options: {
+    generate?: (path: string) => Promise<number[]>;
+    canDecode?: (card: AssetCard) => boolean;
+    top?: 'packs' | 'inspiration';
+  } = {},
 ): Promise<void> {
+  const { generate = generateWaveform, canDecode = () => true, top = 'packs' } = options;
   for (const card of cards) {
     if (card.kind !== 'audio') continue;
     const primary = card.source?.files.find((file) => file.role === 'primary');
@@ -124,9 +128,10 @@ export async function prepareAudioPreviews(
       }
     }
     if (record) await writeJson(join(await safeDerived(packRoot, 'waveforms'), `${name}.json`), record);
-    if (!card.previews?.thumb || card.previews.thumb === `packs/${pack}/derived/audio-covers/${name}.png`) {
+    const thumb = `${top}/${pack}/derived/audio-covers/${name}.png`;
+    if (!card.previews?.thumb || card.previews.thumb === thumb) {
       await cover(join(await safeDerived(packRoot, 'audio-covers'), `${name}.png`), digest, record?.peaks ?? []);
-      card.previews = { ...card.previews, thumb: `packs/${pack}/derived/audio-covers/${name}.png` };
+      card.previews = { ...card.previews, thumb };
     }
   }
 }

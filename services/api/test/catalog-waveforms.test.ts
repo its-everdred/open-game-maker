@@ -9,6 +9,7 @@ import { expect, it, vi } from 'vitest';
 import { createApp } from '../src/app/app.js';
 import { catalogAssetRoutes } from '../src/catalog/assets.js';
 import { generateWaveform, waveformCache, WAVEFORM_BUCKETS } from '../src/catalog/waveforms.js';
+import { readIntakeWaveform } from '../src/catalog/intake-waveforms.js';
 import { asUser, installUsers, makeDeps } from './helpers.js';
 
 const fixture = fileURLToPath(new URL('./fixtures/waveform-sample.wav', import.meta.url));
@@ -131,6 +132,51 @@ it('uses intake peaks only while the source identity and file facts match', asyn
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it('reads intake peaks for audio in the inspiration library', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'inspiration-waveform-'));
+  try {
+    const source = join(root, 'inspiration/sample/1/extracted/sound.wav');
+    await mkdir(join(source, '..'), { recursive: true });
+    await copyFile(fixture, source);
+    const sha = `sha256:${'a'.repeat(64)}`;
+    const card = {
+      id: 't1:sample/sound@1',
+      title: 'Sound',
+      kind: 'audio',
+      card_type: 'asset',
+      source: { files: [{ path: 'sound.wav', role: 'primary', sha256: sha }] },
+      resolved: {
+        license: 'CC0',
+        rights: { uses: ['in-game'], audience: 'public', redistribution: 'free' },
+        provenance: {},
+      },
+    } as unknown as ResolvedCard;
+    const asset = toCatalogAsset(
+      card,
+      'sfx',
+      { id: 'sample', title: 'Sample', vendor: 'Sample', storeUrl: null },
+      undefined,
+    );
+    const info = await stat(source);
+    const name = createHash('sha256').update(asset.id).digest('hex');
+    const directory = join(root, 'inspiration/sample/derived/waveforms');
+    await mkdir(directory, { recursive: true });
+    await writeFile(
+      join(directory, `${name}.json`),
+      JSON.stringify({
+        sourceHash: sha,
+        size: info.size,
+        mtimeMs: info.mtimeMs,
+        ctimeMs: info.ctimeMs,
+        peaks: Array(WAVEFORM_BUCKETS).fill(0.3),
+      }),
+    );
+    expect((await readIntakeWaveform(root, asset, info, source))?.[0]).toBe(0.3);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 60_000);
 
 it('retries transient decoder failures and refuses inaccessible source media', async () => {
   const { root, asset, catalog } = await library();

@@ -498,7 +498,7 @@ export async function importPack(options: ImportOptions) {
         : {}),
     };
     await writeJson(join(stagedPack, 'pack.json'), pack);
-    await publishCards(stagedPack, cards, writeJson);
+    await publishCards(stagedPack, cards, writeJson, top);
 
     try {
       await lstat(packRoot);
@@ -518,7 +518,7 @@ export async function importPack(options: ImportOptions) {
         requires: existingPack.requires ?? [],
         versions: { ...existingPack.versions, ...pack.versions },
       });
-      await publishCards(packRoot, cards, writeJson);
+      await publishCards(packRoot, cards, writeJson, top);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       await rename(stagedPack, packRoot);

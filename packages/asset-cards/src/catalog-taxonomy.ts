@@ -1,19 +1,21 @@
 import type { CatalogAsset } from './catalog.js';
 import { setFor } from './families.js';
 import { classifyTaxonomy, type TaxonomyEvidence } from './taxonomy.js';
-import { taxonomyCardView } from './taxonomy-card.js';
+import { taxonomyCardContext, taxonomyCardView } from './taxonomy-card.js';
 import type { ResolvedCard } from './types.js';
 
 // Keep only the facts lost by the catalogue projection, not whole cards or per-file media.
 const evidence = new WeakMap<CatalogAsset, Partial<TaxonomyEvidence>>();
 const audioHashes = new WeakMap<CatalogAsset, string>();
 
-export function rememberCatalogTaxonomy(asset: CatalogAsset, card: ResolvedCard): void {
+export function rememberCatalogTaxonomy(asset: CatalogAsset, card: ResolvedCard, collection?: ResolvedCard): void {
   if (card.kind === 'audio') {
     const sourceHash = card.source?.files.find((file) => file.role === 'primary')?.sha256;
     if (sourceHash) audioHashes.set(asset, sourceHash);
   }
   const facts: Partial<TaxonomyEvidence> = {};
+  const { styleFamily, pov } = taxonomyCardContext(card, collection);
+  if (styleFamily && styleFamily !== asset.style) facts.styleFamily = styleFamily;
   if (card.kind === 'audio' && card.subkind === 'ambience') {
     facts.kind = card.kind;
     facts.subkind = card.subkind;
@@ -22,11 +24,7 @@ export function rememberCatalogTaxonomy(asset: CatalogAsset, card: ResolvedCard)
   if (card.image?.pixel_art && asset.style !== 'pixel-art') facts.pixelArt = true;
   const drawnView = taxonomyCardView(card, asset.pack.id);
   if (drawnView) facts.drawnView = drawnView;
-  if (
-    (card.kind === 'model' || card.kind === 'anim' || asset.style === 'isometric-2d') &&
-    card.resolved.pov_fit?.length
-  )
-    facts.pov = card.resolved.pov_fit;
+  if ((card.kind === 'model' || card.kind === 'anim' || styleFamily === 'isometric-2d') && pov.length) facts.pov = pov;
   if (card.kind === 'audio' && card.describe?.moods?.length) facts.moods = card.describe.moods;
   const keywords: readonly string[] | undefined = card.describe?.keywords;
   if (keywords?.includes('hd-rendered')) facts.keywords = ['hd-rendered'];
@@ -47,7 +45,7 @@ export function catalogTaxonomy(asset: CatalogAsset, packSets?: ReadonlyMap<stri
     pack: asset.pack.id,
     kind: item?.kind ?? asset.kind ?? '',
     subkind: item?.subkind ?? asset.type,
-    styleFamily: asset.style ?? undefined,
+    styleFamily: item?.styleFamily ?? asset.style ?? undefined,
     set: item?.set ?? packSet,
     pixelArt: item?.pixelArt,
     drawnView: item?.drawnView,

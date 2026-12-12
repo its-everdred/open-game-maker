@@ -426,7 +426,7 @@ export function toCatalogAsset(
         }
       : {}),
   };
-  rememberCatalogTaxonomy(asset, card);
+  rememberCatalogTaxonomy(asset, card, collection);
   if (card.generated && card.resolved.set) generatedSets.set(asset, card.resolved.set);
   const describe = card.describe;
   extraSearchText.set(

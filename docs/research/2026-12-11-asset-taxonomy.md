@@ -63,7 +63,7 @@ there is no suitable licensed image.
 - **Content:** use asset-level kind, subject and role evidence; inherited
   collection subjects are candidates for review, not proof that every item is a
   character or monster.
-- **View and camera:** use a sprite's explicit `drawn_view` for the hard
+- **View and camera:** use a 2D asset's explicit `drawn_view` for the hard
   isometric, top-down and side facets, or an unambiguous legacy isometric
   label as described above. `pov_fit` expresses compatibility, not necessarily
   what was drawn; it alone cannot prove the hard view. For 3D it
@@ -83,6 +83,17 @@ Existing metadata comes first. Vision may fill genuinely missing visual fields;
 paid tagging must wait for a spend decision. Generated or inferred fields need
 their own provenance, and a missing value must remain distinguishable from an
 affirmative classification.
+
+## Backfill and coverage
+
+After building `@ogm/asset-cards`, run
+`node packages/asset-cards/dist/taxonomy-backfill.js <assets-root> <new-output.sqlite>`.
+The output is create-only and stays in the local library. It contains one
+assignment per browseable asset, including the lazy atlas. The report gives
+assigned and eligible counts per level or facet; their difference is unknown
+coverage. A changed card, pack manifest, extracted tree or atlas during the scan
+prevents publication. The report also records card validation errors, and the
+command exits unsuccessfully if any exist.
 
 ## Current library sample
 

@@ -19,6 +19,7 @@ import {
 } from './atlas.js';
 import { captureStamps, changedPacks } from './index-stamps.js';
 import { taxonomyTreeBuilder } from './taxonomy.js';
+import { libraryFileFingerprint } from './taxonomy-snapshot.js';
 import type { CardIndex } from './types.js';
 
 async function cardFingerprint(root: string): Promise<string> {
@@ -52,6 +53,7 @@ try {
   const stamps = await captureStamps(root);
   const catalogBefore = statSync(`${root}/catalog.json`);
   const cardsBefore = await cardFingerprint(root);
+  const filesBefore = await libraryFileFingerprint(root);
   let cards: CardIndex | undefined = await buildIndex(root);
   const catalogue = await loadCatalog(root, cards);
   const cardErrors = cards.errors.length;
@@ -104,6 +106,7 @@ try {
       catalogBefore.mtimeMs !== catalogAfter.mtimeMs ||
       catalogBefore.ctimeMs !== catalogAfter.ctimeMs ||
       cardsBefore !== (await cardFingerprint(root)) ||
+      filesBefore !== (await libraryFileFingerprint(root)) ||
       (await changedPacks(root, stamps)).length
     )
       throw new Error('Library changed during backfill; retry with a fresh output path');
@@ -114,7 +117,13 @@ try {
     linkSync(temporary, output);
     unlinkSync(temporary);
     console.log(
-      JSON.stringify({ output, total: report.total, coverage: report.coverage, cardErrors: report.cardErrors }),
+      JSON.stringify({
+        output,
+        total: report.total,
+        coverage: report.coverage,
+        eligible: report.eligible,
+        cardErrors: report.cardErrors,
+      }),
     );
     if (report.cardErrors) process.exitCode = 1;
   } catch (error) {

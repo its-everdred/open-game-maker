@@ -46,8 +46,36 @@ describe('asset taxonomy', () => {
         pixelArt: true,
         set: 'smallscaleint',
         keywords: ['hd-rendered'],
+        drawnView: 'iso',
       }),
-    ).toMatchObject({ look: 'hd', family: 'smallscaleint' });
+    ).toMatchObject({ look: 'hd', family: 'smallscaleint', views: ['iso'] });
+  });
+
+  it('retains a known style family and pack camera choices', () => {
+    const card = { id: 'model', kind: 'model', resolved: {} } as unknown as ResolvedCard;
+    const collection = { style_family: 'chunky-low-poly', cameras: ['isometric', 'third-person'] } as ResolvedCard;
+    expect(cardTaxonomy(card, 'p', undefined, collection)).toMatchObject({
+      look: 'low-poly',
+      family: 'chunky-low-poly',
+      cameras: ['follow', 'iso'],
+    });
+  });
+
+  it('keeps a multi-role character with hero and enemy roles under characters', () => {
+    expect(
+      classifyTaxonomy({ id: 'knight', pack: 'p', kind: 'model', subkind: 'character', roles: ['hero', 'enemy'] })
+        .content,
+    ).toBe('characters');
+  });
+
+  it('reports eligible coverage denominators including 3D cameras', () => {
+    const tree = taxonomyTree([
+      classifyTaxonomy({ id: 'model', pack: 'p', kind: 'model', pov: ['iso'] }),
+      classifyTaxonomy({ id: 'sprite', pack: 'p', kind: 'sprite', pixelArt: true }),
+      classifyTaxonomy({ id: 'track', pack: 'a', kind: 'audio', subkind: 'music' }),
+    ]);
+    expect(tree.coverage.camera).toBe(1);
+    expect(tree.eligible).toMatchObject({ look: 2, view: 1, camera: 1, audioKind: 1, license: 3 });
   });
 
   it('corrects the old generated view for SmallScaleInt packs explicitly named top-down', () => {
@@ -93,7 +121,8 @@ describe('asset taxonomy', () => {
     expect(classifyTaxonomy({ id: 'pet', pack: 'a', kind: 'model', subkind: 'creature' }).content).toBeNull();
     expect(
       classifyTaxonomy({ id: 'boss', pack: 'a', kind: 'model', subkind: 'creature', roles: ['boss'] }).content,
-    ).toBe('monsters');
+    ).toBeNull();
+    expect(classifyTaxonomy({ id: 'ogre', pack: 'a', kind: 'model', subkind: 'monster' }).content).toBe('monsters');
   });
 
   it('classifies a map inspiration as visual environment content', () => {

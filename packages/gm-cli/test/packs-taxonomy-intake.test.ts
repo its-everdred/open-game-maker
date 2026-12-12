@@ -6,6 +6,21 @@ import { fileURLToPath } from 'node:url';
 import type { AssetCard } from '@ogm/contracts';
 import { expect, it } from 'vitest';
 import { publishCards, refreshPublishedTaxonomy } from '../src/packs/importer-publish.js';
+import { packMetadata } from '../src/packs/pack-metadata.js';
+
+it('does not publish a perspective as a newly imported style family', () => {
+  const metadata = packMetadata({
+    id: 'smallscaleint-2d-character-knight',
+    title: 'Knight',
+    top: 'packs',
+    version: '1',
+    items: [{ kind: 'sprite', path: 'sprite.png' }],
+    sceneSources: [],
+    prefabSources: [],
+  });
+  expect(metadata.style_family).toBeUndefined();
+  expect(metadata.cameras).toContain('isometric');
+});
 
 it('writes an ID-based taxonomy assignment when intake publishes cards', async () => {
   const root = await mkdtemp(join(tmpdir(), 'intake-taxonomy-'));

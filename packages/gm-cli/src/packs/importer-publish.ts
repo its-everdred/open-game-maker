@@ -12,17 +12,21 @@ export async function publishCards(
   packRoot: string,
   cards: CardSet,
   writeJson: (path: string, value: unknown) => Promise<void>,
+  top: 'packs' | 'inspiration' = 'packs',
 ): Promise<void> {
   const pack = packOf(cards.collection.id);
   if (!pack || !/^[a-z0-9][a-z0-9-]*$/u.test(pack)) throw new Error('Collection has no valid pack ID');
   const collections = { [cards.collection.id]: cards.collection };
-  await prepareAudioPreviews(packRoot, pack, cards.assets, writeJson, undefined, (card) => {
-    try {
-      const uses = resolve(card, collections).resolved.rights.uses;
-      return uses.includes('in-game') || uses.includes('vision-input');
-    } catch {
-      return false;
-    }
+  await prepareAudioPreviews(packRoot, pack, cards.assets, writeJson, {
+    top,
+    canDecode: (card) => {
+      try {
+        const uses = resolve(card, collections).resolved.rights.uses;
+        return uses.includes('in-game') || uses.includes('vision-input');
+      } catch {
+        return false;
+      }
+    },
   });
   const cardRoot = join(packRoot, 'cards');
   const published = new Set<string>();
@@ -54,7 +58,7 @@ export async function publishTaxonomy(
   const collections = { [cards.collection.id]: cards.collection };
   const assets = cards.assets.map((card) => {
     try {
-      return cardTaxonomy(resolve(card, collections), pack, fallbackSet);
+      return cardTaxonomy(resolve(card, collections), pack, fallbackSet, cards.collection);
     } catch {
       // Invalid rights remain unclassified; intake already reports the card's validation errors.
       return classifyTaxonomy({ id: card.id, pack, kind: '' });

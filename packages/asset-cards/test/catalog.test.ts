@@ -56,6 +56,19 @@ describe('asset catalogue projection', () => {
     expect(catalogTaxonomy(asset).look).toBe('hd');
   }, 60_000);
 
+  it('uses the collection import metadata when an item has no style or camera tags', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const card = cards.cards.find((entry) => entry.id.includes('character-orc'))!;
+    const collection = cards.collections[card.collection!]!;
+    card.kind = 'model';
+    delete card.resolved.style_family;
+    delete card.resolved.pov_fit;
+    collection.style_family = 'detailed-low-poly';
+    collection.cameras = ['first-person'];
+    const asset = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]).assets.find((entry) => entry.id === card.id)!;
+    expect(catalogTaxonomy(asset)).toMatchObject({ look: 'low-poly', cameras: ['fps'] });
+  }, 60_000);
+
   it('keeps source-only image kind filters after a card is generated', async () => {
     const cards = await buildIndex(FIXTURE);
     const card = cards.cards.find((entry) => entry.id.includes('character-orc'))!;

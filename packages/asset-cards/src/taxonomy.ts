@@ -38,6 +38,7 @@ export type TaxonomyAssignment = {
   id: string;
   pack: string;
   type: 'visual' | 'audio' | 'other';
+  dimension: '2d' | '3d' | null;
   look: Look | null;
   family: string | null;
   content: Content | null;
@@ -69,9 +70,9 @@ const unique = (values: readonly string[]) => [...new Set(values.filter(Boolean)
 
 function contentOf(kind: string, subkind: string, roles: readonly string[]): Content | null {
   if (kind === 'ui' || kind === 'ui-kit' || kind === 'font') return 'ui';
-  if (roles.includes('enemy') || roles.includes('boss')) return 'monsters';
+  if (subkind === 'monster') return 'monsters';
   if (['character', 'hero', 'npc'].includes(subkind)) return 'characters';
-  if (['monster', 'enemy'].includes(subkind)) return 'monsters';
+  if (roles.includes('hero') || roles.includes('npc')) return 'characters';
   if (
     ['environment', 'terrain', 'building', 'nature', 'kit', 'background', 'tile', 'map'].includes(subkind) ||
     kind === 'map' ||
@@ -110,16 +111,20 @@ export function classifyTaxonomy(evidence: TaxonomyEvidence): TaxonomyAssignment
   const legacyView =
     evidence.styleFamily === 'isometric-2d' && pov.every((value) => value === 'iso') ? 'iso' : undefined;
   const drawnView = evidence.drawnView ?? legacyView;
+  const family =
+    evidence.set ??
+    (evidence.styleFamily !== 'isometric-2d' && evidence.styleFamily !== 'any' ? evidence.styleFamily : undefined);
   return {
     id: evidence.id,
     pack: evidence.pack,
     type,
+    dimension: visual ? (is3d ? '3d' : '2d') : null,
     look,
-    family: visual ? (evidence.set ?? null) : null,
+    family: visual ? (family ?? null) : null,
     content: visual ? contentOf(kind, subkind, evidence.roles ?? []) : null,
     audioKind: audio ? audioKind : null,
     audioStyles: audio ? unique([...(evidence.genres ?? []), ...(evidence.moods ?? [])]) : [],
-    views: look === 'pixel-art' && !is3d && drawnView && views.has(drawnView) ? [drawnView as View] : [],
+    views: visual && !is3d && drawnView && views.has(drawnView) ? [drawnView as View] : [],
     cameras: is3d ? pov : [],
     license: evidence.license ?? null,
   };
@@ -131,7 +136,28 @@ export type TaxonomyFilter = { allowedIds?: ReadonlySet<string>; view?: View; ca
 /** Incremental builder so large catalogues need not materialize another array of assignments. */
 export function taxonomyTreeBuilder(filter: TaxonomyFilter = {}) {
   const roots: TaxonomyNode[] = [];
-  const coverage = { type: 0, look: 0, family: 0, content: 0, audioKind: 0, audioStyle: 0, view: 0, license: 0 };
+  const coverage = {
+    type: 0,
+    look: 0,
+    family: 0,
+    content: 0,
+    audioKind: 0,
+    audioStyle: 0,
+    view: 0,
+    camera: 0,
+    license: 0,
+  };
+  const eligible = {
+    type: 0,
+    look: 0,
+    family: 0,
+    content: 0,
+    audioKind: 0,
+    audioStyle: 0,
+    view: 0,
+    camera: 0,
+    license: 0,
+  };
   const facets: Record<'license' | 'view' | 'camera', Record<string, number>> = { license: {}, view: {}, camera: {} };
   let total = 0;
   const indexes = new WeakMap<TaxonomyNode[], Map<string, TaxonomyNode>>();
@@ -155,6 +181,18 @@ export function taxonomyTreeBuilder(filter: TaxonomyFilter = {}) {
     if (filter.camera && !item.cameras.includes(filter.camera)) return;
     if (filter.license && item.license !== filter.license) return;
     total += weight;
+    eligible.type += weight;
+    eligible.license += weight;
+    if (item.type === 'visual') {
+      eligible.look += weight;
+      eligible.family += weight;
+      eligible.content += weight;
+      if (item.dimension === '2d') eligible.view += weight;
+      if (item.dimension === '3d') eligible.camera += weight;
+    } else if (item.type === 'audio') {
+      eligible.audioKind += weight;
+      eligible.audioStyle += weight;
+    }
     if (item.type !== 'other') coverage.type += weight;
     if (item.look) coverage.look += weight;
     if (item.family) coverage.family += weight;
@@ -162,6 +200,7 @@ export function taxonomyTreeBuilder(filter: TaxonomyFilter = {}) {
     if (item.audioKind) coverage.audioKind += weight;
     if (item.audioStyles.length) coverage.audioStyle += weight;
     if (item.views.length) coverage.view += weight;
+    if (item.cameras.length) coverage.camera += weight;
     if (item.license && item.license !== 'NOASSERTION') coverage.license += weight;
     const countFacet = (name: keyof typeof facets, value: string) => {
       facets[name][value] = (facets[name][value] ?? 0) + weight;
@@ -196,7 +235,14 @@ export function taxonomyTreeBuilder(filter: TaxonomyFilter = {}) {
     add: include,
     result() {
       sort(roots);
-      return { version: TAXONOMY.version, total, coverage: { ...coverage }, facets, nodes: roots };
+      return {
+        version: TAXONOMY.version,
+        total,
+        coverage: { ...coverage },
+        eligible: { ...eligible },
+        facets,
+        nodes: roots,
+      };
     },
   };
 }

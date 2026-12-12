@@ -25,7 +25,7 @@ it('generates a local waveform and fallback cover by asset ID during intake', as
   try {
     await mkdir(join(packRoot, '1/extracted'), { recursive: true });
     await writeFile(join(packRoot, '1/extracted/track.wav'), 'audio');
-    await prepareAudioPreviews(packRoot, 'sample', [card], writeJson, generate);
+    await prepareAudioPreviews(packRoot, 'sample', [card], writeJson, { generate });
     expect(generate).toHaveBeenCalledTimes(1);
     expect(JSON.parse(await readFile(join(packRoot, 'derived/waveforms', `${name}.json`), 'utf8'))).toMatchObject({
       sourceHash: `sha256:${'a'.repeat(64)}`,
@@ -38,8 +38,19 @@ it('generates a local waveform and fallback cover by asset ID during intake', as
     const final = join(root, 'published');
     await rename(packRoot, final);
     packRoot = final;
-    await prepareAudioPreviews(packRoot, 'sample', [card], writeJson, generate);
+    await prepareAudioPreviews(packRoot, 'sample', [card], writeJson, { generate });
     expect(generate).toHaveBeenCalledTimes(1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 60_000);
+
+it('points an inspiration audio cover at the inspiration library', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'audio-inspiration-'));
+  try {
+    const card = { id: 't1:sample/track@1', kind: 'audio' } as AssetCard;
+    await prepareAudioPreviews(root, 'sample', [card], async () => {}, { top: 'inspiration' });
+    expect(card.previews?.thumb).toMatch(/^inspiration\/sample\/derived\/audio-covers\/[^/]+\.png$/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -71,7 +71,7 @@ export function waveformCache(root: string, generate = generateWaveform, maxQueu
   const available = async (asset: CatalogAsset, file: NonNullable<Awaited<ReturnType<typeof lookup>>>) => {
     const cached = await read(file.key, file.cachePath);
     if (cached !== undefined) return cached;
-    const intake = await readIntakeWaveform(root, asset, file.info);
+    const intake = await readIntakeWaveform(root, asset, file.info, file.path);
     if (intake !== undefined) memory.set(file.key, intake);
     return intake;
   };
