@@ -241,7 +241,7 @@ export function PlayBugReportForm({
         </div>
       )}
       {state === 'compose' &&
-        (typing || !voice.available ? (
+        (voice.state === 'idle' && (typing || !voice.available) ? (
           <form className="play-bug-entry" onSubmit={submit}>
             <GlassInput
               type="text"
@@ -253,23 +253,11 @@ export function PlayBugReportForm({
               onChange={(event) => setDraft(event.target.value)}
             />
             {voice.available && (
-              <GlassOrb
-                aria-label="Dictate"
-                disabled={voice.state !== 'idle'}
-                onClick={() => {
-                  setTyping(false);
-                  voice.start();
-                }}
-              >
+              <GlassOrb aria-label="Dictate" onClick={voice.start}>
                 <Icon name="mic" />
               </GlassOrb>
             )}
-            <GlassOrb
-              type="submit"
-              tone="go"
-              aria-label="Send"
-              disabled={!draft.trim() || capturePending || voice.state !== 'idle'}
-            >
+            <GlassOrb type="submit" tone="go" aria-label="Send" disabled={!draft.trim() || capturePending}>
               <Icon name="send" />
             </GlassOrb>
           </form>

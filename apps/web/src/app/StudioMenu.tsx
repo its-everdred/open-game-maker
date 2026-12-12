@@ -862,6 +862,7 @@ export function StudioMenu() {
         ref={trigger}
         type="button"
         className="studio-menu-button"
+        overArtwork={isPlayView}
         hidden={pausePanelVisible}
         aria-hidden={open || undefined}
         tabIndex={open ? -1 : undefined}

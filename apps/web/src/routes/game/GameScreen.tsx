@@ -1518,6 +1518,8 @@ export function GameScreen({
           <GlassOrb
             className="studio-back-button studio-menu-button"
             data-game-play="true"
+            data-play-view={mode === 'play' || undefined}
+            overArtwork={mode === 'play'}
             aria-label={frameState.back.label ?? 'Back'}
             onClick={() => frameRef.current?.back?.()}
           >

@@ -6,6 +6,7 @@ import {
   AssetTile,
   AudioAssetTile,
   CatalogueChip,
+  CatalogueIcon,
   GlassActivityBanner,
   GlassActivityRow,
   GlassButton,
@@ -255,7 +256,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-orb',
         name: 'GlassOrb',
         status: 'preferred',
-        rule: 'Every icon-only circle (back, close, menu, mic). Needs aria-label; the icon is centred by construction. A toggle takes pressed (on is solid).',
+        rule: 'Every icon-only circle (back, close, menu, mic). Needs aria-label; the icon is centred by construction. Use overArtwork for glass game controls. A toggle takes pressed (on is solid).',
         importLine: lib('GlassOrb'),
         exports: ['GlassOrb'],
         material: 'glass',
@@ -264,8 +265,8 @@ export const COLLECTIONS: Collection[] = [
             <GlassOrb aria-label="Back" size="sm">
               <Icon name="arrowLeft" />
             </GlassOrb>
-            <GlassOrb aria-label="Menu">
-              <Icon name="menu" />
+            <GlassOrb aria-label="Play menu" overArtwork>
+              <CatalogueIcon name="menu" size={22} />
             </GlassOrb>
             <GlassOrb aria-label="Talk" size="lg" tone="live">
               <Icon name="mic" />

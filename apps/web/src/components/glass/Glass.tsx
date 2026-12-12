@@ -66,6 +66,8 @@ type OrbProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'> & {
   tone?: 'glass' | 'go' | 'create' | 'info' | 'danger' | 'live';
   size?: Size | 'fab';
   badge?: ReactNode;
+  /** A deeper translucent fill keeps glass orbs readable over game artwork. */
+  overArtwork?: boolean;
   /** An on/off toggle: sets aria-pressed, and the on state is solid. */
   pressed?: boolean;
 };
@@ -73,6 +75,7 @@ export function GlassOrb({
   tone = 'glass',
   size = 'md',
   badge,
+  overArtwork,
   pressed,
   className,
   type = 'button',
@@ -91,6 +94,7 @@ export function GlassOrb({
         'ogm-glass-orb',
         `ogm-tone-${tone}`,
         `ogm-size-${size}`,
+        overArtwork && 'ogm-orb-over-artwork',
         pressed !== undefined && 'ogm-toggle',
         className,
       )}

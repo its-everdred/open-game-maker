@@ -88,8 +88,12 @@ body:has(> .studio-activity-banner) .games-screen {
   height: 50px;
 }
 
-.studio-menu-control[data-play-view] {
+.studio-menu-control[data-play-view],
+.studio-back-button[data-play-view] {
   top: calc(var(--safe-t) + 14px);
+}
+
+.studio-menu-control[data-play-view] {
   right: calc(var(--safe-r) + 14px);
   width: var(--ogm-orb-md);
   height: var(--ogm-orb-md);
@@ -111,13 +115,15 @@ body:has(> .studio-activity-banner) .games-screen {
   inset: 0;
 }
 
-.studio-menu-control:not([data-play-view]) > .studio-menu-button {
-  /* Align with the 50 px sound button on the games list. */
+.studio-menu-control:not([data-play-view]) > .studio-menu-button,
+.studio-back-button:not([data-play-view]) {
+  /* Retain the 50 px chrome outside Play. */
   width: 50px;
   height: 50px;
 }
 
-.studio-menu-control:not([data-play-view]) > .studio-menu-button[data-game-play='true'] {
+.studio-menu-control:not([data-play-view]) > .studio-menu-button[data-game-play='true'],
+.studio-back-button:not([data-play-view])[data-game-play='true'] {
   background: var(--glow-sheen), color-mix(in srgb, var(--night-3) 85%, transparent);
   color: var(--cream);
 }

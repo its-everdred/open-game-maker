@@ -143,6 +143,25 @@ describe('Play bug report sheet', () => {
     expect(screen.getByRole('textbox', { name: 'Describe the issue' })).toHaveFocus();
   });
 
+  it('returns to the typed draft when the microphone fails before transcribing', () => {
+    render(
+      <BugReportSheet
+        log=""
+        fileBug={vi.fn()}
+        onBack={vi.fn()}
+        dictationOwner={{ gameId: 'g1', creatorId: 'member' }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Type instead' }));
+    const description = () => screen.getByRole('textbox', { name: 'Describe the issue' });
+    fireEvent.change(description(), { target: { value: 'Frozen goblin' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    act(() => dictation.listeners.get('error')?.({ code: 'mic_lost', message: 'Microphone disconnected.' }));
+
+    expect(description()).toHaveValue('Frozen goblin');
+    expect(description()).toHaveFocus();
+  });
+
   it('keeps Escape working while the report is sending and focuses Retry on rejection', async () => {
     let rejectReport: (error: Error) => void = () => {};
     const fileBug = vi.fn(

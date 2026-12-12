@@ -212,6 +212,9 @@
   -webkit-backdrop-filter: var(--ogm-component-orb-blur);
   backdrop-filter: var(--ogm-component-orb-blur);
 }
+.ogm-glass-orb.ogm-orb-over-artwork {
+  --ogm-component-orb-fill: color-mix(in srgb, var(--night-3) 85%, transparent);
+}
 .ogm-glass-orb.ogm-size-sm {
   width: var(--ogm-orb-sm);
   height: var(--ogm-orb-sm);
