@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import {
   UI_LIBRARY_MAX_BYTES,
   UI_LIBRARY_MAX_FILE_BYTES,
@@ -8,6 +8,22 @@ import {
 } from '@ogm/contracts';
 
 const SAFE_NAME = /^(?!\.)[^/\\?#%\p{Cc}]+$/u;
+
+export function containsPath(parent: string, child: string): boolean {
+  const location = relative(parent, child);
+  return location !== '..' && !location.startsWith(`..${sep}`) && !isAbsolute(location);
+}
+
+function fitsUploadArchive(path: string): boolean {
+  // The uploaders archive from `.` with ustar's 100-byte name and 155-byte prefix fields.
+  const name = `./${path}`;
+  if (Buffer.byteLength(name) <= 100) return true;
+  for (let split = name.indexOf('/'); split !== -1 && split < name.length - 1; split = name.indexOf('/', split + 1)) {
+    if (Buffer.byteLength(name.slice(0, split)) > 155) return false;
+    if (Buffer.byteLength(name.slice(split + 1)) <= 100) return true;
+  }
+  return false;
+}
 
 /** Resolve the declared gallery before Vite copies its public directory. */
 export function uiLibrarySource(gameRoot: string, foldedDesignDir: string): string | undefined {
@@ -35,7 +51,7 @@ export function uiLibrarySource(gameRoot: string, foldedDesignDir: string): stri
     parts.some((part) => !SAFE_NAME.test(part) || part.trim() === '') ||
     !parts.at(-1)!.endsWith('.html') ||
     directory === designDir ||
-    directory === foldedDesignDir
+    containsPath(directory, foldedDesignDir)
   ) {
     throw new Error('design/ui-library.json: gallery must be an HTML file in a dedicated game subdirectory');
   }
@@ -79,6 +95,8 @@ export function uiLibraryArtifacts(
         throw new Error(`design/ui-library.json: unsafe gallery filename: ${entry.name}`);
       const file = join(dir, entry.name);
       const name = `${prefix}/${entry.name}`;
+      if (!fitsUploadArchive(entry.isDirectory() ? `${name}/` : name))
+        throw new Error(`design/ui-library.json: gallery path cannot fit in the upload archive: ${name}`);
       if (entry.isDirectory()) collect(file, name);
       else if (entry.isFile()) {
         const size = lstatSync(file).size;

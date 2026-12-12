@@ -10,11 +10,12 @@ import { gm, tempDir } from './helpers.js';
 
 describe('gm preview', () => {
   const cases = [
-    ['scoped', true],
-    ['daemon', true],
-    ['daemon', false],
+    ['scoped', true, true],
+    ['daemon', true, true],
+    ['daemon', false, false],
+    ['daemon', false, true],
   ] as const;
-  it.each(cases)('uploads with %s credentials (gallery: %s)', async (credential, gallery) => {
+  it.each(cases)('uploads with %s credentials (gallery: %s, proof: %s)', async (credential, gallery, proof) => {
     const root = tempDir('gm-preview-');
     const game = join(root, 'games', 'blobs');
     const bin = join(root, 'bin');
@@ -40,7 +41,7 @@ describe('gm preview', () => {
     writeFileSync(
       join(bin, 'pnpm'),
       `#!/bin/sh\nset -eu\ntest -z "\${OGM_HOOK_SECRET_FILE:-}"\nmkdir -p dist/design\ncp current.txt dist/index.html\necho '${gallery ? '{"uiLibrary":"ui-library/index.html"}' : '{}'}' > dist/manifest.json\necho '{"folded":true}' > dist/design/design.json\necho '{}' > dist/credits.json\n${
-        gallery ? 'mkdir -p dist/ui-library\ncp assets.lock.json dist/ui-library/.ogm-assets.lock.json\n' : ''
+        proof ? 'mkdir -p dist/ui-library\ncp assets.lock.json dist/ui-library/.ogm-assets.lock.json\n' : ''
       }`,
     );
     chmodSync(join(bin, 'pnpm'), 0o755);

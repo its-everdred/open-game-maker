@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { UI_LIBRARY_LOCK_FILE } from '@ogm/contracts';
+import { UI_LIBRARY_LOCK_FILE, uiLibraryPathSchema } from '@ogm/contracts';
 
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
@@ -121,7 +121,12 @@ export const command: GmCommand = {
       }
       const assetLock = join(game, 'assets.lock.json');
       if (existsSync(join(stage, UI_LIBRARY_LOCK_FILE)) && existsSync(assetLock)) {
-        cpSync(assetLock, join(stage, 'assets.lock.json'));
+        const manifest = JSON.parse(readFileSync(join(stage, 'manifest.json'), 'utf8')) as {
+          uiLibrary?: unknown;
+        } | null;
+        if (uiLibraryPathSchema.safeParse(manifest?.uiLibrary).success) {
+          cpSync(assetLock, join(stage, 'assets.lock.json'));
+        }
       }
       const archive = join(scratch, 'build.tgz');
       const tar = spawnSync('tar', ['--format=ustar', '-czf', archive, '-C', stage, '.'], { encoding: 'utf8' });

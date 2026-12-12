@@ -419,6 +419,33 @@ describe('published game UI library', () => {
     expect(existsSync(join(input.root, 'dist/gallery/index.html'))).toBe(false);
   });
 
+  it('removes a stale generated gallery when Vite preserves the output directory', async () => {
+    const input = game();
+    const gallery = join(input.design, 'ui');
+    mkdirSync(gallery);
+    pointer(input.design, 'design/ui/index.html');
+    writeFileSync(join(gallery, 'index.html'), 'gallery');
+    writeFileSync(join(input.root, 'index.html'), '<!doctype html><title>fixture</title>');
+    const rebuild = () =>
+      viteBuild({
+        root: input.root,
+        configFile: false,
+        logLevel: 'silent',
+        build: { emptyOutDir: false },
+        plugins: [gmBuildArtifacts({ manifest: input.manifest, designDir: input.design })],
+      });
+
+    await rebuild();
+    expect(existsSync(join(input.root, 'dist/ui-library/index.html'))).toBe(true);
+    writeFileSync(join(input.root, 'dist/retained.txt'), 'other build output');
+    writeFileSync(join(gallery, 'unverified.png'), Buffer.from([1, 2, 3]));
+
+    await rebuild();
+    expect(JSON.parse(readFileSync(join(input.root, 'dist/manifest.json'), 'utf8')).uiLibrary).toBeUndefined();
+    expect(existsSync(join(input.root, 'dist/ui-library'))).toBe(false);
+    expect(existsSync(join(input.root, 'dist/retained.txt'))).toBe(true);
+  });
+
   it('rejects generated game assets anywhere in the reserved gallery directory', () => {
     const input = game();
     mkdirSync(join(input.design, 'ui'));
@@ -477,6 +504,37 @@ describe('published game UI library', () => {
       assetsLockFile: join(input.root, 'assets.lock.json'),
     });
     expect(() => plugin.generateBundle.call({ emitFile: () => '' })).toThrow(/dedicated game subdirectory/i);
+  });
+
+  it('keeps folded design documents out of an enclosing gallery directory', () => {
+    const input = game();
+    const documents = join(input.design, 'ui', 'documents');
+    mkdirSync(documents, { recursive: true });
+    writeFileSync(join(documents, 'level.json'), readFileSync(join(input.design, 'level.json')));
+    pointer(input.design, 'design/ui/index.html');
+    writeFileSync(join(input.design, 'ui', 'index.html'), 'gallery');
+    const plugin = gmBuildArtifacts({
+      manifest: input.manifest,
+      designDir: documents,
+      assetsLockFile: join(input.root, 'assets.lock.json'),
+    });
+
+    expect(() => plugin.generateBundle.call({ emitFile: () => '' })).toThrow('dedicated game subdirectory');
+  });
+
+  it('checks the upload archive filename limit in UTF-8 bytes', () => {
+    const input = game();
+    const gallery = join(input.design, 'ui');
+    mkdirSync(gallery);
+    const accepted = `${'é'.repeat(47)}x.html`;
+    pointer(input.design, `design/ui/${accepted}`);
+    writeFileSync(join(gallery, accepted), 'gallery');
+    expect(build(input).has(`ui-library/${accepted}`)).toBe(true);
+
+    const tooLong = `${'é'.repeat(48)}.html`;
+    writeFileSync(join(gallery, tooLong), 'another gallery file');
+
+    expect(() => build(input)).toThrow('gallery path cannot fit in the upload archive');
   });
 
   it('reserves compressed gallery sidecars for the artifact host even when the bytes are registered', () => {

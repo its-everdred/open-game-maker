@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { sceneryToDesign } from '../scenery/design.js';
 import { paintedSceneryControls } from '../scenery/painted-controls.js';
 import { assertNoGameMenu, type BundleFile } from './shell-menu.js';
-import { uiLibraryArtifacts, uiLibrarySource } from './ui-library.js';
+import { containsPath, uiLibraryArtifacts, uiLibrarySource } from './ui-library.js';
 
 import {
   AssetsLockSchema,
@@ -182,13 +182,9 @@ function uiLibraryGameRoot(designDir: string): string {
 
 function assertGalleryOutsidePublic(sourceDirectory: string, publicDir: string | false | undefined): void {
   if (!publicDir || !existsSync(publicDir)) return;
-  const contains = (parent: string, child: string) => {
-    const location = relative(parent, child);
-    return location === '' || (location !== '..' && !location.startsWith(`..${sep}`) && !isAbsolute(location));
-  };
   const publicRoot = realpathSync(publicDir);
   const galleryRoot = realpathSync(sourceDirectory);
-  if (contains(publicRoot, galleryRoot) || contains(galleryRoot, publicRoot))
+  if (containsPath(publicRoot, galleryRoot) || containsPath(galleryRoot, publicRoot))
     throw new Error('design/ui-library.json: gallery must be outside the Vite public directory');
   if (existsSync(join(publicDir, 'ui-library')))
     throw new Error('design/ui-library.json: public/ui-library conflicts with the gallery output');
@@ -229,10 +225,16 @@ export function gmBuildArtifacts(options: {
         if (source) assertGalleryOutsidePublic(dirname(source), publicDir);
       }
     },
-    generateBundle(this: EmitContext, _output?: unknown, bundle: Record<string, BundleFile> = {}) {
+    generateBundle(
+      this: EmitContext,
+      output?: { dir?: string },
+      bundle: Record<string, BundleFile> = {},
+      isWrite = false,
+    ) {
       assertNoGameMenu(options.manifest, bundle);
       const lockFile = options.assetsLockFile ?? join(gameRoot, 'assets.lock.json');
       let library = uiLibraryArtifacts(galleryRoot, foldedDesignDir);
+      const gallerySource = library?.sourceDirectory;
       let libraryLock: string | undefined;
       if (library) assertGalleryOutsidePublic(library.sourceDirectory, publicDir);
       if (library && Object.keys(bundle).some((name) => name === 'ui-library' || name.startsWith('ui-library/'))) {
@@ -334,6 +336,18 @@ export function gmBuildArtifacts(options: {
         }
       }
       const credits = regenerateCredits(lockFile, options.creditsFile ?? join(gameRoot, 'CREDITS.md'), gameRoot);
+      // Vite may be configured to preserve output files. Replace only our previous generated gallery.
+      if (isWrite && output?.dir && (!publicDir || !existsSync(join(publicDir, 'ui-library')))) {
+        const previous = join(output.dir, 'ui-library');
+        if (
+          lstatSync(previous, { throwIfNoEntry: false })?.isDirectory() &&
+          lstatSync(join(output.dir, UI_LIBRARY_LOCK_FILE), { throwIfNoEntry: false })?.isFile()
+        ) {
+          if (gallerySource && containsPath(realpathSync(previous), realpathSync(gallerySource)))
+            throw new Error('design/ui-library.json: gallery source is inside the gallery output directory');
+          rmSync(previous, { force: true, recursive: true });
+        }
+      }
       for (const file of library?.files ?? []) this.emitFile({ type: 'asset', ...file });
       if (libraryLock) this.emitFile({ type: 'asset', fileName: UI_LIBRARY_LOCK_FILE, source: libraryLock });
       this.emitFile({ type: 'asset', fileName: MANIFEST_FILE, source: `${JSON.stringify(manifest, null, 2)}\n` });
