@@ -138,6 +138,11 @@ export function ingestDeviceRecords(deps: AppDeps, input: IngestRequest): Ingest
       `SELECT content_sha256 FROM device_record_receipts WHERE device_id = ? AND client_seq = ?
        UNION ALL SELECT content_sha256 FROM game_scores WHERE device_id = ? AND client_seq = ? LIMIT 1`,
     );
+    // Older saves contain a payload digest only. A browser's idempotency identity is scoped to its account.
+    const legacySave = sqlite.prepare<[string, number, string, string, number, string]>(
+      `SELECT 1 FROM save_imports WHERE device_id = ? AND client_seq = ? AND user_id = ?
+       UNION ALL SELECT 1 FROM save_revisions WHERE device_id = ? AND client_seq = ? AND user_id = ? LIMIT 1`,
+    );
     const writeReceipt = sqlite.prepare(
       'INSERT INTO device_record_receipts (device_id, client_seq, content_sha256) VALUES (?, ?, ?)',
     );
@@ -203,6 +208,11 @@ export function ingestDeviceRecords(deps: AppDeps, input: IngestRequest): Ingest
       if (persisted) {
         results[position] =
           persisted.content_sha256 === digest ? { id: record.id, status: 'duplicate' } : reused(record);
+        continue;
+      }
+      const saveOwner = profiles.get(record.profile) ?? accountUserId;
+      if (legacySave.get(device.id, record.seq, saveOwner, device.id, record.seq, saveOwner)) {
+        results[position] = reused(record);
         continue;
       }
       const pending = eligible.get(record.seq);

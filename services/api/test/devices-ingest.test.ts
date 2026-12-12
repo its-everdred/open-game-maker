@@ -1,4 +1,4 @@
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 import { chainHash } from '@gm/device-sync/device';
 import { DeviceSyncResponseSchema, parseDeviceRecord, type SyncHeader } from '@ogm/contracts/scores';
@@ -8,8 +8,8 @@ import { expect, it } from 'vitest';
 
 import { ingestDeviceRecords } from '../src/devices/ingest.js';
 import { acquirePlayLease } from '../src/saves/lease.js';
-import { getSaveRevision, SaveNotFound } from '../src/saves/store.js';
-import { deviceSyncFixture, otherGame, syncAt } from './device-sync-fixture.js';
+import { getSaveRevision, putSaveRevision, SaveNotFound } from '../src/saves/store.js';
+import { deviceSyncFixture, other, otherGame, syncAt } from './device-sync-fixture.js';
 import { ids } from './release-fixtures.js';
 
 function fixture() {
@@ -80,6 +80,57 @@ it('acknowledges the identical save after pruning, and rejects changed or cross-
   expect(db.select().from(schema.deviceRecordReceipts).all()).toHaveLength(6);
   expect(db.select().from(schema.saveImports).all()).toEqual([]);
   expect(getSaveRevision(sqlite, ids.user, ids.game, 'auto').revision).toBe(6);
+});
+
+it('reserves attributable legacy saves without using another account’s idempotency key', () => {
+  const { deps, device, ingest, save, score } = fixture();
+  const payload = gzipSync(JSON.stringify({ saveSchemaVersion: 1, data: { level: 9 } }));
+  const legacy = (userId: string, gameId: string, clientSeq: number) => {
+    acquirePlayLease(deps.sqlite, { userId, gameId, deviceId: device.id, tabId: device.id }, { now: syncAt });
+    putSaveRevision(deps.sqlite, {
+      userId,
+      gameId,
+      clientSeq,
+      slotId: 'auto',
+      ifMatch: 0,
+      branchId: ids.main,
+      buildId: ids.build,
+      deviceId: device.id,
+      payload,
+      reason: 'pause',
+      saveSchemaVersion: 1,
+      now: syncAt,
+    });
+  };
+  legacy(ids.user, ids.game, 7);
+  legacy(other.userId, otherGame, 8);
+  deps.db
+    .insert(schema.saveImports)
+    .values({
+      id: 'legacy-import',
+      userId: ids.user,
+      gameId: ids.game,
+      slotId: 'auto',
+      deviceId: device.id,
+      clientSeq: 9,
+      baseRevision: 0,
+      headRevisionAtImport: 1,
+      saveSchemaVersion: 1,
+      buildId: ids.build,
+      payload,
+      sha256: 'a'.repeat(64),
+      reason: 'stale_base',
+      createdAt: syncAt.toISOString(),
+    })
+    .run();
+
+  expect(ingest([score(7), score(8), save(9, 0, { slot: '1' })]).results).toMatchObject([
+    { status: 'rejected', reason: 'seq_reused' },
+    { status: 'accepted' },
+    { status: 'rejected', reason: 'seq_reused' },
+  ]);
+  expect(deps.db.select().from(schema.deviceRecordReceipts).all()).toMatchObject([{ clientSeq: 8 }]);
+  expect(getSaveRevision(deps.sqlite, ids.user, ids.game, 'auto').revision).toBe(1);
 });
 
 it('retains stale saves as conflicts and preserves the live web head and its existing lease', () => {
