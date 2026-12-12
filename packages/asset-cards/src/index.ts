@@ -1,7 +1,7 @@
 export type { CardIndex, IndexError, ResolvedCard, Rights, SearchQuery } from './types.js';
 export { catalogAudioSourceHash, catalogTaxonomy } from './catalog-taxonomy.js';
 export { cardTaxonomy } from './taxonomy-card.js';
-export { generateWaveform, isWaveformPeaks, WAVEFORM_BUCKETS } from './waveform.js';
+export { generateIntakeWaveform, generateWaveform, isWaveformPeaks, WAVEFORM_BUCKETS } from './waveform.js';
 export { catalogTaxonomyTree, type CatalogTaxonomyOptions } from './catalog-taxonomy-tree.js';
 export { TAXONOMY, classifyTaxonomy, taxonomyTree, taxonomyTreeBuilder } from './taxonomy.js';
 export type { TaxonomyAssignment, TaxonomyEvidence, TaxonomyFilter, TaxonomyNode } from './taxonomy.js';

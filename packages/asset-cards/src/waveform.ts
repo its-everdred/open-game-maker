@@ -1,4 +1,5 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 
@@ -57,6 +58,10 @@ export async function generateWaveform(path: string): Promise<number[]> {
     ],
     { encoding: 'buffer', timeout: 30_000, maxBuffer: (MAX_SECONDS + 1) * SAMPLE_RATE * 8 },
   );
+  return peaksFromPcm(stdout);
+}
+
+function peaksFromPcm(stdout: Buffer): number[] {
   const frames = Math.floor(stdout.length / 8);
   if (!frames) return [];
   const peaks = Array<number>(WAVEFORM_BUCKETS).fill(0);
@@ -68,4 +73,74 @@ export async function generateWaveform(path: string): Promise<number[]> {
     }
   }
   return peaks.map((value) => Math.round(value * 1000) / 1000);
+}
+
+/** Decode intake audio from a bounded stream without letting media open additional local files. */
+export async function generateIntakeWaveform(path: string): Promise<number[]> {
+  const info = await stat(path);
+  if (!info.isFile() || info.size > MAX_BYTES) return [];
+  const maxOutput = (MAX_SECONDS + 1) * SAMPLE_RATE * 8;
+  const pcm = await new Promise<Buffer>((resolve, reject) => {
+    const child = spawn(
+      'ffmpeg',
+      [
+        '-nostdin',
+        '-v',
+        'error',
+        '-protocol_whitelist',
+        'pipe',
+        '-format_whitelist',
+        'wav,mp3,ogg,flac,mov,aiff',
+        '-i',
+        'pipe:0',
+        '-t',
+        String(MAX_SECONDS + 1),
+        '-vn',
+        '-ac',
+        '2',
+        '-ar',
+        String(SAMPLE_RATE),
+        '-f',
+        'f32le',
+        'pipe:1',
+      ],
+      { stdio: ['pipe', 'pipe', 'ignore'] },
+    );
+    const input = createReadStream(path);
+    const chunks: Buffer[] = [];
+    let bytes = 0;
+    let finished = false;
+    const fail = (error: Error) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timeout);
+      input.destroy();
+      child.kill('SIGKILL');
+      reject(error);
+    };
+    const timeout = setTimeout(() => fail(new Error('Audio decoder timed out')), 30_000);
+    input.once('error', fail);
+    child.once('error', fail);
+    child.stdout.once('error', fail);
+    child.stdin.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code === 'EPIPE') input.destroy();
+      else fail(error);
+    });
+    child.stdout.on('data', (chunk: Buffer) => {
+      bytes += chunk.length;
+      if (bytes > maxOutput) fail(new Error('Audio decoder output exceeded its limit'));
+      else chunks.push(chunk);
+    });
+    child.once('close', (code) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timeout);
+      input.destroy();
+      if (code !== 0) reject(new Error('Audio decoder could not read the input'));
+      else resolve(Buffer.concat(chunks, bytes));
+    });
+    input.pipe(child.stdin);
+  });
+  if (Math.floor(pcm.length / 8) > MAX_SECONDS * SAMPLE_RATE) return [];
+  return peaksFromPcm(pcm);
 }

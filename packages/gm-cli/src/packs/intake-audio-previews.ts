@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdir, realpath, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 
-import { generateWaveform, isWaveformPeaks } from '@ogm/asset-cards';
+import { generateIntakeWaveform, isWaveformPeaks } from '@ogm/asset-cards';
 import type { AssetCard } from '@ogm/contracts';
 import sharp from 'sharp';
 
@@ -80,7 +80,7 @@ export async function prepareAudioPreviews(
     top?: 'packs' | 'inspiration';
   } = {},
 ): Promise<void> {
-  const { generate = generateWaveform, canDecode = () => true, top = 'packs' } = options;
+  const { generate = generateIntakeWaveform, canDecode = () => true, top = 'packs' } = options;
   for (const card of cards) {
     if (card.kind !== 'audio') continue;
     const primary = card.source?.files.find((file) => file.role === 'primary');

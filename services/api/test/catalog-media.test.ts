@@ -12,13 +12,14 @@ import {
   buildIndex,
   catalogMedia,
   writeIndex,
+  type CatalogIndex,
 } from '@ogm/asset-cards';
 import { PRIVATE_CATALOGUE_TILE_MARKER } from '@ogm/contracts';
 import { afterEach, expect, it } from 'vitest';
 
 import { createApp } from '../src/app/app.js';
 import { catalogRoutes, prefix } from '../src/catalog/routes.js';
-import { safeMediaFile } from '../src/catalog/media.js';
+import { resolveCatalogMediaFile, safeMediaFile } from '../src/catalog/media.js';
 import { asUser, installUsers, makeDeps } from './helpers.js';
 
 const fixture = fileURLToPath(new URL('../../../packages/asset-cards/test/fixtures/library', import.meta.url));
@@ -37,6 +38,31 @@ function npy(descr: string, shape: number[], bytes: Buffer): Buffer {
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
+
+it('does not expose an inspiration preview with reference-only rights', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-inspiration-rights-'));
+  roots.push(root);
+  const source = join(root, 'inspiration/sample/1/extracted/map.png');
+  const preview = join(root, 'private/previews/sample.png');
+  mkdirSync(dirname(source), { recursive: true });
+  mkdirSync(dirname(preview), { recursive: true });
+  writeFileSync(source, 'source');
+  writeFileSync(preview, 'preview');
+  const id = 't1:sample/map@1';
+  const catalog = {
+    recovered: new Map([
+      [
+        id,
+        {
+          rights: { uses: ['derive-layout', 'vision-input'] },
+          sourcePath: 'inspiration/sample/1/extracted/map.png',
+          previews: { thumb: 'private/previews/sample.png' },
+        },
+      ],
+    ]),
+  } as unknown as CatalogIndex;
+  expect(await resolveCatalogMediaFile(root, catalog, id, 'thumb')).toBeUndefined();
+}, 60_000);
 
 it('serves only indexed media to signed-in users with byte ranges', async () => {
   const root = mkdtempSync(join(tmpdir(), 'catalog-media-'));

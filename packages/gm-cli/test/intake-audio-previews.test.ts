@@ -1,11 +1,44 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import type { AssetCard } from '@ogm/contracts';
 import { expect, it, vi } from 'vitest';
 import { prepareAudioPreviews } from '../src/packs/intake-audio-previews.js';
+import { generateIntakeWaveform } from '../../asset-cards/src/waveform.js';
+
+const ffmpegAvailable = (() => {
+  try {
+    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+it.skipIf(!ffmpegAvailable)(
+  'decodes supported audio without opening nested local resources (requires ffmpeg)',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'audio-intake-restricted-'));
+    try {
+      const fixture = fileURLToPath(
+        new URL('../../../services/api/test/fixtures/waveform-sample.wav', import.meta.url),
+      );
+      const audio = join(root, 'sample.wav');
+      await copyFile(fixture, audio);
+      expect(await generateIntakeWaveform(audio)).toHaveLength(200);
+      const manifest = join(root, 'input.wav');
+      await writeFile(manifest, "ffconcat version 1.0\nfile 'sample.wav'\n");
+      expect(await generateIntakeWaveform(manifest).catch(() => [])).toEqual([]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  60_000,
+);
 
 it('generates a local waveform and fallback cover by asset ID during intake', async () => {
   const root = await mkdtemp(join(tmpdir(), 'audio-intake-'));
