@@ -58,6 +58,7 @@ test('published scores survive a reload and an offline submit syncs on reconnect
       const apiOrigin = api.origin;
       await context.route(`${webOrigin}/api/**`, async (route) => {
         const url = new URL(route.request().url());
+        if (url.pathname === '/api/v1/notifications/stream') return route.fulfill({ status: 204 });
         await route.fulfill({
           response: await route.fetch({
             url: `${apiOrigin}${url.pathname}${url.search}`,
