@@ -19,6 +19,8 @@ export interface ExternalGameContext {
   renderedFrame(): void;
   /** Report genuine download or initialization progress while startup is still in flight. */
   progress(value: Extract<GameToHost, { t: 'load.progress' }>['payload']): void;
+  /** Report a terminal engine failure after the adapter has finished starting. */
+  fail?(error: Error): void;
   /** Attach the canvas if the game creates it during startup. */
   attachCanvas(canvas: HTMLCanvasElement): void;
   /** Check this after asynchronous startup before advancing the simulation. */
@@ -389,8 +391,7 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
   };
   const reportFailure = (error: unknown) => {
     if (!disposed) {
-      const send = runtime.send as (type: string, payload: unknown) => void;
-      send('error', { code: 'runtime_failed', message: String(error).slice(0, 500) });
+      runtime.send('error', { code: 'runtime_failed', message: String(error).slice(0, 500) });
       try {
         runtime.dispose();
       } catch {
@@ -418,6 +419,7 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
       signal: abort.signal,
       attachCanvas,
       isPaused: () => paused || restoring,
+      fail: reportFailure,
       ...(storage ? { storage } : {}),
       firstFrame() {
         frameObserved = true;
