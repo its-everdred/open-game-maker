@@ -162,7 +162,8 @@ export function writeCatalogSnapshot(root: string, catalogue: CatalogIndex, inde
         kinds: kinds && [...kinds],
         allowedKinds: allowedKinds && [...allowedKinds],
         set: state.generatedSets.get(asset),
-        toolStyles: state.toolStyles.get(asset),
+        toolStyles:
+          asset.kind === 'tool' && asset.cardType !== 'collection' ? (state.toolStyles.get(asset) ?? null) : undefined,
         rank: rank && {
           ...rank,
           names: [...rank.names],
@@ -237,14 +238,19 @@ async function openSnapshot(
     );
     if (meta.version === SNAPSHOT_VERSION) {
       const built = Number(meta.built);
+      // Rebuild old tool rows asynchronously, without making the first search wait for a full library scan.
+      const oldTools = db
+        .prepare("SELECT 1 FROM rows WHERE kind = 'tool' AND json_type(lean, '$.state.toolStyles') IS NULL LIMIT 1")
+        .get();
       const inputsUnchanged = (JSON.parse(meta.deps!) as Dep[]).every((dep) => {
         const now = stamp(root, dep[0]);
         return now[1] === dep[1] && now[2] === dep[2];
       });
       // Listing and stat'ing every card file took about a minute on the 244k-card library (#1896).
       const stamped = inputsUnchanged ? await indexStampsCurrent(root) : false;
-      if (stamped) return { db, meta, fresh: true, verify: true };
-      const fresh = stamped === undefined && unchangedCards(root, JSON.parse(meta.inputs!) as string[], built);
+      if (stamped) return { db, meta, fresh: !oldTools, verify: true };
+      const fresh =
+        !oldTools && stamped === undefined && unchangedCards(root, JSON.parse(meta.inputs!) as string[], built);
       return { db, meta, fresh, verify: false };
     }
   } catch {
@@ -375,7 +381,10 @@ function searchSnapshot(
       asset = Object.fromEntries(keys.map((key) => [key, key in rest ? rest[key] : lean[key]])) as CatalogAsset;
     }
     const card = fullCard.get(asset.id) as { data: string } | undefined;
-    return { asset, card: card ? (JSON.parse(card.data) as ResolvedCard) : cardById(root, shell, asset.id) };
+    const resolved = card ? (JSON.parse(card.data) as ResolvedCard) : cardById(root, shell, asset.id);
+    const styles = state.toolStyles.get(hit) ?? resolved?.tool?.styles;
+    if (asset.kind === 'tool' && styles?.length && !asset.toolStyles) asset = { ...asset, toolStyles: [...styles] };
+    return { asset, card: resolved };
   });
 }
 

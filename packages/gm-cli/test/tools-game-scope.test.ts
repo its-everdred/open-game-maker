@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -9,6 +9,8 @@ import { gm, library, tempDir } from './helpers.js';
 const TOOL = 't1:ogm-tools/xprite-phase@1';
 const OTHER_TOOL = 't1:ogm-tools/other-snow@1';
 const UNCONFIRMED = 't1:ogm-tools/unconfirmed-snow@1';
+const UNSPECIFIED_STYLE = 't1:ogm-tools/unspecified-style@1';
+const ANY_STYLE = 't1:ogm-tools/any-style@1';
 
 async function setup() {
   const root = tempDir();
@@ -96,6 +98,39 @@ async function setup() {
     { cwd: root, env },
   );
   expect(unconfirmed.code, unconfirmed.err.join('\n')).toBe(0);
+  for (const [slug, style] of [
+    ['unspecified-style', []],
+    ['any-style', ['--style', 'any']],
+  ] as const) {
+    const result = await gm(
+      [
+        'tools',
+        'add',
+        `https://github.com/example/${slug}`,
+        '--offline',
+        '--description',
+        'A style-neutral snow tool.',
+        '--capability',
+        'weather.snow',
+        '--runtime',
+        'browser',
+        '--license',
+        'MIT',
+        '--confirmed-by',
+        'kevin',
+        ...style,
+      ],
+      { cwd: root, env },
+    );
+    expect(result.code, result.err.join('\n')).toBe(0);
+  }
+  // Imported cards can declare several tool styles while keeping one scalar catalogue family.
+  const otherPath = join(assets, 'packs', 'ogm-tools', 'cards', 'other-snow.card.json');
+  const imported = JSON.parse(readFileSync(otherPath, 'utf8'));
+  imported.tool.styles = ['pixel-art', 'flat-cartoon'];
+  writeFileSync(otherPath, JSON.stringify(imported));
+  const indexed = await gm(['packs', 'index'], { cwd: root, env });
+  expect(indexed.code, indexed.err.join('\n')).toBe(0);
   return { root, game, env };
 }
 
@@ -116,13 +151,30 @@ describe('tool discovery inside a game', () => {
       const matching = await gm(['assets', 'search', 'snow', flag, 'flat-cartoon'], { cwd: root, env });
       expect(matching.code, matching.err.join('\n')).toBe(0);
       expect(matching.out.join('\n')).toContain(TOOL);
+      expect(matching.out.join('\n')).not.toContain(UNSPECIFIED_STYLE);
+      expect(matching.out.join('\n')).not.toContain(ANY_STYLE);
       const other = await gm(['assets', 'search', 'snow', flag, 'chunky-low-poly'], { cwd: root, env });
       expect(other.code, other.err.join('\n')).toBe(0);
       expect(other.out.join('\n')).not.toContain(TOOL);
+      const any = await gm(['assets', 'search', 'snow', flag, 'any'], { cwd: root, env });
+      expect(any.code, any.err.join('\n')).toBe(0);
+      expect(any.out.join('\n')).toContain(UNSPECIFIED_STYLE);
+      expect(any.out.join('\n')).toContain(ANY_STYLE);
+      expect(any.out.join('\n')).toContain(TOOL);
     }
     const specialist = await gm(['assets', 'search', 'snow', '--kind', 'tool/library'], { cwd: game, env });
     expect(specialist.out.join('\n')).toContain(TOOL);
     expect([...specialist.out, ...specialist.err].join('\n')).not.toContain(UNCONFIRMED);
+    writeFileSync(join(game, 'assets.lock.json'), JSON.stringify({ family: 'flat-cartoon', assets: [] }));
+    for (const flags of [[], ['--kind', 'tool/library']]) {
+      const result = await gm(['assets', 'search', 'snow', ...flags], { cwd: game, env });
+      expect(result.code, result.err.join('\n')).toBe(0);
+      expect(result.out.join('\n')).toContain(OTHER_TOOL);
+    }
+    writeFileSync(
+      join(game, 'assets.lock.json'),
+      JSON.stringify({ family: 'pixel-art', assets: [{ id: 't1:kenney-pixel-platformer/tiles@1.0' }] }),
+    );
     const otherPack = await gm(['assets', 'search', 'snow', '--pack', 'kenney-mini-dungeon'], { cwd: game, env });
     expect(otherPack.code).toBe(0);
     expect(otherPack.out.join('\n')).not.toContain(TOOL);

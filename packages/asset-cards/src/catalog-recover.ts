@@ -230,6 +230,7 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
         rights,
         aiGenerated: (card.generation ?? parent.data.generation)?.method === 'ai',
         style: card.describe?.style_family ?? parent.data.describe?.style_family ?? null,
+        ...(kind === 'tool' && card.tool?.styles?.length ? { toolStyles: [...card.tool.styles] } : {}),
         tags: [],
         previews: catalogMediaRefs(card.id, previews, !!sourcePath && rights.uses.includes('in-game')),
         usedIn: [],
@@ -263,7 +264,7 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
           card.tool?.integration?.npm,
           card.tool?.note,
         ].join(' '),
-        card.kind === 'tool' && card.tool ? (card.tool.styles ?? []) : undefined,
+        card.kind === 'tool' ? (card.tool ? (card.tool.styles ?? []) : null) : undefined,
       );
       catalogue.assets.push(asset);
       catalogue.recovered.set(card.id, {

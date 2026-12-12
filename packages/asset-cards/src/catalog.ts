@@ -71,6 +71,8 @@ export type CatalogAsset = {
   rights: Omit<Rights, 'uses'> & { uses: string[]; attribution: string | null };
   aiGenerated: boolean;
   style: string | null;
+  /** Tool-compatible style families when the card declares them; `style` remains its scalar catalogue family. */
+  toolStyles?: string[];
   /** The card's narrower type (character, prop, building; ui, loop for audio), when it has one. */
   type?: string;
   tags: string[];
@@ -399,6 +401,7 @@ export function toCatalogAsset(
     rights: { ...card.resolved.rights, attribution: (card.rights ?? collection?.rights)?.attribution ?? null },
     aiGenerated: card.generation?.method === 'ai',
     style: card.resolved.style_family ?? null,
+    ...(card.kind === 'tool' && card.tool?.styles?.length ? { toolStyles: [...card.tool.styles] } : {}),
     ...(catalogType(card.kind, card.subkind) ? { type: catalogType(card.kind, card.subkind) } : {}),
     tags: [
       ...new Set([
@@ -531,7 +534,7 @@ export function registerRecoveredSearch(
   kind: string,
   status: ResolvedCard['status'],
   text: string,
-  styles?: readonly string[],
+  styles?: readonly string[] | null,
 ): void {
   searchableStatus.set(asset, statusAllowed(kind, status));
   extraSearchText.set(asset, text);
@@ -699,11 +702,11 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
     const declaredToolStyles = tool ? toolStyles.get(asset) : undefined;
     if (
       styles &&
-      !(declaredToolStyles === null
-        ? false
-        : declaredToolStyles?.length
-          ? styles.some((style) => style !== NO_STYLE && toolFitsFamily(declaredToolStyles, style))
-          : styles.includes(asset.style ?? NO_STYLE))
+      !(
+        declaredToolStyles !== null &&
+        (styles.includes(asset.style ?? NO_STYLE) ||
+          (declaredToolStyles?.length && styles.some((style) => declaredToolStyles.includes(style))))
+      )
     )
       return false;
     if (types && (asset.cardType === 'collection' || !types.includes(asset.type as string))) return false;
@@ -714,8 +717,8 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
     if (tagged && !tagged.has(asset.pack.id)) return false;
     if (query.aiGenerated !== undefined && asset.aiGenerated !== query.aiGenerated) return false;
     if (tool && !toolFitsFamily(declaredToolStyles, query.gameFamily)) return false;
-    if (!inGameLock(query, asset.pack.id, asset.style, generatedSets.get(asset), tool ? 'tool' : undefined))
-      return false;
+    const lockStyle = tool && declaredToolStyles?.length ? 'any' : asset.style;
+    if (!inGameLock(query, asset.pack.id, lockStyle, generatedSets.get(asset), tool ? 'tool' : undefined)) return false;
     return tokensVerified || words.length === 0 || words.every((word) => textOf(asset).includes(` ${word} `));
   };
   if (!candidates) return index.assets.filter((asset) => matches(asset));
@@ -789,7 +792,9 @@ export function searchCatalogPage(
     };
     if (asset.kind) add('kind', asset.kind);
     add('pack', asset.pack.id);
-    add('style', asset.style ?? NO_STYLE);
+    const toolStyle = asset.kind === 'tool' ? toolStyles.get(asset) : undefined;
+    if (toolStyle?.length) for (const style of new Set([...toolStyle, asset.style ?? NO_STYLE])) add('style', style);
+    else if (toolStyle !== null) add('style', asset.style ?? NO_STYLE);
     if (asset.type) add('type', asset.type);
     for (const genre of asset.genres ?? []) add('genre', genre);
     add('license', asset.license);

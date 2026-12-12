@@ -935,7 +935,11 @@ included every pack is. Excludes always win. A pack's artist, styles and sub-pac
 Tool cards can also be discovered when the game selects art packs without selecting the `ogm-tools` collection.
 The game's style family and tool exclusions still apply; a selected art-pack set does not exclude tools that work on
 that set. An explicit selection of tool sub-packs stays narrow, and `--allowed` still requires an allowlisted tool.
-Older catalogue snapshots may hide recovered tool cards in style-filtered searches until `gm packs index` rebuilds them.
+Explicit style and family filters match a tool's declared styles and its scalar catalogue family. An unspecified or
+`any` style is compatible with every game's family; a multi-style tool whose scalar family is `any` also remains under
+`any` for existing filters. Full catalogue API rows expose declared families in `toolStyles` when available.
+Older catalogue snapshots refresh in the background; until refreshed, recovered tool capabilities may be missing and
+cards with unknown styles stay out of style-filtered searches. `gm packs index` can rebuild the snapshot immediately.
 
 ## Reference and vendor game assets
 
