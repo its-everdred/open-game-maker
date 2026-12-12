@@ -114,6 +114,22 @@ function SegmentedDemo({ label, icons = false }: { label: string; icons?: boolea
   );
 }
 
+function BoardPageDemo() {
+  const [value, setValue] = useState('active');
+  return (
+    <GlassSegmented
+      appearance="dots"
+      label="Board columns"
+      value={value}
+      onValueChange={setValue}
+      options={[
+        { value: 'active', ariaLabel: 'Needs you and Working', label: null },
+        { value: 'waiting', ariaLabel: 'Next and Completed', label: null },
+      ]}
+    />
+  );
+}
+
 function OptionDemo() {
   const [picked, setPicked] = useState('rpg');
   return (
@@ -346,13 +362,16 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-pane',
         name: 'GlassPane',
         status: 'preferred',
-        rule: 'Cards, groups and floating panels. strong for text-heavy panels; tint only for a state.',
+        rule: 'Cards, groups and floating panels. Use the card appearance for a clear, glossy card group.',
         importLine: lib('GlassPane'),
         exports: ['GlassPane'],
         material: 'glass',
         demo: () => (
           <Row>
             <GlassPane className="ui-demo-card">Pane</GlassPane>
+            <GlassPane appearance="card" className="ui-demo-card">
+              Card group
+            </GlassPane>
             <GlassPane strong className="ui-demo-card">
               Strong
             </GlassPane>
@@ -514,6 +533,7 @@ export const COLLECTIONS: Collection[] = [
           <div className="ui-demo-stack">
             <SegmentedDemo label="Sections" />
             <SegmentedDemo label="View" icons />
+            <BoardPageDemo />
           </div>
         ),
       },

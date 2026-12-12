@@ -13,6 +13,7 @@ import { isTerminal } from '../../features/build-chat/jobs';
 import { openConversation } from '../../features/build-chat/conversation';
 import { TicketConversation, type ConversationTarget } from '../../features/worker-builds/TicketConversation';
 import { parseTicketLink, ticketLinkTarget } from '../../features/worker-builds/ticket-link';
+import { BuildOrder } from '../../features/worker-builds/BuildOrder';
 import { usePastTickets } from '../../features/worker-builds/usePastTickets';
 import { useWorkers } from '../../features/worker-builds/useWorkers';
 import { useBuildOrder } from '../../features/worker-builds/useBuildOrder';
@@ -32,7 +33,8 @@ export function ActivityScreen() {
   const requestedGame = params.get('game');
   const scope = requestedGame ?? 'all';
   const requestedView = params.get('view');
-  const view = requestedView === 'kanban' || requestedView === 'gantt' ? requestedView : 'list';
+  const view =
+    requestedView === 'kanban' || requestedView === 'gantt' || requestedView === 'build' ? requestedView : 'list';
   const changeParam = (key: 'game' | 'view', value: string) => {
     setParams(
       (current) => {
@@ -47,13 +49,10 @@ export function ActivityScreen() {
   const scopeReady = !jobs.isLoading && !(admin && allGames.isLoading);
   const effectiveScope = scope !== 'all' && scopeReady && !games.some((game) => game.id === scope) ? 'all' : scope;
   const scopedGames = effectiveScope === 'all' ? games : games.filter((game) => game.id === effectiveScope);
+  const scopedGameId = scopedGames.length === 1 ? scopedGames[0]?.id : undefined;
   const desktop = useActivityDesktop();
   const [selection, setSelection] = useState<string>();
-  const build = useBuildOrder(
-    view !== 'gantt' && scopedGames.length === 1 ? scopedGames[0]?.id : undefined,
-    creatorId,
-    undefined,
-  );
+  const build = useBuildOrder(view === 'list' || view === 'kanban' ? scopedGameId : undefined, creatorId, undefined);
   const workers = useWorkers(scopedGames, undefined, creatorId, true);
   const past = usePastTickets(scopedGames, creatorId);
   const [artifactPages, setArtifactPages] = useState(1);
@@ -317,7 +316,7 @@ export function ActivityScreen() {
             <ActivityError key={game.id} text={`${game.title} didn’t load`} onRetry={retry} />
           ))}
           {otherError && <ActivityError text="Some activity is unavailable" onRetry={retry} />}
-          {!loading && !otherError && failedGames.length === 0 && entries.length === 0 && view !== 'gantt' && (
+          {!loading && !otherError && failedGames.length === 0 && entries.length === 0 && view === 'list' && (
             <GlassEmptyState message="Nothing running" icon={<Icon name="check" />} />
           )}
           {view === 'gantt' ? (
@@ -332,8 +331,19 @@ export function ActivityScreen() {
               selection={selection}
               onSelection={setSelection}
             />
+          ) : view === 'build' ? (
+            scopedGameId ? (
+              <BuildOrder key={scopedGameId} gameId={scopedGameId} creatorId={creatorId} />
+            ) : (
+              !loading && (
+                <GlassEmptyState
+                  message={scopedGames.length ? 'Choose a game to view its build order' : 'Build order unavailable'}
+                  icon={<Icon name="activityBuildOrder" />}
+                />
+              )
+            )
           ) : (
-            entries.length > 0 && (
+            (entries.length > 0 || (view === 'kanban' && !loading)) && (
               <ActivityWorkViews
                 entries={entries}
                 title={
@@ -374,6 +384,7 @@ const ACTIVITY_VIEWS = [
   { value: 'list', label: <Icon name="activityList" />, ariaLabel: 'List' },
   { value: 'kanban', label: <Icon name="activityBoard" />, ariaLabel: 'Board' },
   { value: 'gantt', label: <Icon name="activityTimeline" />, ariaLabel: 'Timeline' },
+  { value: 'build', label: <Icon name="activityBuildOrder" />, ariaLabel: 'Build order' },
 ];
 
 const workerStatus = (state: string | undefined) =>

@@ -1,10 +1,11 @@
 import { Link } from 'react-router';
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   GlassButton,
   GlassPane,
   GlassProgress,
   GlassRow,
+  GlassSegmented,
   GlassStatus,
   GlassTag,
   GlassWorkCard,
@@ -74,6 +75,10 @@ const groups = [
   ['next', 'Next'],
   ['closed', 'Done today'],
 ] as const;
+const boardPages = [
+  { value: '0', ariaLabel: 'Needs you and Working', label: null },
+  { value: '1', ariaLabel: 'Next and Completed', label: null },
+];
 
 export function ActivityWorkViews({
   entries,
@@ -92,6 +97,7 @@ export function ActivityWorkViews({
   selection: string | undefined;
   onSelection: (key: string) => void;
 }) {
+  const [pageChoice, setPageChoice] = useState<{ selection: string | undefined; page: number }>();
   const progress = order?.progress.status === 'known' ? order.progress : undefined;
   const working = progress?.by_status?.running ?? entries.filter((entry) => entry.bucket === 'work').length;
   const done = progress?.done ?? entries.filter((entry) => entry.status === 'Done').length;
@@ -111,10 +117,13 @@ export function ActivityWorkViews({
   );
   const selected =
     entries.find((entry) => entry.key === selection) ?? entries.find((entry) => entry.bucket === 'work') ?? entries[0];
+  const selectedGroup = selection ? groups.findIndex(([bucket]) => bucket === selected?.bucket) : -1;
+  const page = pageChoice && pageChoice.selection === selection ? pageChoice.page : selectedGroup >= 2 ? 1 : 0;
+  const visibleGroups = board ? groups.slice(page * 2, page * 2 + 2) : groups;
   return (
     <section className={board ? 'activity-board' : 'activity-list'} aria-label={board ? 'Activity board' : title}>
       {!board && (
-        <GlassPane className="activity-summary">
+        <GlassPane className="activity-summary" appearance="card">
           <div className="activity-summary-heading">
             <h2>{order?.root?.title ?? order?.title ?? title}</h2>
             <span className="activity-number" data-tone="work">
@@ -127,7 +136,7 @@ export function ActivityWorkViews({
           </span>
         </GlassPane>
       )}
-      {groups.map(([bucket, label]) => {
+      {visibleGroups.map(([bucket, label]) => {
         const rows = entries.filter((entry) => entry.bucket === bucket);
         if (!board && rows.length === 0) return null;
         const heading =
@@ -145,31 +154,39 @@ export function ActivityWorkViews({
             <h2 className="activity-caption">
               {heading} <GlassTag size="sm">{rows.length}</GlassTag>
             </h2>
-            {rows.map((entry) => {
-              const active = entry.bucket === 'work' || entry.bucket === 'you';
-              return (
-                <div className="activity-work-item" key={entry.key}>
-                  <GlassWorkCard
-                    compact={!active && !board}
-                    title={entry.title}
-                    detail={board ? entry.gameTitle : (entry.note ?? entry.gameTitle)}
-                    image={entry.image}
-                    variant={board ? 'build-order' : 'activity'}
-                    progress={active ? entry.percent : undefined}
-                    progressTone={entry.bucket === 'you' ? 'you' : 'work'}
-                    status={<ActivityStatus entry={entry} />}
-                    blocked={board && !!entry.ticket && blocked.has(entry.ticket)}
-                    selected={desktop ? selected?.key === entry.key : undefined}
-                    onSelect={desktop ? () => onSelection(entry.key) : (entry.review ?? entry.open)}
-                  />
-                  {!board && <ActivityPlay entry={entry} />}
-                </div>
-              );
-            })}
+            <div className={board ? 'activity-board-cards' : 'activity-group'}>
+              {rows.map((entry) => {
+                const active = entry.bucket === 'work' || entry.bucket === 'you';
+                return (
+                  <div className="activity-work-item" key={entry.key}>
+                    <GlassWorkCard
+                      compact={!active && !board}
+                      title={entry.title}
+                      detail={board ? undefined : (entry.note ?? entry.gameTitle)}
+                      image={entry.image}
+                      variant={board ? 'board' : 'activity'}
+                      progress={active ? entry.percent : undefined}
+                      progressTone={entry.bucket === 'you' ? 'you' : 'work'}
+                      status={board && active && entry.percent != null ? undefined : <ActivityStatus entry={entry} />}
+                      blocked={board && !!entry.ticket && blocked.has(entry.ticket)}
+                      selected={desktop ? selected?.key === entry.key : undefined}
+                      onSelect={desktop ? () => onSelection(entry.key) : (entry.review ?? entry.open)}
+                    />
+                    {!board && <ActivityPlay entry={entry} />}
+                  </div>
+                );
+              })}
+            </div>
           </>
         );
         return board ? (
-          <GlassPane className="activity-board-column" role="region" aria-label={heading} key={bucket}>
+          <GlassPane
+            className="activity-board-column"
+            appearance="card"
+            role="region"
+            aria-label={heading}
+            key={bucket}
+          >
             {content}
           </GlassPane>
         ) : (
@@ -178,6 +195,15 @@ export function ActivityWorkViews({
           </section>
         );
       })}
+      {board && (
+        <GlassSegmented
+          appearance="dots"
+          label="Board columns"
+          value={String(page)}
+          options={boardPages}
+          onValueChange={(value) => setPageChoice({ selection, page: Number(value) })}
+        />
+      )}
       {desktop && selected && <ActivityDetail entry={selected} entries={entries} order={order} />}
     </section>
   );

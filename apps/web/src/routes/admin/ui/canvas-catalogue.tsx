@@ -495,6 +495,7 @@ export const WORK_CARD_ENTRY = entry(
         progress={72}
       />
       <GlassWorkCard variant="timeline" title="Village lighting" image={sampleAssets.village} />
+      <GlassWorkCard variant="board" title="Town hall" image={sampleAssets.village} progress={41} />
     </div>
   ),
 );

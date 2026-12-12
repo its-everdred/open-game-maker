@@ -4,7 +4,7 @@
 .app-chrome:has(.activity-screen) main {
   width: 100%;
 }
-.app-chrome:has(.activity-screen) > :is(.studio-backdrop, .studio-menu-control, #chat-dock-slot:empty) {
+.app-chrome:has(.activity-screen) > :is(.studio-backdrop, #chat-dock-slot:empty) {
   display: none;
 }
 .activity-screen {
@@ -37,6 +37,7 @@
   margin: 0;
   font: 700 calc(26px * var(--ogm-text-scale, 1)) / 40px var(--ogm-font-display);
   letter-spacing: 0.005em;
+  padding-inline-end: var(--ogm-orb-md);
 }
 .activity-toolbar {
   display: flex;
@@ -133,22 +134,24 @@
   font: 600 calc(13px * var(--ogm-text-scale, 1)) / 1.35 var(--ogm-font-body);
 }
 .activity-board {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 10px;
-  overflow-x: auto;
-  padding-bottom: 8px;
-  scrollbar-width: none;
-  scroll-snap-type: x mandatory;
 }
 .activity-board-column {
-  flex: none;
-  width: min(250px, 85vw);
-  padding: 10px;
-  scroll-snap-align: start;
+  padding: 8px;
 }
 .activity-board-column > .activity-caption {
   gap: 8px;
-  padding: 2px 4px 4px;
+  padding: 4px 4px 2px;
+}
+.activity-board-cards {
+  display: grid;
+  gap: 8px;
+}
+.activity-board > .ogm-glass-segmented {
+  grid-column: 1 / -1;
 }
 .activity-error {
   display: flex;
@@ -247,6 +250,9 @@
   display: none;
 }
 @media (min-width: 1000px) {
+  .app-chrome:has(.activity-screen) > .studio-menu-control {
+    display: none;
+  }
   .activity-screen {
     padding: calc(var(--safe-t, 0px) + 28px) max(20px, var(--safe-r, 0px)) max(20px, var(--safe-b, 0px))
       max(28px, var(--safe-l, 0px));
@@ -269,17 +275,17 @@
     width: min(444px, 44vw);
   }
   .activity-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px;
-    align-items: start;
   }
   .activity-board {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(190px, 1fr));
+    gap: 16px;
   }
   .activity-board-column {
-    width: auto;
+    padding: 10px;
+  }
+  .activity-board-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
   .activity-timeline {
     --activity-name-width: 220px;

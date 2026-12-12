@@ -14,7 +14,8 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Count | `.cnt` | 20 px chip after a section label. |
 | Section label | `.cap` | 11 px caps, muted, .09em. |
 | Row | `.row` | 56 px min, radius 18, glass .5. Work rows stack title + % (blue, or orange when waiting on you), 8 px bar, status pill + last step. Review rows are orange-tinted with a 60–72 px thumb and an orange Review pill. Grouped rows (`.grp`) join with 2 px gaps and outer radius 18. |
-| Work card | `GlassWorkCard`, `.wk` | Activity list and board rows use the shared glossy rim. An available screenshot fades from the left beneath the title. Timeline rows use a compact title cell with the same image treatment. |
+| Work card | `GlassWorkCard`, `.wk` | Activity uses the shared card fill and glossy rim. On phones, list thumbnails fade in from the right. Board cards are square and their thumbnails fade down to the title and status. Timeline rows have a compact title cell. |
+| Card group and board column switch | `GlassPane appearance="card"`, `GlassSegmented appearance="dots"` | Groups use the shared card fill and gloss. The board switch selects one pair of status columns at a time. Its buttons name the two statuses for assistive technology. |
 | Timeline span | `GlassTimelineSpan`, `.gt` | A scheduled interval with progress, a selected outline on wide screens, and a hatched blocked state. The chart provides the time axis and the row’s accessible label. Related tickets use compact Glass rows. |
 | Progress bar | `.bar` (`.thin` 6 px) | Track `rgba(15,14,22,.6)`; fill blue (working), orange (waiting), green (done), mineral or gas gradient for resources. |
 | Field | `.field`, `.input` | 52 px, radius 16, dark glass, caps label above. |

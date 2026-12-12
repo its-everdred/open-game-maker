@@ -23,14 +23,18 @@
   mask-image: var(--ogm-component-work-card-image-mask);
 }
 
-.ogm-work-card:is(.ogm-work-card-illustrated, .ogm-work-card-activity, .ogm-work-card-build-order)::before {
+.ogm-work-card:is(.ogm-work-card-illustrated, .ogm-card-surface)::before {
   position: absolute;
   z-index: -1;
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background: var(--ogm-glass-gloss);
+  background: var(--ogm-card-surface-gloss, var(--ogm-glass-gloss));
   content: '';
+}
+
+.ogm-work-card.ogm-card-surface {
+  background: var(--ogm-card-surface-fill);
 }
 
 .ogm-work-card::after {
@@ -139,19 +143,23 @@
 
 .ogm-work-card.ogm-work-card-selected {
   border-color: color-mix(in srgb, var(--ogm-role-working) 60%, transparent);
-  background: color-mix(in srgb, var(--ogm-role-working) 16%, var(--ogm-component-row-fill));
+  background: color-mix(
+    in srgb,
+    var(--ogm-role-working) 16%,
+    var(--ogm-card-surface-fill-hi, var(--ogm-component-row-fill))
+  );
 }
 
 .ogm-work-card.ogm-work-card-selected::after {
   background: var(--ogm-role-working);
 }
 
-.ogm-work-card:is(.ogm-work-card-activity, .ogm-work-card-build-order) {
+.ogm-work-card.ogm-card-surface {
   border-color: transparent;
   text-decoration: none;
 }
 
-.ogm-work-card:is(.ogm-work-card-activity, .ogm-work-card-build-order) .ogm-work-card-copy {
+.ogm-work-card.ogm-card-surface .ogm-work-card-copy {
   gap: 8px;
 }
 
@@ -206,6 +214,101 @@
   height: 8px;
   margin: 0;
   border-radius: var(--ogm-radius-pill);
+}
+
+@media (max-width: 999px) {
+  .ogm-work-card-activity.ogm-work-card-illustrated {
+    --ogm-work-card-image-width: 46%;
+    padding-inline: 14px;
+  }
+
+  .ogm-work-card-activity.ogm-work-card-illustrated .ogm-work-card-media {
+    inset: 0 0 0 auto;
+    --ogm-activity-card-image-mask: linear-gradient(270deg, black 0 34%, rgba(0, 0, 0, 0.5) 66%, transparent 100%);
+    -webkit-mask-image: var(--ogm-activity-card-image-mask);
+    mask-image: var(--ogm-activity-card-image-mask);
+  }
+
+  .ogm-work-card-activity .ogm-work-card-copy {
+    text-align: start;
+  }
+
+  .ogm-work-card-activity.ogm-work-card-illustrated .ogm-work-card-copy {
+    max-width: calc(100% - var(--ogm-work-card-image-width) * 0.62);
+  }
+
+  .ogm-work-card-activity.ogm-work-card-illustrated .ogm-work-card-percent {
+    position: absolute;
+    inset: 50% 16px auto auto;
+    transform: translateY(-50%);
+    font-size: calc(24px * var(--ogm-text-scale, 1));
+  }
+}
+
+.ogm-work-card.ogm-work-card-board {
+  --ogm-work-card-image-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  aspect-ratio: 1;
+  min-height: 0;
+  padding: 10px;
+  border-radius: var(--ogm-radius-md);
+  text-align: center;
+}
+
+.ogm-work-card-board.ogm-work-card-illustrated {
+  justify-content: end;
+}
+
+.ogm-work-card-board .ogm-work-card-media {
+  --ogm-board-image-mask: linear-gradient(180deg, black 0 30%, rgba(0, 0, 0, 0.5) 62%, transparent 92%);
+  -webkit-mask-image: var(--ogm-board-image-mask);
+  mask-image: var(--ogm-board-image-mask);
+}
+
+.ogm-work-card.ogm-work-card-board .ogm-work-card-copy {
+  flex: none;
+  gap: 6px;
+}
+
+.ogm-work-card-board .ogm-work-card-copy:has(.ogm-work-card-progress) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.ogm-work-card-board .ogm-work-card-heading,
+.ogm-work-card-board .ogm-work-card-status-line {
+  grid-column: 1 / -1;
+  justify-content: center;
+}
+
+.ogm-work-card-board .ogm-work-card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font: 600 calc(16px * var(--ogm-text-scale, 1)) / 1.15 var(--ogm-font-display);
+}
+
+.ogm-work-card-board:not(.ogm-work-card-illustrated) .ogm-work-card-title {
+  font-size: calc(18px * var(--ogm-text-scale, 1));
+}
+
+.ogm-work-card-board .ogm-work-card-progress {
+  height: 6px;
+  margin: 0;
+}
+
+.ogm-work-card-board .ogm-work-card-percent {
+  font-size: calc(14px * var(--ogm-text-scale, 1));
+}
+
+.ogm-work-card-board .ogm-work-card-status-line > .ogm-glass-status {
+  max-width: 100%;
+  white-space: normal;
 }
 
 .ogm-work-card-build-order .ogm-work-card-progress {

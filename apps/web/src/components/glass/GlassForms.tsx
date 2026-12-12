@@ -26,7 +26,7 @@ export function GlassSegmented({
   options: readonly Segment[];
   onValueChange(value: string): void;
   disabled?: boolean;
-  appearance?: 'icons' | 'compact';
+  appearance?: 'icons' | 'compact' | 'dots';
 }) {
   return (
     <div className="ogm-glass-segmented" data-appearance={appearance} role="group" aria-label={label}>

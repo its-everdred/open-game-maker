@@ -111,13 +111,15 @@ export function GlassOrb({
 type PaneProps = ComponentPropsWithRef<'div'> & {
   strong?: boolean;
   tint?: 'go' | 'create' | 'warn' | 'info' | 'danger' | 'live';
+  appearance?: 'card';
 };
-export function GlassPane({ strong, tint, className, ...props }: PaneProps) {
+export function GlassPane({ strong, tint, appearance, className, ...props }: PaneProps) {
   return (
     <div
       {...props}
       className={classes(
         'ogm-glass-pane',
+        appearance === 'card' && 'ogm-card-surface',
         strong && 'ogm-strong',
         tint && 'ogm-tint',
         tint && `ogm-tone-${tint}`,

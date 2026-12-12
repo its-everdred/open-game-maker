@@ -256,6 +256,17 @@
   -webkit-backdrop-filter: var(--ogm-glass-blur);
   backdrop-filter: var(--ogm-glass-blur);
 }
+.ogm-card-surface {
+  --ogm-card-surface-fill: var(--card-fill, rgba(14, 13, 20, 0.3));
+  --ogm-card-surface-fill-hi: var(--card-fill-hi, rgba(14, 13, 20, 0.42));
+  --ogm-card-surface-gloss: var(
+    --card-gloss,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02) 45%, rgba(255, 255, 255, 0) 80%)
+  );
+}
+.ogm-glass-pane.ogm-card-surface {
+  background: var(--ogm-card-surface-gloss), var(--ogm-card-surface-fill);
+}
 .ogm-glass-pane::before {
   position: absolute;
   inset: 0;
@@ -1142,6 +1153,7 @@ div.ogm-choice-picture {
 .ogm-glass-select::after,
 .ogm-work-card-illustrated::after,
 .ogm-work-card-activity::after,
+.ogm-work-card-board::after,
 .ogm-work-card-build-order::after {
   position: absolute;
   inset: calc(-1 * var(--ogm-component-rim-width));

@@ -15,7 +15,7 @@ export function BuildOrder({
 }: {
   gameId: string;
   creatorId?: string;
-  onBack: () => void;
+  onBack?: () => void;
   onClose?: () => void;
 }) {
   const [selected, setSelected] = useState<string>();
@@ -60,42 +60,47 @@ export function BuildOrder({
       if (markup && link) link.focus();
       else {
         focusedTicket.current = null;
-        sectionRef.current?.querySelector<HTMLButtonElement>('button[aria-label="Back to activity"]')?.focus();
+        const back = sectionRef.current?.querySelector<HTMLButtonElement>('button[aria-label="Back to activity"]');
+        (back ?? sectionRef.current)?.focus();
       }
     }
   }, [markup]);
   if (!creatorId) return null;
   return (
-    <section className="build-order" aria-label="Build order" ref={sectionRef}>
+    <section className="build-order" aria-label="Build order" ref={sectionRef} tabIndex={onBack ? undefined : -1}>
       <style>{STYLES}</style>
-      <header className="build-order-header">
-        <GlassOrb size="sm" aria-label="Back to activity" onClick={onBack}>
-          <svg
-            viewBox="0 0 24 24"
-            width="18"
-            height="18"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
-        </GlassOrb>
-        <h2>
-          <span className="build-order-title-phone">Build order</span>
-          <span className="build-order-title-desktop">
-            {parsedOrder?.root?.title ?? parsedOrder?.title ?? 'Build order'}
-          </span>
-        </h2>
-        {onClose && (
-          <GlassOrb size="sm" aria-label="Close activity" onClick={onClose}>
-            <Icon name="close" />
-          </GlassOrb>
-        )}
-      </header>
+      {(onBack || onClose) && (
+        <header className="build-order-header">
+          {onBack && (
+            <GlassOrb size="sm" aria-label="Back to activity" onClick={onBack}>
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M15 5l-7 7 7 7" />
+              </svg>
+            </GlassOrb>
+          )}
+          <h2>
+            <span className="build-order-title-phone">Build order</span>
+            <span className="build-order-title-desktop">
+              {parsedOrder?.root?.title ?? parsedOrder?.title ?? 'Build order'}
+            </span>
+          </h2>
+          {onClose && (
+            <GlassOrb size="sm" aria-label="Close activity" onClick={onClose}>
+              <Icon name="close" />
+            </GlassOrb>
+          )}
+        </header>
+      )}
       {loading && <p>Loading…</p>}
       {error && <p role="alert">Build order unavailable.</p>}
       {!loading && !error && available.length === 0 && <p>Build order unavailable.</p>}

@@ -9,7 +9,7 @@ type Props = {
   detail?: string;
   image?: string | null;
   metrics?: ReactNode;
-  variant?: 'game' | 'activity' | 'build-order' | 'timeline';
+  variant?: 'game' | 'activity' | 'board' | 'build-order' | 'timeline';
   progress?: number | null;
   progressTone?: 'work' | 'you' | 'done';
   compact?: boolean;
@@ -40,8 +40,10 @@ export function GlassWorkCard({
   onSelect,
   disclosure,
 }: Props) {
+  const ticketCard = variant === 'activity' || variant === 'board' || variant === 'build-order';
   const cardClass = [
     'ogm-work-card',
+    ticketCard && 'ogm-card-surface',
     image && 'ogm-work-card-illustrated',
     variant && `ogm-work-card-${variant}`,
     compact && 'ogm-work-card-compact',
@@ -62,9 +64,14 @@ export function GlassWorkCard({
     );
   }
 
-  const task = variant === 'activity' || variant === 'build-order';
   const percent = progress != null && Number.isFinite(progress) ? Math.max(0, Math.min(100, progress)) : null;
-  const progressLabel = task ? `${title} progress` : 'Minerals share';
+  const progressLabel = ticketCard ? `${title} progress` : 'Minerals share';
+  const percentLabel =
+    ticketCard && !compact && percent != null ? (
+      <span className="ogm-work-card-percent" data-tone={progressTone}>
+        {Math.round(percent)}%
+      </span>
+    ) : null;
   const contents = (
     <>
       {cover}
@@ -76,27 +83,24 @@ export function GlassWorkCard({
       <span className="ogm-work-card-copy">
         <span className="ogm-work-card-heading">
           <span className="ogm-work-card-title">{title}</span>
-          {task && !compact && percent != null && (
-            <span className="ogm-work-card-percent" data-tone={progressTone}>
-              {Math.round(percent)}%
-            </span>
-          )}
+          {variant !== 'board' && percentLabel}
         </span>
-        {!task && detail && <small>{detail}</small>}
+        {!ticketCard && detail && <small>{detail}</small>}
         {!compact && percent != null && (
           <GlassProgress
             as="span"
             className="ogm-work-card-progress"
-            tone={progressTone ?? (task ? 'work' : 'minerals')}
+            tone={progressTone ?? (ticketCard ? 'work' : 'minerals')}
             label={progressLabel}
             value={percent}
             aria-hidden="true"
           />
         )}
-        {!compact && (status || (task && detail)) && (
+        {variant === 'board' && percentLabel}
+        {!compact && (status || (ticketCard && detail)) && (
           <span className="ogm-work-card-status-line">
             {status}
-            {task && detail && <small>{detail}</small>}
+            {ticketCard && detail && <small>{detail}</small>}
           </span>
         )}
       </span>
