@@ -55,10 +55,16 @@ function PickerPreview({ kind }: { kind: Kind }) {
       if (options.length < 2) throw new Error('The preview needs at least two playable choices.');
       return options;
     },
+    // Let a failed request fall back to cached choices when the browser reports it is offline.
+    networkMode: 'always',
+    refetchOnMount: 'always',
     retry: false,
   });
 
-  if (preview.isPending) return <p role="status">Loading preview…</p>;
+  // Resolve this opening's request before the picker captures its choices for swap and undo.
+  if (preview.isPending || (preview.isFetching && !preview.isFetchedAfterMount)) {
+    return <p role="status">Loading preview…</p>;
+  }
   if (preview.isLoadingError) {
     return (
       <div className="ui-demo-row">

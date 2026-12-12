@@ -101,7 +101,7 @@ describe('UI library catalogue', () => {
         usedIn: [],
       };
     });
-    const queryClient = new QueryClient();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 10_000 } } });
     try {
       render(
         <QueryClientProvider client={queryClient}>
@@ -158,6 +158,11 @@ describe('UI library catalogue', () => {
       fireEvent.click(music.getByRole('button', { name: 'Open preview' }));
       expect(await music.findByRole('button', { name: 'Play Achieving Victory' })).toBeVisible();
       expect(music.queryByRole('button', { name: 'Play Silencia' })).toBeNull();
+
+      fireEvent.click(music.getByRole('button', { name: 'Close preview' }));
+      unavailableTrack = undefined;
+      fireEvent.click(music.getByRole('button', { name: 'Open preview' }));
+      expect(await music.findByRole('button', { name: 'Play Silencia' })).toBeVisible();
     } finally {
       catalogueAsset.mockRestore();
       vi.unstubAllGlobals();
