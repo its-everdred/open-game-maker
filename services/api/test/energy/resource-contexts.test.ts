@@ -170,6 +170,27 @@ describe('contextual Resources API', () => {
     expect(ResourceContexts.parse(await shared.json()).games[0]?.canReadActivity).toBe(false);
   });
 
+  it('shows an earlier shipped job when its Minerals usage was recorded in this period', async () => {
+    const deps = fixture();
+    const jobId = 'j_18000000-0000-4000-8000-000000000005';
+    insertJob(deps, { id: jobId, state: 'done', terminalAt: '2026-10-26T04:59:59.000Z' });
+    recordUsage({
+      db: deps.db,
+      jobId,
+      microUsd: 500_000,
+      runId: jobId,
+      at: NOW,
+      zone: ZONE,
+      note: 'estimate: aiur api_equivalent',
+    });
+
+    const { app } = await makeApp(deps);
+    const response = await app.request(`${ROOT}/games/${ids.game}`, { headers: asUser(ids.creator) });
+    const body = ResourceContexts.parse(await response.json());
+
+    expect(body.games[0]?.previous).toContainEqual(expect.objectContaining({ id: jobId, mineralsPercent: 20 }));
+  });
+
   it('provides admin-only player and generated asset drill-down using the same resource denominators', async () => {
     const { app } = await makeApp(fixture());
     const url = `${ROOT}/admin`;

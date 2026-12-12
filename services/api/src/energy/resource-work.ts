@@ -100,8 +100,8 @@ export function readResourceWork(db: Db, period: Window, now: Date, calls: FalCa
       ...job,
       title: typeof title === 'string' && title.trim() ? title : 'Build job',
       ...(detail ? { detail } : {}),
-      // Gas has no scheduled reset; past work that contributed to it remains inspectable.
-      shipped: job.state === 'done' && (inMineralsWindow || (gasUsed ?? 0) > 0),
+      // Keep older shipped jobs that contributed to either resource's current usage.
+      shipped: job.state === 'done' && (inMineralsWindow || (job.minerals ?? 0) > 0 || (gasUsed ?? 0) > 0),
       gas: gasUsed,
     };
   });

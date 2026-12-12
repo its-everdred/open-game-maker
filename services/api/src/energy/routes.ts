@@ -9,8 +9,7 @@ import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
-import { authorizedCreatorReviewGame, isCurrentGameEditor } from '../games/authorize.js';
-import { listGames } from '../games/games.js';
+import { authorizedCreatorReviewGame, listCurrentGameEditorGames } from '../games/authorize.js';
 import { adminResources, memberResources } from './contexts.js';
 import { scheduleEnergyReminder } from './reminders.js';
 import { readHistory } from './samples.js';
@@ -70,10 +69,7 @@ const routes = new Hono<ApiBindings>()
     const principal = requirePrincipal(c, ['user']);
     const deps = c.get('deps');
     const now = new Date();
-    const games =
-      principal.capability === 'creator' && principal.platformRole !== 'qa'
-        ? listGames(deps.db, actorFromPrincipal(principal)).filter((game) => isCurrentGameEditor(deps, game, principal))
-        : [];
+    const games = listCurrentGameEditorGames(deps, principal);
     c.header('Cache-Control', 'private, no-store');
     return c.json(
       await memberResources(
