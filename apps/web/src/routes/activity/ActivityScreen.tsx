@@ -248,7 +248,6 @@ export function ActivityScreen() {
     gameTitle: scopedGames.length > 1 ? gameNames.get(entry.gameId) : undefined,
   }));
   const scopedGame = games.find((game) => game.id === requestedGame);
-  const scopeGame = scopedGame ?? (games.length === 1 ? games[0] : undefined);
   const loading = jobs.isLoading || workers.loading || past.loading || (admin && allGames.isLoading);
   const failedGames = scopedGames.filter((game) => workers.failed?.includes(game.id));
   const otherError =
@@ -268,25 +267,16 @@ export function ActivityScreen() {
     <div className="activity-screen" data-view={view} onKeyDown={activateGlassOnEnter}>
       <GlowBackdrop presentation="canvas" />
       <header className="activity-header">
-        <GlassOrb size="sm" aria-label="Back" onClick={() => navigate('/all')}>
+        <GlassOrb aria-label="Back" onClick={() => navigate('/all')}>
           <Icon name="caretLeft" />
         </GlassOrb>
         <h1>Activity</h1>
         {creatorId && (
           <div className="activity-toolbar">
-            {scopeGame ? (
-              <GlassSegmented
-                appearance="compact"
-                label="Scope"
-                value={effectiveScope}
-                onValueChange={(value) => changeParam('game', value)}
-                options={[
-                  { value: scopeGame.id, label: scopeGame.title },
-                  { value: 'all', label: 'All my games' },
-                ]}
-              />
-            ) : games.length > 0 ? (
+            {games.length > 0 && (
               <GlassSelect
+                appearance="scope"
+                image={scopedGame?.coverUrl}
                 aria-label="Game"
                 value={effectiveScope}
                 onChange={(event) => changeParam('game', event.target.value)}
@@ -298,7 +288,7 @@ export function ActivityScreen() {
                   </option>
                 ))}
               </GlassSelect>
-            ) : null}
+            )}
             <GlassSegmented
               appearance="icons"
               label="View"

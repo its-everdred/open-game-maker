@@ -25,17 +25,18 @@
 .activity-header {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
+  align-items: center;
   column-gap: 10px;
-  row-gap: 22px;
-  margin-bottom: 16px;
+  row-gap: 7px;
+  margin-bottom: 12px;
+  padding-block-start: 7px;
 }
 .activity-header > .ogm-glass-orb {
   margin-inline-start: 2px;
 }
 .activity-header h1 {
   margin: 0;
-  font: 700 calc(26px * var(--ogm-text-scale, 1)) / 40px var(--ogm-font-display);
+  font: 700 calc(26px * var(--ogm-text-scale, 1)) / 48px var(--ogm-font-display);
   letter-spacing: 0.005em;
   padding-inline-end: var(--ogm-orb-md);
 }
@@ -47,7 +48,7 @@
   align-items: center;
   justify-content: space-between;
 }
-.activity-toolbar :is(.ogm-glass-segmented[data-appearance='compact'], .ogm-glass-select) {
+.activity-toolbar .ogm-glass-select {
   min-width: 0;
   flex: 1;
 }

@@ -516,11 +516,17 @@ export const COLLECTIONS: Collection[] = [
         exports: ['GlassSelect'],
         material: 'glass',
         demo: () => (
-          <GlassSelect aria-label="Role" defaultValue="maker">
-            <option value="player">Player</option>
-            <option value="maker">Maker</option>
-            <option value="admin">Admin</option>
-          </GlassSelect>
+          <div className="ui-demo-stack">
+            <GlassSelect aria-label="Role" defaultValue="maker">
+              <option value="player">Player</option>
+              <option value="maker">Maker</option>
+              <option value="admin">Admin</option>
+            </GlassSelect>
+            <GlassSelect appearance="scope" image="/proto/art/goblin-play.webp" aria-label="Game" defaultValue="goblin">
+              <option value="all">All my games</option>
+              <option value="goblin">Goblin Cellar</option>
+            </GlassSelect>
+          </div>
         ),
       },
       {

@@ -143,9 +143,16 @@ export function GlassField({ id, label, children }: { id: string; label: ReactNo
   );
 }
 
-export function GlassSelect({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+export function GlassSelect({
+  className,
+  children,
+  appearance,
+  image,
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement> & { appearance?: 'scope'; image?: string | null }) {
   return (
-    <span className={['ogm-glass-select', className].filter(Boolean).join(' ')}>
+    <span className={['ogm-glass-select', className].filter(Boolean).join(' ')} data-appearance={appearance}>
+      {appearance === 'scope' && image && <img className="ogm-glass-select-image" src={image} alt="" />}
       <select {...props}>{children}</select>
     </span>
   );

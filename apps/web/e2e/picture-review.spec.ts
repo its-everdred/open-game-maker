@@ -85,6 +85,7 @@ test('keeps a picture-review draft across reload and Skip, then sends the select
   await expect(cooler).toBeFocused();
   await cooler.press('Enter');
   await expect(cooler).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Send B' })).toHaveCSS('box-shadow', /0px 12px 30px -10px/);
   await page.getByRole('textbox', { name: 'Note (optional)' }).fill('Keep the torch readable.');
   await page.getByRole('checkbox', { name: 'Re-review' }).check();
   await expect

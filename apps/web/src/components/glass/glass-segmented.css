@@ -1,5 +1,6 @@
 .ogm-glass-segmented[data-appearance='icons'] {
   flex: none;
+  padding: 3px;
 }
 .ogm-glass-segmented[data-appearance='icons'] > button {
   display: grid;

@@ -22,7 +22,7 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Progress bar | `.bar` (`.thin` 6 px) | Track `rgba(15,14,22,.6)`; fill blue (working), orange (waiting), green (done), mineral or gas gradient for resources. |
 | Field | `.field`, `.input` | 52 px, radius 16, dark glass, caps label above. |
 | Switch | `.switch[role=switch]` | 52×32, gloss knob; on = green. |
-| Select | `GlassSelect` | Field-sized dark glass with the shared rim and a chevron; for more than four fixed choices (core #2422). |
+| Select | `GlassSelect` | Field-sized dark glass with the shared rim and a chevron. The `scope` appearance is a round-ended game selector with an optional cover. |
 | Checkbox | `GlassCheckbox` | 24 px rounded square, ticked = chat blue with a dark tick; for items saved later (a live setting is a Switch; core #2422). |
 | Segmented | `.seg` | Pill track; selected = ink with gloss and dark text. Used for mode (Play/Edit), scope, role, text size, admin tabs. |
 | Slider | `.slider` | 8 px track, green fill, 26 px gloss knob, speaker icon. |

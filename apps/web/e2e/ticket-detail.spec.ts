@@ -126,10 +126,10 @@ test('switches Activity views and opens a scheduled ticket’s conversation', as
   const board = view.getByRole('button', { name: 'Board' });
   const timeline = view.getByRole('button', { name: 'Timeline' });
   const buildOrder = view.getByRole('button', { name: 'Build order' });
-  const scope = page.getByRole('group', { name: 'Scope' });
+  const scope = page.getByRole('combobox', { name: 'Game', exact: true });
   const details = page.getByRole('complementary', { name: 'Ticket details' });
   await expect(list).toHaveAttribute('aria-pressed', 'true');
-  await expect(scope.getByRole('button', { name: 'Blobs' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(scope).toHaveValue(gameId);
   await expect(page.getByText('Forest backdrop', { exact: true }).first()).toBeVisible();
   const cardImage = page.locator('.ogm-work-card img').first();
   await expect.poll(() => cardImage.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(480);
@@ -206,8 +206,8 @@ test('switches Activity views and opens a scheduled ticket’s conversation', as
   await expect(page).toHaveURL(/view=build/);
   await expect(page.getByRole('region', { name: 'Build order', exact: true })).toContainText('Forest backdrop');
   await list.click();
-  await scope.getByRole('button', { name: 'All my games' }).click();
-  await expect(scope.getByRole('button', { name: 'All my games' })).toHaveAttribute('aria-pressed', 'true');
+  await scope.selectOption('all');
+  await expect(scope).toHaveValue('all');
   await expect(page.getByText('Forest backdrop', { exact: true }).first()).toBeVisible();
 });
 

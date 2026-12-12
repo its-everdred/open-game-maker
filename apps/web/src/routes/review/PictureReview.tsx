@@ -36,7 +36,7 @@ export function isPictureReview(command: GameCommand): command is PictureCommand
   );
 }
 
-// Review.dc.html, canvas 1797047536-afb5. The choice and its notes use the same answer route as the review deck.
+// Review.dc.html, canvas 1797062506-120d. The choice and its notes use the same answer route as the review deck.
 export function PictureReview({
   gameId,
   command,
@@ -203,6 +203,7 @@ export function PictureReview({
           </GlassButton>
           <GlassButton
             tone="warn"
+            glow
             textStyle="body"
             disabled={!chosen || editingDisabled || dictation.phase !== 'idle'}
             onClick={() => {
