@@ -46,17 +46,21 @@ export function lastReportError(): ReportError | undefined {
 
 type ErrorContext = { route?: string; gameId?: string };
 
-export async function sendReport(input: {
-  text?: string;
-  skipRepair?: boolean;
-  requestKey?: string;
-  liveTicket?: string;
-  omitError?: boolean;
-  captures?: { label: string; image: string }[];
-}): Promise<ReportResult> {
+export async function sendReport(
+  input: {
+    text?: string;
+    skipRepair?: boolean;
+    requestKey?: string;
+    liveTicket?: string;
+    omitError?: boolean;
+    captures?: { label: string; image: string }[];
+  },
+  context?: BugContext,
+): Promise<ReportResult> {
   const { omitError, ...fields } = input;
-  const report: Report = { ...bugContext(), ...fields, ...(omitError ? {} : { error: lastError }) };
-  if (capture && capture.gameId === report.gameId) {
+  const current = bugContext();
+  const report: Report = { ...(context ?? current), ...fields, ...(omitError ? {} : { error: lastError }) };
+  if (capture && capture.gameId === report.gameId && current.buildHash === report.buildHash) {
     try {
       report.screenshot = await capture.read();
     } catch {

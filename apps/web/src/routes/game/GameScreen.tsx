@@ -73,7 +73,7 @@ import {
   createStableId,
   deleteEntityIntent,
 } from '../../features/editor/transactions';
-import { api } from '../../lib/api/client';
+import { api, ApiError } from '../../lib/api/client';
 import { pushToast } from '../../lib/notify/slice';
 import { set as setMusic } from '../../lib/sound';
 import { MapEditor } from '../../features/editor/map/MapEditor';
@@ -364,12 +364,24 @@ export function GameScreen({
   const otherBuild = differentBuild || pinnedSnapshot;
   const linkedDesign = useQuery({
     queryKey: ['build-design', gameId, linkedBuild, launchScope, ...(snapshotId ? [snapshotId] : [])],
-    queryFn: () =>
-      snapshotId ? getBuildDesign(gameId, linkedBuild!, snapshotId) : getBuildDesign(gameId, linkedBuild!),
+    queryFn: async () => {
+      if (!pinnedSnapshot) return getBuildDesign(gameId, linkedBuild!);
+      try {
+        return await getBuildDesign(gameId, linkedBuild, snapshotId);
+      } catch (error) {
+        // Retain a denial in the query cache so a later network error cannot revive stale access.
+        if (error instanceof ApiError && [401, 403, 404].includes(error.status)) return null;
+        throw error;
+      }
+    },
     enabled: gameId !== '' && otherBuild && (!pinnedSnapshot || designAccessReady),
     retry: false,
   });
-  const linkedSnapshot = otherBuild ? linkedDesign.data : undefined;
+  // A transient refetch failure keeps the existing snapshot design and isolated progress.
+  const linkedDesignUnavailable =
+    otherBuild &&
+    (linkedDesign.data === null || (linkedDesign.isError && (!pinnedSnapshot || linkedDesign.data === undefined)));
+  const linkedSnapshot = otherBuild ? (linkedDesign.data ?? undefined) : undefined;
   const frameSnapshot = pinnedSnapshot ? linkedSnapshot : activeSnapshot;
   /* The build the frame runs: saves, away state, extras and thumbnails belong to it, not to the branch head. */
   const runningBuildId = linkedSnapshot?.buildId ?? frameSnapshot?.buildId;
@@ -803,7 +815,7 @@ export function GameScreen({
       setFrameState({ bridgeState: 'error', dropped: 0 });
       return;
     }
-    if (otherBuild && linkedDesign.isError) {
+    if (linkedDesignUnavailable) {
       if (snapshotId) failSnapshotOpen(snapshotId);
       setFrameState({ bridgeState: 'error', dropped: 0 });
       return;
@@ -970,7 +982,7 @@ export function GameScreen({
     activePreview?.accessId,
     previewDesign.data,
     otherBuild,
-    linkedDesign.isError,
+    linkedDesignUnavailable,
     linkedSnapshot,
     frameGrant,
     grantError,
@@ -1230,11 +1242,12 @@ export function GameScreen({
   const fileBug = useCallback<FileBug>(
     async (text, log, attempt, captures, replay) => {
       const owner = ownsGame && room.snapshot?.role !== 'peer' && jobBranch === 'main';
-      if (!owner) setBugContext({ gameId, buildHash: runningBuildId });
+      const current = bugContext();
+      const context = current.gameId === gameId ? current : { gameId, buildHash: runningBuildId };
       /* The report and the fix request carry a link that reopens the game at the moment the bug describes. */
       const moment = signedIn ? await keepMoment(`Bug: ${text}`).catch(() => undefined) : undefined;
       const result = await fileBugRequest(
-        { admit: admitJob, report: sendReport },
+        { admit: admitJob, report: (input) => sendReport(input, context) },
         { gameId, branchId: jobBranch, owner },
         { text, log, attempt, captures, replay, ...(moment ? { snapshotLink: moment } : {}) },
       );
@@ -1573,7 +1586,7 @@ export function GameScreen({
     (accessFailed ||
       (frameState.bridgeState === 'error' && !autoRetrying) ||
       designLoadFailed ||
-      (otherBuild && linkedDesign.isError)) &&
+      linkedDesignUnavailable) &&
     !(mode === 'edit' && mapOpen);
   useEffect(() => {
     if (!holdingList) return;
@@ -1677,7 +1690,7 @@ export function GameScreen({
           />
         ) : null}
         {!designLoadFailed &&
-        !(otherBuild && linkedDesign.isError) &&
+        !linkedDesignUnavailable &&
         (!noBuild || activePreview !== undefined || linkedSnapshot !== undefined) &&
         frameState.bridgeState !== 'error' ? (
           <LoadingLayer
@@ -2071,7 +2084,7 @@ export function GameScreen({
                 if (account.isError) void account.refetch();
                 if (designLoadFailed) void design.refetch();
                 if (activeSnapshot?.buildId === NO_BUILD_ID) void scenerySource.refetch();
-                if (linkedDesign.isError) void linkedDesign.refetch();
+                if (linkedDesignUnavailable) void linkedDesign.refetch();
                 if (draftGrant.isError) void draftGrant.refetch();
                 setFrameAttempt((attempt) => attempt + 1);
               }}
