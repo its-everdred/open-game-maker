@@ -10,9 +10,10 @@ import type { AppDeps } from '../app/types.js';
 import type { MediaFile } from '../catalog/byte-range.js';
 import { getGameAccess, hasGameGrant } from '../games/games.js';
 import { gameMedia } from '../games/media.js';
+import { mainTrailer } from '../games/main-trailer.js';
 import { cardTrailerUrl } from '../games/public-card.js';
 
-/** An early-access player may read the current card trailer, without receiving a grant for its build. */
+/** An early-access player may read the selected trailer, without receiving a grant for its build. */
 export async function authorizedCardTrailer(
   deps: AppDeps,
   principal: Principal,
@@ -32,7 +33,12 @@ export async function authorizedCardTrailer(
   if (!canPlay) return null;
   const media = (await gameMedia(deps, [gameId])).get(gameId);
   const requested = `/api/v1/artifacts/media/d/${encodeURIComponent(gameId)}/${encodeURIComponent(buildId)}/media/trailer-landscape.mp4`;
-  if (cardTrailerUrl(deps, gameId, media) !== requested) return null;
+  const cardUrl = cardTrailerUrl(deps, gameId, media);
+  if (cardUrl !== requested) {
+    if (cardUrl) return null;
+    const main = await mainTrailer(deps, gameId);
+    return main?.url === requested ? main.file : null;
+  }
   try {
     const directory = buildDir(deps.config.gamesRoot, gameId, buildId);
     if (!(await isComplete(directory))) return null;

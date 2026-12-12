@@ -144,9 +144,11 @@ it.each(['list', 'detail'] as const)(
     // Owners and QA can see a tested draft trailer that the older card build does not yet contain.
     const draftMedia = join(deps.config.gamesRoot, ids.game, draftId, 'media');
     mkdirSync(draftMedia, { recursive: true });
-    unlinkSync(trailer);
     writeFileSync(join(draftMedia, 'trailer-landscape.mp4'), 'draft trailer');
     const draftUrl = expectedUrl.replace(buildId, draftId);
+    expect((await read(owner.session)).trailerUrl).toBe(expectedUrl);
+    expect((await read(qa)).trailerUrl).toBe(expectedUrl);
+    unlinkSync(trailer);
     for (const session of [owner.session, qa]) {
       expect((await read(session)).trailerUrl).toBe(draftUrl);
       expect((await app.request(draftUrl, { headers: { cookie: session } })).status).toBe(200);
@@ -155,9 +157,11 @@ it.each(['list', 'detail'] as const)(
     expect((await app.request(draftUrl, { headers: { cookie: player.session } })).status).toBe(404);
 
     // A failed draft's trailer cannot replace the playable card trailer.
-    writeFileSync(trailer, 'trailer bytes');
     writeFileSync(join(draftMedia, 'trailer-landscape.mp4'), 'failed draft');
     deps.db.update(schema.builds).set({ status: 'failed' }).where(eq(schema.builds.id, draftId)).run();
+    expect(await read(owner.session)).not.toHaveProperty('trailerUrl');
+    expect(await read(qa)).not.toHaveProperty('trailerUrl');
+    writeFileSync(trailer, 'trailer bytes');
     expect((await read(owner.session)).trailerUrl).toBe(expectedUrl);
     expect((await read(qa)).trailerUrl).toBe(expectedUrl);
 
@@ -186,6 +190,33 @@ it.each(['list', 'detail'] as const)(
       ).status,
     ).toBe(404);
     expect((await host.request(`/g/${ids.game}/${buildId}/index.html`)).status).toBe(404);
+
+    // A checked first build may not be eligible for public card media until it has a release.
+    deps.db.update(schema.branches).set({ latestBuildId: buildId }).where(eq(schema.branches.id, ids.main)).run();
+    deps.db
+      .insert(schema.publishChecks)
+      .values({
+        id: 'checked_soon',
+        gameId: ids.game,
+        buildId,
+        gitSha: 'a'.repeat(40),
+        surface: 'game',
+        sizesJson: '[]',
+        checksJson: '[]',
+        result: 'passed',
+        createdAt: now,
+      })
+      .run();
+    expect((await read(player.session)).trailerUrl).toBe(expectedUrl);
+    expect((await app.request(expectedUrl, { headers: { cookie: player.session } })).status).toBe(200);
+    expect((await app.request(expectedUrl, { headers: { cookie: stranger.session } })).status).toBe(404);
+    expect((await app.request(otherMedia, { headers: { cookie: player.session } })).status).toBe(404);
+    unlinkSync(join(draftMedia, 'trailer-landscape.mp4'));
+    deps.db.update(schema.builds).set({ status: 'tested' }).where(eq(schema.builds.id, draftId)).run();
+    deps.db.update(schema.branches).set({ latestBuildId: draftId }).where(eq(schema.branches.id, ids.main)).run();
+    expect(await read(player.session)).not.toHaveProperty('trailerUrl');
+    expect((await app.request(expectedUrl, { headers: { cookie: player.session } })).status).toBe(404);
+    deps.db.update(schema.branches).set({ latestBuildId: buildId }).where(eq(schema.branches.id, ids.main)).run();
 
     deps.db.delete(schema.gameEarlyAccess).where(eq(schema.gameEarlyAccess.userId, playerId)).run();
     expect((await app.request(expectedUrl, { headers: { cookie: player.session } })).status).toBe(404);

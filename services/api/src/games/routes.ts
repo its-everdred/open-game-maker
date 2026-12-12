@@ -29,6 +29,7 @@ import {
   provisionGame,
 } from './games.js';
 import { gameMedia } from './media.js';
+import { mainTrailer } from './main-trailer.js';
 import { authorizedGameById } from './authorize.js';
 import { gameStats } from './stats.js';
 import { assertGameListable } from './listing.js';
@@ -259,49 +260,55 @@ const routes = new Hono<ApiBindings>()
             .all()
             .map((row) => row.gameId),
     );
-    return c.json({
-      games: games.map((game) => {
-        const canPlay = authorize(actorFromPrincipal(principal), 'game.play', {
-          ownerId: game.ownerId,
-          visibility: game.visibility,
-          releaseState: game.releaseState,
-          granted: granted.has(game.id),
-          gameAccess: access.get(game.id),
-        }).ok;
-        const viewerMedia = media.get(game.id);
-        const card = cardMedia.get(game.id);
-        const trailerUrl = canPlay
-          ? (cardTrailerUrl(c.get('deps'), game.id, card) ?? viewerTrailerUrl(c.get('deps'), game.id, viewerMedia))
+    const responseGame = async (game: (typeof games)[number]) => {
+      const canPlay = authorize(actorFromPrincipal(principal), 'game.play', {
+        ownerId: game.ownerId,
+        visibility: game.visibility,
+        releaseState: game.releaseState,
+        granted: granted.has(game.id),
+        gameAccess: access.get(game.id),
+      }).ok;
+      const viewerMedia = media.get(game.id);
+      const card = cardMedia.get(game.id);
+      const trailerUrl =
+        canPlay && game.releaseState === 'coming_soon'
+          ? (cardTrailerUrl(c.get('deps'), game.id, card) ??
+            viewerTrailerUrl(c.get('deps'), game.id, viewerMedia) ??
+            (await mainTrailer(c.get('deps'), game.id))?.url)
           : undefined;
-        return {
-          ...gameResponse(game),
-          creatorName: creatorNames.get(game.id),
-          ...(canPlay ? {} : { repo: null, ownerId: '' }),
-          canManageAccess: principal.capability === 'creator' && game.ownerId === principal.userId,
-          canEdit: authorize(actorFromPrincipal(principal), 'game.edit', {
-            ownerId: game.ownerId,
-            gameAccess: access.get(game.id),
-          }).ok,
-          canManageRelease:
-            principal.capability === 'creator' &&
-            ((game.releaseState === 'coming_soon' &&
-              (principal.platformRole === 'admin' || principal.platformRole === 'maintainer')) ||
-              authorize(actorFromPrincipal(principal), 'game.delist', {
-                ownerId: game.ownerId,
-              }).ok),
-          canPlay,
-          ...(game.releaseState === 'coming_soon'
-            ? {
-                ...publicCardMedia(game.id, card),
-                ...(trailerUrl ? { trailerUrl } : {}),
-              }
-            : viewerMedia),
-          stats: stats.get(game.id),
-          lastPlayedAt: playedAt.get(game.id) ?? null,
-          live: live.has(game.id),
-        };
-      }),
-    });
+      return {
+        ...gameResponse(game),
+        creatorName: creatorNames.get(game.id),
+        ...(canPlay ? {} : { repo: null, ownerId: '' }),
+        canManageAccess: principal.capability === 'creator' && game.ownerId === principal.userId,
+        canEdit: authorize(actorFromPrincipal(principal), 'game.edit', {
+          ownerId: game.ownerId,
+          gameAccess: access.get(game.id),
+        }).ok,
+        canManageRelease:
+          principal.capability === 'creator' &&
+          ((game.releaseState === 'coming_soon' &&
+            (principal.platformRole === 'admin' || principal.platformRole === 'maintainer')) ||
+            authorize(actorFromPrincipal(principal), 'game.delist', {
+              ownerId: game.ownerId,
+            }).ok),
+        canPlay,
+        ...(game.releaseState === 'coming_soon'
+          ? {
+              ...publicCardMedia(game.id, card),
+              ...(trailerUrl ? { trailerUrl } : {}),
+            }
+          : viewerMedia),
+        stats: stats.get(game.id),
+        lastPlayedAt: playedAt.get(game.id) ?? null,
+        live: live.has(game.id),
+      };
+    };
+    const responseGames: Awaited<ReturnType<typeof responseGame>>[] = [];
+    for (let index = 0; index < games.length; index += 8) {
+      responseGames.push(...(await Promise.all(games.slice(index, index + 8).map(responseGame))));
+    }
+    return c.json({ games: responseGames });
   })
   .get('/games/:id', async (c) => {
     c.header('Cache-Control', 'no-store');
@@ -325,7 +332,9 @@ const routes = new Hono<ApiBindings>()
     const card = cardMediaByGame?.get(game.id);
     const trailerUrl =
       game.releaseState === 'coming_soon'
-        ? (cardTrailerUrl(c.get('deps'), game.id, card) ?? viewerTrailerUrl(c.get('deps'), game.id, viewerMedia))
+        ? (cardTrailerUrl(c.get('deps'), game.id, card) ??
+          viewerTrailerUrl(c.get('deps'), game.id, viewerMedia) ??
+          (await mainTrailer(c.get('deps'), game.id))?.url)
         : undefined;
     const media =
       game.releaseState === 'coming_soon'
