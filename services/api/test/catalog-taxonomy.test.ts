@@ -110,7 +110,7 @@ it('serves authorized game-scoped taxonomy counts with pack exclusions', async (
   ]);
   expect(concurrent.map((response) => response.status)).toEqual([200, 200]);
   expect((await app.request(`${url}?view=unknown`, { headers: asUser(creator) })).status).toBe(400);
-  const branch = `${url}/assets?type=visual&look=pixel-art&family=unknown&content=unknown&pack=pack`;
+  const branch = `${url}/assets?type=visual&look=pixel-art&family=pixel-art&content=unknown&pack=pack`;
   expect((await app.request(branch, { headers: asUser(other) })).status).toBe(404);
   const firstPage = await app.request(`${branch}&scope=all&limit=1`, { headers: asUser(creator) });
   expect(firstPage.status).toBe(200);
@@ -216,4 +216,52 @@ it('serves authorized game-scoped taxonomy counts with pack exclusions', async (
   ).toMatchObject({
     assets: [{ id: 'one' }, { id: 'two' }],
   });
+  execute.mockResolvedValueOnce({
+    ok: true,
+    sha: 'restored',
+    allowlist: {
+      version: 1,
+      assets: [
+        { id: 'three', addedBy: creator },
+        { id: 'one', addedBy: creator },
+      ],
+    },
+    packRules: { version: 1, packs: [{ id: 'pack', addedBy: creator }], excluded: ['two'] },
+    decisions: {
+      version: 1,
+      assets: [
+        {
+          id: 'two',
+          state: 'disliked',
+          at: '2026-12-11T20:00:00.000Z',
+          decidedBy: creator,
+          note: 'Too loud',
+          sourceCard: 'review-42',
+        },
+        {
+          id: 'one',
+          state: 'allowed',
+          at: '2026-12-11T21:00:00.000Z',
+          decidedBy: creator,
+          note: 'Fits now',
+          sourceCard: 'review-43',
+        },
+      ],
+    },
+  } as unknown as Awaited<ReturnType<typeof execute>>);
+  const restored = await app.request(decisionUrl, {
+    method: 'PATCH',
+    headers: { ...asUser(creator), 'content-type': 'application/json' },
+    body: JSON.stringify({ ids: ['one'], state: 'allowed', note: 'Fits now', sourceCard: 'review-43' }),
+  });
+  expect(restored.status).toBe(200);
+  expect(await restored.json()).toMatchObject({ assets: [{ id: 'one', state: 'allowed', sourceCard: 'review-43' }] });
+  expect(execute).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      additions: [{ id: 'one', addedBy: creator, note: 'Fits now' }],
+      removals: [],
+      restore: ['one'],
+      decisions: [expect.objectContaining({ id: 'one', state: 'allowed', sourceCard: 'review-43' })],
+    }),
+  );
 }, 60_000);

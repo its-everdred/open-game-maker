@@ -126,40 +126,56 @@ export async function catalogTaxonomyPage(
           scopedRows !== undefined && scopedRows.length <= 1000
             ? { monsters: atlasMonsterSubset(atlas.root, scopedRows) }
             : await atlasSummary(atlas.root);
+        const after = initial.phase === 'atlas' ? initial.after : -1;
+        const remaining = limit - assets.length;
         let allowedRows = scopedRows;
         let excludedRows = scopedExclusions;
+        let skipMonsters = false;
         if (branch.content === 'monsters') {
           const allowed = allowedRows === undefined ? undefined : new Set(allowedRows);
           const excluded = new Set(excludedRows);
-          allowedRows = [...summary.monsters].filter((row) => (!allowed || allowed.has(row)) && !excluded.has(row));
+          allowedRows = [...summary.monsters]
+            .filter((row) => row > after && (!allowed || allowed.has(row)) && !excluded.has(row))
+            .sort((a, b) => a - b)
+            .slice(0, remaining + 1);
           excludedRows = [];
         } else if (branch.content === 'items') {
-          if (allowedRows === undefined) excludedRows = [...new Set([...excludedRows, ...summary.monsters])];
+          if (allowedRows === undefined) skipMonsters = true;
           else allowedRows = allowedRows.filter((row) => !summary.monsters.has(row));
         } else if (branch.content !== undefined) allowedRows = [];
         if (allowedRows === undefined || allowedRows.length) {
-          const after = initial.phase === 'atlas' ? initial.after : -1;
-          const remaining = limit - assets.length;
-          const page = searchAtlasPage(
-            atlas.root,
-            atlas.cards,
-            {},
-            after,
-            remaining + 1,
-            true,
-            false,
-            allowedRows,
-            excludedRows,
-          );
-          for (const card of page.cards.slice(0, remaining)) {
+          const pageCards: ReturnType<typeof searchAtlasPage>['cards'] = [];
+          let position = after;
+          const batchSize = remaining + 1;
+          while (pageCards.length <= remaining) {
+            const page = searchAtlasPage(
+              atlas.root,
+              atlas.cards,
+              {},
+              position,
+              batchSize,
+              true,
+              false,
+              allowedRows,
+              excludedRows,
+            );
+            for (const card of page.cards) {
+              if (!skipMonsters || !summary.monsters.has(atlasRow(card.id)!)) pageCards.push(card);
+            }
+            if (pageCards.length > remaining || page.cards.length < batchSize) break;
+            position = atlasRow(page.cards[page.cards.length - 1]!.id)!;
+            // Long runs of monster rows must not monopolize the API event loop.
+            await new Promise<void>((resolve) => setImmediate(resolve));
+          }
+          for (const card of pageCards.slice(0, remaining)) {
             const row = atlasRow(card.id)!;
             assets.push({
               ...toCatalogAsset(card, 'sprite', pack, collection),
               taxonomy: atlasAssignment(base, card.id, summary.monsters.has(row)),
             });
           }
-          if (page.cards.length > remaining) {
-            const last = remaining ? atlasRow(page.cards[remaining - 1]!.id)! : after;
+          if (pageCards.length > remaining) {
+            const last = remaining ? atlasRow(pageCards[remaining - 1]!.id)! : after;
             return { assets, nextCursor: next('atlas', last) };
           }
         }
