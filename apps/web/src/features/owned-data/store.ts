@@ -384,20 +384,25 @@ export function createOwnedDataStore(deps: OwnedDataStoreDependencies) {
     return lock(`${BASE}:${account}`, async () => {
       check();
       let rollback: (() => Promise<void>) | undefined;
-      const value = await operation(account, check, (action) => {
-        rollback = action;
-      });
       try {
+        const value = await operation(account, check, (action) => {
+          rollback = action;
+        });
         check();
+        return value;
       } catch (error) {
         try {
-          await rollback?.();
-        } catch {
-          throw new Error('The signed-in session changed; the data import outcome is uncertain');
+          check();
+        } catch (sessionError) {
+          try {
+            await rollback?.();
+          } catch {
+            throw new Error('The signed-in session changed; the data import outcome is uncertain');
+          }
+          throw sessionError;
         }
         throw error;
       }
-      return value;
     });
   }
 
@@ -473,11 +478,11 @@ export function createOwnedDataStore(deps: OwnedDataStoreDependencies) {
           };
           const recordJson = JSON.stringify(record);
           if (new Blob([recordJson]).size > 8 * 1024 * 1024) throw new Error('Data pack record is too large');
-          // createWritable commits its changes on close, leaving the old pointer intact on failure.
+          // createWritable commits on close; a rejected close can still have replaced the old pointer.
           pointerAttempted = true;
+          registerRollback(() => write(pack, POINTER, previousPointer));
           await write(pack, POINTER, recordJson, check);
           committed = true;
-          registerRollback(() => write(pack, POINTER, previousPointer));
           return info(record);
         } finally {
           if (!committed) {

@@ -480,20 +480,37 @@ describe('player-owned data store', () => {
     expect(await (await f.store.getPack('example'))!.files[0]!.blob.text()).toBe('before');
   });
 
-  it('reports an uncertain outcome and retains data if session-change rollback fails', async () => {
+  it('restores the previous pointer when a session change coincides with an uncertain close', async () => {
     const f = fixture();
     await f.store.importPack(pack('before'));
+    f.failures.closeName = 'manifest.json';
     f.failures.onClose = (name) => {
-      if (name !== 'manifest.json') return;
-      f.failures.onClose = undefined;
-      f.setUser('bob');
-      f.failures.writeName = 'manifest.json';
+      if (name === 'manifest.json') f.setUser('bob');
     };
-    await expect(f.store.importPack(pack('after'))).rejects.toThrow(/outcome is uncertain/i);
+    await expect(f.store.importPack(pack('after'))).rejects.toThrow();
+    f.failures.onClose = undefined;
     f.setUser('alice');
-    expect(await (await f.store.getPack('example'))!.files[0]!.blob.text()).toBe('after');
-    expect(storedPack(f.root).entries.has('r-revision-1')).toBe(true);
+    expect(await (await f.store.getPack('example'))!.files[0]!.blob.text()).toBe('before');
   });
+
+  it.each([false, true])(
+    'reports an uncertain outcome if session-change rollback fails (close failed: %s)',
+    async (closeFailed) => {
+      const f = fixture();
+      await f.store.importPack(pack('before'));
+      if (closeFailed) f.failures.closeName = 'manifest.json';
+      f.failures.onClose = (name) => {
+        if (name !== 'manifest.json') return;
+        f.failures.onClose = undefined;
+        f.setUser('bob');
+        f.failures.writeName = 'manifest.json';
+      };
+      await expect(f.store.importPack(pack('after'))).rejects.toThrow(/outcome is uncertain/i);
+      f.setUser('alice');
+      expect(await (await f.store.getPack('example'))!.files[0]!.blob.text()).toBe('after');
+      expect(storedPack(f.root).entries.has('r-revision-1')).toBe(true);
+    },
+  );
 
   it('rejects an in-flight read after the same account signs in with a new session', async () => {
     const f = fixture();
