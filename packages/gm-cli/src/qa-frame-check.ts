@@ -44,7 +44,7 @@ export async function observeFrame(
   app: string,
   frameUrl: string,
   timeoutMs = 30_000,
-  hosted?: { url: string; cookie: { name: string; value: string; url: string } },
+  hosted?: { url: string; cookie: { name: string; value: string; url: string }; requireAuthenticated?: boolean },
 ): Promise<FrameObservation> {
   const observation: FrameObservation = { app, landed: null, drew: false, refusals: [] };
   const context = await browser.newContext({
@@ -71,10 +71,23 @@ export async function observeFrame(
       const element = await page.locator('iframe[title="Game"]').first().elementHandle({ timeout: timeoutMs });
       const game = await element?.contentFrame();
       if (!game) throw new Error('the app did not mount a game frame');
-      await game.waitForURL((url) => /^\/frame-bootstrap\/[^/]+\/[^/]+\/index\.html$/u.test(url.pathname), {
-        timeout: timeoutMs,
-      });
-      await game.waitForFunction(() => (document.body?.childElementCount ?? 0) > 0, null, { timeout: timeoutMs });
+      const expected = new URL(frameUrl);
+      const [, , gameId, buildId] = expected.pathname.split('/');
+      const legacyPrefix = `/d/${gameId}/${buildId}/`;
+      await game.waitForURL(
+        (url) =>
+          url.origin === expected.origin &&
+          (url.pathname === `/frame-bootstrap/${gameId}/${buildId}/index.html` ||
+            (!hosted.requireAuthenticated &&
+              url.pathname.startsWith(legacyPrefix) &&
+              /^[A-Za-z0-9_-]{43,2048}\/index\.html$/u.test(url.pathname.slice(legacyPrefix.length)))),
+        { timeout: timeoutMs },
+      );
+      await game.waitForFunction(
+        () => document.contentType === 'text/html' && (document.body?.childElementCount ?? 0) > 0,
+        null,
+        { timeout: timeoutMs },
+      );
       observation.drew = true;
       return observation;
     }

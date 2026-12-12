@@ -443,6 +443,36 @@ describe('experimental frame runtime', () => {
     runtime.dispose();
   });
 
+  it('starts the game when an inline stylesheet references a missing font', async () => {
+    mocks.read.mockResolvedValueOnce(
+      encode(
+        '<style>@font-face{font-family:Game;src:url(missing.woff2),url(game.woff)}</style><script type="module" src="entry.js"></script>',
+      ),
+    );
+    mocks.request.mockImplementation(async (path: string) =>
+      path === 'missing.woff2'
+        ? { status: 404, headers: {}, body: new ArrayBuffer(0) }
+        : { status: 200, headers: { 'x-ogm-asset-content-type': 'font/woff' }, body: encode('font') },
+    );
+    const create = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValueOnce('blob:missing-font')
+      .mockReturnValueOnce('blob:fallback-font')
+      .mockReturnValueOnce('blob:stylesheet');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+
+    const runtime = await startFrameRuntime(options);
+    try {
+      expect(mocks.request.mock.calls.map(([path]) => path)).toEqual(['missing.woff2', 'game.woff']);
+      expect(mocks.load).toHaveBeenCalledWith(`${root}entry.js`, undefined);
+      expect(document.querySelector('style')?.textContent).toContain('url(blob:missing-font),url(blob:fallback-font)');
+      expect((create.mock.calls[0]![0] as Blob).size).toBe(0);
+    } finally {
+      runtime.dispose();
+    }
+    expect(revoke).toHaveBeenCalledWith('blob:missing-font');
+  });
+
   it('shares dynamic style assets across retained repeated panels', async () => {
     mocks.read.mockResolvedValueOnce(encode('<div id="panel"></div>'));
     mocks.request.mockResolvedValue({

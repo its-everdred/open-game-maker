@@ -4,18 +4,19 @@ import { UsageError, type GmContext } from './command.js';
 import { readEnvFile } from './commands/publish/index.js';
 
 /** Resolve an OGM games-host build to its signed-in, opaque app-shell route. */
-type HostedTarget = { url: string; cookie: { name: string; value: string; url: string } };
+type HostedTarget = {
+  url: string;
+  cookie: { name: string; value: string; url: string };
+  requireAuthenticated?: true;
+};
+type HostedRoomTarget = { url: string; cookie?: HostedTarget['cookie'] };
 export function hostedBuild(ctx: GmContext, raw: string): HostedTarget | undefined;
-export function hostedBuild(
-  ctx: GmContext,
-  raw: string,
-  storageStates: true,
-): { url: string; cookie?: HostedTarget['cookie'] } | undefined;
+export function hostedBuild(ctx: GmContext, raw: string, storageStates: true): HostedRoomTarget | undefined;
 export function hostedBuild(
   ctx: GmContext,
   raw: string,
   storageStates = false,
-): { url: string; cookie?: HostedTarget['cookie'] } | undefined {
+): (HostedRoomTarget & Pick<HostedTarget, 'requireAuthenticated'>) | undefined {
   const directory = ctx.env?.OGM_ENV_DIR || join(ctx.home ?? homedir(), '.config', 'ogm', 'env');
   const api = readEnvFile(join(directory, 'api.env'));
   const games = ctx.env?.OGM_GAMES_ORIGIN ?? api.OGM_GAMES_ORIGIN;
@@ -59,10 +60,14 @@ export function hostedBuild(
   const page = new URL(`/g/${encodeURIComponent(match[1]!)}`, app.origin);
   for (const [name, value] of target.searchParams) page.searchParams.append(name, value);
   page.searchParams.set('build', match[2]!);
+  const enforce = ctx.env?.OGM_ENFORCE_FRAME_ASSET_AUTH ?? api.OGM_ENFORCE_FRAME_ASSET_AUTH;
   return {
     url: page.href,
     ...(!storageStates
-      ? { cookie: { name: qa.OGM_QA_SESSION_COOKIE_NAME!, value: qa.OGM_QA_SESSION_COOKIE!, url: app.origin } }
+      ? {
+          cookie: { name: qa.OGM_QA_SESSION_COOKIE_NAME!, value: qa.OGM_QA_SESSION_COOKIE!, url: app.origin },
+          ...(enforce === 'true' || enforce === '1' ? { requireAuthenticated: true } : {}),
+        }
       : {}),
   };
 }

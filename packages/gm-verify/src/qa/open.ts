@@ -100,7 +100,7 @@ async function openOne(
     let target: Page | Frame = page;
     if (app && !opened) {
       try {
-        target = await gameFrame(page, new URL(app.url).origin, timeoutMs);
+        target = await gameFrame(page, new URL(app.url).origin, timeoutMs, { allowLegacy: true });
       } catch (error) {
         failures.push(errorText(error));
       }

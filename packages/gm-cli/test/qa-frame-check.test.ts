@@ -14,6 +14,51 @@ const seen = (over: Partial<FrameObservation>): FrameObservation => ({
 
 // 2026-11-23: a second app domain the games host would not frame showed Try again in every game (#1297).
 describe('frame check verdict', () => {
+  it('accepts the expected legacy frame only during staged rollout', async () => {
+    const legacy = `https://games.example/d/game/build/${'x'.repeat(43)}/index.html`;
+    let frame = legacy;
+    let contentType = 'text/html';
+    const game = {
+      waitForURL: vi.fn(async (matches: (url: URL) => boolean) => {
+        if (!matches(new URL(frame))) throw new Error('unexpected game frame');
+      }),
+      waitForFunction: vi.fn(async (drew: () => boolean) => {
+        vi.stubGlobal('document', { contentType, body: { childElementCount: 1 } });
+        try {
+          if (!drew()) throw new Error('game document did not draw');
+        } finally {
+          vi.unstubAllGlobals();
+        }
+      }),
+    };
+    const page = {
+      on: vi.fn(),
+      goto: vi.fn(),
+      url: () => 'https://app.example/g/game?build=build',
+      locator: () => ({ first: () => ({ elementHandle: async () => ({ contentFrame: async () => game }) }) }),
+    };
+    const context = { addCookies: vi.fn(), newPage: vi.fn().mockResolvedValue(page), close: vi.fn() };
+    const browser = { newContext: vi.fn().mockResolvedValue(context) } as unknown as Parameters<typeof observeFrame>[0];
+    const hosted = {
+      url: 'https://app.example/g/game?build=build',
+      cookie: { name: 'session', value: 'secret', url: 'https://app.example' },
+    };
+    const check = (requireAuthenticated = false) =>
+      observeFrame(browser, 'https://app.example', 'https://games.example/g/game/build/', 1000, {
+        ...hosted,
+        requireAuthenticated,
+      });
+    expect((await check()).drew).toBe(true);
+    expect((await check(true)).drew).toBe(false);
+    frame = legacy.replace('games.example', 'other.example');
+    expect((await check()).drew).toBe(false);
+    frame = legacy.replace('/game/build/', '/game/other/');
+    expect((await check()).drew).toBe(false);
+    frame = legacy;
+    contentType = 'text/plain';
+    expect((await check()).drew).toBe(false);
+  });
+
   it('checks the signed-in shell on an alias using the real authenticated frame', async () => {
     const game = {
       waitForURL: vi.fn().mockResolvedValue(undefined),

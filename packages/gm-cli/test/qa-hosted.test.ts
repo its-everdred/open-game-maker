@@ -25,6 +25,9 @@ describe('hosted QA app transport', () => {
       cookie: { name: 'session', value: 'private-value', url: 'https://app.example.test' },
     });
     expect(target?.url).not.toContain('private-value');
+    expect(
+      hostedBuild({ ...ctx, env: { OGM_ENFORCE_FRAME_ASSET_AUTH: '1' } }, 'https://games.example.test/g/game/build/'),
+    ).toMatchObject({ requireAuthenticated: true });
     expect(hostedBuild(ctx, 'https://games.example.test/g/game/build/', true)).toEqual({
       url: 'https://app.example.test/g/game?build=build',
     });

@@ -109,7 +109,9 @@ export async function driveJourney(
     if (opened) steps = [{ index: 0, step: `open ${url}`, ok: false, ms: 0, error: opened }];
     else {
       const game = shellUrl
-        ? await gameFrame(page, new URL(shellUrl).origin, options.readyTimeoutMs ?? 30_000)
+        ? await gameFrame(page, new URL(shellUrl).origin, options.readyTimeoutMs ?? 30_000, {
+            allowLegacy: !options.app,
+          })
         : undefined;
       await game?.waitForLoadState('domcontentloaded');
       const gameStatus = game ? gameStatuses.get(game) : undefined;

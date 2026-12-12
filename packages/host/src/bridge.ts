@@ -115,9 +115,7 @@ export class HostBridge {
   /** Reset the startup idle timer only for a bounded authenticated asset boot. */
   noteAuthenticatedBootProgress(): void {
     if (this.closed || this.readyPayload || this.authenticatedBootDeadline === undefined) return;
-    const remaining = this.authenticatedBootDeadline - this.now();
-    if (remaining <= 0) return;
-    this.armReadyTimer(Math.min(this.options.readyTimeoutMs ?? 30_000, remaining));
+    this.armReadyTimer();
   }
 
   send<T extends HostType>(type: T, payload: HostPayload<T>): boolean {
@@ -285,7 +283,7 @@ export class HostBridge {
     }
     /*
      * A game still downloading its startup assets reports load.progress before ready. Each report restarts the
-     * deadline, so a slow phone link only fails when the frame goes silent (Dusk Helm on iPhone, 2026-11-24).
+     * idle timer, so slow phone links can keep booting while data arrives (Dusk Helm on iPhone, 2026-11-24).
      */
     if (parsed.data.t === 'load.progress' && !this.readyPayload) this.armReadyTimer();
     if (parsed.data.t === 'error') {
@@ -297,6 +295,11 @@ export class HostBridge {
   }
 
   private armReadyTimer(timeoutMs = this.options.readyTimeoutMs ?? 30_000): void {
+    if (this.authenticatedBootDeadline !== undefined) {
+      const remaining = this.authenticatedBootDeadline - this.now();
+      if (remaining <= 0 && this.readyTimer !== undefined) return;
+      timeoutMs = Math.max(0, Math.min(timeoutMs, remaining));
+    }
     if (this.readyTimer) clearTimeout(this.readyTimer);
     this.readyTimer = setTimeout(() => this.fatal('ready-timeout', 'game did not become ready in time'), timeoutMs);
   }

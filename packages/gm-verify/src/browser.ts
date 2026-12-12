@@ -125,6 +125,7 @@ export function hostFrameUrl(shellUrl: string, gamesUrl: string, tier: Tier, tit
 /** A game build file on the games origin: `/g/<gameId>/<buildId>/<file>`. The app's own `/g/<gameId>` page has no file. */
 export const GAME_FILE = /^\/g\/[^/]+\/[^/]+\/(.*)$/;
 export const AUTHENTICATED_FRAME = /^\/frame-bootstrap\/[^/]+\/[^/]+\/index\.html$/u;
+const LEGACY_FRAME = /^\/d\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]{43,2048}\/index\.html$/u;
 
 /**
  * Serves the games origin from the local build: `/g/<gameId>/<buildId>/<file>` is `<file>`, and once that origin is
@@ -218,13 +219,23 @@ export function captureParams({ appOrigin, tier }: { appOrigin: string; tier: Ti
 }
 
 /** The game's frame inside the app shell, once the app has mounted it. */
-export async function gameFrame(page: Page, appOrigin: string, timeoutMs: number): Promise<Frame> {
+export async function gameFrame(
+  page: Page,
+  appOrigin: string,
+  timeoutMs: number,
+  options: { allowLegacy?: boolean } = {},
+): Promise<Frame> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const frame = page.frames().find((candidate) => {
       try {
         const url = new URL(candidate.url());
-        return url.origin !== appOrigin && (GAME_FILE.test(url.pathname) || AUTHENTICATED_FRAME.test(url.pathname));
+        return (
+          url.origin !== appOrigin &&
+          (GAME_FILE.test(url.pathname) ||
+            AUTHENTICATED_FRAME.test(url.pathname) ||
+            (options.allowLegacy === true && LEGACY_FRAME.test(url.pathname)))
+        );
       } catch {
         return false;
       }

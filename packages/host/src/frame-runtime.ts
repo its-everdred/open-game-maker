@@ -158,7 +158,8 @@ export async function startFrameRuntime(options: {
       if (/^\/a\/[0-9a-f]{64}\.[a-z0-9]{1,12}$/u.test(url.pathname)) return url.pathname.slice(1);
       throw new Error('resource outside selected build');
     };
-    const readResource = async (address: string, maximumBytes: number) => {
+    const missingCssAsset = { bytes: new ArrayBuffer(0), contentType: 'application/octet-stream' };
+    const readResource = async (address: string, kind: 'stylesheet' | 'asset', maximumBytes: number) => {
       if (++resourceRequests > MAX_RESOURCES) throw new Error('too many document resource requests');
       const remaining = MAX_RESOURCE_BYTES - resourceBytes;
       if (remaining <= 0) throw new Error('document resource byte limit exceeded');
@@ -166,6 +167,8 @@ export async function startFrameRuntime(options: {
         method: 'GET',
         maximumBytes: Math.min(remaining, maximumBytes),
       });
+      // A missing font or image should fall back in CSS without preventing startup.
+      if (kind === 'asset' && result.status === 404) return missingCssAsset;
       if (result.status !== 200) throw new Error('document resource unavailable');
       resourceBytes += result.body.byteLength;
       if (resourceBytes > MAX_RESOURCE_BYTES) throw new Error('document resource byte limit exceeded');
@@ -190,7 +193,7 @@ export async function startFrameRuntime(options: {
           allowDynamicWithCsp: true,
           maxBytes: MAX_RESOURCE_BYTES - resourceBytes,
           resolve: async (url, kind, maximumBytes) => {
-            const asset = await readResource(url, maximumBytes);
+            const asset = await readResource(url, kind, maximumBytes);
             if (kind === 'stylesheet' && !/^text\/css(?:\s*;|$)/iu.test(asset.contentType))
               throw new Error('invalid stylesheet content type');
             if (url === resource.src && resource.integrity !== undefined)
@@ -216,7 +219,7 @@ export async function startFrameRuntime(options: {
           allowDynamicWithCsp: true,
           maxBytes: MAX_RESOURCE_BYTES - resourceBytes,
           inline: { source: resource.css, declarations: resource.inlineTarget === 'attribute' },
-          resolve: (url, _kind, maximumBytes) => readResource(url, maximumBytes),
+          resolve: readResource,
         });
         cssDisposers.push(css.dispose);
         if (resource.inlineTarget === 'attribute') element.setAttribute('style', css.text);
@@ -278,13 +281,14 @@ export async function startFrameRuntime(options: {
           allowDynamicWithCsp: true,
           maxBytes: MAX_RESOURCE_BYTES,
           inline: { source, declarations },
-          resolve: async (address, _kind, maximumBytes) => {
+          resolve: async (address, kind, maximumBytes) => {
             const remaining = MAX_RESOURCE_BYTES - dynamicBytes;
             if (remaining <= 0) throw new Error('dynamic CSS byte limit exceeded');
             const result = await client.request(pathFor(address), {
               method: 'GET',
               maximumBytes: Math.min(remaining, maximumBytes),
             });
+            if (kind === 'asset' && result.status === 404) return missingCssAsset;
             if (result.status !== 200 || dynamicBytes + result.body.byteLength > MAX_RESOURCE_BYTES)
               throw new Error('dynamic CSS resource unavailable');
             dynamicBytes += result.body.byteLength;

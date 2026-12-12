@@ -481,7 +481,7 @@ describe('HostBridge', () => {
   it('extends the authenticated boot idle timer on asset progress but enforces the absolute deadline', () => {
     vi.useFakeTimers();
     const onFatal = vi.fn();
-    const { bridge } = harness(() => 'owner', {
+    const { bridge, inbound } = harness(() => 'owner', {
       readyTimeoutMs: 30_000,
       authenticatedBoot: true,
       monitorIntervalMs: 0,
@@ -494,6 +494,12 @@ describe('HostBridge', () => {
     }
     vi.advanceTimersByTime(19_999);
     bridge.noteAuthenticatedBootProgress();
+    inbound({
+      v: 1,
+      id: 'sdk-progress',
+      t: 'load.progress',
+      payload: { phase: 'ready', loaded: 1, total: 2, cachedBytes: 0 },
+    });
     expect(onFatal).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(onFatal).toHaveBeenCalledWith(expect.objectContaining({ code: 'ready-timeout' }));
