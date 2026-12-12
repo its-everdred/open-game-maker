@@ -227,6 +227,45 @@ describe('gm check assets', () => {
       expect(BoundaryVerdict.parse(JSON.parse(result.out[0]!))).toEqual({ allowed: true, reasons: [] });
     });
 
+    it('returns a structured refusal for a direct library asset when the library is unavailable', async () => {
+      const cwd = tempDir();
+      const root = preparedLibrary();
+      expect((await useOrc(cwd, root)).code).toBe(0);
+
+      const result = await gm(['check', 'assets', '--artifact', '--export', 'shareable', '--json'], { cwd });
+
+      expect(result.code).toBe(1);
+      expect(BoundaryVerdict.parse(JSON.parse(result.out[0]!))).toEqual({
+        allowed: false,
+        reasons: [expect.objectContaining({ detail: expect.stringContaining(ORC) })],
+      });
+    });
+
+    it('refuses a direct asset in a rejected collection', async () => {
+      const cwd = tempDir();
+      const root = preparedLibrary();
+      expect((await useOrc(cwd, root)).code).toBe(0);
+      const path = join(root, 'packs/kenney-mini-dungeon/collection.card.json');
+      const collection = JSON.parse(readFileSync(path, 'utf8')) as AssetCard;
+      collection.status = 'rejected';
+      writeFileSync(path, JSON.stringify(collection));
+
+      const result = await gm(['check', 'assets', '--artifact', '--export', 'shareable', '--json'], {
+        cwd,
+        env: { OGM_ASSETS_ROOT: root },
+      });
+
+      expect(result.code).toBe(1);
+      expect(BoundaryVerdict.parse(JSON.parse(result.out[0]!))).toEqual({
+        allowed: false,
+        reasons: [
+          expect.objectContaining({
+            detail: `${ORC} export kenney-mini-dungeon CC0-1.0: Collection status is rejected`,
+          }),
+        ],
+      });
+    });
+
     it('rechecks a derived asset against the current source card even when only the derivative is locked', async () => {
       const cwd = tempDir();
       const root = preparedLibrary();
@@ -264,7 +303,7 @@ describe('gm check assets', () => {
       });
     });
 
-    it.each(['missing card', 'missing library', 'changed licence', 'quarantined card'])(
+    it.each(['missing card', 'missing library', 'changed licence', 'quarantined card', 'rejected collection'])(
       'refuses a derivative with a %s for its source',
       async (problem) => {
         const cwd = tempDir();
@@ -284,6 +323,12 @@ describe('gm check assets', () => {
           if (problem === 'changed licence') source.license = 'LicenseRef-caseportman-royalty-free';
           else source.status = 'quarantined';
           writeFileSync(sourcePath, JSON.stringify(source));
+        }
+        if (problem === 'rejected collection') {
+          const path = join(root, 'packs/kenney-mini-dungeon/collection.card.json');
+          const collection = JSON.parse(readFileSync(path, 'utf8')) as AssetCard;
+          collection.status = 'rejected';
+          writeFileSync(path, JSON.stringify(collection));
         }
 
         const result = await gm(['check', 'assets', '--artifact', '--export', 'shareable', '--json'], {
@@ -373,6 +418,31 @@ describe('gm check assets', () => {
             path: asset!.path,
             detail: `${ORC} export kenney-mini-dungeon CC0-1.0: Asset has missing or invalid rights`,
           },
+        ],
+      });
+    });
+
+    it('reports the redistribution prohibition for a public lock with valid but incompatible rights', async () => {
+      const cwd = tempDir();
+      const root = preparedLibrary();
+      expect((await useOrc(cwd, root)).code).toBe(0);
+      const lockPath = join(cwd, 'assets.lock.json');
+      const lock = JSON.parse(readFileSync(lockPath, 'utf8')) as AssetsLock;
+      lock.audience = 'public';
+      lock.assets[0]!.rights.redistribution = 'none';
+      writeFileSync(lockPath, JSON.stringify(lock));
+
+      const result = await gm(['check', 'assets', '--artifact', '--export', 'shareable', '--json'], { cwd });
+
+      expect(result.code).toBe(1);
+      expect(BoundaryVerdict.parse(JSON.parse(result.out[0]!))).toEqual({
+        allowed: false,
+        reasons: [
+          expect.objectContaining({
+            detail: expect.stringMatching(
+              /kenney-mini-dungeon .*redistribution none cannot enter a public game's lock/,
+            ),
+          }),
         ],
       });
     });

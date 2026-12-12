@@ -5,7 +5,7 @@ import { join, relative, sep } from 'node:path';
 import { z } from 'zod';
 
 import { rightsForCard } from '@ogm/asset-cards/lock-entry';
-import { buildPackIndex, cardById, packOf } from '@ogm/asset-cards';
+import { buildPackIndex, cardById, packOf, type ResolvedCard } from '@ogm/asset-cards';
 import { cachePlanSchema, type BoundaryVerdict } from '@ogm/contracts';
 import { lockEntrySchema } from '@ogm/contracts/assets';
 
@@ -127,12 +127,13 @@ function invalidLockRefusals(error: unknown, checkingExport: boolean): Refusal[]
       hasOtherIssues = true;
       continue;
     }
+    const detail = issue.code === 'custom' ? issue.message : 'Asset has missing or invalid rights';
     refusals.set(index, {
       code: 'rights',
       rule: 'export',
       id: entry.data.id,
       path: entry.data.path,
-      detail: `${exportPack(entry.data)} ${entry.data.license}: Asset has missing or invalid rights`,
+      detail: `${exportPack(entry.data)} ${entry.data.license}: ${detail}`,
     });
   }
   return [...refusals.values(), ...(hasOtherIssues || refusals.size === 0 ? [lockRefusal] : [])];
@@ -209,19 +210,21 @@ export const command: GmCommand = {
     const sourceIds = exportMode
       ? [...new Set(lock.assets.flatMap((entry) => entry.derived_from ?? []))].filter((id) => /^t[12]:/.test(id))
       : [];
-    const assetsRoot = directIds.some((id) => !id.startsWith('t3:'))
-      ? requireAssetsRoot(ctx)
-      : sourceIds.length > 0
-        ? ctx.assetsRoot
-        : null;
+    const hasLibraryEntries = directIds.some((id) => !id.startsWith('t3:'));
+    const assetsRoot = hasLibraryEntries && !exportMode ? requireAssetsRoot(ctx) : ctx.assetsRoot;
     /* Only the relevant packs: the library-wide index can be stale and rebuilding it waits on a host lock (#2102). */
-    const index = assetsRoot
-      ? await buildPackIndex(
-          assetsRoot,
-          [...directIds, ...sourceIds].map((id) => packOf(id) ?? ''),
-        )
-      : null;
+    const index =
+      assetsRoot && (hasLibraryEntries || sourceIds.length > 0)
+        ? await buildPackIndex(
+            assetsRoot,
+            [...directIds, ...sourceIds].map((id) => packOf(id) ?? ''),
+          )
+        : null;
     const collections = index?.collections ?? {};
+    const blockedCollectionStatus = (card: ResolvedCard) => {
+      const status = card.collection ? collections[card.collection]?.status : undefined;
+      return status === 'quarantined' || status === 'rejected' ? status : undefined;
+    };
     const byId = new Map((index?.cards ?? []).map((card) => [card.id, card]));
     const findCard = (id: string) => {
       const card = byId.get(id) ?? (assetsRoot && index ? cardById(assetsRoot, index, id) : undefined);
@@ -239,6 +242,16 @@ export const command: GmCommand = {
       const card = findCard(entry.id);
       const currentRights = card ? rightsForCard(card, collections) : undefined;
       if (exportMode && currentRights) currentRightsById.set(entry.id, currentRights);
+      const collectionStatus = exportMode && card ? blockedCollectionStatus(card) : undefined;
+      if (collectionStatus) {
+        refusals.push({
+          code: 'rights',
+          rule: 'export',
+          id: entry.id,
+          path: entry.path,
+          detail: `${exportPack(entry)} ${entry.license}: Collection status is ${collectionStatus}`,
+        });
+      }
       if (checkFiles) {
         const resolution = await resolveEntry(entry, {
           cwd: ctx.cwd,
@@ -283,7 +296,7 @@ export const command: GmCommand = {
             [
               id,
               {
-                status: card.status,
+                status: blockedCollectionStatus(card) ?? card.status,
                 license: card.resolved.license,
                 rights: currentRightsById.get(id) ?? rightsForCard(card, collections),
               },

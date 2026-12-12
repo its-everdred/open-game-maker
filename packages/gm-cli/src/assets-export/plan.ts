@@ -7,6 +7,7 @@ import { collectionParts, libraryRoot, rightsForCard } from '@ogm/asset-cards/lo
 import { licenseFor, packOf, type CardIndex, type LicenseRow, type ResolvedCard } from '@ogm/asset-cards';
 import { blobPath } from '@ogm/blob-store';
 import type { AssetsLock, LockEntry } from '@ogm/contracts';
+import { lockEntrySchema } from '@ogm/contracts/assets';
 
 import { readLock } from '../lock.js';
 import { entrySource, resolveEntry } from '../resolve.js';
@@ -116,12 +117,7 @@ function verifiedExportSource(source: ExportSource | undefined, lockedLicense: s
 }
 
 function validExportRights(rights: LockRights | undefined): rights is LockRights {
-  return Boolean(
-    rights &&
-    Array.isArray(rights.uses) &&
-    (rights.audience === 'private' || rights.audience === 'public') &&
-    (rights.redistribution === 'none' || rights.redistribution === 'in-build' || rights.redistribution === 'free'),
-  );
+  return lockEntrySchema.shape.rights.safeParse(rights).success;
 }
 
 /** Evaluate every locked asset using the narrowest lock, card, and licence permissions. */
@@ -143,11 +139,14 @@ export function exportBlockers(
       blockers.push({ id: entry.id, pack, license: entry.license, code, reason });
     };
     const sources = entry.derived_from ?? [];
-    const current = [
+    const additionalRights = [
       currentRights?.get(entry.id),
-      ...sources.map((id) => currentSources?.get(id)?.rights ?? currentRights?.get(id)),
+      ...sources.flatMap((id) => [
+        id.startsWith('t3:') ? byId.get(id)?.rights : undefined,
+        currentSources?.get(id)?.rights ?? currentRights?.get(id),
+      ]),
     ].filter((rights) => rights !== undefined);
-    if (!validExportRights(entry.rights) || !current.every(validExportRights)) {
+    if (!validExportRights(entry.rights) || !additionalRights.every(validExportRights)) {
       block('no-rights', 'Asset has missing or invalid rights');
       continue;
     }
@@ -165,18 +164,27 @@ export function exportBlockers(
       block('unconfirmed-license', 'The licence terms have not been confirmed');
       continue;
     }
-    const rights = intersectLockRights([entry.rights, ...current, ...(row === undefined ? [] : [row.ceiling])]);
-    const unverifiedSource =
-      currentSources &&
-      sources.find(
-        (id) => /^t[12]:/.test(id) && !verifiedExportSource(currentSources.get(id), row?.id ?? entry.license),
-      );
+    const rights = intersectLockRights([
+      entry.rights,
+      ...additionalRights,
+      ...(row === undefined ? [] : [row.ceiling]),
+    ]);
+    const unverifiedSource = sources.find((id) =>
+      id.startsWith('t3:')
+        ? id === entry.id || !byId.has(id)
+        : currentSources !== undefined && !verifiedExportSource(currentSources.get(id), row?.id ?? entry.license),
+    );
     if (rights.redistribution === 'none') {
       block('no-redistribution', 'Effective rights prohibit redistribution');
+    } else if (row?.id === 'CC-BY-ND-4.0' && sources.length > 0) {
+      block('no-redistribution', 'The licence allows exports of unchanged copies only');
     } else if (!rights.uses.includes('in-game')) {
       block('needs-in-game', 'Effective rights do not allow use in the game');
     } else if (unverifiedSource) {
-      block('source-unverified', `Source ${unverifiedSource} has no usable current card with the locked licence`);
+      const reason = unverifiedSource.startsWith('t3:')
+        ? 'has no separate entry in the asset lock'
+        : 'has no usable current card with the locked licence';
+      block('source-unverified', `Source ${unverifiedSource} ${reason}`);
     } else if (rights.audience === 'private') {
       if (mode === 'shareable') {
         block('private-audience', 'Shareable exports require public-audience rights');

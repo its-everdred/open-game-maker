@@ -90,6 +90,17 @@ describe('exportBlockers', () => {
     ]);
   });
 
+  it('fails closed when recorded or current rights have no attribution field', () => {
+    const asset = entry();
+    const { attribution: _, ...partialRights } = asset.rights;
+    const malformed = partialRights as LockEntry['rights'];
+    const blocker = expect.objectContaining({ id: asset.id, code: 'no-rights' });
+    expect(exportBlockers(lock({ ...asset, rights: malformed }), 'shareable')).toEqual([blocker]);
+    expect(exportBlockers(lock(asset), 'shareable', { currentRights: new Map([[asset.id, malformed]]) })).toEqual([
+      blocker,
+    ]);
+  });
+
   it.each(MODES)(
     'rejects unknown and NOASSERTION-alias licences with otherwise exportable rights in %s mode',
     (mode) => {
@@ -236,6 +247,31 @@ describe('exportBlockers', () => {
     ]);
     expect(exportBlockers(lock(asset), mode, { currentRights })).toEqual([
       expect.objectContaining({ id: asset.id, pack: 'fixture-vendor', code: 'no-redistribution' }),
+    ]);
+  });
+
+  it.each(MODES)('requires a locked game-owned source with usable rights in %s mode', (mode) => {
+    const source = entry({ id: 't3:fixture-game/ui/source' });
+    const asset = entry({ id: 't3:fixture-game/ui/derived', derived_from: [source.id] });
+    expect(exportBlockers(lock(asset, source), mode)).toEqual([]);
+    expect(exportBlockers(lock(asset), mode)).toEqual([
+      expect.objectContaining({ id: asset.id, code: 'source-unverified', reason: expect.stringContaining(source.id) }),
+    ]);
+    const restricted = { ...source, rights: { ...source.rights, redistribution: 'none' } as const };
+    expect(exportBlockers(lock(asset, restricted), mode)).toEqual([
+      expect.objectContaining({ id: asset.id, code: 'no-redistribution' }),
+      expect.objectContaining({ id: source.id, code: 'no-redistribution' }),
+    ]);
+  });
+
+  it.each(MODES)('allows only unchanged copies under the no-derivatives licence in %s mode', (mode) => {
+    const source = entry({ license: 'CC-BY-ND-4.0' });
+    const modified = entry({ id: 't3:fixture-game/recoloured', license: source.license, derived_from: [source.id] });
+    const currentSources = new Map([
+      [source.id, { status: 'reviewed' as const, license: source.license, rights: source.rights }],
+    ]);
+    expect(exportBlockers(lock(source, modified), mode, { currentSources })).toEqual([
+      expect.objectContaining({ id: modified.id, code: 'no-redistribution' }),
     ]);
   });
 
