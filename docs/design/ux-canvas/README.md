@@ -38,6 +38,12 @@ these things:
 
 Small runtime differences from the canvas are possible.
 
+Run the browserless preview regression tests from the repository root:
+
+```sh
+pnpm exec vitest run --root docs/design/ux-canvas --maxWorkers=2 preview.test.mjs
+```
+
 ## Files kept out of git (over 1 MB)
 
 These files are on the host, at the same paths under `~/games/open-game-maker-2000/assets-local/design/ux-canvas/`:
@@ -67,7 +73,7 @@ Copy them in to see those images and hear those tracks.
 - **System** (6): Tokens, Components, CatKit, ChatComposer, Themes, ThemeOptions
 - **Handheld** (45, new): ExportMore, ExportDevice, ExportChecking, Export, ExportBlocked, ExportIncompatible, ExportDone, ExportDeviceLandscape, ExportCheckLandscape, ExportDoneLandscape, ExportCheckDesktop, ExportDoneDesktop, Player, PlayerSettings, PlayerMatch, PlayerOnline, PlayerNearby, PlayerWaiting, PlayerName, PlayerLibrary640, PlayerSettings640, PlayerMatch640, PlayerOnline640, PlayerNearby640, PlayerWaiting640, PlayerName640, Cursor, CursorDrag, CursorPad, CursorPortrait, SettingsControls, SettingsControlsHide, GameControls, ExportSdWriting, ExportSdWritten, ExportDeck, ExportDeckDone, ImportDrop, Sync, ImportUnknown, ImportNothing, SavesFromDevice, ScoreClaim, ScoreClaimed, ScoresFlagged
 
-## Changes since 1797068688-cfe1 (this export)
+## Changes in 1797068688-cfe1 (this export)
 
 The handheld design pass adds a new **Handheld** page with 45 artboards. The Executor designed them on 2026-12-12, and
 Kevin has not looked at them yet (see `signoff.md`):
@@ -85,8 +91,13 @@ Kevin has not looked at them yet (see `signoff.md`):
 - **Score claim by QR: claim, claimed** (#2671): ScoreClaim, ScoreClaimed.
 - **Owner review: flagged scores** (#2672): ScoresFlagged.
 
-No other artboard changed. `canvas.json` gained the page, and its notes changed. No new `_blob/` file is referenced. The
-same 17 logo alt texts read "Open Game Maker"; every other file matches the canvas's sha256.
+The canvas update adds the Handheld page and notes in `canvas.json`. No new `_blob/` file is referenced. The same 17
+logo alt texts read "Open Game Maker".
+
+The repository preview carries three local corrections to the canvas files. `Export.dc.html` links to the matching
+layout and device artboards, keeps Credits as a placeholder and shows the selected firmware label, zip and launcher folder.
+`Saves.dc.html` and `AdminImport.dc.html` link only the rows represented by the available save history and mail detail
+artboards.
 
 ## Changes in 1797066771-e729
 

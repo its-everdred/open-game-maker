@@ -1,6 +1,6 @@
 # Canvas sign-off
 
-Kevin's verdict on each page and artboard of the canvas export (version 1797064806-1ffe), as of 2026-12-12. Sources:
+Kevin's verdict on each page and artboard of the canvas export (version 1797068688-cfe1), as of 2026-12-12. Sources:
 his Settings wave 4 approval (#2583, 2026-12-12), the Executor's held-screens and handheld passes (2026-12-12), his wave review of 2026-12-12 (relayed by the coordinator),
 his picks on the review page (relayed on #2502), his approvals of the menu rows (flat, like prod), Toast, orbs and
 pills, the New Game sound phone views and the effects view (relayed by the coordinator, 2026-12-11), the asset browser review (#2538), the Resources review (#2539),
