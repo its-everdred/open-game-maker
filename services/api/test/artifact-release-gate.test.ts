@@ -2,7 +2,7 @@ import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { currentPublishedBuild } from '../src/artifacts/published.js';
-import { asUser, makeApp } from './helpers.js';
+import { asUser, installUsers, makeApp } from './helpers.js';
 import { ids, insertBuild, setup } from './release-fixtures.js';
 
 // No game on prod has a release until #1505 ships private releases and their backfill. With the gate off, a private
@@ -42,5 +42,24 @@ describe('artifact release gate', () => {
     const gatedDetail = await details();
     expect(gatedDetail.status).toBe(200);
     expect(await gatedDetail.json()).not.toHaveProperty('exportBuildId');
+  });
+
+  it('leaves export unavailable to a read-only QA player', async () => {
+    const { deps } = gated(false);
+    installUsers(deps, [
+      {
+        kind: 'user',
+        userId: 'qa-user',
+        displayName: 'QA',
+        email: 'qa@example.test',
+        platformRole: 'qa',
+        capability: 'creator',
+      },
+    ]);
+    const { app } = await makeApp(deps);
+    const response = await app.request(`/api/v1/games/${ids.game}`, { headers: asUser('qa-user') });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).not.toHaveProperty('exportBuildId');
   });
 });

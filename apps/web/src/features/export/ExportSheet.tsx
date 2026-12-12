@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { PROFILES } from '@ogm/contracts/browser';
 import type {
   ExportBlocker,
   ExportCompat,
@@ -62,7 +63,9 @@ function failureFor(error: unknown, choice?: Choice): Failure {
     }
     if (error.status === 401) return { message: 'Sign in to download this game', retry: undefined };
     if (error.status === 403) return { message: 'This download is unavailable for your account', retry: 'check' };
-    if (error.status === 429) return { message: 'Too many requests. Try again in a minute.', retry: 'check' };
+    if (error.status === 429) {
+      return { message: 'Too many requests. Try again in a minute.', retry: choice ? 'download' : 'check' };
+    }
     if (error.code === 'player_unavailable')
       return { message: 'The handheld player is unavailable', retry: 'download' };
     if (error.code === 'rights_check_unavailable') {
@@ -218,7 +221,12 @@ export function ExportSheet({
   const choices = (choice: Choice) => {
     const { compat, mode, firmware, postBlockers } = choice;
     const kind = compat.checks.find((item) => item.key === 'kind');
-    const suggestDeck = kind?.ok === false && (requires3d || /^requires /iu.test(kind.reason ?? ''));
+    const requiredCapability = /^requires (\S+)$/iu.exec(kind?.reason ?? '')?.[1]?.toLowerCase();
+    const suggestDeck =
+      kind?.ok === false &&
+      (requiredCapability
+        ? PROFILES.deck.capabilities.some((capability) => capability === requiredCapability)
+        : requires3d);
     const rights = compat.checks.find((item) => item.key === 'rights');
     const size = compat.checks.find((item) => item.key === 'size');
     const blockers = postBlockers[mode] ?? rights?.modes[mode].blockers;

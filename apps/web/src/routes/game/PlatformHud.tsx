@@ -636,7 +636,8 @@ export function PlatformHud({
               backRef={backRef}
               bare={page === 'bug'}
               onKeyDown={(event) => {
-                if (page === 'more' && canDownload) moveMenuFocus(event);
+                const pauseButton = page === 'pause' && event.target instanceof HTMLButtonElement;
+                if (canDownload && (page === 'more' || (pauseButton && event.key !== 'Tab'))) moveMenuFocus(event);
                 if (event.key !== 'Escape' || event.defaultPrevented) return;
                 event.preventDefault();
                 if (page !== 'pause') back();
