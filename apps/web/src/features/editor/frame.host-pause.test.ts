@@ -93,7 +93,7 @@ it.each(['failure', 'disposal'])('gives Start back to the app in edit mode and a
   vi.stubGlobal('navigator', { getGamepads: () => [{ index: 0, axes: [0, 0, 0, 0], buttons }] });
   const requestFrame = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1);
   const dismiss = vi.fn((event: KeyboardEvent) => {
-    if (event.key === 'Escape') event.preventDefault();
+    if (event.code === 'Escape') event.preventDefault();
   });
   const focused = document.createElement('button');
   document.body.append(focused);
@@ -109,7 +109,7 @@ it.each(['failure', 'disposal'])('gives Start back to the app in edit mode and a
     pollStart(true, 0);
     expect(dismiss).not.toHaveBeenCalled();
     options!.onSystemButton!('pause');
-    expect(dismiss).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ key: 'Escape' }));
+    expect(dismiss).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ key: 'Escape', code: 'Escape' }));
     expect(onPauseRequest).not.toHaveBeenCalled();
 
     controller.setMode('edit');

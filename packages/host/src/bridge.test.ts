@@ -177,7 +177,7 @@ describe('HostBridge', () => {
       expect(error).not.toHaveBeenCalled();
       inbound(message);
       const { manifest } = await bridge.whenReady;
-      expect(manifest.portable?.pad).toEqual({ jump: 'select' });
+      expect(manifest.portable).toHaveProperty('pad', { jump: 'select' });
       inbound(validator(ready('duplicate', portable)));
       expect(error).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/portable\.pad.*pause.*start/u));
     } finally {

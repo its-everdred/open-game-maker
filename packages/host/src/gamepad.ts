@@ -76,6 +76,9 @@ export function defaultGamepadMapping(actions: ActionKinds, explicit?: GamepadMa
   }
   const sticks = ['leftStick', 'rightStick'] as const;
   const reserved = new Set(Object.values(mapping));
+  if (Object.entries(mapping).some(([action, binding]) => actions[action] === 'stick' && binding === 'faceDiamond')) {
+    for (const position of Object.values(FACE_BUTTONS)) reserved.add(position);
+  }
   const buttons = DEFAULT_GAMEPAD_BUTTONS.filter((position) => !reserved.has(position));
   let stick = 0;
   let button = 0;
@@ -108,8 +111,8 @@ export class GamepadPoller {
   private readonly cancelRaf: (handle: number) => void;
   private readonly now: () => number;
   private mapping: GamepadMapping = {};
+  private mappedBindings = new Set<HostBinding>();
   private actions: ActionKinds = {};
-  private compositeDpad = true;
   private systemButtons: { pause: readonly HostButton[]; back?: HostButton } = { pause: ['start'], back: 'select' };
   private systemBack: HostButton | undefined = 'select';
   private mode: 'play' | 'edit' = 'play';
@@ -138,7 +141,7 @@ export class GamepadPoller {
     this.releasePrevious();
     this.actions = actions;
     this.mapping = nextMapping;
-    this.compositeDpad = !Object.values(nextMapping).includes('dpad');
+    this.mappedBindings = new Set(Object.values(nextMapping));
     this.updateSystemBack();
   }
 
@@ -149,7 +152,7 @@ export class GamepadPoller {
 
   private updateSystemBack(): void {
     const back = this.systemButtons.back;
-    this.systemBack = back && !Object.values(this.mapping).includes(back) ? back : undefined;
+    this.systemBack = back && !this.mappedBindings.has(back) ? back : undefined;
   }
 
   /** Release the previous context before a physical button can acquire a new meaning. */
@@ -417,13 +420,13 @@ export class GamepadPoller {
     if (binding === 'leftStick' || binding === 'rightStick') {
       const offset = binding === 'leftStick' ? 0 : 2;
       let vector = blocked?.has(binding) ? { x: 0, y: 0 } : this.stick(pad, offset);
-      if (binding === 'leftStick' && this.compositeDpad) {
-        const dpad = normalizeDiagonal(this.directionalVector(pad, DPAD_BUTTONS, blocked));
+      if (binding === 'leftStick' && !this.mappedBindings.has('dpad')) {
+        const dpad = normalizeDiagonal(this.directionalVector(pad, DPAD_BUTTONS, blocked, this.mappedBindings));
         if (Math.hypot(dpad.x, dpad.y) > Math.hypot(vector.x, vector.y)) vector = dpad;
       }
       return kind === 'axis' ? vector.x : vector;
     }
-    if (binding === 'dpad') return this.directionalVector(pad, DPAD_BUTTONS, blocked);
+    if (binding === 'dpad') return this.directionalVector(pad, DPAD_BUTTONS, blocked, this.mappedBindings);
     if (binding === 'faceDiamond') return normalizeDiagonal(this.directionalVector(pad, FACE_BUTTONS, blocked));
     const button = pad.buttons[HOST_BUTTONS.indexOf(binding)];
     return kind === 'axis' ? (button?.value ?? 0) : (button?.pressed ?? false);
@@ -441,9 +444,14 @@ export class GamepadPoller {
     pad: StandardPad,
     { up, down, left, right }: DirectionalButtons,
     blocked?: ReadonlyMap<HostBinding, unknown>,
+    reserved?: ReadonlySet<HostBinding>,
   ): StickVector {
     const pressed = (button: HostButton) =>
-      Number(!blocked?.has(button) && (pad.buttons[HOST_BUTTONS.indexOf(button)]?.pressed ?? false));
+      Number(
+        !blocked?.has(button) &&
+          !reserved?.has(button) &&
+          (pad.buttons[HOST_BUTTONS.indexOf(button)]?.pressed ?? false),
+      );
     return { x: pressed(right) - pressed(left), y: pressed(down) - pressed(up) };
   }
 

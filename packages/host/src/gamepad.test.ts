@@ -170,6 +170,23 @@ describe('GamepadPoller', () => {
     expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0.8, y: 0.8 } } }));
   });
 
+  it.each(['leftStick', 'dpad'] as const)('keeps a directly bound D-pad direction out of %s movement', (move) => {
+    let current = padWithDpad(1);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current] });
+    poller.setMapping({ move, jump: 'up' }, { move: 'stick', jump: 'button' });
+    poller.onFrame(frames);
+
+    poller.poll(0);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: 0 }, jump: true } }));
+
+    current = padWithDpad(1, 0, 1);
+    poller.poll(16);
+    expect(frames).toHaveBeenLastCalledWith(
+      expect.objectContaining({ actions: { move: { x: -1, y: 0 }, jump: true } }),
+    );
+  });
+
   it('reads D-pad and face-diamond actions independently of the physical left stick', () => {
     const buttons = Array<number>(16).fill(0);
     buttons[1] = 1;

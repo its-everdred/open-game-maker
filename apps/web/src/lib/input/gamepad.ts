@@ -115,7 +115,7 @@ function directions(snapshot: GamepadSnapshot, pressed: boolean[], state: PadSta
 
 function press(key: string): boolean {
   const target = document.activeElement ?? document.body;
-  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  const event = new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true });
   target.dispatchEvent(event);
   // a synthetic Enter has no default action: activate the focused control the way a real one would
   if (
