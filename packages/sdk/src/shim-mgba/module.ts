@@ -13,7 +13,9 @@ import type { createSramStore } from './sram.js';
 
 /** Base64 battery SRAM, or null before the game has saved. */
 export type MgbaSave = string | null;
-export type SramStore = ReturnType<typeof createSramStore>;
+export type SramStore = Omit<ReturnType<typeof createSramStore>, 'acknowledgeObservation'> & {
+  acknowledgeObservation?(): void;
+};
 type PanelState = { id: string; visible: boolean; values?: Record<string, unknown> };
 
 /** What the shim drives: the running emulator behind the OGM bridge. */
@@ -31,6 +33,8 @@ export interface MgbaEditorContext {
   saved(): void;
   /** Pick up an in-game save written since the last poll. */
   check(): void;
+  /** Checkpoint any pending save and otherwise refresh the editor panels. */
+  reannouncePanels?(): void;
 }
 
 /**
@@ -52,6 +56,7 @@ export interface MgbaGameConfig<D> {
 /** How often the shim checks the ROM's battery RAM for a new in-game save. */
 export const SRAM_POLL_MS = 1000;
 export const MGBA_SAVE_SCHEMA_VERSION = 1;
+const STARTUP_EDITOR_POLLS = 30;
 
 export function createMgbaModule<D>(config: MgbaGameConfig<D>, engine: MgbaEngine): GameModule<D, MgbaSave> {
   return {
@@ -71,31 +76,62 @@ export function createMgbaModule<D>(config: MgbaGameConfig<D>, engine: MgbaEngin
         syncPanels();
       };
       // A changed SRAM is the ROM saving: a checkpoint makes the SDK send save.write at once.
-      const check = () => {
-        if (engine.sram.refresh()) saved();
+      const check = (): boolean => {
+        if (!engine.sram.refresh()) return false;
+        saved();
+        return true;
       };
-      const context: MgbaEditorContext = { sram: engine.sram, saved, check };
+      const reannouncePanels = () => {
+        if (!check()) syncPanels();
+      };
+      const context: MgbaEditorContext = { sram: engine.sram, saved, check, reannouncePanels };
+      let serializedThisTask = false;
+      let paused = false;
+      let startupPolls = STARTUP_EDITOR_POLLS;
       syncPanels();
-      const poll = setInterval(check, SRAM_POLL_MS);
+      // The host can drop editor messages until it receives the manifest during held startup.
+      const poll = setInterval(() => {
+        if (paused && config.panels && startupPolls > 0) reannouncePanels();
+        else check();
+        if (startupPolls > 0) startupPolls -= 1;
+      }, SRAM_POLL_MS);
       const onVisibility = () => {
         if (document.visibilityState === 'hidden') check();
       };
       if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
       return {
         pause: () => {
+          // The SDK writes a pause save immediately before pausing in the same task.
+          if (serializedThisTask) engine.sram.acknowledgeObservation?.();
           check();
+          paused = true;
           engine.setPaused(true);
         },
-        resume: () => engine.setPaused(false),
+        resume: () => {
+          paused = false;
+          engine.setPaused(false);
+          reannouncePanels();
+        },
         dispose() {
           clearInterval(poll);
           stopSettings();
           engine.dispose?.();
           if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
         },
-        applyDesign: (next, patches) => config.applyDesign?.(next, patches, context) ?? 'live',
+        applyDesign: (next, patches) => {
+          const result = config.applyDesign?.(next, patches, context) ?? 'live';
+          if (patches.length === 0) reannouncePanels();
+          return result;
+        },
         editorAction: (id) => config.editorAction?.(id, context),
-        serialize: () => ({ saveSchemaVersion: MGBA_SAVE_SCHEMA_VERSION, data: engine.sram.data() }),
+        serialize: () => {
+          const data = engine.sram.data();
+          serializedThisTask = true;
+          queueMicrotask(() => {
+            serializedThisTask = false;
+          });
+          return { saveSchemaVersion: MGBA_SAVE_SCHEMA_VERSION, data };
+        },
         restore: (save) => {
           engine.sram.restore(save.data);
           syncPanels();

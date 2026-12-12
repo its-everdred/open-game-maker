@@ -16,13 +16,20 @@ export function createSramStore() {
   let bytes: Uint8Array | null = null;
   let file: SramFile | undefined;
   let running = false;
-  const refresh = (): boolean => {
+  let pendingObservation = false;
+  let pendingSerialization = false;
+  let serializationGeneration = 0;
+  const readLive = (): boolean => {
     if (!running || !file) return false;
     const next = file.flush();
     // Before the core sizes the save it flushes an unwritten buffer; that is no save yet.
     if (!next || blank(next) || (bytes && equal(bytes, next))) return false;
     bytes = next;
     return true;
+  };
+  const acknowledgeObservation = () => {
+    pendingObservation = false;
+    pendingSerialization = false;
   };
   return {
     /** Connect the core's save file before the game starts, writing any restored save to it. */
@@ -33,11 +40,17 @@ export function createSramStore() {
     started(): void {
       running = file !== undefined;
     },
-    /** Read the running core's SRAM; true when it differs from the last bytes seen. */
-    refresh,
+    /** Read the running core's SRAM and consume changes observed since the last checkpoint. */
+    refresh(): boolean {
+      const changed = readLive() || pendingObservation || pendingSerialization;
+      acknowledgeObservation();
+      return changed;
+    },
+    /** The host has already received a save snapshot containing the last observation. */
+    acknowledgeObservation,
     /** Snapshot the latest SRAM for an editor operation. */
     snapshot(): Uint8Array | null {
-      refresh();
+      if (readLive()) pendingObservation = true;
       return bytes?.slice() ?? null;
     },
     /** Replace battery data and restart so the ROM reads the new bytes. */
@@ -45,6 +58,7 @@ export function createSramStore() {
       bytes = next.slice();
       file?.write(bytes);
       if (running) file?.reload();
+      acknowledgeObservation();
     },
     /** Restart the core with its current battery data. */
     restart(): void {
@@ -52,7 +66,14 @@ export function createSramStore() {
     },
     /** Base64 SRAM for `save.write`, or null before the game has saved anything. */
     data(): string | null {
-      refresh();
+      if (readLive()) {
+        pendingSerialization = true;
+        const generation = ++serializationGeneration;
+        // A rollback snapshot is followed by a synchronous design change. Routine writes have no follow-up.
+        queueMicrotask(() => {
+          if (serializationGeneration === generation) pendingSerialization = false;
+        });
+      }
       return bytes ? encode(bytes) : null;
     },
     restore(data: string | null): void {
@@ -62,6 +83,7 @@ export function createSramStore() {
       bytes = restored;
       file?.write(bytes);
       if (running) file?.reload();
+      acknowledgeObservation();
     },
   };
 }

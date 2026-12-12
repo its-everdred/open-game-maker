@@ -1,59 +1,69 @@
-import type { GameManifest, Viewport } from '@ogm/contracts';
+// @vitest-environment jsdom
+import type { GameManifest, HostApi } from '@ogm/contracts';
 import { afterEach, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ runtime: undefined as unknown }));
-vi.mock('../core/boot.js', () => ({ boot: vi.fn(async () => state.runtime) }));
-vi.mock('./first-frame.js', () => ({ observeFirstFrame: () => () => {} }));
-vi.mock('./standalone.js', () => ({ installStandaloneHost: () => {} }));
-
+import { boot } from '../core/boot.js';
 import { bootMgba } from './boot.js';
-import { GBA_GAMEPLAY_CONTROLS, GBA_MENU_CONTROLS } from './manifest.js';
 
-const view: Viewport = {
-  w: 844,
-  h: 390,
-  dpr: 3,
-  orientation: 'landscape',
-  safe: { left: 0, right: 0, top: 0, bottom: 0 },
-};
+vi.mock('../core/boot.js', () => ({ boot: vi.fn() }));
+vi.mock('./standalone.js', () => ({ installStandaloneHost: vi.fn() }));
+vi.mock('./first-frame.js', () => ({ observeFirstFrame: () => () => {} }));
 
-afterEach(() => {
-  window.dispatchEvent(new Event('pagehide'));
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-  document.body.replaceChildren();
-});
+afterEach(() => vi.unstubAllGlobals());
 
-it('fits the running shim using the game-declared control sets without starting an emulator', async () => {
+it('provides playback controls after startup and reapplies settings after a save restarts the core', async () => {
   document.body.innerHTML = '<div id="game"></div>';
-  const root = document.querySelector<HTMLElement>('#game')!;
-  vi.spyOn(document.body, 'append').mockImplementation(() => {}); // Do not load the emulator script.
-  vi.stubGlobal(
-    'requestAnimationFrame',
-    vi.fn(() => 1),
-  );
-  vi.stubGlobal('cancelAnimationFrame', vi.fn());
-  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-  state.runtime = {
-    host: { viewport: { current: () => view, onChange: () => () => {} }, capabilities: new Set() },
-    attachInput() {},
-    onStep() {},
-    clock: { advance() {} },
-    hooks: { ready: false },
-    send() {},
-  };
-  const manifest = {
-    id: 'rom',
-    inputs: { actions: {}, controls: { gameplay: GBA_GAMEPLAY_CONTROLS, menu: GBA_MENU_CONTROLS } },
-  } as unknown as GameManifest;
-  await bootMgba({ build: 'test', manifest });
-  expect(Number.parseFloat(root.style.width)).toBe(400);
-  window.dispatchEvent(new Event('pagehide'));
-
-  const twoStick = { ...GBA_GAMEPLAY_CONTROLS, layout: 'two-stick' as const, secondStick: 'aim' };
-  await bootMgba({
-    build: 'test',
-    manifest: { ...manifest, inputs: { ...manifest.inputs, controls: { gameplay: twoStick } } },
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal('requestAnimationFrame', () => 1);
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  vi.stubGlobal('performance', { mark() {} });
+  const viewport = { w: 800, h: 600, dpr: 1, safe: { top: 0, right: 0, bottom: 0, left: 0 } };
+  const host = {
+    capabilities: new Set<string>(),
+    settings: { onChange: () => () => {} },
+    viewport: { current: () => viewport, onChange: () => () => {} },
+  } as unknown as HostApi;
+  const runtime = { host, attachInput() {}, onStep() {}, hooks: {}, send() {} };
+  let game: { restore(save: { saveSchemaVersion: number; data: string }): void; dispose(): void } | undefined;
+  vi.mocked(boot).mockImplementation(async (module) => {
+    game = (await module.mount(host, module.designSchema.parse(undefined))) as typeof game;
+    return runtime as unknown as Awaited<ReturnType<typeof boot>>;
   });
-  expect(Number.parseFloat(root.style.width)).toBe(320);
+  const changes: string[] = [];
+  const manager = {
+    FS: { analyzePath: () => ({ exists: true }), writeFile() {} },
+    getSaveFilePath: () => 'probe.srm',
+    loadSaveFiles: () => changes.push('load'),
+    restart: () => changes.push('restart'),
+    setFastForwardRatio: (rate: number) => changes.push(`ratio ${rate}`),
+    toggleFastForward: (active: number) => changes.push(`fast-forward ${active}`),
+  };
+  const ejs = window as unknown as Window & {
+    EJS_emulator: { started: boolean; fileName: string; setVolume(): void; gameManager: typeof manager };
+    EJS_beforeStart(): Promise<void>;
+    EJS_onGameStart(): void;
+  };
+  ejs.EJS_emulator = { started: false, fileName: 'probe.gba', setVolume() {}, gameManager: manager };
+
+  try {
+    await bootMgba({
+      build: 'test',
+      manifest: { inputs: { actions: {} } } as GameManifest,
+      restoreWaitMs: 0,
+      onPlaybackStarted: (controls) => {
+        controls.setFastForwardRatio(2);
+        controls.toggleFastForward(1);
+      },
+    });
+    await ejs.EJS_beforeStart();
+    expect(changes).toEqual([]);
+    ejs.EJS_emulator.started = true;
+    ejs.EJS_onGameStart();
+    expect(changes).toEqual(['ratio 2', 'fast-forward 1']);
+
+    game!.restore({ saveSchemaVersion: 1, data: btoa('\x07') });
+    expect(changes).toEqual(['ratio 2', 'fast-forward 1', 'load', 'restart', 'ratio 2', 'fast-forward 1']);
+  } finally {
+    game?.dispose();
+  }
 });

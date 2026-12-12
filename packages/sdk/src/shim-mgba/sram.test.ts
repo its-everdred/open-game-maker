@@ -70,6 +70,32 @@ describe('SRAM store', () => {
     expect(store.refresh()).toBe(false);
     expect(flush).not.toHaveBeenCalled();
   });
+
+  it('keeps a save observed by an editor snapshot pending for the next checkpoint', () => {
+    const store = createSramStore();
+    store.attach(file(new Uint8Array([7])));
+    store.started();
+
+    expect(store.snapshot()).toEqual(new Uint8Array([7]));
+    expect(store.refresh()).toBe(true);
+    expect(store.refresh()).toBe(false);
+  });
+
+  it('keeps a rollback observation for the current task and consumes an ordinary save', async () => {
+    const store = createSramStore();
+    const flush = vi.fn(() => new Uint8Array([7]));
+    store.attach({ ...file(), flush });
+    store.started();
+
+    expect(store.data()).toBe(btoa('\x07'));
+    expect(store.refresh()).toBe(true);
+    expect(store.refresh()).toBe(false);
+
+    flush.mockReturnValue(new Uint8Array([8]));
+    expect(store.data()).toBe(btoa('\x08'));
+    await Promise.resolve();
+    expect(store.refresh()).toBe(false);
+  });
 });
 
 describe('SRAM before the ROM saves', () => {
