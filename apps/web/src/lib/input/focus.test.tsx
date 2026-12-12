@@ -6,13 +6,16 @@ import { ZONE_EVENT } from './gamepad';
 
 vi.mock('@noriginmedia/norigin-spatial-navigation', () => ({ init: vi.fn(), setFocus: vi.fn() }));
 
-it('skips the hidden asset strip when the gamepad advances to the next focus zone', () => {
+it('skips the hidden strip and inert editor when the gamepad advances focus', () => {
   render(
     <>
       <div data-focus-zone="before">
         <button>Before</button>
       </div>
       <div data-testid="strip" data-focus-zone="strip" />
+      <div inert>
+        <div data-focus-zone="composer">Editor composer</div>
+      </div>
       <div data-focus-zone="after">
         <button>After</button>
       </div>
