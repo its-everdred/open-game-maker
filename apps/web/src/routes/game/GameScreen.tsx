@@ -1899,8 +1899,8 @@ export function GameScreen({
         <div
           className="screen-error"
           role="alert"
-          inert={!isGameRoute && !isScopeRoute}
-          hidden={!isGameRoute && !isScopeRoute}
+          inert={!isGameRoute && !isScopeRoute && !accessFailed}
+          hidden={!isGameRoute && !isScopeRoute && !accessFailed}
         >
           <GlassButton
             tone="go"

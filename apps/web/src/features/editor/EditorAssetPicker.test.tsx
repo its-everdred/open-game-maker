@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { ControlContext } from './Inspector';
 import { EditorAssetPicker } from './EditorAssetPicker';
+import { editorAssetCompatible } from './editor-asset-compatibility';
 
 const pickerProps = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/api/client', () => ({
@@ -182,20 +183,21 @@ it('offers only allowlisted assets of the slot kind', async () => {
   expect(screen.queryByText('Effect')).toBeNull();
 });
 
-it('keeps previously allowlisted unindexed assets selectable after switching away', async () => {
+it('keeps previously allowlisted unindexed assets selectable but excludes new ones', async () => {
   const { api } = await import('../../lib/api/client');
   const asset = (id: string) => ({
     id,
     asset: {
       id,
       title: id,
-      kind: 'music',
-      unindexed: true,
+      kind: 'music' as const,
+      unindexed: true as const,
       pack: { title: 'Pack' },
       license: 'CC0',
       previews: { source: `/api/catalog/media/${id}` },
     },
   });
+  expect(editorAssetCompatible(asset('new').asset, 'music')).toBe(false);
   vi.mocked(api).mockResolvedValueOnce({ assets: [asset('current'), asset('other')] });
   const context = {
     control: {

@@ -406,6 +406,12 @@ describe('GameScreen', () => {
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeVisible();
     expect(screen.queryByText('Scope access page')).toBeNull();
   });
+  it('offers retry when account verification fails in the editor catalogue', async () => {
+    session.meError = true;
+    renderGame('/g/game/assets?mode=edit&add=1');
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeVisible();
+    expect(screen.queryByTestId('catalogue-child')).toBeNull();
+  });
   it('does not reuse another account’s cached edit access', async () => {
     session.userId = 'other';
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
