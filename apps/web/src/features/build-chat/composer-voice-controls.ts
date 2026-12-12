@@ -78,6 +78,8 @@ export function bindComposerVoiceControls(
       if (target.getAttribute(name) !== value) target.setAttribute(name, value);
     };
     const micHidden = !inVoice && !canDictate;
+    const micDisabled = element.disabled && !inVoice;
+    if (microphone.disabled !== micDisabled) microphone.disabled = micDisabled;
     if (microphone.hidden !== micHidden) microphone.hidden = micHidden;
     if (close.hidden === inVoice) close.hidden = !inVoice;
     if (wave.hidden === inVoice) wave.hidden = !inVoice;
@@ -131,10 +133,10 @@ export function bindComposerVoiceControls(
   const observer = new MutationObserver(sync);
   observer.observe(element, {
     attributes: true,
-    attributeFilter: ['data-recording', 'data-voice-live', 'data-live-call'],
+    attributeFilter: ['data-recording', 'data-voice-live', 'data-live-call', 'disabled'],
   });
   for (const control of [microphone, close, voice, wave, send]) {
-    observer.observe(control, { attributes: true, attributeFilter: ['hidden', 'aria-label'] });
+    observer.observe(control, { attributes: true, attributeFilter: ['hidden', 'aria-label', 'disabled'] });
   }
   sync();
   element.addEventListener('pointerdown', microphonePress, true);

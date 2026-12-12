@@ -534,7 +534,7 @@ it('dictates on the mic tap and carries the transcript into live voice', async (
   expect(voice).toHaveAttribute('aria-pressed', 'false');
 });
 
-it('keeps voice closed while an Executor message is sending', async () => {
+it('keeps a pending Executor message from losing a new draft or attachment', async () => {
   let finishPost!: () => void;
   const postText = vi.fn(() => new Promise<void>((resolve) => (finishPost = resolve)));
   const { container } = render(
@@ -546,11 +546,19 @@ it('keeps voice closed while an Executor message is sending', async () => {
   const sending = composer.send();
   await waitFor(() => expect(postText).toHaveBeenCalledOnce());
 
-  composer.value = '';
-  fireEvent.click(micButton(composer));
+  const input = composer.shadowRoot!.querySelector('textarea')!;
+  const attach = composerButton(composer, 'attach');
+  expect(input).toBeDisabled();
+  expect(attach).toBeDisabled();
+  expect(micButton(composer)).toBeDisabled();
+  const picker = composer.shadowRoot!.querySelector('input[type="file"]')!;
+  fireEvent.change(picker, { target: { files: [new File(['next'], 'next.txt', { type: 'text/plain' })] } });
+  expect(composer.attachments).toEqual([]);
 
   finishPost();
   expect(await sending).toBe(true);
+  expect(input).toBeEnabled();
+  expect(attach).toBeEnabled();
   fireEvent.click(micButton(composer));
   await waitFor(() => expect(composer).toHaveAttribute('data-recording'));
 });

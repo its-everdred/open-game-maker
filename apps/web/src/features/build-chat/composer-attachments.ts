@@ -15,6 +15,11 @@ export function bindComposerAttachments(element: AiurComposer, input: HTMLTextAr
     picker.files = transfer.files;
   };
   const select = (event: Event) => {
+    if (element.disabled) {
+      event.stopImmediatePropagation();
+      picker.value = '';
+      return;
+    }
     const files = Array.from(picker.files ?? []);
     const allowed = accepted(files);
     if (allowed.length === files.length) return;
@@ -25,6 +30,7 @@ export function bindComposerAttachments(element: AiurComposer, input: HTMLTextAr
     }
   };
   const paste = (event: ClipboardEvent) => {
+    if (element.disabled) return;
     const clipboard = event.clipboardData;
     if (!clipboard) return;
     const pastedFiles = Array.from(clipboard.items)

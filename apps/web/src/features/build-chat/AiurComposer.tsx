@@ -103,7 +103,6 @@ export function AiurComposer({
   const releaseLiveRef = useRef<(() => void) | undefined>(undefined);
   const microphoneMuted = useRef(false);
   const voiceStarting = useRef(false);
-  const sendInFlight = useRef(false);
   const cancelDictation = useRef<(() => void) | undefined>(undefined);
   const activeDictation = useRef<Dictation | undefined>(undefined);
   const dictationFailed = useRef(false);
@@ -222,7 +221,7 @@ export function AiurComposer({
       canDictate: Boolean(dictation),
       microphoneMuted,
       voiceBusy: () =>
-        sendInFlight.current || voiceStarting.current || Boolean(voiceRef.current) || Boolean(input?.readOnly),
+        element.disabled || voiceStarting.current || Boolean(voiceRef.current) || Boolean(input?.readOnly),
       endCall: () => stopVoiceRef.current?.(),
       prepareVoice: () => {
         if (!voiceTarget) return;
@@ -622,11 +621,18 @@ export function AiurComposer({
       setError('');
     };
     element.onSend = async (text, attachments) => {
-      sendInFlight.current = true;
+      const restoreInput = element.shadowRoot?.activeElement === input;
+      // The composer clears the submitted draft and its attachments after onSend resolves.
+      element.setAttribute('disabled', '');
+      element.setAttribute('aria-busy', 'true');
       try {
         await postDraft(text, attachments);
       } finally {
-        sendInFlight.current = false;
+        element.removeAttribute('disabled');
+        element.removeAttribute('aria-busy');
+        const { activeElement, body } = element.ownerDocument;
+        if (restoreInput && element.isConnected && (activeElement === body || activeElement === element))
+          element.focus();
       }
     };
     const onError = (event: Event) => {
