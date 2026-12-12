@@ -1,5 +1,6 @@
 import { HOST_BUTTONS, type HostButton } from '@ogm/contracts/host-buttons';
 import type { InputProfile, InputSource } from '@ogm/contracts/input-profile';
+import { LIBRETRO_VARIANTS, type LibretroVariant } from '@ogm/contracts/libretro';
 
 import generic from './profiles/generic-standard.json' with { type: 'json' };
 import miyoo from './profiles/miyoo-mini-flip.json' with { type: 'json' };
@@ -62,6 +63,11 @@ type AxisMapping = SdlSource['axes'];
 
 export function profileById(id: string): InputProfile | undefined {
   return INPUT_PROFILES.find((profile) => profile.id === id);
+}
+
+/** Resolve the physical device record for an explicitly selected firmware layout. */
+export function profileForLibretroVariant(variant: LibretroVariant): InputProfile | undefined {
+  return profileById(LIBRETRO_VARIANTS[variant].profile);
 }
 
 /** Select profiles from the browser ID or the explicit QA pad ID. */

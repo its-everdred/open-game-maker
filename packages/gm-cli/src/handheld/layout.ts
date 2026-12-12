@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants, createReadStream } from 'node:fs';
-import { chmod, copyFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, lstat, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, posix } from 'node:path';
 import sharp from 'sharp';
 
@@ -12,6 +12,14 @@ import {
 } from '@ogm/contracts/handheld';
 
 import { ZipWriter } from '../assets-export/zip-write.js';
+import {
+  CORE_BINARY,
+  CORE_RELEASE,
+  INSTALLED_CORE_RELEASE,
+  libretroCoreReleaseSchema,
+  libretroLayout,
+  type LibretroTarget,
+} from './libretro.js';
 
 type FirmwareLayout = {
   launcherDir: string;
@@ -62,9 +70,8 @@ export const GBA_SRAM_BYTES = 32_768;
 
 type LayoutPak = { dir: string; manifest: OgmPakManifest; stamp?: HandheldGameStamp };
 
-export type SdManifest = {
-  v: 1;
-  fw: HandheldFirmware;
+export type LayoutTarget = HandheldFirmware | LibretroTarget;
+export type SdManifest = ({ v: 1; fw: HandheldFirmware } | ({ v: 2 } & LibretroTarget)) & {
   files: Record<string, { sha256: string; size: number }>;
 };
 
@@ -106,7 +113,7 @@ export async function listLayoutFiles(root: string, prefix = ''): Promise<string
   return paths.sort();
 }
 
-export async function sdManifest(root: string, fw: HandheldFirmware): Promise<SdManifest> {
+export async function sdManifest(root: string, target: LayoutTarget): Promise<SdManifest> {
   const files: SdManifest['files'] = Object.create(null);
   for (const path of await listLayoutFiles(root)) {
     if (path === SD_MANIFEST) continue;
@@ -118,7 +125,7 @@ export async function sdManifest(root: string, fw: HandheldFirmware): Promise<Sd
     }
     files[path] = { sha256: hash.digest('hex'), size };
   }
-  return { v: 1, fw, files };
+  return typeof target === 'string' ? { v: 1, fw: target, files } : { v: 2, ...target, files };
 }
 
 async function copyEntry(source: string, path: string, mode?: number): Promise<void> {
@@ -130,6 +137,11 @@ async function copyEntry(source: string, path: string, mode?: number): Promise<v
 async function writeEntry(path: string, contents: string | Uint8Array, mode?: number): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, contents, { flag: 'wx', mode });
+}
+
+async function installOgmPak(pak: LayoutPak, installed: string): Promise<void> {
+  for (const path of await listLayoutFiles(pak.dir)) await copyEntry(join(pak.dir, path), join(installed, path));
+  await writeEntry(join(installed, 'game.json'), `${JSON.stringify(pak.stamp, null, 2)}\n`);
 }
 
 export async function installPlayer(fw: HandheldFirmware, player: string, out: string): Promise<string> {
@@ -215,17 +227,47 @@ export async function buildLayout(options: {
     if (!stamp || stamp.kind !== manifest.kind || stamp.slug !== manifest.slug)
       throw new Error(`Missing or mismatched stamp for ${manifest.slug}`);
     const game = join(out, 'OGM/games', manifest.slug);
-    const installed = join(game, stamp.buildId);
-    for (const path of await listLayoutFiles(dir)) await copyEntry(join(dir, path), join(installed, path));
-    await writeEntry(join(installed, 'game.json'), `${JSON.stringify(stamp, null, 2)}\n`);
+    await installOgmPak({ dir, manifest, stamp }, join(game, stamp.buildId));
     await writeEntry(join(game, 'current'), `${stamp.buildId}\n`);
   }
   return { files: await finishLayout(out, fw, pairJson) };
 }
 
-export async function finishLayout(out: string, fw: HandheldFirmware, pairJson?: Uint8Array): Promise<string[]> {
+/** Stage the extracted OGM entries and the operator-supplied core release into private output. */
+export async function buildLibretroLayout(options: {
+  target: LibretroTarget;
+  coreDir: string;
+  paks: LayoutPak[];
+  out: string;
+}): Promise<{ files: string[] }> {
+  const { target, coreDir, paks, out } = options;
+  const layout = libretroLayout(target.variant);
+  if (!paks.length) throw new Error('At least one OGM pak is required');
+  const receiptPath = join(coreDir, CORE_RELEASE);
+  const source = join(coreDir, CORE_BINARY);
+  const receipt = await lstat(receiptPath);
+  const binary = await lstat(source);
+  if (!receipt.isFile() || receipt.size > 4096 || !binary.isFile())
+    throw new Error('The core release needs libretro.json and a regular ogm_libretro.so file');
+  const release = libretroCoreReleaseSchema.parse(JSON.parse(await readFile(receiptPath, 'utf8')));
+  if (release.variant !== target.variant || release.size !== binary.size)
+    throw new Error('The core release does not match the selected variant or binary size');
+  await copyEntry(source, join(out, layout.core), 0o755);
+  await writeEntry(join(out, INSTALLED_CORE_RELEASE), `${JSON.stringify(release, null, 2)}\n`);
+  for (const [path, content] of Object.entries(layout.registration)) await writeEntry(join(out, path), content);
+  for (const pak of paks) {
+    const { manifest, stamp } = pak;
+    if (manifest.kind !== 'ogm' || !stamp || stamp.kind !== 'ogm' || manifest.slug !== stamp.slug)
+      throw new Error('Libretro requires an OGM game pak and its matching build stamp');
+    await installOgmPak(pak, join(out, layout.romRoot, manifest.slug, stamp.buildId));
+  }
+  return { files: await finishLayout(out, target) };
+}
+
+export async function finishLayout(out: string, target: LayoutTarget, pairJson?: Uint8Array): Promise<string[]> {
+  if (typeof target !== 'string' && pairJson) throw new Error('Libretro does not consume personal pairing files');
   if (pairJson) await writeEntry(join(out, PAIR_FILE), pairJson, 0o600);
-  const manifest = await sdManifest(out, fw);
+  const manifest = await sdManifest(out, target);
   await writeEntry(join(out, SD_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
   return [...Object.keys(manifest.files), SD_MANIFEST].sort();
 }
@@ -234,7 +276,7 @@ export async function finishLayout(out: string, fw: HandheldFirmware, pairJson?:
 export async function copyLayout(
   from: string,
   out: string,
-  fw: HandheldFirmware,
+  target: LayoutTarget,
   pairJson?: Uint8Array,
 ): Promise<string[]> {
   const files = await listLayoutFiles(from);
@@ -242,7 +284,7 @@ export async function copyLayout(
   for (const path of files) {
     if (path !== SD_MANIFEST) await copyEntry(join(from, path), join(out, path));
   }
-  return finishLayout(out, fw, pairJson);
+  return finishLayout(out, target, pairJson);
 }
 
 export async function zipLayout(root: string, archive: string): Promise<void> {

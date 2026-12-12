@@ -24,6 +24,7 @@
     "./handheld": "./dist/handheld.js",
     "./devices": "./dist/devices.js",
     "./input-profile": "./dist/input-profile.js",
+    "./libretro": "./dist/libretro.js",
     "./touch-icons": "./dist/touch-icons.js",
     "./transport": {
       "types": "./dist/transport.d.ts",
