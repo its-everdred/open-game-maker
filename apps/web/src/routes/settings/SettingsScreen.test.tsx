@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -9,9 +9,19 @@ vi.mock('./SettingsAccount', () => ({ SettingsAccount: () => null }));
 vi.mock('./SettingsResources', () => ({ SettingsResources: () => null }));
 vi.mock('./SettingsActivity', () => ({ SettingsActivity: () => null }));
 vi.mock('./SettingsDevices', () => ({ SettingsDevicesRow: () => null }));
+const controller = vi.hoisted(() => ({ seen: false, listeners: new Set<() => void>() }));
+vi.mock('../../lib/input/gamepad', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/input/gamepad')>()),
+  hasSeenGamepad: () => controller.seen,
+  onFrame: (listener: () => void) => {
+    controller.listeners.add(listener);
+    return () => controller.listeners.delete(listener);
+  },
+}));
 
 afterEach(() => {
   cleanup();
+  controller.seen = false;
   localStorage.clear();
 });
 
@@ -46,6 +56,24 @@ it('refreshes displayed controls when another tab changes settings', () => {
   localStorage.setItem('ogm.settings', JSON.stringify({ ...loadSettings(), textScale: 1.2 }));
   fireEvent(window, new StorageEvent('storage', { key: 'ogm.settings' }));
   expect(textSize()).toHaveValue('1.2');
+});
+
+it('shows the confirm choices after a controller is seen and persists or clears the override', () => {
+  open();
+  expect(screen.queryByRole('group', { name: 'Confirm button' })).toBeNull();
+  act(() => {
+    controller.seen = true;
+    controller.listeners.forEach((listener) => listener());
+  });
+
+  const choices = within(screen.getByRole('group', { name: 'Confirm button' }));
+  expect(choices.getByRole('button', { name: 'Auto' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(choices.getByRole('button', { name: 'Bottom' }));
+  expect(loadSettings().confirmButton).toBe('south');
+  fireEvent.click(choices.getByRole('button', { name: 'Right' }));
+  expect(loadSettings().confirmButton).toBe('east');
+  fireEvent.click(choices.getByRole('button', { name: 'Auto' }));
+  expect(loadSettings().confirmButton).toBeUndefined();
 });
 
 // Sound belongs to the game, voice choices to the conversation, and credits to each game.

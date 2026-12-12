@@ -44,6 +44,7 @@ import {
 import '../../features/game-menu/game-menu.css';
 import './pause-menu.css';
 import { BugComposer, type BugCapture, type BugReplay, type FileBug } from '../../features/game-menu/BugComposer';
+import { ConfirmButtonSetting } from '../../features/settings/ConfirmButtonSetting';
 
 export type PlatformSaveApi = {
   list(gameId: string, query?: SaveListQuery): Promise<OptionalCapability<{ slots: SaveSlot[] }>>;
@@ -482,6 +483,14 @@ export function PlatformHud({
       <ControlsPage
         actions={actions ?? {}}
         defaults={controlBindings}
+        confirmControl={
+          <ConfirmButtonSetting
+            rowClassName="mf-ctl"
+            labelClassName="mf-grow"
+            value={settings.confirmButton}
+            onChange={(confirmButton) => update({ confirmButton })}
+          />
+        }
         bindings={controlBindings ? bindings : undefined}
         reservedKeys={controlReservedKeys}
         onChange={(next) => {

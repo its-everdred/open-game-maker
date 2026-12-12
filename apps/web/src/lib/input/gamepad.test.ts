@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadSettings, saveSettings } from '../../features/editor/hud/settings';
 
 type Input = typeof import('./gamepad');
 
 // A fake pad and a hand-cranked animation frame: each frame() call runs one poll at time t.
-let pad: { index: number; axes: number[]; buttons: { pressed: boolean; value: number }[] };
+let pad: { id: string; index: number; axes: number[]; buttons: { pressed: boolean; value: number }[] };
 let pending: FrameRequestCallback | null = null;
 let input: Input;
 let stop: () => void;
@@ -21,7 +22,13 @@ const frame = (t: number) => {
 beforeEach(async () => {
   vi.resetModules();
   input = await import('./gamepad');
-  pad = { index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+  localStorage.clear();
+  pad = {
+    id: '',
+    index: 0,
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+  };
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
     pending = cb;
     return 1;
@@ -54,6 +61,25 @@ describe('gamepad poller', () => {
     frame(16);
 
     expect(keys).toEqual(['start:Enter']);
+  });
+
+  it('uses the connected profile and applies the confirm override at the next edge', () => {
+    pad.id = 'OGM profile miyoo-mini-flip';
+    expect(input.hasSeenGamepad()).toBe(false);
+    setButton(1, true);
+    frame(0);
+    expect(input.hasSeenGamepad()).toBe(true);
+
+    saveSettings({ ...loadSettings(), confirmButton: 'south' });
+    frame(16);
+    setButton(1, false);
+    setButton(0, true);
+    frame(32);
+    setButton(0, false);
+    setButton(1, true);
+    frame(48);
+
+    expect(keys).toEqual(['start:Enter', 'start:Enter', 'start:Escape']);
   });
 
   it('does not repeat a held button', () => {

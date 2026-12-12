@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MiniCanvas, MiniContext } from '../mini/index.js';
 import { guardSurface } from '../mini/subset.js';
-import { deliverMenuFrame, setMenuActionKinds, setMenuControlInputs, setMenuControlLayout } from './host-frames.js';
+import { deliverMenuFrame, setHostInput, setMenuActionKinds, setMenuControlInputs, setMenuControlLayout } from './host-frames.js';
 import { createMenu, type MenuItem } from './index.js';
 
 function miniCanvas() {
@@ -188,50 +188,32 @@ describe('declarative menus', () => {
     expect(document.activeElement).toBe(optionsButton);
   });
 
-  it('keeps a browser pad press from activating the Canvas menu it opened', () => {
-    setMenuActionKinds({ menuMove: 'stick', accept: 'button', attack: 'button', cancel: 'button' });
-    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
-    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
-    const buttons = Array.from({ length: 16 }, () => ({ pressed: false, touched: false, value: 0 }));
-    const pad = { index: 0, connected: true, buttons, axes: [0, 0] } as unknown as Gamepad;
+  it('feeds a held host press to the DOM and Canvas stack only once', () => {
     const { root: canvas, context } = miniCanvas();
     const onSelect = vi.fn();
     const root = document.createElement('div');
     const button = document.createElement('button');
     root.append(button);
     document.body.append(root);
-    const title = createMenu({ root, getGamepads: () => [pad] });
+    const title = createMenu({ root });
     menus.push(title);
     button.addEventListener('click', () => open({ root: canvas, items: [{ label: 'Confirm', onSelect }] }));
 
-    buttons[0]!.pressed = true;
-    vi.advanceTimersByTime(20);
+    press(confirm);
     expect(context.fillText).toHaveBeenCalledWith('Confirm', expect.any(Number), expect.any(Number));
     frame(confirm);
     expect(onSelect).not.toHaveBeenCalled();
-
-    buttons[0]!.pressed = false;
-    vi.advanceTimersByTime(20);
-    buttons[0]!.pressed = true;
-    vi.advanceTimersByTime(20);
+    press(confirm);
     expect(onSelect).toHaveBeenCalledOnce();
 
     title.dispose();
-    vi.advanceTimersByTime(20);
+    frame(confirm);
     expect(onSelect).toHaveBeenCalledOnce();
-    buttons[0]!.pressed = false;
-    vi.advanceTimersByTime(20);
-    buttons[0]!.pressed = true;
-    vi.advanceTimersByTime(20);
+    press(confirm);
     expect(onSelect).toHaveBeenCalledTimes(2);
   });
 
-  it('uses mapped host input on Canvas after a direct pad press opens it from DOM', () => {
-    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
-    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
-    const buttons = Array.from({ length: 16 }, () => ({ pressed: false, touched: false, value: 0 }));
-    const pad = { index: 3, connected: true, buttons, axes: [0, 0] } as unknown as Gamepad;
-    vi.stubGlobal('navigator', { getGamepads: () => [pad] });
+  it('takes the same resolved host action in both renderers and keeps pause edges neutral', () => {
     const { root: canvas } = miniCanvas();
     const onSelect = vi.fn();
     const root = document.createElement('div');
@@ -244,57 +226,28 @@ describe('declarative menus', () => {
       onSelect.mockImplementation(() => menu.dispose());
     });
     button.addEventListener('click', openCanvas);
+    setHostInput({
+      profileId: 'miyoo-mini-flip',
+      confirm: 'east',
+      back: 'south',
+      menu: { confirm: 'cancel', back: 'accept' },
+      bindings: { cancel: 'east', accept: 'south' },
+    });
 
-    buttons[0]!.pressed = true;
-    vi.advanceTimersByTime(20);
-    expect(openCanvas).toHaveBeenCalledOnce();
-    frame(confirm);
-    expect(onSelect).not.toHaveBeenCalled();
-    buttons[0]!.pressed = false;
-    vi.advanceTimersByTime(20);
-    frame();
-
-    buttons[2]!.pressed = true;
-    vi.advanceTimersByTime(20);
-    onSelect.mockImplementationOnce(() => undefined);
-    frame(confirm);
-    expect(onSelect).toHaveBeenCalledOnce();
-    buttons[2]!.pressed = false;
-    vi.advanceTimersByTime(20);
-    frame();
-
-    buttons[0]!.pressed = true;
-    vi.advanceTimersByTime(20);
-    frame(confirm, false);
-    frame(confirm);
-    expect(onSelect).toHaveBeenCalledOnce();
-
-    buttons[0]!.pressed = false;
-    vi.advanceTimersByTime(20);
-    frame();
-    buttons[0]!.pressed = true;
-    frame(confirm);
-    expect(onSelect).toHaveBeenCalledTimes(2);
-    vi.advanceTimersByTime(20);
-    expect(openCanvas).toHaveBeenCalledOnce();
-  });
-
-  it('uses host input again after the last covered DOM menu is disposed', () => {
-    const root = document.createElement('div');
-    document.body.append(root);
-    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
-    const title = createMenu({ root, getGamepads: () => [] });
-    menus.push(title);
-    frame(confirm);
-    const { root: canvas } = miniCanvas();
-    const onSelect = vi.fn();
-    open({ root: canvas, items: [{ label: 'Confirm', onSelect }] });
-
-    title.dispose();
-    frame(confirm);
-    expect(onSelect).not.toHaveBeenCalled();
     press(confirm);
+    expect(openCanvas).not.toHaveBeenCalled();
+    press(back);
+    expect(openCanvas).toHaveBeenCalledOnce();
+    frame(back);
+    expect(onSelect).not.toHaveBeenCalled();
+    frame();
+    frame(back, false);
+    frame(back);
+    expect(onSelect).not.toHaveBeenCalled();
+    press(back);
     expect(onSelect).toHaveBeenCalledOnce();
+    frame(back);
+    expect(openCanvas).toHaveBeenCalledOnce();
   });
 
   it('keeps the captured label and enabled state aligned when a Mini menu redraws', () => {

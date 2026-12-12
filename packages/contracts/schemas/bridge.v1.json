@@ -1356,6 +1356,14 @@
                     "maxLength": 64
                   }
                 },
+                "confirmButton": {
+                  "type": "string",
+                  "enum": [
+                    "auto",
+                    "south",
+                    "east"
+                  ]
+                },
                 "textScale": {
                   "type": "number",
                   "exclusiveMinimum": 0
@@ -1382,6 +1390,130 @@
                 "volume",
                 "textScale",
                 "reduceMotion"
+              ],
+              "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
+              "const": "host.input"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "profileId": {
+                  "type": "string",
+                  "maxLength": 48
+                },
+                "confirm": {
+                  "type": "string",
+                  "enum": [
+                    "south",
+                    "east"
+                  ]
+                },
+                "back": {
+                  "type": "string",
+                  "enum": [
+                    "south",
+                    "east"
+                  ]
+                },
+                "menu": {
+                  "type": "object",
+                  "properties": {
+                    "confirm": {
+                      "type": "string",
+                      "maxLength": 32
+                    },
+                    "back": {
+                      "type": "string",
+                      "maxLength": 32
+                    }
+                  },
+                  "additionalProperties": {}
+                },
+                "bindings": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "south",
+                          "east",
+                          "west",
+                          "north",
+                          "l1",
+                          "r1",
+                          "l2",
+                          "r2",
+                          "select",
+                          "start",
+                          "l3",
+                          "r3",
+                          "up",
+                          "down",
+                          "left",
+                          "right",
+                          "menu"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "leftStick",
+                          "rightStick",
+                          "dpad",
+                          "faceDiamond"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "modality": {
+                  "type": "string",
+                  "enum": [
+                    "touch",
+                    "pad",
+                    "keys"
+                  ]
+                }
+              },
+              "required": [
+                "profileId",
+                "confirm",
+                "back",
+                "menu",
+                "bindings"
               ],
               "additionalProperties": {}
             },

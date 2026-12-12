@@ -32,6 +32,7 @@ const sdkExports = {
     effectIntensity: 1,
     gameOptions: 1,
     keyboardBindings: 1,
+    confirmButton: 1,
     touchSide: 1,
   } satisfies Record<keyof PlayerSettings, 1>,
   MultiplayerHooks: { spawn: 1, despawn: 1, snapshot: 1, applySnapshot: 1, hud: 1 } satisfies Record<

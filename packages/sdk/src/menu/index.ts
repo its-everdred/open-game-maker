@@ -4,7 +4,6 @@ import type { MiniCanvas } from '../mini/index.js';
 import { createCanvasRenderer } from './canvas.js';
 import { createDomItemsRenderer, createDomRenderer, installDomFocusStyle } from './dom.js';
 import {
-  hasMenuControlInputs,
   onMenuFrame,
   setBackScreen,
   type ActionKinds,
@@ -15,7 +14,7 @@ import type { MenuRenderer } from './renderer.js';
 export type MenuDirection = 'up' | 'down' | 'left' | 'right';
 
 interface MenuScreenOptions {
-  /** B, Escape and the host Back: leave this menu. Without it the host Back reloads the game at its root screen. */
+  /** The pad's back button, Escape and host Back leave this menu. Without it host Back reloads the game. */
   onBack?: () => void;
   /** The title, main menu or a choice inside live play: no host Back, which would otherwise end the run. */
   rootScreen?: boolean;
@@ -26,7 +25,6 @@ export interface MenuOptions extends MenuScreenOptions {
   root: HTMLElement;
   /** Focused first. Defaults to `[data-gm-primary]` inside the root, else the first item. */
   initial?: HTMLElement | null;
-  getGamepads?: () => readonly (Gamepad | null)[];
 }
 
 export interface MenuItem {
@@ -52,18 +50,15 @@ export interface Menu<Item = HTMLElement> {
 }
 
 const STICK_THRESHOLD = 0.5;
-// The host's default pad layout gives declared buttons a, x, b, ... in order; the overlay draws them in that order too.
+// Older hosts bind the first declared button to south and the third to east.
 const CONFIRM_BUTTON = 0;
 const BACK_BUTTON = 2;
-const PAD = { a: 0, b: 1, up: 12, down: 13, left: 14, right: 15 } as const;
 
 type Edge = { confirm: boolean; back: boolean; direction: MenuDirection | null };
-type MenuPress = 'confirm' | 'back' | MenuDirection;
 
-type ScreenOptions = MenuScreenOptions & Pick<MenuOptions, 'getGamepads'>;
 
 interface MenuLayer {
-  readonly options: ScreenOptions;
+  readonly options: MenuScreenOptions;
   readonly dom: boolean;
   show(): void;
   hide(): void;
@@ -76,7 +71,7 @@ class MenuImpl<Item> implements Menu<Item>, MenuLayer {
   current: Item | undefined;
 
   constructor(
-    readonly options: ScreenOptions,
+    readonly options: MenuScreenOptions,
     readonly renderer: MenuRenderer<Item>,
     readonly initial?: Item | null,
   ) {}
@@ -151,7 +146,7 @@ class MenuImpl<Item> implements Menu<Item>, MenuLayer {
     stack.splice(index, 1);
     this.renderer.dispose?.();
     if (visible) {
-      syncDomInput(this);
+      syncDomInput();
       stack.at(-1)?.show();
     }
     reportBackScreen();
@@ -204,32 +199,20 @@ function reportBackScreen(): void {
 }
 const edges = new Map<string, Edge>();
 let cleanup: (() => void) | undefined;
-let heldDomPress: { padIndex: number; press: MenuPress } | undefined;
-
-function holdsPress(edge: Edge, press: MenuPress): boolean {
-  return press === 'confirm' || press === 'back' ? edge[press] : edge.direction === press;
-}
-
 /**
  * Record one sampled state from a controller and act on what changed since its last sample. Held state is recorded
  * with no menu open too, so a button still held from gameplay or from the press that closed the last menu does not
  * press the next one.
  */
-function apply(key: string, next: Edge, act: boolean, ignore?: MenuPress): MenuPress | undefined {
+function apply(key: string, next: Edge, act: boolean): void {
   const previous = edges.get(key) ?? { confirm: false, back: false, direction: null };
   edges.set(key, next);
   const menu = stack.at(-1);
   if (!menu || !act) return;
-  // One action per sample: a press may close this menu or open another, which must not take the rest.
-  let press: MenuPress | undefined;
-  if (next.confirm && !previous.confirm) press = 'confirm';
-  else if (next.back && !previous.back) press = 'back';
-  else if (next.direction && next.direction !== previous.direction) press = next.direction;
-  if (!press || press === ignore) return;
-  if (press === 'confirm') menu.confirm();
-  else if (press === 'back') menu.back();
-  else menu.move(press);
-  return press;
+  // An action may close this menu or open another. That menu must wait for a new press.
+  if (next.confirm && !previous.confirm) menu.confirm();
+  else if (next.back && !previous.back) menu.back();
+  else if (next.direction && next.direction !== previous.direction) menu.move(next.direction);
 }
 
 function pressed(value: ActionValue | undefined): boolean {
@@ -238,11 +221,6 @@ function pressed(value: ActionValue | undefined): boolean {
 
 function onHostFrame(frame: ActionFrame, kinds: ActionKinds, act: boolean, bindings?: MenuBindings): void {
   if (frame.source !== 'touch' && frame.source !== 'gamepad') return;
-  const browserGamepad = frame.source === 'gamepad' && cleanup && document.hasFocus();
-  // A focused frame reads its pads directly; the host's copy of the same press would land twice.
-  if (browserGamepad && (stack.at(-1)?.dom || (!hasMenuControlInputs() && browserPadConnected))) {
-    act = false;
-  }
   const buttons = Object.keys(kinds).filter((action) => kinds[action] === 'button');
   const stick = bindings ? bindings.stick : Object.keys(kinds).find((action) => kinds[action] === 'stick');
   const vector = stick ? frame.actions[stick] : undefined;
@@ -254,53 +232,10 @@ function onHostFrame(frame: ActionFrame, kinds: ActionKinds, act: boolean, bindi
       direction: typeof vector === 'object' ? directionOf(vector.x, vector.y) : null,
     },
     act,
-    browserGamepad ? heldDomPress?.press : undefined,
   );
 }
 
 onMenuFrame(onHostFrame);
-
-let padsFocused = false;
-let browserPadConnected = false;
-const readBrowserGamepads = (): readonly (Gamepad | null)[] => navigator.getGamepads?.() ?? [];
-let getGamepads = readBrowserGamepads;
-
-function pollPads(act: boolean): void {
-  let index = stack.length - 1;
-  while (index >= 0 && !stack[index]?.dom) index--;
-  const browserLayer = stack[index];
-  if (browserLayer) getGamepads = browserLayer.options.getGamepads ?? readBrowserGamepads;
-  const focused = document.hasFocus();
-  // Pads are unreadable without focus; the first read after gaining it only notes what is already held.
-  if (!padsFocused) act = false;
-  padsFocused = focused;
-  const pads = focused ? getGamepads() : [];
-  // A Canvas layer may have already received the host copy before the pad became directly readable.
-  if (!browserPadConnected && !stack.at(-1)?.dom) act = false;
-  browserPadConnected = pads.some((pad) => pad?.connected);
-  if (heldDomPress && !pads.some((pad) => pad?.connected && pad.index === heldDomPress?.padIndex)) {
-    heldDomPress = undefined;
-  }
-  const hosted = hasMenuControlInputs();
-  for (const pad of pads) {
-    const menu = stack.at(-1);
-    if (!menu) break;
-    if (!pad?.connected) continue;
-    const button = (index: number) => pad.buttons[index]?.pressed ?? false;
-    const dpadX = Number(button(PAD.right)) - Number(button(PAD.left));
-    const dpadY = Number(button(PAD.down)) - Number(button(PAD.up));
-    const edge = {
-      confirm: button(PAD.a),
-      back: button(PAD.b),
-      direction: directionOf(dpadX || (pad.axes[0] ?? 0), dpadY || (pad.axes[1] ?? 0)),
-    };
-    if (heldDomPress?.padIndex === pad.index && !holdsPress(edge, heldDomPress.press)) heldDomPress = undefined;
-    const press = apply(`pad:${pad.index}`, edge, act && (menu.dom || !hosted));
-    const next = stack.at(-1);
-    // A press that opened a hosted Canvas menu can still arrive as a mapped host frame.
-    if (press && hosted && menu.dom && next && !next.dom) heldDomPress = { padIndex: pad.index, press };
-  }
-}
 
 const KEY_DIRECTIONS: Record<string, MenuDirection> = {
   ArrowUp: 'up',
@@ -342,39 +277,20 @@ function onKeyUp(event: KeyboardEvent): void {
 
 function installDomInput(): void {
   installDomFocusStyle();
-  // Pads are only read while a menu is open: take their held state first, so a held A does not press this menu.
-  padsFocused = false;
-  pollPads(false);
-  let running = true;
-  const loop = () => {
-    if (!running) return;
-    // Scheduled before polling: a press can close the last menu, and this loop, from inside pollPads.
-    handle = requestAnimationFrame(loop);
-    pollPads(true);
-  };
-  let handle = requestAnimationFrame(loop);
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
   cleanup = () => {
-    running = false;
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('keyup', onKeyUp, true);
-    cancelAnimationFrame(handle);
-    getGamepads = readBrowserGamepads;
-    browserPadConnected = false;
-    heldDomPress = undefined;
   };
 }
 
-function syncDomInput(previous: MenuLayer | undefined): void {
-  // Once a browser menu starts polling, keep the same input source through the whole stack.
+function syncDomInput(): void {
   if (!stack.length) {
     cleanup?.();
     cleanup = undefined;
-  } else if (stack.at(-1)?.dom) {
-    if (!cleanup) installDomInput();
-    // The host press that revealed this DOM menu may still be waiting for a direct sample.
-    else if (previous && !previous.dom && hasMenuControlInputs()) pollPads(false);
+  } else if (stack.at(-1)?.dom && !cleanup) {
+    installDomInput();
   }
 }
 
@@ -383,7 +299,7 @@ function open<Item>(menu: MenuImpl<Item>): Menu<Item> {
   previous?.hide();
   stack.push(menu);
   try {
-    syncDomInput(previous);
+    syncDomInput();
     menu.show();
   } catch (error) {
     menu.dispose();

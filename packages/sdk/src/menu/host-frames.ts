@@ -1,3 +1,4 @@
+import type { HostInputPayload } from '@ogm/contracts/bridge';
 import type { GameManifest } from '@ogm/contracts/game';
 import type { ActionFrame, ControlsLayout, TouchIcon } from '@ogm/contracts/input';
 import { actionIcon, TOUCH_ICON_SVG } from '@ogm/contracts/touch-icons';
@@ -10,6 +11,7 @@ type Listener = (frame: ActionFrame, kinds: ActionKinds, act: boolean, bindings?
 let kinds: ActionKinds = {};
 let inputs: GameManifest['inputs'] | undefined;
 let bindings: MenuBindings | undefined;
+let hostInput: HostInputPayload | undefined;
 let layoutName: ControlsLayout = 'gameplay';
 const listeners = new Set<Listener>();
 
@@ -17,16 +19,14 @@ export function setMenuActionKinds(next: ActionKinds): void {
   kinds = { ...next };
   inputs = undefined;
   bindings = undefined;
+  hostInput = undefined;
 }
 
 export function setMenuControlInputs(next: GameManifest['inputs']): void {
   inputs = next;
   kinds = { ...next.actions };
+  hostInput = undefined;
   setMenuControlLayout('gameplay');
-}
-
-export function hasMenuControlInputs(): boolean {
-  return inputs !== undefined;
 }
 
 export function setMenuControlLayout(layout: ControlsLayout): void {
@@ -42,8 +42,22 @@ export function setMenuControlLayout(layout: ControlsLayout): void {
   bindings = { stick: set.stick, confirm, back };
 }
 
+export function setHostInput(next: HostInputPayload): void {
+  hostInput = next;
+}
+
+export function getHostInput(): HostInputPayload | undefined {
+  return hostInput;
+}
+
 export function deliverMenuFrame(frame: ActionFrame, act = true): void {
-  for (const listener of listeners) listener(frame, kinds, act, bindings);
+  let menuBindings = bindings;
+  // Touch buttons still have the actions the displayed control set declares.
+  if (hostInput && frame.source === 'gamepad') {
+    const stick = bindings?.stick ?? Object.keys(hostInput.bindings).find((action) => kinds[action] === 'stick');
+    menuBindings = { stick, confirm: hostInput.menu.confirm, back: hostInput.menu.back };
+  }
+  for (const listener of listeners) listener(frame, kinds, act, menuBindings);
 }
 
 export function onMenuFrame(listener: Listener): () => void {

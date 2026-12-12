@@ -283,6 +283,112 @@ it('maps a named menu confirm and back to the south and east buttons', () => {
   frame.dispose();
 });
 
+it.each([
+  ['generic-standard', 'south', 'east', 'jump', 'use'],
+  ['miyoo-mini-flip', 'east', 'south', 'use', 'jump'],
+])('publishes the %s default menu mapping once for an unchanged layout', (profile, confirm, back, ok, cancel) => {
+  const { frame, game } = phoneFrame({ inputProfile: profileById(profile) });
+  const send = vi.spyOn(frame.bridge, 'send');
+  game('ready', {
+    protocol: 1,
+    manifest: { inputs: { actions: { move: 'stick', jump: 'button', attack: 'button', use: 'button' } } },
+    marks: [],
+  });
+  game('host.controls', { layout: 'gameplay' });
+  game('host.controls', { layout: 'gameplay' });
+  expect(send.mock.calls.filter(([type]) => type === 'host.input')).toEqual([
+    [
+      'host.input',
+      {
+        profileId: profile,
+        confirm,
+        back,
+        menu: { confirm: ok, back: cancel },
+        bindings: { move: 'leftStick', jump: 'south', attack: 'west', use: 'east' },
+      },
+    ],
+  ]);
+  frame.dispose();
+});
+
+it('releases held controls before publishing a live confirm override', () => {
+  let held = true;
+  vi.stubGlobal('navigator', {
+    getGamepads: () => [
+      {
+        id: 'OGM profile miyoo-mini-flip',
+        index: 0,
+        connected: true,
+        mapping: 'standard',
+        timestamp: 0,
+        axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, (_, index) => {
+          const pressed = held && index === 0;
+          return { pressed, touched: pressed, value: Number(pressed) };
+        }),
+      },
+    ],
+  });
+  const { frame, game } = phoneFrame({ inputProfile: profileById('miyoo-mini-flip') });
+  const send = vi.spyOn(frame.bridge, 'send');
+  game('ready', {
+    protocol: 1,
+    manifest: {
+      inputs: {
+        actions: { ok: 'button', cancel: 'button' },
+        controls: {
+          gameplay: {
+            layout: 'tap',
+            buttons: [
+              { action: 'ok', icon: 'confirm', label: 'Confirm', behavior: 'tap' },
+              { action: 'cancel', icon: 'back', label: 'Back', behavior: 'tap' },
+            ],
+          },
+        },
+      },
+    },
+    marks: [],
+  });
+  expect(send).toHaveBeenCalledWith('host.input', {
+    profileId: 'miyoo-mini-flip',
+    confirm: 'east',
+    back: 'south',
+    menu: { confirm: 'ok', back: 'cancel' },
+    bindings: { ok: 'east', cancel: 'south' },
+  });
+  frame.gamepads.poll(16);
+  send.mockClear();
+
+  frame.setSettings({ mute: false, volume: 1, textScale: 1, reduceMotion: false, confirmButton: 'south' });
+  expect(send.mock.calls.slice(1)).toEqual([
+    ['input.frame', expect.objectContaining({ cancelPending: true, actions: { ok: false, cancel: false } })],
+    [
+      'host.input',
+      {
+        profileId: 'miyoo-mini-flip',
+        confirm: 'south',
+        back: 'east',
+        menu: { confirm: 'ok', back: 'cancel' },
+        bindings: { ok: 'south', cancel: 'east' },
+      },
+    ],
+  ]);
+  frame.gamepads.poll(32);
+  expect(send).toHaveBeenLastCalledWith(
+    'input.frame',
+    expect.objectContaining({ actions: { ok: false, cancel: false } }),
+  );
+  held = false;
+  frame.gamepads.poll(48);
+  held = true;
+  frame.gamepads.poll(64);
+  expect(send).toHaveBeenLastCalledWith(
+    'input.frame',
+    expect.objectContaining({ actions: { ok: true, cancel: false } }),
+  );
+  frame.dispose();
+});
+
 it('does not assign the same gamepad button to confirm and another action', () => {
   let pressed = 0;
   const previous = Object.getOwnPropertyDescriptor(navigator, 'getGamepads');

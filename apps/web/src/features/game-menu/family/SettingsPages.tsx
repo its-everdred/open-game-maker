@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 
 import type { GameManifest, PlayerSettings } from '@ogm/contracts/browser';
 
@@ -29,6 +29,7 @@ function keyName(code: string): string {
 export function ControlsPage({
   actions,
   defaults,
+  confirmControl,
   bindings,
   reservedKeys,
   onChange,
@@ -36,6 +37,7 @@ export function ControlsPage({
 }: {
   actions: GameManifest['inputs']['actions'];
   defaults?: Record<string, string>;
+  confirmControl?: ReactNode;
   bindings?: Record<string, string>;
   reservedKeys?: string[];
   onChange(bindings: Record<string, string>): void;
@@ -44,7 +46,12 @@ export function ControlsPage({
   const [capturing, setCapturing] = useState<string>();
   if (!bindings || !Object.keys(bindings).length)
     return (
-      <p className="mf-note">{Object.keys(actions).length ? 'Controls are set by this game.' : 'No controls listed'}</p>
+      <>
+        {confirmControl}
+        <p className="mf-note">
+          {Object.keys(actions).length ? 'Controls are set by this game.' : 'No controls listed'}
+        </p>
+      </>
     );
   const byAction = new Map<string, string[]>();
   for (const [code, action] of Object.entries(bindings))
@@ -83,6 +90,7 @@ export function ControlsPage({
 
   return (
     <>
+      {confirmControl}
       <div className="mf-binds-head" aria-hidden="true">
         <span>Action</span>
         <span>Main</span>

@@ -10,7 +10,7 @@ import { SdkHostApi, type SendEnvelope } from './host-api.js';
 import { RuntimeImpl, type BuildKind, type Runtime } from './runtime.js';
 import { SeededRng } from './rng.js';
 import { GM_PAUSED_FLAG, GM_PAUSE_EVENT } from '../audio/unlock.js';
-import { deliverMenuFrame, setMenuControlInputs } from '../menu/host-frames.js';
+import { deliverMenuFrame, setHostInput, setMenuControlInputs } from '../menu/host-frames.js';
 import { createNetController } from '../net/index.js';
 import { createSaveMachine, type SaveMachine } from '../saves/machine.js';
 import {
@@ -646,6 +646,9 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           return;
         case 'settings':
           host.updateSettings(envelope.payload as PlayerSettings);
+          return;
+        case 'host.input':
+          setHostInput(envelope.payload);
           return;
         case 'report.capture':
           send('report.captured', { screenshot: reportScreenshot?.() }, envelope.id);

@@ -1,6 +1,12 @@
 // The app's only gamepad reader. Every animation frame it hands a snapshot of each pad to onFrame subscribers (OGM-075
 // forwards them into a game) and, while no game is in play mode, turns presses into the key presses the menus already
-// understand: d-pad or left stick to arrows, A to Enter, B or Start to Escape, LB/RB to the previous/next focus zone.
+// understand: d-pad or left stick to arrows, the resolved confirm/back buttons to Enter/Escape, Start to Escape,
+// and LB/RB to the previous/next focus zone.
+import { matchProfile, resolveConfirm } from '@gm/host/input-profile';
+import type { PlayerSettings } from '@ogm/contracts/browser';
+import { HOST_BUTTONS } from '@ogm/contracts/host-buttons';
+import { loadSettings } from '../../features/editor/hud/settings';
+
 export type GamepadSnapshot = {
   index: number;
   axes: number[];
@@ -14,13 +20,16 @@ type PadState = { buttons: boolean[]; held: Partial<Record<Dir, { since: number;
 const DEAD_ZONE = 0.5;
 const REPEAT_AFTER = 400;
 const REPEAT_EVERY = 120;
-const BUTTON_KEYS: Record<number, string> = { 0: 'Enter', 1: 'Escape', 9: 'Escape' };
+const SOUTH_BUTTON = HOST_BUTTONS.indexOf('south');
+const EAST_BUTTON = HOST_BUTTONS.indexOf('east');
+const START_BUTTON = HOST_BUTTONS.indexOf('start');
 const ZONE_BUTTONS: Record<number, 'prev' | 'next'> = { 4: 'prev', 5: 'next' };
 export const ZONE_EVENT = 'ogm:zone';
 
 const subscribers = new Set<(f: GamepadSnapshot) => void>();
 const pads = new Map<number, PadState>();
 let playMode = false;
+let seenGamepad = false;
 
 export function onFrame(cb: (f: GamepadSnapshot) => void): () => void {
   subscribers.add(cb);
@@ -31,25 +40,36 @@ export function setPlayMode(on: boolean): void {
   playMode = on;
 }
 
+export function hasSeenGamepad(): boolean {
+  return seenGamepad;
+}
+
 export function startGamepadPoller(): () => void {
   let raf = 0;
   let stopped = false;
+  let confirmSetting = loadSettings().confirmButton;
+  const applySettings = (event: Event) => {
+    confirmSetting = (event as CustomEvent<PlayerSettings>).detail.confirmButton;
+  };
+  window.addEventListener('ogm:player-settings', applySettings);
   const tick = (t: number) => {
     if (stopped) return;
-    poll(t);
+    poll(t, confirmSetting);
     raf = requestAnimationFrame(tick);
   };
   raf = requestAnimationFrame(tick);
   return () => {
     stopped = true;
     cancelAnimationFrame(raf);
+    window.removeEventListener('ogm:player-settings', applySettings);
     pads.clear();
   };
 }
 
-function poll(t: number): void {
+function poll(t: number, confirmSetting: PlayerSettings['confirmButton']): void {
   for (const pad of navigator.getGamepads?.() ?? []) {
     if (!pad) continue;
+    seenGamepad = true;
     const snapshot: GamepadSnapshot = {
       index: pad.index,
       axes: [...pad.axes],
@@ -62,9 +82,12 @@ function poll(t: number): void {
     pads.set(pad.index, state);
     const pressed = snapshot.buttons.map((b) => b.pressed);
     if (!playMode) {
+      const confirm = resolveConfirm(matchProfile(pad.id), confirmSetting);
       pressed.forEach((down, i) => {
         if (!down || state.buttons[i]) return;
-        if (BUTTON_KEYS[i]) press(BUTTON_KEYS[i]);
+        if (i === SOUTH_BUTTON) press(confirm === 'south' ? 'Enter' : 'Escape');
+        else if (i === EAST_BUTTON) press(confirm === 'east' ? 'Enter' : 'Escape');
+        else if (i === START_BUTTON) press('Escape');
         else if (ZONE_BUTTONS[i]) window.dispatchEvent(new CustomEvent(ZONE_EVENT, { detail: ZONE_BUTTONS[i] }));
       });
       directions(snapshot, pressed, state, t);

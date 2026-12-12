@@ -8,6 +8,7 @@ import { gameManifestSchema, ownedDataSchema, poseSchema, targetRefSchema, wasmR
 import {
   actionFrameSchema,
   controlsLayoutSchema,
+  hostBindingSchema,
   hostControlSetSchema,
   hostTouchIconSchema,
   insetsSchema,
@@ -96,6 +97,17 @@ const placementResult = z.discriminatedUnion('ok', [
   z.looseObject({ ok: z.literal(true) }),
   z.looseObject({ ok: z.literal(false), reason: z.string().max(200) }),
 ]);
+
+/** The active controller mapping and the host's named menu actions. */
+export const hostInputPayloadSchema = z.looseObject({
+  profileId: z.string().max(48),
+  confirm: z.enum(['south', 'east']),
+  back: z.enum(['south', 'east']),
+  menu: z.looseObject({ confirm: z.string().max(32).optional(), back: z.string().max(32).optional() }),
+  bindings: z.record(z.string(), hostBindingSchema),
+  modality: z.enum(['touch', 'pad', 'keys']).optional(),
+});
+export type HostInputPayload = z.infer<typeof hostInputPayloadSchema>;
 
 export const hostToGameSchema = z
   .discriminatedUnion('t', [
@@ -192,6 +204,7 @@ export const hostToGameSchema = z
           .record(z.string(), z.union([z.boolean(), z.string().describe('Text option value'), z.number()]))
           .optional(),
         keyboardBindings: z.record(z.string().min(1).max(64), z.string().min(1).max(64)).optional(),
+        confirmButton: z.enum(['auto', 'south', 'east']).optional(),
         textScale: z.number().positive(),
         reduceMotion: z.boolean(),
         reduceFlash: z.boolean().optional(),
@@ -199,6 +212,7 @@ export const hostToGameSchema = z
         effectIntensity: z.number().min(0).max(1).optional(),
       }),
     ),
+    envelope('host.input', hostInputPayloadSchema),
     envelope('save.restore', save),
     /** Serialize now for a named snapshot (#2330); the game answers `save.captured`, or an `error` when it cannot. */
     envelope('save.capture', empty),
