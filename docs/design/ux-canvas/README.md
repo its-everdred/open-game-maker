@@ -38,10 +38,10 @@ these things:
 
 Small runtime differences from the canvas are possible.
 
-Run the browserless preview regression tests from the repository root:
+Run the browserless preview and handoff regression tests from the repository root:
 
 ```sh
-pnpm exec vitest run --root docs/design/ux-canvas --maxWorkers=2 preview.test.mjs
+pnpm exec vitest run --root docs/design/ux-canvas --maxWorkers=2 preview.test.mjs export.test.mjs
 ```
 
 ## Files kept out of git (over 1 MB)
@@ -94,10 +94,11 @@ Kevin has not looked at them yet (see `signoff.md`):
 The canvas update adds the Handheld page and notes in `canvas.json`. No new `_blob/` file is referenced. The same 17
 logo alt texts read "Open Game Maker".
 
-The repository preview carries three local corrections to the canvas files. `Export.dc.html` links to the matching
+The repository preview carries local corrections to the canvas files. `Export.dc.html` links to the matching
 layout and device artboards, keeps Credits as a placeholder and shows the selected firmware label, zip and launcher folder.
-`Saves.dc.html` and `AdminImport.dc.html` link only the rows represented by the available save history and mail detail
-artboards.
+`Saves.dc.html`, `Admin.dc.html` and `AdminImport.dc.html` link only the rows represented by the available save history,
+member and mail detail artboards. `AdminImport.dc.html` and `Sync.dc.html` keep the Rat King and Dot Chase actions disabled
+until the matching destination artboards exist.
 
 ## Changes in 1797066771-e729
 

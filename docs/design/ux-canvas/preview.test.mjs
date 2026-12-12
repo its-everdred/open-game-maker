@@ -82,8 +82,26 @@ it('links only the save slot represented by the history preview', () => {
 
 it('links only the message represented by the open mail preview', () => {
   const root = preview('AdminMail.dc.html');
-  const links = root.querySelectorAll('a[href="AdminMailOpen.dc.html"]');
+  const links = root.querySelectorAll('.mail .ulist a[href]');
   expect(Array.from(links, (link) => link.textContent.trim())).toEqual([
     expect.stringContaining('Kevin invited you to play Dusk Helm'),
   ]);
+  expect(links[0].getAttribute('href')).toBe('AdminMailOpen.dc.html');
+});
+
+it('links only Kim to the member detail preview', () => {
+  const root = preview('Admin.dc.html');
+  const links = root.querySelectorAll('.ulist a.u[href]');
+  expect(Array.from(links, (link) => [link.querySelector('.t')?.textContent, link.getAttribute('href')])).toEqual([
+    ['Kim', 'UserType.dc.html'],
+  ]);
+});
+
+it.each([
+  ['AdminImportDone', 'Open game'],
+  ['ScoreClaimed', 'Scores'],
+])('keeps %s from opening an unrelated game via %s', (board, label) => {
+  const root = preview(board + '.dc.html');
+  const action = Array.from(root.querySelectorAll('.btn')).find((element) => element.textContent.trim() === label);
+  expect(action?.matches('button:disabled')).toBe(true);
 });
