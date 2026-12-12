@@ -135,7 +135,7 @@ if (operation === 'remove') {
     } catch {
       /* An empty cache makes npm's offline install fail explicitly if it needs a missing package. */
     }
-    const source = isAbsolute(store) && existsSync(store) ? join(realpathSync(store), 'npm-cache', game) : '';
+    const source = isAbsolute(store) && existsSync(store) ? join(realpathSync(store), 'npm-cache', repoHash, game) : '';
     if (source && existsSync(source) && lstatSync(source).isDirectory()) {
       if (realpathSync(source) !== source) throw new Error('unsafe npm cache source');
       const cache = join(workspace, '.gm/cache');

@@ -11,6 +11,7 @@ import {
   existsSync,
   readdirSync,
   realpathSync,
+  symlinkSync,
 } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -111,6 +112,13 @@ function writeGame(repo: string, marker: string): void {
   writeFileSync(join(game, 'manifest.json'), '{"id":"blobs","sdk":"1.0.0"}\n');
   writeFileSync(join(game, 'design', 'design.json'), '{"schemaVersion":1,"globals":{},"entities":{}}\n');
   writeFileSync(join(repo, '.gitignore'), 'node_modules/\ndist/\n');
+}
+
+function writeStandaloneGame(repo: string): void {
+  git(repo, 'init', '-q', '-b', 'main');
+  writeGame(repo, 'fork');
+  cpSync(join(repo, 'games', 'blobs'), repo, { recursive: true });
+  rmSync(join(repo, 'games'), { recursive: true });
 }
 
 beforeAll(async () => {
@@ -389,7 +397,7 @@ node -e 'const body = process.env.GH_EXECUTOR_PR === process.argv[1] ? "Automati
               slug: 'blobs',
               title: 'Blobs',
               visibility: gameVisibility,
-              repo: { owner: 'o', name: 'games', path: gameRepoPath },
+              repo: { owner: 'O', name: 'Games', path: gameRepoPath },
             },
             daemon: { port: 4011, checkoutPath: checkout, unit: 'ogm-aiur@blobs.service', status: 'running' },
             branch: { id: 'b_main', name: 'main', latestBuildId: null },
@@ -495,10 +503,7 @@ describe('gm publish', () => {
     const upstream = join(root, 'npm-fork');
     const copy = join(root, 'npm-checkout');
     mkdirSync(upstream);
-    git(upstream, 'init', '-q', '-b', 'main');
-    writeGame(upstream, 'fork');
-    cpSync(join(upstream, 'games', 'blobs'), upstream, { recursive: true });
-    rmSync(join(upstream, 'games'), { recursive: true });
+    writeStandaloneGame(upstream);
     writeFileSync(join(upstream, '.ogm-build.json'), '{"version":1,"packageManager":"npm"}');
     writeFileSync(join(upstream, 'manifest.json'), '{"upstream":"web manifest"}');
     writeFileSync(join(upstream, 'design/design.json'), '{"upstream":true}');
@@ -513,12 +518,13 @@ describe('gm publish', () => {
     execFileSync('git', ['clone', '-q', upstream, copy]);
     const sha = git(upstream, 'rev-parse', 'HEAD');
     const home = hostHome();
-    const sharedCache = join(home, '.local/share/pnpm/store/v10/npm-cache/blobs');
+    const repoHash = createHash('sha256').update('o/games').digest('hex');
+    const sharedCache = join(home, '.local/share/pnpm/store/v10/npm-cache', repoHash, 'blobs');
     mkdirSync(sharedCache, { recursive: true });
     writeFileSync(join(sharedCache, 'sentinel'), 'shared');
     writeFileSync(
       join(bin, 'npm'),
-      `#!/usr/bin/env bash\nset -eu\nprintf "%s %s\\n" "\${SANDBOX_PROFILE:-host}" "$*" >> "$PNPM_LOG"\nif [[ $1 == ci ]]; then printf changed > "$npm_config_cache/sentinel"; fi\nexec ${JSON.stringify(npm)} "$@"\n`,
+      `#!/usr/bin/env bash\nset -eu\nprintf "%s %s\\n" "\${SANDBOX_PROFILE:-host}" "$*" >> "$PNPM_LOG"\nif [[ $1 == ci ]]; then test "$(cat "$npm_config_cache/sentinel")" = shared; printf changed > "$npm_config_cache/sentinel"; fi\nexec ${JSON.stringify(npm)} "$@"\n`,
       { mode: 0o755 },
     );
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_publish","buildId":"build_publish"}' };
@@ -592,6 +598,67 @@ describe('gm publish', () => {
       const linked = await publish(['blobs', '--api', api, '--checkout', copy, '--sha', linkedSha], { home });
       expect(linked.code).toBe(1);
       expect(linked.err.join('\n')).toContain('fork publish builds cannot contain symbolic links');
+      expect(requests.some(({ url }) => url.endsWith('/builds'))).toBe(false);
+    } finally {
+      gameRepoPath = 'games/blobs';
+    }
+  });
+
+  it.each([
+    {
+      name: 'linked build output',
+      prepare: (repo: string) => appendFileSync(join(repo, 'build.sh'), '\nln -s index.html dist/index-copy.html\n'),
+      check: 'production snapshot',
+      detail: 'fork publish builds cannot contain symbolic links',
+    },
+    {
+      name: 'linked repository metadata',
+      prepare: (repo: string) => symlinkSync('manifest.json', join(repo, 'achievements.json')),
+      check: 'production snapshot',
+      detail: 'fork publish metadata must be a regular file inside its workspace: achievements.json',
+    },
+    {
+      name: 'a blob with only the fork lockfile as authorization',
+      prepare: (repo: string) =>
+        writeFileSync(
+          join(repo, 'assets.lock.json'),
+          JSON.stringify({
+            version: 1,
+            family: 'chunky-low-poly',
+            pov: 'iso',
+            assets: [
+              {
+                id: 't3:demo/portrait',
+                sha256: 'a'.repeat(64),
+                path: 'source-assets/portrait.png',
+                source: 'blob',
+                license: 'LicenseRef-made-by-agent',
+                rights: { uses: ['in-game'], audience: 'public', redistribution: 'free', attribution: null },
+                added: '2026-12-04',
+              },
+            ],
+          }),
+        ),
+      check: 'asset rights and files',
+      detail: 'blob t3:demo/portrait has no trusted per-game authorization',
+    },
+  ])('refuses $name in a standalone pnpm publish', async ({ prepare, check, detail }) => {
+    const upstream = tempDir('gm-publish-standalone-');
+    writeStandaloneGame(upstream);
+    prepare(upstream);
+    git(upstream, 'add', '-A');
+    git(upstream, 'commit', '-qm', 'standalone publish fixture');
+    const sha = git(upstream, 'rev-parse', 'HEAD');
+    gameRepoPath = '';
+    try {
+      const result = await publish(['blobs', '--api', api, '--checkout', upstream, '--sha', sha], {
+        env: { OGM_ASSETS_ROOT: preparedLibrary() },
+      });
+      expect(result.code).toBe(1);
+      expect(result.err.join('\n')).toContain(detail);
+      expect(checkRecords).toContainEqual(
+        expect.objectContaining({ checks: expect.arrayContaining([{ name: check, result: 'failed' }]) }),
+      );
       expect(requests.some(({ url }) => url.endsWith('/builds'))).toBe(false);
     } finally {
       gameRepoPath = 'games/blobs';

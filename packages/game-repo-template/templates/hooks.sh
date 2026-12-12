@@ -360,12 +360,11 @@ before_remove: |
   fi
   workspace_root="$root"
   source_clean() {
-    local runtime_dir ignored
+    local runtime_dir ignored status
     local -a generated=() ignored_generated=()
     if [ "$root" = "$workspace_root" ]; then
       if [ "${1:-}" = built ]; then
         ignored_generated=(':(exclude)public/a/**' ':(exclude)public/assets/**')
-        generated+=("${ignored_generated[@]}")
       fi
       for runtime_dir in context preview tmp live cache inbox outbox asset-history; do
         generated+=(":(exclude).gm/$runtime_dir/**")
@@ -380,10 +379,11 @@ before_remove: |
         ':(exclude).claude/skills/gm-*' ':(exclude).codex/skills/gm-*' ':(exclude).agents/skills/gm-*' "${ignored_generated[@]}")" || return 1
       [ -z "$ignored" ] || return 1
     fi
-    [ "$(git -C "$workspace_root" rev-parse HEAD)" = "$sha" ] &&
-      git -C "$workspace_root" diff --quiet HEAD -- &&
-      [ -z "$(git -C "$workspace_root" status --porcelain --untracked-files=all -- . \
-        ':(exclude).claude/skills/gm-*' ':(exclude).codex/skills/gm-*' ':(exclude).agents/skills/gm-*' "${generated[@]}")" ]
+    [ "$(git -C "$workspace_root" rev-parse HEAD)" = "$sha" ] || return 1
+    git -C "$workspace_root" diff --quiet HEAD -- || return 1
+    status="$(git -C "$workspace_root" status --porcelain --untracked-files=all -- . \
+      ':(exclude).claude/skills/gm-*' ':(exclude).codex/skills/gm-*' ':(exclude).agents/skills/gm-*' "${generated[@]}")" || return 1
+    [ -z "$status" ]
   }
   skill_fingerprint() {
     node -e '
@@ -483,6 +483,7 @@ before_remove: |
     game_path="$(printf '%s' "$context" | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{try{const p=JSON.parse(s).path;if(p===null || p==="")return;if(typeof p==="string" && !p.startsWith("/") && !p.split("/").includes("..")){process.stdout.write(p);return}}catch{}process.stdout.write("__INVALID__")})')"
     visibility="$(printf '%s' "$context" | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{try{const v=JSON.parse(s).visibility;if(v==="public" || v==="private")process.stdout.write(v)}catch{}})')"
     game_slug="$(printf '%s' "$context" | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{try{const v=JSON.parse(s).slug;if(typeof v==="string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v))process.stdout.write(v)}catch{}})')"
+    repository_hash="$(printf '%s' "$context" | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{try{const v=JSON.parse(s).repositoryHash;if(typeof v==="string" && /^[a-f0-9]{64}$/.test(v))process.stdout.write(v)}catch{}})')"
     game_root="$root"
     if [ -n "$game_path" ]; then
       game_root=''
@@ -633,9 +634,15 @@ before_remove: |
     npm_cache_stage="$(mktemp -d "$root/.gm/publish-npm-cache.XXXXXXXX")"
     assets_ready=0
     asset_stage_result=not-run
+    asset_stage_blobs="$publish_blobs"
+    asset_stage_flags=()
+    if [ "$root" = "$workspace_root" ]; then
+      asset_stage_blobs=''
+      asset_stage_flags+=(--standalone)
+    fi
     if [ "$source_result" = passed ]; then asset_stage_result=failed; fi
     if [ "$source_result" = passed ] && [ -n "$publish_helper" ] && [ -f "$publish_helper" ] &&
-      node "$publish_helper" "$root" "$asset_stage" "$publish_assets" "$publish_blobs" "$visibility" >&2; then
+      node "$publish_helper" "$root" "$asset_stage" "$publish_assets" "$asset_stage_blobs" "$visibility" "${asset_stage_flags[@]}" >&2; then
       assets_ready=1
       asset_stage_result=passed
     elif [ "$source_result" = passed ]; then
@@ -676,20 +683,20 @@ before_remove: |
     if [ "$assets_ready" = 1 ] && [ "$build_manager" = npm ]; then
       install_result=failed
       shared_store="$(cd / && pnpm store path 2>/dev/null || true)"
-      if [ -z "$game_slug" ]; then install_ready=0; fi
-      if [ -n "$game_slug" ] && [ -n "$shared_store" ]; then
+      if [ -z "$game_slug" ] || [ -z "$repository_hash" ]; then install_ready=0; fi
+      if [ "$install_ready" = 1 ] && [ -n "$shared_store" ]; then
         node -e '
           const fs=require("node:fs"), path=require("node:path");
-          const [store, slug, dest]=process.argv.slice(1);
+          const [store, repository, slug, dest]=process.argv.slice(1);
           try {
             if (!path.isAbsolute(store)) throw Error("invalid npm store");
-            const source=path.join(fs.realpathSync(store),"npm-cache",slug);
+            const source=path.join(fs.realpathSync(store),"npm-cache",repository,slug);
             if (!fs.existsSync(source)) process.exit(0);
             if (fs.realpathSync(source)!==source || !fs.lstatSync(source).isDirectory()) throw Error("unsafe npm cache source");
             const copy=(a,b)=>{const s=fs.lstatSync(a);if(s.isDirectory()){fs.mkdirSync(b,{recursive:true});for(const n of fs.readdirSync(a))copy(path.join(a,n),path.join(b,n))}else if(s.isFile())fs.copyFileSync(a,b)};
             copy(source,dest);
           } catch { process.exit(1); }
-        ' "$shared_store" "$game_slug" "$npm_cache_stage" || install_ready=0
+        ' "$shared_store" "$repository_hash" "$game_slug" "$npm_cache_stage" || install_ready=0
       fi
       if [ "$install_ready" = 1 ] && game_package ci --offline --include=dev --no-audit --no-fund >&2; then
         install_result=passed

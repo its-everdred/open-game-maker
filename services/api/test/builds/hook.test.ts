@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   chmodSync,
   cpSync,
@@ -94,7 +95,14 @@ async function runHook(cwd: string, api: string, extra: Record<string, string> =
   const stager = join(bin, 'stage.mjs');
   writeFileSync(
     stager,
-    'import { mkdirSync } from "node:fs"; mkdirSync(process.argv[3]+"/blob-store", { recursive: true });',
+    [
+      'import { mkdirSync } from "node:fs";',
+      'const expected = process.env.TEST_EXPECTED_STAGING_MODE;',
+      'if (expected !== undefined && (process.argv[7] ?? "") !== expected) throw new Error("wrong staging mode");',
+      'if (expected === "--standalone" && process.argv[5] !== "") throw new Error("standalone needs an empty blob root");',
+      'if (expected === "" && !process.argv[5]) throw new Error("folder staging needs a blob root");',
+      'mkdirSync(process.argv[3]+"/blob-store", { recursive: true });',
+    ].join('\n'),
   );
   const child = spawn('bash', ['-c', `${runBefore ? `${beforeRun()}\n` : ''}${beforeRemove()}`], {
     cwd,
@@ -266,6 +274,15 @@ describe('before_remove hook to a playable build', () => {
     const protectedDir = mkdtempSync(join(tmpdir(), 'ogm-hook-lock-target-'));
     try {
       const npm = join(dirname(realpathSync(process.execPath)), 'npm');
+      const store = join(protectedDir, 'store');
+      const repoHash = createHash('sha256').update(REPO.toLowerCase()).digest('hex');
+      const scopedCache = join(store, 'npm-cache', repoHash, 'castle-game');
+      const unscopedCache = join(store, 'npm-cache', 'castle-game');
+      mkdirSync(scopedCache, { recursive: true });
+      mkdirSync(unscopedCache, { recursive: true });
+      writeFileSync(join(scopedCache, 'package-marker'), 'own-cache');
+      writeFileSync(join(unscopedCache, 'package-marker'), 'unscoped-cache');
+      writeFileSync(join(protectedDir, 'pnpm'), '#!/bin/sh\nprintf "%s\\n" "$TEST_PNPM_STORE"\n', { mode: 0o755 });
       writeFileSync(join(dir, '.ogm-build.json'), '{"version":1,"packageManager":"npm"}');
       writeFileSync(join(dir, 'ogm-manifest.json'), readFileSync(join(dir, 'manifest.json')));
       writeFileSync(join(dir, 'ogm-design.json'), readFileSync(join(dir, 'design/design.json')));
@@ -284,6 +301,7 @@ describe('before_remove hook to a playable build', () => {
           "import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';",
           "if (existsSync('public/a/asset')) throw Error('stale generated asset');",
           "if (readFileSync('public/assets/upstream.txt', 'utf8') !== 'upstream source') throw Error('lost source');",
+          "if (readFileSync(process.env.npm_config_cache + '/package-marker', 'utf8') !== 'own-cache') throw Error('wrong npm cache');",
           "mkdirSync('public/a', { recursive: true });",
           "mkdirSync('public/assets', { recursive: true });",
           "writeFileSync('public/a/asset', 'previous generation');",
@@ -331,7 +349,12 @@ describe('before_remove hook to a playable build', () => {
       mkdirSync(localBin, { recursive: true });
       writeFileSync(join(localBin, 'codex'), '#!/bin/sh\nexit 42\n', { mode: 0o755 });
       writeFileSync(join(localBin, 'sandbox-helper'), '#!/bin/sh\nexit 42\n', { mode: 0o755 });
-      const hook = await runHook(dir, api.base, { TEST_UNTRUSTED_BIN: localBin, PATH: `${dirname(npm)}:${HOOK_PATH}` });
+      const hook = await runHook(dir, api.base, {
+        TEST_EXPECTED_STAGING_MODE: '--standalone',
+        TEST_PNPM_STORE: store,
+        TEST_UNTRUSTED_BIN: localBin,
+        PATH: `${protectedDir}:${dirname(npm)}:${HOOK_PATH}`,
+      });
       expect(hook.stderr).toContain('build upload: HTTP 202');
       expect(readFileSync(protectedFile, 'utf8')).toBe('do not truncate');
       expect(readFileSync(join(dir, 'public/a/asset'), 'utf8')).toBe('previous generation');
@@ -664,7 +687,7 @@ describe('before_remove hook to a playable build', () => {
     execFileSync('git', ['add', '-A'], { cwd: dir });
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'nested game'], { cwd: dir });
     try {
-      const hook = await runHook(dir, api.base);
+      const hook = await runHook(dir, api.base, { TEST_EXPECTED_STAGING_MODE: '' });
       expect(hook.stderr).not.toContain('game publish context unavailable');
       completeRun(deps);
       expect(await publishStaged(deps, ids.job)).toMatchObject({ state: 'done' });
@@ -707,6 +730,56 @@ describe('before_remove hook to a playable build', () => {
     } finally {
       await api.close();
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses to publish when a standalone build leaves unignored generated assets', async () => {
+    const { deps, app } = hookWorld();
+    const api = await serveApi(app);
+    const { dir, sha } = workspace(
+      COPY_WEB +
+        "import { mkdirSync, writeFileSync } from 'node:fs';\n" +
+        "mkdirSync('public/assets', { recursive: true });\n" +
+        "writeFileSync('public/assets/generated.txt', 'generated');\n",
+    );
+    try {
+      const hook = await runHook(dir, api.base);
+      expect(hook.stderr).toContain('game source changed during checks');
+      expect(hook.stderr).not.toContain('build upload:');
+      expect(readFileSync(join(dir, 'public/assets/generated.txt'), 'utf8')).toBe('generated');
+      const record = deps.sqlite.prepare('SELECT checks_json FROM publish_checks WHERE git_sha = ?').get(sha) as {
+        checks_json: string;
+      };
+      expect(JSON.parse(record.checks_json)).toContainEqual({ name: 'source integrity', result: 'failed' });
+    } finally {
+      await api.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses to publish when Git status fails without emitting output', async () => {
+    const { deps, app } = hookWorld();
+    const api = await serveApi(app);
+    const { dir, sha } = workspace();
+    const bin = mkdtempSync(join(tmpdir(), 'ogm-hook-git-bin-'));
+    try {
+      const git = execFileSync('bash', ['-c', 'type -P git'], { env: { PATH: HOOK_PATH }, encoding: 'utf8' }).trim();
+      writeFileSync(
+        join(bin, 'git'),
+        '#!/usr/bin/env bash\nif [[ "$3" == status && "$4" == --porcelain ]]; then exit 128; fi\nexec "$TEST_GIT" "$@"\n',
+        { mode: 0o755 },
+      );
+      const hook = await runHook(dir, api.base, { PATH: `${bin}:${HOOK_PATH}`, TEST_GIT: git });
+      expect(hook.stderr).toContain('game source is not clean at the recorded commit');
+      expect(hook.stderr).not.toContain('build upload:');
+      const record = deps.sqlite.prepare('SELECT checks_json FROM publish_checks WHERE git_sha = ?').get(sha) as {
+        checks_json: string;
+      };
+      expect(JSON.parse(record.checks_json)).toContainEqual({ name: 'source integrity', result: 'failed' });
+    } finally {
+      await api.close();
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(bin, { recursive: true, force: true });
     }
   });
 

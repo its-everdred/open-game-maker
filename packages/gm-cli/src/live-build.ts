@@ -20,6 +20,7 @@ import {
   assertRegularBuildFiles,
   buildForkSnapshot,
   ensureForkDirectory,
+  forkLockCommand,
 } from './fork-build.js';
 
 /** Build into a private directory, then switch the live pointer after it succeeds. */
@@ -32,11 +33,18 @@ export async function buildLiveSnapshot(
 ): Promise<string> {
   const live = join(game, '.gm', 'live');
   const versions = join(live, 'versions');
-  if (recipe || standalone) ensureForkDirectory(game, versions);
+  const fork = recipe !== null || standalone;
+  if (fork) ensureForkDirectory(game, versions);
   else mkdirSync(versions, { recursive: true });
-  const child = spawn('flock', ['-n', join(live, 'build.lock'), 'sh', '-c', 'printf locked; cat >/dev/null'], {
+  const lockPath = join(live, 'build.lock');
+  const hostPath = fork ? sandboxPath([game], env.PATH ?? '/usr/bin:/bin') : undefined;
+  const [lock, lockArgs] =
+    hostPath === undefined
+      ? ['flock', ['-n', lockPath, 'sh', '-c', 'printf locked; cat >/dev/null']]
+      : forkLockCommand(lockPath, [game], hostPath);
+  const child = spawn(lock, lockArgs, {
     stdio: ['pipe', 'pipe', 'pipe'],
-    ...(recipe || standalone ? { env: { PATH: sandboxPath([game], env.PATH ?? '/usr/bin:/bin') } } : {}),
+    ...(hostPath === undefined ? {} : { env: { PATH: hostPath } }),
   });
   const done = new Promise<void>((resolve) => {
     child.once('close', () => resolve());
@@ -79,7 +87,7 @@ export async function buildLiveSnapshot(
       ...(script.includes('--base') ? [] : ['--base=./']),
       ...(script.includes('--mode') ? [] : ['--mode=published']),
     ];
-    if (recipe || standalone) {
+    if (fork) {
       const history = await buildForkSnapshot(game, childEnv, target, undefined, recipe?.packageManager ?? 'pnpm');
       if (history) notice?.(`previous generated assets kept at ${history}`);
     } else {
@@ -87,7 +95,7 @@ export async function buildLiveSnapshot(
       if (result.status !== 0)
         throw new Error(`build failed: ${result.stderr || result.stdout || result.error?.message || ''}`);
     }
-    if (recipe || standalone) assertForkBuildOutput(game, target);
+    if (fork) assertForkBuildOutput(game, target);
     if (!existsSync(join(target, 'index.html'))) throw new Error('build did not write its live output directory');
     assertRegularBuildFiles(target, 'live builds');
     if (readFileSync(join(target, 'index.html'), 'utf8').includes('="/assets/'))

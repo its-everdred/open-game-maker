@@ -97,6 +97,11 @@ it('runs a standalone pnpm live build through the sandbox without host credentia
   writeFileSync(join(game, 'package.json'), JSON.stringify({ scripts: { build: 'vite build' } }));
   const marker = join(root, 'sandbox-ran');
   writeFileSync(
+    join(bin, 'flock'),
+    '#!/bin/sh\ncase "$3" in /*) ;; *) exit 1 ;; esac\ncase "$7" in /*) ;; *) exit 1 ;; esac\nexec /usr/bin/flock "$@"\n',
+    { mode: 0o755 },
+  );
+  writeFileSync(
     join(bin, 'codex'),
     `#!/bin/sh\ntouch ${JSON.stringify(marker)}\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n`,
     { mode: 0o755 },

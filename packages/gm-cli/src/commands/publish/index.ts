@@ -21,6 +21,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ConfigError, loadEnv } from '@ogm/config';
+import { ROOT_GAME_PATH } from '@ogm/contracts';
 
 import { checkPublishDist } from '../../dist-validation.js';
 import { CommandError, EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
@@ -286,6 +287,7 @@ export const command: GmCommand = {
     };
 
     const facts = await readFacts(api, token, slug);
+    const standalone = facts.repoPath === ROOT_GAME_PATH;
     if (flags['dry-run'] === true) {
       if (ctx.json) printJson(ctx, facts);
       else ctx.out(`registered ${facts.slug}: ${facts.repoPath || '.'} (${facts.gameId})`);
@@ -496,7 +498,7 @@ export const command: GmCommand = {
       const usedIn =
         assetsRoot && typeof flags.sha !== 'string' ? await scanMain(work, commit, repoSource, ctx.err) : null;
       const candidates =
-        facts.repoPath === '' && git(['cat-file', '-e', `${commit}:docs/decisions.json`]).ok
+        standalone && git(['cat-file', '-e', `${commit}:docs/decisions.json`]).ok
           ? ['docs/decisions.json']
           : inventoryCandidates(facts.slug);
       const inventoryPaths = candidates.filter((path) => git(['cat-file', '-e', `${commit}:${path}`]).ok);
@@ -569,7 +571,18 @@ export const command: GmCommand = {
       const recipe = forkBuildRecipe(work, game);
       const manager = recipe?.packageManager ?? 'pnpm';
       if (recipe) {
-        const source = join(realpathSync(storePath), 'npm-cache', facts.slug);
+        const { owner, name } = facts.repo;
+        if (
+          typeof owner !== 'string' ||
+          !/^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/u.test(owner) ||
+          typeof name !== 'string' ||
+          !/^[A-Za-z0-9._-]+$/u.test(name) ||
+          name === '.' ||
+          name === '..'
+        )
+          throw new CommandError('npm build recipe needs a registered repository owner and name');
+        const repoHash = createHash('sha256').update(`${owner}/${name}`.toLowerCase()).digest('hex');
+        const source = join(realpathSync(storePath), 'npm-cache', repoHash, facts.slug);
         if (existsSync(source) && realpathSync(source) !== source) throw new CommandError('unsafe npm cache source');
         copyRegularTree(source, npmCache);
         childEnv.npm_config_cache = npmCache;
@@ -595,9 +608,9 @@ export const command: GmCommand = {
           game,
           stagedAssets,
           assetsRoot ?? null,
-          blobRoot ?? null,
+          standalone ? null : (blobRoot ?? null),
           facts.repoVisibility,
-          await legacyBlobGrants(game),
+          standalone ? undefined : await legacyBlobGrants(game),
           publishIndexCache,
         );
         checks.push({ name: 'asset rights and files', result: 'passed' });
@@ -662,7 +675,7 @@ export const command: GmCommand = {
       }
       const dist = join(game, 'dist');
       const validateForkOutput = () => {
-        if (!recipe) return;
+        if (!standalone) return;
         assertForkBuildOutput(game, dist);
         assertRegularBuildFiles(dist, 'fork publish builds');
       };
@@ -673,10 +686,17 @@ export const command: GmCommand = {
         productionHash = publishBuildHash(dist);
         cpSync(dist, productionSnapshot, { recursive: true, verbatimSymlinks: true });
         for (const file of recipe ? ['assets.lock.json'] : FROM_REPO) {
-          if (!existsSync(join(game, file))) continue;
+          const source = join(game, file);
+          if (standalone) {
+            const stat = lstatSync(source, { throwIfNoEntry: false });
+            if (!stat) continue;
+            if (!stat.isFile() || stat.nlink !== 1 || realpathSync(source) !== join(realpathSync(game), file))
+              throw new CommandError(`fork publish metadata must be a regular file inside its workspace: ${file}`);
+          } else if (!existsSync(source)) continue;
           mkdirSync(dirname(join(productionSnapshot, file)), { recursive: true });
-          cpSync(join(game, file), join(productionSnapshot, file), { verbatimSymlinks: true });
+          cpSync(source, join(productionSnapshot, file), { verbatimSymlinks: true });
         }
+        if (standalone) assertRegularBuildFiles(productionSnapshot, 'fork publish snapshots');
       } catch (error) {
         await failCheck('production snapshot');
         throw new CommandError(

@@ -34,6 +34,14 @@ const FORK_BUILD_TIMEOUT_MS = 30 * 60 * 1000;
 const AIUR_RUNTIME_DIRS = ['.aiur-runtime', 'logs'];
 const AIUR_LOCAL_SETTINGS = '.claude/settings.local.json';
 
+/** Hold the build lock until the parent closes the helper's stdin. */
+export function forkLockCommand(path: string, workspaces: string[], hostPath: string): [string, string[]] {
+  const flock = trustedExecutable('flock', workspaces, hostPath);
+  const shell = trustedExecutable('sh', workspaces, hostPath);
+  const cat = trustedExecutable('cat', workspaces, hostPath);
+  return [flock, ['-n', path, shell, '-c', 'printf locked; exec "$1" >/dev/null', 'sh', cat]];
+}
+
 /** A repository-root game may opt into its own lockfile and build script. */
 export function forkBuildRecipe(root: string, game: string): { packageManager: 'npm' } | null {
   if (resolve(root) !== resolve(game)) return null;
@@ -246,6 +254,7 @@ export async function buildForkSnapshot(
   const sandbox = sandboxExecutable(roots, hostPath);
   const hostGit = trustedExecutable('git', roots, hostPath);
   const gm = join(game, '.gm');
+  const [lock, lockArgs] = forkLockCommand(gm, roots, hostPath);
   ensureForkDirectory(game, gm);
   const scratch = mkdtempSync(join(gm, 'fork-build-'));
   const profile = join(scratch, 'profile');
@@ -301,7 +310,7 @@ export async function buildForkSnapshot(
   const publicDir = join(game, 'public');
   const saved: { source: string; backup: string }[] = [];
   const savedTracked: { source: string; backup: string }[] = [];
-  const guard = spawn('flock', ['-n', gm, 'sh', '-c', 'printf locked; cat >/dev/null'], {
+  const guard = spawn(lock, lockArgs, {
     stdio: ['pipe', 'pipe', 'pipe'],
     env: { PATH: hostPath },
   });
