@@ -130,7 +130,12 @@ for (const { width, height, editorWidth } of [
         await expect.poll(() => image.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
       }
     }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  });
 
+  test(`continuous review shows both capture orientations at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${origin}/?still`, { waitUntil: 'domcontentloaded' });
     const review = page.locator('#review');
     for (const { set, name, ratio } of [
       { set: 'h', name: 'Horizontal', ratio: 16 / 9 },
@@ -139,22 +144,25 @@ for (const { width, height, editorWidth } of [
       const toggle = review.getByRole('button', { name });
       await toggle.click();
       await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-      const cards = review.locator('.set:visible .gate');
-      await expect(cards).toHaveCount(3);
-      const images = review.locator(`#set-${set} .art img`);
+      const images = review.locator(`#set-${set}:visible .art img`);
       await expect(images).toHaveCount(3);
-      for (const image of await images.all()) {
-        await image.scrollIntoViewIfNeeded();
-        await expect(image).toHaveAttribute('alt', /\S/);
-        const proportions = await image.evaluate(async (element: HTMLImageElement) => {
-          await element.decode();
-          return {
-            source: element.naturalWidth / element.naturalHeight,
-            rendered: element.clientWidth / element.clientHeight,
-          };
-        });
-        expect(proportions.source).toBeCloseTo(ratio, 2);
-        expect(Math.abs(proportions.rendered - ratio)).toBeLessThan(0.02);
+      const captures = await images.evaluateAll(async (elements: HTMLImageElement[]) => {
+        const loaded = [];
+        for (const image of elements) {
+          image.scrollIntoView({ block: 'center', behavior: 'instant' });
+          await image.decode();
+          loaded.push({
+            alt: image.alt,
+            source: image.naturalWidth / image.naturalHeight,
+            rendered: image.clientWidth / image.clientHeight,
+          });
+        }
+        return loaded;
+      });
+      for (const capture of captures) {
+        expect(capture.alt).toMatch(/\S/);
+        expect(capture.source).toBeCloseTo(ratio, 2);
+        expect(Math.abs(capture.rendered - ratio)).toBeLessThan(0.02);
       }
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
