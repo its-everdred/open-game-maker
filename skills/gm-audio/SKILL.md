@@ -1,6 +1,6 @@
 ---
 name: gm-audio
-description: Load for any ticket that adds or changes a game's sound, music, ambience or announcer (role:audio), and for the audio half of a hit, combo, pickup, low-health or trailer ticket. Covers sourcing from packs by direction, the SDK's one audio graph, layered hit sounds, ducking, pitch ladders, adaptive music and stingers, the mobile mix, iPhone limits and how to verify and review sound.
+description: Load for any ticket that adds or changes a game's sound, music, ambience or announcer (role:audio), and for the audio half of a hit, combo, pickup, low-health or trailer ticket. Covers sourcing from packs by direction, the SDK's one audio graph, layered hit sounds, ducking, pitch ladders, adaptive music and stingers, handheld streaming, the mobile mix, iPhone limits and how to verify and review sound.
 ---
 
 # Game Maker audio
@@ -84,7 +84,7 @@ at a time; store the final number array beside the cue id.
 
 ## 5. Music
 
-Details and code in [music.md](references/music.md).
+Details and code in [music.md](references/music.md), including [handheld streaming](references/music.md#handheld-streaming).
 
 - One track per game state (menu, explore, combat, boss, victory, defeat) picked by card `game_fit` and the direction.
   Start a packed loop with `GmAudio.music(id, { fade: 1.2, vol: 0.45 })`; switching ids crossfades.

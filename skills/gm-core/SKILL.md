@@ -1,6 +1,6 @@
 ---
 name: gm-core
-description: Load first in every Game Maker build. Routes the work, keeps the brief in control, and defines done.
+description: Load first in every Game Maker build. Routes the work for web and handheld games, keeps the brief in control, and defines done.
 ---
 
 # Game Maker core
@@ -51,8 +51,7 @@ Run `gm energy --json` in the job workspace at the start. It reads the job-start
 
 At Save, paid generation always asks the Executor first, including when Energy is Unknown. At Limited every preference asks the Executor first for fal or ElevenLabs generation. Workers hand paid steps to the Executor in the workpad; before any paid call, the Executor obtains a fresh Energy reading from `/internal/jobs/by-ticket/<ticket>/bundle?fresh=1` using that game's existing hook bearer, `X-OGM-Preview-Token` from the job workspace's `.gm/context/preview.json`, and `X-OGM-Workspace` as the SHA-256 of that workspace's canonical path. Never log credentials. Save the secret-free bundle in private scratch and decode it with `gm energy --json --bundle <file>`; verify the service cap. If the reading or grant is unavailable, use Unknown. If aiur capacity is unavailable or stale, wait for a current reading before paid generation. Verify the API and every fal runner use the same resolved ledger; otherwise wait. Serialize fal submissions sharing that ledger with an exclusive `flock` on `<ledger>.energy.lock` (the configured `OGM_FAL_LEDGER` path, or fal3d's default, plus that suffix). If `<ledger>.energy-hold` exists, wait; otherwise create this hold marker before the fresh reading. Hold the lock for the entire fal3d run, including its final ledger write. Clear the hold marker only if it is confirmed that no paid submission started or after a successful run and verified booking; otherwise leave it until the Executor reconciles the uncertain submission. With a missing preference, ask the Executor for approval before paid generation even if a cap is known. At Save or Limited, wait for explicit approval before the paid call; a provisional choice is not approval. At Critical, wait for the reset before any new build or paid generation; a Critical service also waits for its reset before use. If no reset is known, wait with the reason. Unknown never starts paid generation without a known cap, even with approval. Use `gm decide` for player-facing scope choices with media; never ask the creator about providers, spending, budgets or tooling. Propose scope cuts only through `gm decide`; never cut scope silently. Never lower a quality gate or route around an aiur hold; wait with its reason. aiur alone chooses the provider and account: Codex first, Claude reserved for the Executor, OpenRouter last resort. OGM provides effort and model hints, not a provider choice.
 ## Activity markers
-Wrap long work in the Agent Workpad with `<!-- gm-activity: <activity> start -->` and `<!-- gm-activity: <activity> end -->`.
-Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animation_and_vfx`, `audio`, `ui_and_hud`, `playtesting_and_verification`, `deploy_and_release`, `writing`.
+Wrap long work in the Agent Workpad with `<!-- gm-activity: <activity> start -->` and `<!-- gm-activity: <activity> end -->`. Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animation_and_vfx`, `audio`, `ui_and_hud`, `playtesting_and_verification`, `deploy_and_release`, `writing`.
 
 ## `gm` cheat sheet
 - `gm assets search|facets|info` finds and inspects candidate cards.
@@ -73,6 +72,7 @@ Every skill links here and to the index below; `gm help <command>` prints flags.
 | gm-editor | Entry skill of the editor chat and voice-edit agent: classify one creator request in an existing game and route it. |
 | gm-research | Before scoping a new game, system, setting or redesign, or researching a ticket before building: finding and studying successful games in the genre, OGM inputs, where findings go (wraps research-spike). |
 | gm-core | Starting or resuming any Game Maker build. Your `role:*` labels inlined the rest (`references/roles.md`); this table is the one index of every skill: open any row when its step comes up, or find more with `gm skills search <words>`, `gm skills show <name>`. |
+| [Portable game standard](https://github.com/its-everdred/open-game-maker/blob/main/docs/plans/2026-12-11-handheld-export/portable-game-standard.md) | Adding or verifying a portable or handheld profile. Load [gm-input](../gm-input/SKILL.md), [gm-ui-hud](../gm-ui-hud/SKILL.md), [gm-performance](../gm-performance/SKILL.md), [gm-progression](../gm-progression/SKILL.md), [gm-audio](../gm-audio/SKILL.md), and [gm-multiplayer-ready](../gm-multiplayer-ready/SKILL.md) for the rules each owns. See [portable verification](references/context-docs.md#portable-verification) for the commands. |
 | gm-assets | Selecting and recording assets for a game or scene. |
 | gm-asset-showcase | Building or verifying a pre-rendered asset-set showcase for the style picker or a review reel. |
 | gm-map-inspiration | Building the first map, a level, dungeon, world layout, or terrain: search the map library first. |

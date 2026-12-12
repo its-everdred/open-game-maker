@@ -1,6 +1,6 @@
 ---
 name: gm-multiplayer-ready
-description: Load for every game, for any single-player to multiplayer conversion job, and before the two-client verify. Keeps the game shaped for rooms and checks the shape.
+description: Load for every game, for any single-player to multiplayer conversion job, for offline handheld modes, and before the two-client verify. Keeps the game shaped for rooms and preserves playable local modes.
 ---
 
 # Multiplayer-ready games
@@ -37,7 +37,7 @@ The room relays; it never simulates. Which client simulates is the manifest's ch
 A per-seat manifest must implement three more hooks (`capture`, `restore`, `digest`); declaring the mode without them
 refuses to boot with a mode-mismatch error rather than silently dropping back to host authority. Never describe the
 room or any service as the authority, and never put game rules in a service: if the primary seat leaves, the room
-pauses for it and then ends. Platform rules (server sandbox, netcode layer, seat views, edit mode): [platform-rules.md](references/platform-rules.md).
+pauses for it and then ends. See [platform rules](references/platform-rules.md) for server sandbox, netcode, seat views, edit mode, and [offline handheld play](references/platform-rules.md#offline-handheld-play).
 
 ## What a seat may receive
 

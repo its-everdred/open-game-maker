@@ -18,3 +18,11 @@ from what the last one learned. Paths in Open-Games (`its-everdred/open-games`) 
 3. **Filing a ticket:** its body carries `Context: <doc>, <doc>…` naming every game, pack and tool doc it touches.
 
 Never write one game's or pack's facts into a general skill as if every game shared them.
+
+## Portable verification
+
+Run `gm check portable --profile <profile> --json` from the game project. Build the checked target, then run
+`gm verify profile <profile> --game <slug> --out <path> --json` against its authored journey. Use `--dist` when the
+profile build lives outside the default `dist/`, and keep the report outside the build. For Mini verification in the
+browser, stage `gm-mini-prelude.js` in the build or pass its path with `--mini-shim`. Use `gm qa drive` for the Web
+journey on CLI versions that predate `gm verify profile web`. Record the profile and report with the evidence.

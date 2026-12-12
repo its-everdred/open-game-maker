@@ -1,6 +1,6 @@
 ---
 name: gm-progression
-description: Load for any ticket that builds or tunes how play moves forward over time - core, session and meta loops, waves and breathers, pick-one-of-three upgrade drafts, resources and economy (heat meters, currencies, shops), difficulty curves and adaptive assist, onboarding and the first minutes, saves and unlocks - or a creator note such as "it gets boring", "too grindy", "too hard after level 3", "nothing to work toward", "runs feel the same" or "it keeps interrupting me".
+description: Load for any ticket that builds or tunes how play moves forward over time - core, session and meta loops, waves and breathers, pick-one-of-three upgrade drafts, resources and economy (heat meters, currencies, shops), difficulty curves and adaptive assist, onboarding and the first minutes, saves, unlocks and handheld scoreboards - or a creator note such as "it gets boring", "too grindy", "too hard after level 3", "nothing to work toward", "runs feel the same" or "it keeps interrupting me".
 ---
 
 # Progression and pacing
@@ -128,7 +128,7 @@ variants"; option count: `gm-design-review`, preference `review-option-count`).
 - [Difficulty](references/difficulty.md): sawtooth curves, per-genre dials, assist models beyond combat, sources.
 - [Rewards and economy](references/rewards-and-economy.md): drafts, rarity, pseudo-random procs, sources and
   drains, resource loops, heat meters.
-- [Saves and unlocks](references/saves-and-unlocks.md): the SDK save contract, checkpoints, migration, meta unlocks.
+- [Saves and unlocks](references/saves-and-unlocks.md): the SDK save contract, checkpoints, migration, scoreboards and meta unlocks.
 - Vendored background, open only when needed: `vendor/gamedev/level-design` (pacing in space),
   `vendor/gamedev/save-systems`, `vendor/gamedev/procedural-gen`, `vendor/gamedev/prototype-fast`.
 

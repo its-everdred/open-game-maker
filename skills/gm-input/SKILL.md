@@ -1,6 +1,6 @@
 ---
 name: gm-input
-description: Load for any controls, input actions, on-screen buttons, button prompts or controller icons, menus driven by keys or pad, input buffering, remapping, hold or tap alternatives, or device support claims. Declare gameplay actions and consume host-normalized input for every local player and device; the OGM host is the only controller layer.
+description: Load for any controls, input actions, on-screen buttons, button prompts or controller icons, menus driven by keys or pad, input buffering, remapping, hold or tap alternatives, handheld pad bindings or text entry, or device support claims. Declare gameplay actions and consume host-normalized input for every local player and device; the OGM host is the only controller layer.
 ---
 
 # Game Maker input
@@ -40,8 +40,8 @@ so all three reach every mechanic and every screen's way forward:
 - Use `stick` or `button` for anything a player must reach: `axis` actions get no touch or gamepad default.
 - Keyboard: the default map binds WASD and arrows to `move`, Space to `jump`, and E or Enter to `use`. Give every
   other action a key: pass `{ keyboard: { KeyF: 'fire' } }` as the second argument to `defaultInputMapping`.
-- The default gamepad map assigns the left and right sticks and uses the button positions `south`, `west`, `east`, `north`, `l1`, `r1` in declaration order. The left stick action also reads the D-pad unless the game gives the D-pad its own action. Leave Start to the host. Start and a handheld's dedicated Menu open host pause. Select acts as host Back when the game enables Back and leaves Select unbound.
-- The overlay follows the player's On-screen controls setting. Auto starts visible on touch-only devices and hides after pad or keyboard input, including through idle. A touch brings it back on touch-capable devices. The host pauses play when the last claimed pad disconnects and restores the overlay if touch is available. Show and Hide override Auto. Use `viewport.controlsInset` when the host provides it to lay out around visible controls.
+- Gamepad: the map uses physical button positions. For portable games, see [handheld input](references/prompts-and-access.md#handheld-input) for `portable.pad`, reserved buttons and `host.textEntry`.
+- The overlay follows the player's On-screen controls setting. Auto starts visible on touch-only devices and hides after pad or keyboard input, including through idle. A touch brings it back on touch-capable devices. The host pauses play when the last claimed pad disconnects and restores the overlay if touch is available. Show and Hide override Auto. Follow [gm-ui-hud's viewport rule](../gm-ui-hud/SKILL.md#layout) to lay out around visible controls.
 
 Never claim universal device support. Say which devices and viewports a journey actually demonstrated.
 
@@ -64,7 +64,7 @@ the full access list are in [prompts and access](references/prompts-and-access.m
 
 ## Menus
 
-Menus are not gameplay. Build each menu (title, class select, dialogs, won and lost) as DOM buttons, open it with
+Menus are not gameplay. On DOM profiles, build each menu (title, class select, dialogs, won and lost) as buttons and open it with
 `createMenu({ root, onBack })` from `@gm/sdk/menu` (`rootScreen: true` on the title, so it shows no host Back), and dispose the menu on close. The on-screen stick, a keyboard
 (arrows, Enter or Space, Escape), a gamepad (D-pad or left stick and the device's confirm and back buttons) and touch move focus and press. Declare
 a menu control set with the actions that navigate that menu. Mark the main action
