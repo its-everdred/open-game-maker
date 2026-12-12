@@ -1,6 +1,16 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, linkSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -1214,6 +1224,62 @@ describe('preview builds', () => {
       rmSync(home, { recursive: true, force: true });
     }
   });
+  it('scans checkout roots without descending into their contents and discovers moved workspaces', async () => {
+    const { deps } = setup();
+    deps.db
+      .insert(schema.gameDaemons)
+      .values({
+        slug: 'castle-game',
+        repo: REPO,
+        checkoutPath: '/fixture',
+        unit: 'fixture',
+        envFile: '/fixture',
+        port: 12345,
+        status: 'running',
+        createdAt: '2026-11-13T00:00:00.000Z',
+      })
+      .run();
+    const home = mkdtempSync(join(tmpdir(), 'preview-relay-scan-'));
+    try {
+      const root = join(home, '.local/share/ogm/daemons/castle-game/workspaces', REPO);
+      const worktree = join(root, '12');
+      const checkout = join(root, '13');
+      const legacy = join(root, 'legacy', '14');
+      const output = join(worktree, 'build', 'nested');
+      mkdirSync(output, { recursive: true });
+      mkdirSync(join(checkout, '.git'), { recursive: true });
+      mkdirSync(join(checkout, 'src', 'nested'), { recursive: true });
+      writeFileSync(join(worktree, '.git'), 'gitdir: /fixture/git/worktrees/12\n');
+
+      const pending = (workspace: string) => {
+        const dir = join(workspace, '.gm', 'preview');
+        mkdirSync(dir, { recursive: true });
+        const id = randomUUID();
+        writeFileSync(join(dir, `${id}.json`), JSON.stringify({ state: 'pending' }));
+        return join(dir, `${id}.response`);
+      };
+      const nestedResponse = pending(output);
+      const legacyResponse = pending(legacy);
+      const initial = await scanPreviewRelay(deps, home);
+      expect(existsSync(nestedResponse)).toBe(false);
+      expect(existsSync(legacyResponse)).toBe(true);
+      expect(existsSync(join(worktree, '.gm'))).toBe(false);
+      expect(initial).toEqual({ directoriesVisited: 7, worktreesFound: 2, repositoryGrants: 0 });
+
+      const lateResponse = pending(worktree);
+      await scanPreviewRelay(deps, home);
+      expect(existsSync(lateResponse)).toBe(true);
+
+      const moved = join(root, '15');
+      renameSync(worktree, moved);
+      rmSync(checkout, { recursive: true });
+      const movedResponse = pending(moved);
+      expect(await scanPreviewRelay(deps, home)).toEqual({ ...initial, directoriesVisited: 6, worktreesFound: 1 });
+      expect(existsSync(movedResponse)).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
   it('publishes a scoped workspace request without network or a registered job', async () => {
     const { deps } = setup();
     deps.db
@@ -1238,6 +1304,7 @@ describe('preview builds', () => {
       mkdirSync(dir, { recursive: true });
       const grant = randomUUID();
       const workspace = join(dir, '..', '..');
+      writeFileSync(join(workspace, '.git'), 'gitdir: /fixture/git/worktrees/12\n');
       const grantDir = join(secretDir, 'preview-grants');
       mkdirSync(grantDir);
       const grantPath = join(grantDir, `${createHash('sha256').update(workspace).digest('hex')}.json`);
