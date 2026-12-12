@@ -147,6 +147,7 @@ export class GamepadPoller {
   private releasePrevious(): void {
     for (const [playerIndex, previous] of this.previous) {
       const neutral = this.neutralActions(previous.actions);
+      this.blockButtons(playerIndex, previous.held.dpad);
       for (const [action, value] of Object.entries(previous.actions)) {
         const binding = this.mapping[action];
         const kind = this.actions[action];
@@ -187,6 +188,7 @@ export class GamepadPoller {
         this.readSystemEdges(pad, playerIndex);
         this.releaseInactiveBindings(pad, playerIndex);
         const held = this.heldDirections(pad);
+        this.blockButtons(playerIndex, held.dpad);
         for (const [action, kind] of Object.entries(this.actions)) {
           const binding = this.mapping[action];
           if (binding) this.blockHeld(playerIndex, binding, kind, held, this.bindingActive(pad, binding, kind));
@@ -345,6 +347,10 @@ export class GamepadPoller {
     this.blocked.set(playerIndex, blocked);
   }
 
+  private blockButtons(playerIndex: number, buttons: readonly HostButton[]): void {
+    for (const button of buttons) this.blockBinding(playerIndex, button, 'button');
+  }
+
   private blockHeld(
     playerIndex: number,
     binding: HostBinding,
@@ -352,13 +358,12 @@ export class GamepadPoller {
     held: HeldDirections,
     active: boolean,
   ): void {
-    if (binding === 'dpad' || binding === 'faceDiamond') {
-      if (binding === 'faceDiamond' && held.faceDiamond.length) this.blockBinding(playerIndex, binding, kind);
-      for (const button of held[binding]) this.blockBinding(playerIndex, button, 'button');
+    if (binding === 'faceDiamond') {
+      if (held.faceDiamond.length) this.blockBinding(playerIndex, binding, kind);
+      this.blockButtons(playerIndex, held.faceDiamond);
     } else if (binding === 'leftStick') {
       if (this.stickActive(held.leftStick, kind)) this.blockBinding(playerIndex, binding, kind);
-      if (this.compositeDpad) for (const button of held.dpad) this.blockBinding(playerIndex, button, 'button');
-    } else if (active) this.blockBinding(playerIndex, binding, kind);
+    } else if (binding !== 'dpad' && active) this.blockBinding(playerIndex, binding, kind);
   }
 
   private heldDirections(pad: StandardPad): HeldDirections {

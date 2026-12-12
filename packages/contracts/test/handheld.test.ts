@@ -134,6 +134,13 @@ describe('handheld contract', () => {
     expect(handheldLibrarySchema.parse(library)).toEqual(library);
   });
 
+  it('rejects a registered user ID in a game stamp', () => {
+    const stamp = loadJson<HandheldGameStamp>('fixtures/handheld/game-stamp.json');
+    const result = handheldGameStampSchema.safeParse({ ...stamp, gameId: stamp.gameId.replace(/^g_/u, 'u_') });
+
+    expect(result.error?.issues[0]?.path).toEqual(['gameId']);
+  });
+
   it.each(['https://ogm.example', ''])('rejects a download URL for a different export (%s)', (origin) => {
     const response = loadJson<ExportResponse>('fixtures/handheld/export-response.json');
     response.url = `${origin}/api/v1${exportsPath(response.gameId, 'exp_01JF8Z9C3E5G7J9K1M3N5P7Q9S')}/download`;
