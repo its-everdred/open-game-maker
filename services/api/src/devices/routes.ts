@@ -33,20 +33,34 @@ import {
   reportDeviceRuntime,
   revokeDevice,
 } from './store.js';
+import { getState, patchProfile, postSync, setupSync } from './sync.js';
 
 export const prefix = '/api/v1';
 
 type Limiter = ReturnType<typeof createRateLimiter>;
 const limits = new WeakMap<AppDeps, { claim: Limiter; mint: Limiter }>();
-const pairBodyLimit = bodyLimit({ maxSize: MAX_PAIR_CLAIM_TOKEN_LENGTH + 8 * 1024 });
-const ClaimBodySchema = PairClaimRequestSchema.extend({ publicKey: z.unknown() });
+const pairBodyLimit = bodyLimit({
+  maxSize: MAX_PAIR_CLAIM_TOKEN_LENGTH + 8 * 1024,
+});
+const syncBodyLimit = bodyLimit({
+  maxSize: 2 * 1024 * 1024,
+  onError: (c) => c.json({ error: 'payload_too_large' }, 413),
+});
+const profileBodyLimit = bodyLimit({ maxSize: 1024, onError: (c) => c.json({ error: 'payload_too_large' }, 413) });
+const ClaimBodySchema = PairClaimRequestSchema.extend({
+  publicKey: z.unknown(),
+});
 const libraryQuery = z.strictObject({
   target: exportTargetSchema.optional(),
   runtime: PairClaimRequestSchema.shape.runtime.optional(),
 });
 
 export function setup(deps: AppDeps): void {
-  limits.set(deps, { claim: createRateLimiter(10), mint: createRateLimiter(30) });
+  limits.set(deps, {
+    claim: createRateLimiter(10),
+    mint: createRateLimiter(30),
+  });
+  setupSync(deps);
   deps.registry.principalResolvers.push(deviceResolver(deps));
 }
 
@@ -71,7 +85,10 @@ export default new Hono<ApiBindings>()
     for (const gameId of new Set(request.gameIds)) {
       if (!findPlayableGame(deps.db, actor, gameId)) throw new HttpError(403, 'forbidden', undefined, { gameId });
     }
-    const { claimToken, expiresAt } = mintClaimToken(deps, { userId: principal.userId, ...request });
+    const { claimToken, expiresAt } = mintClaimToken(deps, {
+      userId: principal.userId,
+      ...request,
+    });
     return c.json({ claimToken, expiresAt });
   })
   .post('/devices/pair/claim', pairBodyLimit, async (c) => {
@@ -86,7 +103,9 @@ export default new Hono<ApiBindings>()
   .get('/me/devices', (c) => {
     c.header('cache-control', 'no-store');
     const principal = requirePrincipal(c, ['user']);
-    return c.json({ devices: devicesForUser(c.get('deps').db, principal.userId) });
+    return c.json({
+      devices: devicesForUser(c.get('deps').db, principal.userId),
+    });
   })
   .patch('/me/devices/:deviceId', bodyLimit({ maxSize: 1024 }), async (c) => {
     c.header('cache-control', 'no-store');
@@ -111,6 +130,18 @@ export default new Hono<ApiBindings>()
       userId: device.userId,
       displayName: deviceDisplayName(deps.db, device.userId),
     });
+  })
+  .post('/devices/me/sync', syncBodyLimit, (c) => {
+    c.header('cache-control', 'no-store');
+    return postSync(c, currentDevice(c).device);
+  })
+  .get('/devices/me/state', (c) => {
+    c.header('cache-control', 'no-store');
+    return getState(c, currentDevice(c).device);
+  })
+  .patch('/me/devices/:deviceId/profiles/:profileId', profileBodyLimit, (c) => {
+    c.header('cache-control', 'no-store');
+    return patchProfile(c);
   })
   .get('/devices/me/library', async (c) => {
     const { deps, device } = currentDevice(c);
