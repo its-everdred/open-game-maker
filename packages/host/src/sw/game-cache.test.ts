@@ -1,12 +1,22 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { BLOB_CACHE, cacheFirst, classifyGameRequest, retireCaches } from './game-cache.js';
+import { classifyGameRequest, retireCaches } from './game-cache.js';
 
 const hash = 'a'.repeat(64);
 
-afterEach(() => vi.unstubAllGlobals());
-
 describe('classifyGameRequest', () => {
+  const origin = 'https://games.test';
+  const standalone = `${origin}/g/a/b/index.html?standalone=1`;
+
+  it('routes only versioned assets of the standalone client and shared blobs', () => {
+    for (const path of ['/g/a/b/main.js', `/a/${hash}.glb`]) {
+      expect(classifyGameRequest(new Request(`${origin}${path}`), origin, standalone).strategy).toBe('cache-first');
+    }
+    for (const path of ['/g/a/other/main.js', '/d/a/b/token/main.js', '/g/a/b/main.js?grant=fixture']) {
+      expect(classifyGameRequest(new Request(`${origin}${path}`), origin, standalone).strategy).toBe('pass');
+    }
+  });
+
   it.each([
     `/a/${hash}.glb`,
     '/g/a/b/index.html',
@@ -60,61 +70,5 @@ describe('cache lifecycle', () => {
     await retireCaches(cacheStorage);
 
     expect(deleted).toEqual(['gm-assets', 'gm-pages', 'gm-blobs-v1', 'gm-builds-v1']);
-  });
-
-  it('stores only successful responses', async () => {
-    const put = vi.fn().mockResolvedValue(undefined);
-    const match = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal('caches', { open: vi.fn().mockResolvedValue({ match, put }) });
-    const fetch = vi.fn().mockResolvedValueOnce(new Response('missing', { status: 404 }));
-    vi.stubGlobal('fetch', fetch);
-
-    const request = new Request(`https://games.test/a/${hash}.glb`);
-    await cacheFirst(request, BLOB_CACHE);
-    expect(put).not.toHaveBeenCalled();
-
-    fetch.mockResolvedValueOnce(new Response('blob'));
-    await cacheFirst(request, BLOB_CACHE);
-    expect(put).toHaveBeenCalledOnce();
-  });
-
-  it.each(['open', 'match'] as const)('uses the network when cache %s fails', async (failure) => {
-    const put = vi.fn().mockResolvedValue(undefined);
-    const match = vi.fn().mockRejectedValue(new Error('storage unavailable'));
-    const open =
-      failure === 'open'
-        ? vi.fn().mockRejectedValue(new Error('storage unavailable'))
-        : vi.fn().mockResolvedValue({ match, put });
-    vi.stubGlobal('caches', { open });
-    const fetch = vi.fn().mockResolvedValue(new Response('blob'));
-    vi.stubGlobal('fetch', fetch);
-
-    const request = new Request(`https://games.test/a/${hash}.glb`);
-    const response = await cacheFirst(request, BLOB_CACHE);
-
-    expect(await response.text()).toBe('blob');
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(put).not.toHaveBeenCalled();
-  });
-
-  it('returns the network response before a failed cache write settles', async () => {
-    let rejectWrite: (reason: Error) => void = () => undefined;
-    const write = new Promise<void>((_resolve, reject) => {
-      rejectWrite = reject;
-    });
-    const put = vi.fn().mockReturnValue(write);
-    vi.stubGlobal('caches', {
-      open: vi.fn().mockResolvedValue({ match: vi.fn().mockResolvedValue(undefined), put }),
-    });
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('blob')));
-    const waitUntil = vi.fn();
-
-    const request = new Request(`https://games.test/a/${hash}.glb`);
-    const response = await cacheFirst(request, BLOB_CACHE, { waitUntil });
-
-    expect(await response.text()).toBe('blob');
-    expect(waitUntil).toHaveBeenCalledOnce();
-    rejectWrite(new Error('quota exceeded'));
-    await expect(waitUntil.mock.calls[0]?.[0]).resolves.toBeUndefined();
   });
 });
