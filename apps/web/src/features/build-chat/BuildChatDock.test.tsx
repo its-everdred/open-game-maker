@@ -14,7 +14,9 @@ import { buildChatJob } from './test-fixtures';
 
 const jobState = vi.hoisted(() => ({ jobs: [] as unknown[] }));
 const api = vi.hoisted(() => vi.fn());
+const estimateApi = vi.hoisted(() => vi.fn());
 const chatListeners = vi.hoisted(() => new Map<string, (message: Record<string, unknown>, sequence: number) => void>());
+const draftText = 'Make the torches flicker like real flames';
 
 vi.mock('./jobs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./jobs')>()),
@@ -25,7 +27,7 @@ vi.mock('./jobs', async (importOriginal) => ({
 
 vi.mock('../../lib/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/api/client')>()),
-  api,
+  api: (path: string, ...args: unknown[]) => (path === '/budget/estimate' ? estimateApi : api)(path, ...args),
 }));
 
 vi.mock('./stream', async (importOriginal) => {
@@ -45,6 +47,7 @@ beforeEach(() => {
   useDock.getState().reset();
   localStorage.clear();
   api.mockReset();
+  estimateApi.mockReset().mockResolvedValue(undefined);
   jobState.jobs = [];
   chatListeners.clear();
 });
@@ -166,6 +169,110 @@ describe('BuildChatDock', () => {
         json: { text: 'And make it creak' },
       }),
     );
+  });
+
+  it('shows the Minerals estimate beside Send before starting an edit', async () => {
+    estimateApi.mockResolvedValue(editEstimate([2, 4], 60, false));
+    const composer = openEditDraft();
+    enterDraft(composer, draftText);
+
+    await waitFor(() =>
+      expect(estimateApi).toHaveBeenCalledWith(
+        '/budget/estimate',
+        expect.objectContaining({ method: 'POST', json: { gameId: 'g_1', summary: draftText, complexity: 2 } }),
+      ),
+    );
+    const chip = await waitFor(() => {
+      const estimate = mineralsChip(composer, '2–4%');
+      expect(estimate).toHaveTextContent('2–4%');
+      return estimate;
+    });
+    const send = composer.shadowRoot!.querySelector('[part="send"]');
+    expect(send?.previousElementSibling).toContainElement(chip);
+    expect(composer.shadowRoot!.querySelector('[role="status"]')).toBeNull();
+    expect(api).not.toHaveBeenCalledWith('/jobs', expect.anything());
+  });
+
+  it('warns before sending an edit whose estimate is over the available Minerals', async () => {
+    estimateApi.mockResolvedValue(editEstimate([8, 12], 8, true));
+    api.mockResolvedValue({ jobId: 'j_new', state: 'admitted' });
+    const composer = openEditDraft();
+    enterDraft(composer, draftText);
+
+    await waitFor(() => {
+      const chip = mineralsChip(composer, '12%');
+      expect(chip).toHaveTextContent('12%');
+      expect(chip).toHaveClass('over');
+      expect(composer.shadowRoot!.querySelector('[role="status"]')).toHaveTextContent('Needs about 12%, 8% left');
+    });
+    expect(api).not.toHaveBeenCalledWith('/jobs', expect.anything());
+    await clickSend(composer);
+    expectEditAdmission(draftText);
+  });
+
+  it('sends an edit normally when its estimate request fails', async () => {
+    estimateApi.mockRejectedValue(new TypeError('network down'));
+    api.mockResolvedValue({ jobId: 'j_new', state: 'admitted' });
+    const composer = openEditDraft();
+    enterDraft(composer, draftText);
+
+    await waitFor(() => expect(estimateApi).toHaveBeenCalledWith('/budget/estimate', expect.anything()));
+    expect(composer.shadowRoot!.querySelector('[role="img"], [role="status"]')).toBeNull();
+    await clickSend(composer);
+    expectEditAdmission(draftText);
+  });
+
+  it('requests the estimate and sends without waiting when Send is pressed immediately', async () => {
+    estimateApi.mockReturnValue(new Promise(() => undefined));
+    api.mockResolvedValue({ jobId: 'j_new', state: 'admitted' });
+    const composer = openEditDraft();
+    enterDraft(composer, draftText);
+
+    await clickSend(composer);
+
+    expect(estimateApi).toHaveBeenCalledOnce();
+    expect(estimateApi.mock.invocationCallOrder[0]).toBeLessThan(api.mock.invocationCallOrder[0]!);
+    expectEditAdmission(draftText);
+  });
+
+  it('keeps the current estimate when a cleared draft receives a late response', async () => {
+    let resolveFirst: (result: ReturnType<typeof editEstimate>) => void = () => undefined;
+    estimateApi
+      .mockReturnValueOnce(new Promise((resolve) => (resolveFirst = resolve)))
+      .mockResolvedValueOnce(editEstimate([2, 4], 60, false));
+    const composer = openEditDraft();
+    enterDraft(composer, 'Add a torch');
+    await waitFor(() => expect(estimateApi).toHaveBeenCalledWith('/budget/estimate', expect.anything()));
+
+    enterDraft(composer, '');
+    enterDraft(composer, draftText);
+    await waitFor(() => expect(mineralsChip(composer, '2–4%')).toBeInTheDocument());
+    await act(async () => resolveFirst(editEstimate([8, 12], 8, true)));
+
+    expect(mineralsChip(composer, '2–4%')).toBeInTheDocument();
+    expect(composer.shadowRoot!.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('refreshes an older estimate when the creator returns to the draft', async () => {
+    const started = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(started);
+    estimateApi
+      .mockResolvedValueOnce(editEstimate([2, 4], 60, false))
+      .mockResolvedValueOnce(editEstimate([2, 5], 4, true));
+    const composer = openEditDraft();
+    enterDraft(composer, draftText);
+    await waitFor(() => expect(mineralsChip(composer, '2–4%')).toBeInTheDocument());
+
+    enterDraft(composer, `${draftText} at night`);
+    expect(estimateApi).toHaveBeenCalledOnce();
+    expect(mineralsChip(composer, '2–4%')).toBeInTheDocument();
+
+    now.mockReturnValue(started + 30_001);
+    fireEvent.focus(composer.shadowRoot!.querySelector('textarea')!);
+    await waitFor(() =>
+      expect(composer.shadowRoot!.querySelector('[role="status"]')).toHaveTextContent('Needs about 5%, 4% left'),
+    );
+    expect(mineralsChip(composer, '5%')).toBeInTheDocument();
   });
 
   it('keeps the opening message when the admitted job appears before its stream', async () => {
@@ -475,6 +582,48 @@ function renderDock() {
         <BuildChatDock />
       </MemoryRouter>
     </QueryClientProvider>,
+  );
+}
+
+function editEstimate(rangePercent: [number, number], remainingPercent: number, overBalance: boolean) {
+  return {
+    sizeClass: 'small',
+    confidence: 'low',
+    fits: !overBalance,
+    rangeUnits: rangePercent,
+    allowance: { rangePercent, remainingPercent, overBalance },
+  };
+}
+
+function openEditDraft() {
+  renderDock();
+  act(() => useDock.getState().startEdit({ gameId: 'g_1', branchId: 'main', title: 'Goblin Cellar' }));
+  const composer = document.querySelector('aiur-composer') as ComposerElement | null;
+  if (!composer) throw new Error('Aiur composer is not available');
+  return composer;
+}
+
+function enterDraft(composer: ComposerElement, text: string) {
+  fireEvent.input(composer.shadowRoot!.querySelector('textarea')!, { target: { value: text } });
+}
+
+function mineralsChip(composer: ComposerElement, cost: string) {
+  return composer.shadowRoot!.querySelector<HTMLElement>(`[role="img"][aria-label="About ${cost} of your Minerals"]`);
+}
+
+async function clickSend(composer: ComposerElement) {
+  const sendButton = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="send"]')!;
+  expect(sendButton).toBeEnabled();
+  await act(async () => fireEvent.click(sendButton));
+}
+
+function expectEditAdmission(text: string) {
+  expect(api).toHaveBeenCalledWith(
+    '/jobs',
+    expect.objectContaining({
+      method: 'POST',
+      json: expect.objectContaining({ plan: expect.objectContaining({ summary: text }) }),
+    }),
   );
 }
 

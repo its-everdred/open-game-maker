@@ -56,7 +56,7 @@ export function estimate(
   const sizeClass = classify(input.summary, kind, input.complexity);
   const row = sizeClassRow(deps.db, kind, sizeClass);
   const now = (deps.now ?? (() => new Date()))();
-  const { remainingMicroUsd } = allowanceRemaining({
+  const { dailyMicroUsd, remainingMicroUsd } = allowanceRemaining({
     db: deps.db,
     userId: input.creatorId,
     now,
@@ -64,14 +64,27 @@ export function estimate(
   });
   const weekly = weeklyJobs(deps.db, input.creatorId, now, deps.defaults.resetZone);
   const remaining = kind === 'new_game' || kind === 'scope' ? weekly.remaining.newGames : weekly.remaining.edits;
+  const dailyLimitActive = deps.defaults.defaultAllowanceConfigured || hasExplicitAllowance(deps.db, input.creatorId);
+  const overBalance = dailyLimitActive && row.p80MicroUsd > remainingMicroUsd;
+  let allowance: NonNullable<Estimate['allowance']> = { rangePercent: null, remainingPercent: 0, overBalance };
+  if (dailyLimitActive && dailyMicroUsd > 0) {
+    const percent = (microUsd: number) => (microUsd / dailyMicroUsd) * 100;
+    const high = percent(row.p80MicroUsd);
+    const left = Math.min(100, percent(remainingMicroUsd));
+    // Whole percentages keep the underlying costs private. Separate a close overage visibly at that precision.
+    const sameRoundedPercent = overBalance && Math.round(high) === Math.round(left);
+    allowance = {
+      rangePercent: [Math.round(percent(row.p50MicroUsd)), sameRoundedPercent ? Math.ceil(high) : Math.round(high)],
+      remainingPercent: sameRoundedPercent ? Math.floor(left) : Math.round(left),
+      overBalance,
+    };
+  }
   return {
     sizeClass,
     rangeMicroUsd: [row.p50MicroUsd, row.p80MicroUsd],
     confidence: confidenceFor(row.samples),
-    fits:
-      remaining !== 0 &&
-      ((!deps.defaults.defaultAllowanceConfigured && !hasExplicitAllowance(deps.db, input.creatorId)) ||
-        row.p80MicroUsd <= remainingMicroUsd),
+    fits: remaining !== 0 && !overBalance,
+    allowance,
   };
 }
 

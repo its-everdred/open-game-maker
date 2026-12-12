@@ -10,6 +10,7 @@ import {
   GlassActivityRow,
   GlassButton,
   GlassChatMessage,
+  GlassComposerCost,
   GlassCheckbox,
   GlassChoice,
   GlassCover,
@@ -713,6 +714,24 @@ export const COLLECTIONS: Collection[] = [
         importLine: lib('GlassComposerChrome'),
         exports: ['GlassComposerChrome'],
         material: 'glass',
+      },
+      {
+        id: 'glass-composer-cost',
+        name: 'GlassComposerCost',
+        status: 'use',
+        rule: 'Show an estimated Minerals cost beside Send, with a warning above the field when the request exceeds the balance.',
+        importLine: lib('GlassComposerCost'),
+        exports: ['GlassComposerCost'],
+        material: 'flat',
+        demo: () => (
+          <div className="ui-demo-stack">
+            <Row>
+              <GlassComposerCost cost="2–4%" />
+              <GlassComposerCost cost="12%" over />
+            </Row>
+            <GlassComposerCost variant="warning" cost="12%" left="8%" />
+          </div>
+        ),
       },
     ],
   },

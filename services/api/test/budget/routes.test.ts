@@ -1,7 +1,8 @@
 import { schema } from '@ogm/db';
+import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { asUser, makeApp } from '../helpers.js';
+import { asUser, makeApp, seedAccounts } from '../helpers.js';
 import { ids, NOW, plan, RESETS_AT, worked } from './fixture.js';
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: NOW }));
@@ -47,20 +48,101 @@ describe('GET /api/v1/budget/status', () => {
 });
 
 describe('POST /api/v1/budget/estimate', () => {
+  const request = (
+    app: Awaited<ReturnType<typeof makeApp>>['app'],
+    summary: string,
+    complexity?: number,
+    userId = ids.creator,
+  ) =>
+    app.request('/api/v1/budget/estimate', {
+      method: 'POST',
+      headers: { ...asUser(userId), 'content-type': 'application/json' },
+      body: JSON.stringify({ gameId: ids.game, summary, complexity }),
+    });
+
   it('answers the worked estimate', async () => {
     const { app } = await makeApp(worked());
-    const response = await app.request('/api/v1/budget/estimate', {
-      method: 'POST',
-      headers: { ...asUser(ids.creator), 'content-type': 'application/json' },
-      body: JSON.stringify({ gameId: ids.game, summary: 'add three new enemies and a boss' }),
-    });
+    const response = await request(app, 'add three new enemies and a boss');
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       sizeClass: 'large',
       rangeUnits: [40, 90],
       confidence: 'low',
       fits: true,
+      allowance: { rangePercent: null, remainingPercent: 0, overBalance: false },
     });
+  });
+
+  it.each([
+    { dailyMicroUsd: 5_000_000, rangePercent: [30, 80], remainingPercent: 40 },
+    { dailyMicroUsd: 0, rangePercent: null, remainingPercent: 0 },
+  ])('uses the admitted complexity to warn over a configured $dailyMicroUsd allowance', async (scenario) => {
+    const deps = worked();
+    deps.db.insert(schema.allowances).values({ userId: ids.creator, dailyMicroUsd: scenario.dailyMicroUsd }).run();
+    const { app } = await makeApp(deps);
+    const response = await request(app, 'fix the jump', 2);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      sizeClass: 'medium',
+      rangeUnits: [15, 40],
+      fits: false,
+      allowance: {
+        rangePercent: scenario.rangePercent,
+        remainingPercent: scenario.remainingPercent,
+        overBalance: true,
+      },
+    });
+  });
+
+  it('keeps the daily balance warning off when only the weekly edit limit is exhausted', async () => {
+    const deps = worked();
+    const email = 'c@example.test';
+    seedAccounts(deps, [{ kind: 'user', userId: ids.creator, platformRole: 'none', capability: 'creator', email }]);
+    deps.db.insert(schema.weeklyJobBudgets).values({ email, newGames: 2, edits: 1 }).run();
+    deps.db.insert(schema.allowances).values({ userId: ids.creator, dailyMicroUsd: 5_000_000 }).run();
+    const { app } = await makeApp(deps);
+    const response = await request(app, 'fix the jump');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ fits: false, allowance: { overBalance: false } });
+  });
+
+  it('keeps a marginal overage visible without exposing fractional balance percentages', async () => {
+    const deps = worked();
+    deps.db.insert(schema.allowances).values({ userId: ids.creator, dailyMicroUsd: 5_000_000 }).run();
+    deps.db
+      .update(schema.sizeClasses)
+      .set({ p80MicroUsd: 2_000_001 })
+      .where(and(eq(schema.sizeClasses.kind, 'feature'), eq(schema.sizeClasses.sizeClass, 'medium')))
+      .run();
+    const { app } = await makeApp(deps);
+    const response = await request(app, 'fix the jump', 2);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      rangeUnits: [15, 20],
+      allowance: { rangePercent: [30, 41], remainingPercent: 40, overBalance: true },
+    });
+  });
+
+  it('estimates for a delegated edit grant while respecting play-only access and delisting', async () => {
+    const deps = worked();
+    const email = 'o@example.test';
+    seedAccounts(deps, [{ kind: 'user', userId: ids.other, platformRole: 'none', capability: 'creator', email }]);
+    deps.db
+      .insert(schema.gameAccess)
+      .values({ gameId: ids.game, email, access: 'play', updatedBy: ids.creator, updatedAt: NOW.toISOString() })
+      .run();
+    const { app } = await makeApp(deps);
+    const estimateAsDelegate = () => request(app, 'fix the jump', 2, ids.other);
+    expect((await estimateAsDelegate()).status).toBe(403);
+    deps.db.update(schema.gameAccess).set({ access: 'edit' }).where(eq(schema.gameAccess.email, email)).run();
+    expect((await estimateAsDelegate()).status).toBe(200);
+    deps.db.update(schema.games).set({ delistedAt: NOW.toISOString() }).where(eq(schema.games.id, ids.game)).run();
+    expect((await estimateAsDelegate()).status).toBe(404);
+  });
+
+  it('rejects complexity outside the admission request bounds', async () => {
+    const { app } = await makeApp(worked());
+    expect((await request(app, 'fix the jump', 6)).status).toBe(400);
   });
 
   it('answers 404 for an unknown game', async () => {
