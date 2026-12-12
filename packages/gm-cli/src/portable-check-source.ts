@@ -13,6 +13,12 @@ const INPUT = /<input(?=[\s/>])/iu;
 const KEY_EVENT = /^(?:keydown|keyup|keypress)$/iu;
 const RENDERER = /^(?:three|phaser|kaboom|@gm\/sdk\/(?:three|phaser))(?:\/|$)/u;
 const CSS = /\.css(?:[?#].*)?$/iu;
+const SOURCE_EXTENSIONS: Record<string, readonly string[]> = {
+  '.js': ['.ts', '.tsx'],
+  '.jsx': ['.tsx'],
+  '.mjs': ['.mts'],
+  '.cjs': ['.cts'],
+};
 
 function stringValue(node: ts.Node | undefined): string | undefined {
   if (node && ts.isStringLiteralLike(node)) return node.text;
@@ -69,14 +75,8 @@ function localImport(root: string, from: string, specifier: string): string | un
   if (!specifier.startsWith('.')) return;
   const path = resolve(root, dirname(from), specifier);
   const extension = extname(path);
-  const sourceExtensions: Record<string, readonly string[]> = {
-    '.js': ['.ts', '.tsx'],
-    '.jsx': ['.tsx'],
-    '.mjs': ['.mts'],
-    '.cjs': ['.cts'],
-  };
   const candidates = [
-    ...(sourceExtensions[extension] ?? []).map((ext) => path.slice(0, -extension.length) + ext),
+    ...(SOURCE_EXTENSIONS[extension] ?? []).map((ext) => path.slice(0, -extension.length) + ext),
     path,
     ...(!extension
       ? ['.ts', '.tsx', '.js', '.mts', '.cts', '/index.ts', '/index.tsx', '/index.js'].map((ext) => path + ext)

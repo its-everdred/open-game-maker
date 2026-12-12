@@ -35,7 +35,8 @@ export type PortableCheckResult = { ok: boolean; profiles: Profile[]; findings: 
 
 type Inputs = GameManifest['inputs'];
 type BrowserPortable = Exclude<PortableManifest, { kind: 'rom' }>;
-type InputSet = { name: string; actions: Inputs['actions']; layout: 'default' | 'declared' };
+type ControlButton = { action: string; icon?: string };
+type InputSet = { name: string; actions: Inputs['actions']; buttons?: ControlButton[] };
 type ProfileFinding = (code: string, message: string, profile?: Profile) => void;
 
 const MANIFEST = 'gm.manifest.json';
@@ -56,7 +57,7 @@ function inputSets(inputs: Inputs, legacy: boolean, add: ProfileFinding): InputS
   const controls = inputs.controls ?? {};
   const sets: InputSet[] = [];
   if (legacy || !Object.hasOwn(controls, 'gameplay'))
-    sets.push({ name: 'default gamepad fallback', actions: inputs.actions, layout: 'default' });
+    sets.push({ name: 'default gamepad fallback', actions: inputs.actions });
 
   for (const [name, set] of Object.entries(controls)) {
     const actions: Inputs['actions'] = Object.create(null);
@@ -67,12 +68,12 @@ function inputSets(inputs: Inputs, legacy: boolean, add: ProfileFinding): InputS
       else actions[action] = kind;
     };
     if (set.layout !== 'tap') assign(set.stick, 'stick');
-    if (set.layout === 'two-stick') {
-      assign(set.secondStick, 'stick');
-      assign(set.secondStickTap, 'button');
-    }
-    for (const { action } of set.buttons) assign(action, 'button');
-    sets.push({ name, actions, layout: 'declared' });
+    if (set.layout === 'two-stick') assign(set.secondStick, 'stick');
+    const buttons: ControlButton[] = [...set.buttons];
+    const tap = set.layout === 'two-stick' ? set.secondStickTap : undefined;
+    if (tap && !buttons.some(({ action }) => action === tap)) buttons.push({ action: tap });
+    for (const { action } of buttons) assign(action, 'button');
+    sets.push({ name, actions, buttons });
   }
   const available = new Set(sets.flatMap((set) => Object.keys(set.actions)));
   for (const [action, kind] of Object.entries(inputs.actions)) {
@@ -109,12 +110,20 @@ function checkPad(
     const buttons = Object.keys(set.actions).filter((action) => set.actions[action] === 'button');
     const defaults = defaultGamepadMapping(set.actions);
     const used = new Set<HostButton>(buttons.flatMap((action) => (overrides?.[action] ? [overrides[action]] : [])));
+    const preferred = new Map<string, HostButton>();
+    for (const { action, icon } of set.buttons ?? []) {
+      if (set.actions[action] !== 'button' || overrides?.[action]) continue;
+      const position = icon === 'confirm' ? 'south' : icon === 'back' ? 'east' : undefined;
+      if (position && !used.has(position)) {
+        preferred.set(action, position);
+        used.add(position);
+      }
+    }
     const assigned = new Map<HostButton, string[]>();
     for (const action of buttons) {
       // The host fills remaining positions in a named set; its full-vocabulary fallback keeps the legacy mapping.
-      const automatic =
-        set.layout === 'declared' ? DEFAULT_POSITIONAL_BUTTONS.find((position) => !used.has(position)) : undefined;
-      const button = overrides?.[action] ?? automatic ?? resolveHostButton(defaults[action]!);
+      const automatic = set.buttons ? DEFAULT_POSITIONAL_BUTTONS.find((position) => !used.has(position)) : undefined;
+      const button = overrides?.[action] ?? preferred.get(action) ?? automatic ?? resolveHostButton(defaults[action]!);
       if (!button || !available.has(button) || RESERVED_HOST_BUTTONS.includes(button)) {
         add(
           'unreachable-button',
