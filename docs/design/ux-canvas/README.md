@@ -3,8 +3,8 @@
 This is an export of the Claude Design canvas "OGM app: full UX":
 https://claude.ai/artifact/2ekq1AipAUJgJveNDJxRRr
 
-- Re-exported 2026-12-12 from version 1797062506-120d (earlier exports: 1797016371-0661, 1797031595-de98,
-  1797047536-afb5).
+- Re-exported 2026-12-12 from version 1797064806-1ffe (earlier exports: 1797016371-0661, 1797031595-de98,
+  1797047536-afb5, 1797062506-120d).
 - 15 pages and 203 artboards. Paths are as in the artifact (`project/…`, `_blob/<id>`), and `project/canvas.json`
   holds the layout, notes and page order.
 
@@ -66,7 +66,17 @@ Copy them in to see those images and hear those tracks.
 - **Coverage** (1): Coverage
 - **System** (6): Tokens, Components, CatKit, ChatComposer, Themes, ThemeOptions
 
-## Changes since 1797047536-afb5 (this export)
+## Changes since 1797062506-120d (this export)
+
+- **Settings, wave 4** (#2583): one user list component for every list of users. `glass.css` adds `.ulist` (one glass
+  card with divided rows) and `.ua` avatars coloured by role (admin blue, maker purple, player green, owner yellow).
+  Users, UsersLandscape, Admin, Access and AccessLandscape use it, and Components shows it.
+- The held-screens design pass (#2617, #2618, #2621, #2622, #2616, #2580, #2590, #2539) had not published anything
+  when this version was taken: no other file changed.
+- The same 17 logo alt texts read "Open Game Maker" here (the canvas has the retired name). Every other file matches the
+  canvas's sha256.
+
+## Changes since 1797047536-afb5
 
 Themes wave 2 and the wave 3 passes on Activity, Games and menus, the asset browser and Settings:
 
