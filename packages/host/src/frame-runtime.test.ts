@@ -207,6 +207,43 @@ describe('experimental frame runtime', () => {
     runtime.dispose();
   });
 
+  it('exposes loading, interactive and complete during reconstructed document events', async () => {
+    const originalReadyState = Object.getOwnPropertyDescriptor(document, 'readyState');
+    const events: string[] = [];
+    mocks.read.mockResolvedValueOnce(
+      encode('<script>window.example = true</script><script type="module">export {}</script>'),
+    );
+    const replace = Comment.prototype.replaceWith;
+    vi.spyOn(Comment.prototype, 'replaceWith').mockImplementation(function (this: Comment, ...nodes) {
+      if (nodes[0] instanceof HTMLScriptElement) events.push(`classic:${document.readyState}`);
+      replace.apply(this, nodes);
+    });
+    mocks.loadInline.mockImplementation(async () => void events.push(`module:${document.readyState}`));
+    const onChange = () => events.push(`change:${document.readyState}`);
+    const onDom = () => events.push(`dom:${document.readyState}`);
+    const onLoad = () => events.push(`load:${document.readyState}`);
+    document.addEventListener('readystatechange', onChange);
+    document.addEventListener('DOMContentLoaded', onDom);
+    window.addEventListener('load', onLoad);
+    try {
+      const runtime = await startFrameRuntime(options);
+      expect(events).toEqual([
+        'classic:loading',
+        'change:interactive',
+        'module:interactive',
+        'dom:interactive',
+        'change:complete',
+        'load:complete',
+      ]);
+      runtime.dispose();
+      expect(Object.getOwnPropertyDescriptor(document, 'readyState')).toEqual(originalReadyState);
+    } finally {
+      document.removeEventListener('readystatechange', onChange);
+      document.removeEventListener('DOMContentLoaded', onDom);
+      window.removeEventListener('load', onLoad);
+    }
+  });
+
   it('cleans up on verification failure and does not execute a failed script', async () => {
     mocks.read.mockImplementation(async (path: string) =>
       encode(path === 'index.html' ? '<script src="a.js" integrity="sha256-bad"></script>' : 'bad'),

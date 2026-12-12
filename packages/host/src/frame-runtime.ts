@@ -10,6 +10,7 @@ import { installAssetXhr } from './asset-xhr.js';
 import { installAssetMedia } from './asset-media.js';
 import { installAssetWorkers } from './asset-worker.js';
 import { installAssetHtml } from './asset-html.js';
+import { installAssetReadyState } from './asset-ready-state.js';
 
 const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
 const MAX_CLASSIC_BYTES = 16 * 1024 * 1024;
@@ -61,8 +62,7 @@ async function waitForHostAfterClassics(appOrigin: string): Promise<void> {
  * Bootstrap a frame that has an authenticated port and a response-header CSP
  * permitting nonce scripts/import maps and blob modules. The accepted document
  * subset is defined by prepareAssetDocument.
- * Classic scripts see the completed document rather than parser-time DOM;
- * readyState remains that of the bootstrap document during synthetic events.
+ * Classic scripts see the completed document rather than parser-time DOM.
  */
 export async function startFrameRuntime(options: {
   port: MessagePort;
@@ -86,6 +86,7 @@ export async function startFrameRuntime(options: {
   let media: ReturnType<typeof installAssetMedia> | undefined;
   let workers: ReturnType<typeof installAssetWorkers> | undefined;
   let dynamicHtml: ReturnType<typeof installAssetHtml> | undefined;
+  let readyState: ReturnType<typeof installAssetReadyState> | undefined;
   let closed = false;
   const dispose = () => {
     if (closed) return;
@@ -104,6 +105,7 @@ export async function startFrameRuntime(options: {
     attempt(() => scripts?.dispose());
     attempt(() => xhr?.dispose());
     attempt(() => workers?.dispose());
+    attempt(() => readyState?.dispose());
     attempt(() => client.close());
     for (const cleanupStylesheet of stylesheetCleanups) attempt(cleanupStylesheet);
     for (const disposeCss of cssDisposers) attempt(disposeCss);
@@ -373,6 +375,7 @@ export async function startFrameRuntime(options: {
           };
         }),
     );
+    readyState = installAssetReadyState(document);
     document.replaceChild(document.adoptNode(staged.documentElement), document.documentElement);
     await Promise.all(stylesheetLoads);
 
@@ -424,6 +427,7 @@ export async function startFrameRuntime(options: {
       });
     }
     if (options.appOrigin) await waitForHostAfterClassics(options.appOrigin);
+    readyState.interactive();
     for (const entry of prepared.scripts.filter((script) => script.kind === 'module')) {
       if (!markers.get(entry.marker)!.isConnected) throw new Error('script marker removed');
       if (entry.src === undefined) await loader.executeInline(entry.source ?? '', globalThis.location.href);
@@ -432,6 +436,7 @@ export async function startFrameRuntime(options: {
     }
     document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
     await Promise.all(eagerImages);
+    readyState.complete();
     window.dispatchEvent(new Event('load'));
     return { dispose };
   } catch (error) {
