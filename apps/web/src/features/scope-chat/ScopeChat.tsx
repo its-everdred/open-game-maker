@@ -4,11 +4,11 @@ import { useNavigate } from 'react-router';
 
 import type { MemberBudgetStatus, ScopeChoices } from '@ogm/contracts';
 
-import { GlassButton, GlassPane } from '../../components/glass';
+import { GlassButton, GlassChatMessage, GlassPane } from '../../components/glass';
 import { api } from '../../lib/api/client';
 import { useSession } from '../../lib/api/session';
 import { answerJobCommand } from '../build-chat/commands';
-import { AiurComposer } from '../build-chat/AiurComposer';
+import { Conversation } from '../build-chat/Conversation';
 import { formatUnitCount } from '../build-chat/units';
 import { AiurConversation, draftJobScope, jobScope, type AiurCommandAnswer } from '../aiur/embed';
 import { admitNewGame, type AdmissionResult, type SupportedOffer } from './admit';
@@ -42,7 +42,6 @@ export function ScopeChat({
   const [attempt, setAttempt] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
-  const log = useRef<HTMLDivElement>(null);
   const [admissionError, setAdmissionError] = useState('');
   const [waitingForAdmin, setWaitingForAdmin] = useState(false);
   const budget = useQuery({
@@ -78,12 +77,6 @@ export function ScopeChat({
         : undefined,
     [gameId, session?.user?.id],
   );
-
-  // Like any chat, the newest line stays in view.
-  const lastTurn = scopeSession.turns.at(-1)?.id;
-  useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [lastTurn, scopeSession.status]);
 
   useEffect(() => {
     if (scopeSession.sessionId) onSession?.(scopeSession.sessionId);
@@ -141,44 +134,44 @@ export function ScopeChat({
   // One chat: the transcript, then the input bar. The bar is there from the first moment; what is typed before the
   // builder joins waits and goes out once it has (2026-12-10, Kevin: "i never even see an input").
   const conversation = (
-    <>
-      <div className="talk-log" ref={log} role="log" aria-live="polite">
-        {scopeSession.turns.map(({ id, text, who }) => (
-          <p className={`build-chat-row text ${who === 'you' ? 'creator' : 'agent'}`} key={id}>
-            {text}
-          </p>
-        ))}
-        {scopeSession.status === 'connecting' ? <p className="talk-status">Connecting…</p> : null}
-        {failed ? (
-          <p className="scope-error" role="alert">
-            {scopeSession.status === 'reauthenticate' ? (
-              <a
-                href={`/signin?${new URLSearchParams({ next: `${window.location.pathname}${window.location.search}${window.location.hash}`, reauth: '1' })}`}
-              >
-                Sign in again
-              </a>
-            ) : (
-              <>
-                {scopeSession.error}{' '}
-                <GlassButton size="sm" onClick={scopeSession.tryAgain}>
-                  Try again
-                </GlassButton>
-              </>
-            )}
-          </p>
-        ) : null}
-      </div>
-      <AiurComposer
-        jobId={scopeSession.jobId ?? 'draft:pending'}
-        voiceTarget={scopeSession.jobId ? voiceTarget : undefined}
-        voicePending={!failed && !scopeSession.jobId}
-        dictationTarget={dictationTarget}
-        placeholder="Message the builder"
-        attachmentsEnabled={Boolean(scopeSession.jobId)}
-        postText={(_jobId, text, attachments) => scopeSession.send(text, attachments)}
-        onOptimistic={scopeSession.jobId ? scopeSession.addMessage : undefined}
-      />
-    </>
+    <Conversation
+      logClassName="talk-log"
+      composer={{
+        jobId: scopeSession.jobId ?? 'draft:pending',
+        voiceTarget: scopeSession.jobId ? voiceTarget : undefined,
+        voicePending: !failed && !scopeSession.jobId,
+        dictationTarget,
+        placeholder: 'Message the builder',
+        attachmentsEnabled: Boolean(scopeSession.jobId),
+        postText: (_jobId, text, attachments) => scopeSession.send(text, attachments),
+        onOptimistic: scopeSession.jobId ? scopeSession.addMessage : undefined,
+      }}
+    >
+      {scopeSession.turns.map(({ id, text, who }) => (
+        <GlassChatMessage key={id} tone={who === 'you' ? 'self' : 'agent'} className="build-chat-row text">
+          {text}
+        </GlassChatMessage>
+      ))}
+      {scopeSession.status === 'connecting' ? <p className="talk-status">Connecting…</p> : null}
+      {failed ? (
+        <p className="scope-error" role="alert">
+          {scopeSession.status === 'reauthenticate' ? (
+            <a
+              href={`/signin?${new URLSearchParams({ next: `${window.location.pathname}${window.location.search}${window.location.hash}`, reauth: '1' })}`}
+            >
+              Sign in again
+            </a>
+          ) : (
+            <>
+              {scopeSession.error}{' '}
+              <GlassButton size="sm" onClick={scopeSession.tryAgain}>
+                Try again
+              </GlassButton>
+            </>
+          )}
+        </p>
+      ) : null}
+    </Conversation>
   );
 
   return (

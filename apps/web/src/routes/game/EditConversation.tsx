@@ -57,7 +57,6 @@ export function EditConversation({
       onBack={() => {}}
       onAdmitted={onAdmitted}
       onMessages={onMessages}
-      useAiurComposer
       composerReading={reading}
       dictationTarget={dictationTarget}
       conversationVoiceTarget={dictationTarget}

@@ -1,0 +1,99 @@
+import { describe, expect, it, vi } from 'vitest';
+import { boundedCapture, describePoint, pointLabel, pointTarget } from './point';
+
+describe('pointing at an element', () => {
+  it('names the nearest library component rather than its child', () => {
+    const item = document.createElement('div');
+    item.className = 'ogm-glass-row ogm-glass-menu-item';
+    const child = document.createElement('span');
+    item.append(child);
+    expect(pointTarget(child)).toEqual({ element: item, component: 'GlassMenuItem' });
+  });
+
+  it('distinguishes a textarea and falls back to a tag and class', () => {
+    const textarea = document.createElement('textarea');
+    textarea.className = 'ogm-glass-input';
+    expect(pointTarget(textarea).component).toBe('GlassTextarea');
+    const div = document.createElement('div');
+    div.className = 'foo bar';
+    expect(pointTarget(div).component).toBe('div.foo');
+  });
+
+  it.each([
+    ['ogm-glass-pane ogm-glass-sheet', 'GlassSheet'],
+    ['ogm-glass-pane ogm-glass-sheet ogm-dialog', 'GlassDialog'],
+    ['ogm-glass-pane ogm-glass-menu', 'GlassMenu'],
+    ['ogm-glass-pane ogm-glass-toast', 'GlassToast'],
+    ['ogm-glass-choice ogm-choice-picture', 'GlassPictureChoice'],
+    ['catalogue-tile is-selected', 'AssetTile'],
+    ['ogm-glass-pane ogm-editor-picker', 'EditorPicker'],
+  ])('names the specific component for %s', (classes, expected) => {
+    const element = document.createElement('div');
+    element.className = classes;
+    const child = document.createElement('span');
+    element.append(child);
+    expect(pointTarget(child)).toEqual({ element, component: expected });
+  });
+
+  it('identifies the activity row and skips the unread count inside an orb', () => {
+    const row = document.createElement('div');
+    row.className = 'ogm-glass-row';
+    const content = document.createElement('div');
+    content.className = 'ogm-activity-content';
+    row.append(content);
+    expect(pointTarget(content)).toEqual({ element: row, component: 'GlassActivityRow' });
+
+    const orb = document.createElement('button');
+    orb.className = 'ogm-glass-orb';
+    const badge = document.createElement('span');
+    badge.className = 'ogm-glass-badge';
+    badge.setAttribute('aria-hidden', 'true');
+    orb.append(badge);
+    expect(pointTarget(badge)).toEqual({ element: orb, component: 'GlassOrb' });
+  });
+
+  it.each([
+    ['ogm-glass-chat-step', 'ogm-glass-chat-step-check', 'GlassChatStep'],
+    ['ogm-glass-chat-step', 'ogm-glass-chat-step-dot', 'GlassChatStep'],
+    ['ogm-glass-pane ogm-glass-empty-state', 'ogm-glass-empty-icon', 'GlassEmptyState'],
+    ['ogm-glass-orb ogm-glass-reset', '', 'GlassControlReset'],
+  ])('points to the library component when its inner control is tapped (%s, %s)', (root, part, component) => {
+    const element = document.createElement('div');
+    element.className = root;
+    const child = document.createElement('span');
+    child.className = part;
+    element.append(child);
+    expect(pointTarget(child)).toEqual({ element, component });
+  });
+
+  it('removes brackets and line breaks from labels carried in the note', () => {
+    const element = document.createElement('div');
+    element.setAttribute('aria-label', '[New]\n game');
+    expect(pointLabel(element)).toBe('New game');
+  });
+
+  it('includes the route without its query or hash', async () => {
+    const original = location.href;
+    history.replaceState(null, '', '/admin/ui?filter=example#buttons');
+    const element = document.createElement('button');
+    try {
+      const result = await describePoint(element, 'GlassButton', null, AbortSignal.abort());
+      expect(result.route).toBe('/admin/ui');
+    } finally {
+      history.replaceState(null, '', original);
+    }
+  });
+
+  it('continues without a crop if capture never finishes', async () => {
+    vi.useFakeTimers();
+    try {
+      const capture = vi.fn<(signal: AbortSignal) => Promise<Blob | undefined>>(() => new Promise(() => {}));
+      const result = boundedCapture(capture);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await expect(result).resolves.toBeUndefined();
+      expect(capture.mock.calls[0]?.[0].aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

@@ -1,6 +1,6 @@
 import { speak, type SpeakHandle } from '@ogm/voice-client';
 
-type Entry = { owner: symbol; text: string };
+type Entry = { owner: symbol; text: string; onEnd?: () => void };
 type Playback = { entry: Entry; handle?: SpeakHandle };
 const queue: Entry[] = [];
 let current: Playback | undefined;
@@ -15,6 +15,7 @@ function next() {
       onEnd: () => {
         if (current !== playback) return;
         current = undefined;
+        if (!queue.some((queued) => queued.owner === entry.owner)) entry.onEnd?.();
         next();
       },
     });
@@ -24,8 +25,8 @@ function next() {
   }
 }
 
-export function enqueueSpeech(owner: symbol, text: string) {
-  queue.push({ owner, text });
+export function enqueueSpeech(owner: symbol, text: string, onEnd?: () => void) {
+  queue.push({ owner, text, onEnd });
   next();
 }
 

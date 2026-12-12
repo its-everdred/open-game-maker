@@ -8,6 +8,7 @@ import type { GameCommand } from '@ogm/contracts';
 import type { EnergyView } from '@ogm/contracts/browser';
 import type { WorkerReview } from '../features/worker-builds/useWorkerReviews';
 import { buildChatJob } from '../features/build-chat/test-fixtures';
+import { enterComposerText } from '../features/build-chat/composer.testing';
 
 import { useDeckDraft, useReviewDraft } from '../features/commands-inbox/drafts';
 import { GameMenuProvider, useGameMenu, useGameMenuControls, type GameMenuControls } from './GameMenu';
@@ -113,6 +114,7 @@ const state = vi.hoisted(() => ({
   sessions: [] as Array<{ game_id: string; game_title: string; count: number }>,
   energy: { data: undefined as EnergyView | undefined },
   threadAccess: false,
+  threadOpen: false,
   unreadReplies: 0,
   newestThreadText: undefined as string | undefined,
   workers: [] as Array<{
@@ -185,6 +187,7 @@ vi.mock('../features/executor-thread/thread', () => ({
   ...thread,
   useThreadAccess: (creatorId: string | undefined) => Boolean(creatorId) && state.threadAccess,
   useThreadPolling: () => undefined,
+  useThreadStore: (select: (state: { open: boolean }) => boolean) => select({ open: state.threadOpen }),
   useNewestThreadText: () => state.newestThreadText,
   useUnreadReplies: (creatorId: string | undefined) => (creatorId ? state.unreadReplies : 0),
 }));
@@ -283,6 +286,7 @@ afterEach(() => {
   state.energy = { data: undefined };
   state.workers = [];
   state.threadAccess = false;
+  state.threadOpen = false;
   state.unreadReplies = 0;
   state.newestThreadText = undefined;
   thread.openThread.mockReset();
@@ -640,11 +644,9 @@ describe('StudioMenu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
     expect(screen.getByText(/game\.log/)).toBeVisible();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
-      target: { value: 'The gate froze' },
-    });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    const send = enterComposerText('The gate froze');
+    await waitFor(() => expect(send).not.toHaveAttribute('aria-disabled', 'true'));
+    fireEvent.click(send);
     await waitFor(() => expect(file).toHaveBeenCalledWith('The gate froze', 'frame log', expect.any(String), []));
   });
 
@@ -988,6 +990,28 @@ describe('StudioMenu', () => {
   });
 
   // #854 Ask and Notify: the instance owner reaches the Executor from the menu; a reply only raises the count (#878).
+  it.each(['/all', '/games', '/admin/ui'])('shows the pinned chat for the owner on %s', (path) => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.threadAccess = true;
+    renderMenu(path);
+    expect(screen.getByRole('button', { name: 'Point at something' })).toBeVisible();
+  });
+
+  it('hides the pinned chat on a game, while the menu is open, and when the thread is open', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.threadAccess = true;
+    const view = renderMenu('/g/game-1');
+    expect(screen.queryByRole('button', { name: 'Point at something' })).toBeNull();
+    view.unmount();
+    const menu = renderMenu('/games');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.queryByRole('button', { name: 'Point at something' })).toBeNull();
+    menu.unmount();
+    state.threadOpen = true;
+    renderMenu('/games');
+    expect(screen.queryByRole('button', { name: 'Point at something' })).toBeNull();
+  });
+
   it('offers the owner the Executor thread and counts unread replies on the badge, not as text', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.threadAccess = true;

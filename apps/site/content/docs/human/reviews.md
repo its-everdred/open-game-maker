@@ -12,6 +12,8 @@ Review cards show pictures, clips or a playable slice. Tap the one you like, or 
 
 The Reviews list shows how long each item has been waiting. To dismiss a round, question, or quick voice chat, swipe it left or tap its X. You have five seconds to tap Undo; after that, the worker receives the dismissal. A dismissed question is hidden from the list without choosing an answer for you.
 
+Instance owners can use the bottom chat bar to talk to the Executor and point at elements for feedback.
+
 ## Three steps
 
 1. **Mock:** pictures of what the player will see.

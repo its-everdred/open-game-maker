@@ -165,9 +165,10 @@
 .ogm-glass-sheet.new-sound-sheet {
   position: fixed;
   z-index: 1001;
+  bottom: var(--executor-chat-clearance, 0px);
   gap: 14px;
   width: min(100%, 640px);
-  max-height: 86dvh;
+  max-height: calc(86dvh - var(--executor-chat-clearance, 0px));
   margin-inline: auto;
   padding: 10px 16px max(24px, env(safe-area-inset-bottom));
 }

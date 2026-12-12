@@ -38,6 +38,11 @@ const UNAVAILABLE = new Set([
 function creatorText(action: ComposerErrorDetail['action'], code: string): string {
   if (code === 'mic_denied') return MIC_BLOCKED;
   if (code === 'starting') return 'Still starting. Try again in a moment.';
+  if (code === 'instruction_required') return 'Write a message to start the build.';
+  if (code === 'point_in_voice') return 'End the call before sending this comment as text.';
+  if (code === 'executor_attachments_full') return 'Remove attachments before sending.';
+  if (code === 'executor_delivery_unknown') return 'The message may have arrived. Check the thread before resending.';
+  if (code === 'delivery_unknown') return 'The voice message may have arrived. Check the thread before resending.';
   if (action === 'send') return 'Message not sent.';
   if (action === 'upload') return 'Attachment not added.';
   if (UNAVAILABLE.has(code)) return 'Voice unavailable.';

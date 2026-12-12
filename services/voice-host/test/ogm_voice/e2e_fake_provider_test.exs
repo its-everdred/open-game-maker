@@ -130,6 +130,81 @@ defmodule OgmVoice.E2EFakeProviderTest do
     assert {%{"type" => "ended"}, _ws} = WsClient.await(ws, &match?(%{"type" => "ended"}, &1))
   end
 
+  @tag api_body:
+         ~s({"executor_delivery":{"status":"queued","message_id":"req_3","request_id":3,"turn_marker":"a0c1d2e3f4a5b6c7","pointed":true}})
+  test "Executor voice relays creator turns and receipts across reconnects", %{port: port} do
+    target = %{
+      "kind" => "executor",
+      "game_id" => "core",
+      "creator_id" => "u1",
+      "session_id" => "b9d268fe-178c-4c7b-a71e-9ab813479700"
+    }
+
+    {:ok, ws} = WsClient.connect(port, "/?token=" <> token("u1", target: target))
+    ws = WsClient.send_json(ws, %{v: 1, type: "start", target: target})
+    {listening, ws} = WsClient.await(ws, &match?(%{"type" => "state", "state" => "listening"}, &1))
+    assert listening["capabilities"] == %{"text" => true}
+    provider = provider_ref()
+
+    ws = WsClient.send_json(ws, %{v: 1, type: "text", text: String.duplicate("😀", 4_001)})
+
+    assert {%{"type" => "error", "code" => "unsupported_frame"}, ws} =
+             WsClient.await(ws, &match?(%{"type" => "error"}, &1))
+
+    opening_text = String.duplicate("語", 8_000)
+    ws = WsClient.send_json(ws, %{v: 1, type: "text", text: opening_text})
+    assert_receive {:api_stub, "POST", "/internal/voice/transcript", [@internal_secret], opening_body}, 2_000
+
+    assert %{
+             "actor" => "creator",
+             "conversation_id" => id,
+             "target" => ^target,
+             "text" => ^opening_text,
+             "turn_id" => "user-1"
+           } = Jason.decode!(opening_body)
+
+    {opening, ws} = WsClient.await(ws, &match?(%{"type" => "delivery"}, &1))
+
+    assert %{"draft_id" => "user-1", "status" => "queued", "pointed" => true, "request_id" => 3, "input" => "text"} =
+             opening
+
+    assert opening["turn_marker"] == "a0c1d2e3f4a5b6c7"
+
+    :ok = FakeProvider.emit(provider, %Events.AgentText{turn_id: "a1", text: "Generic agent", final?: true})
+    :ok = FakeProvider.emit(provider, %Events.AgentAudio{turn_id: "a1", format: :pcm_16000, data_b64: "AA=="})
+    ws = WsClient.send_json(ws, %{v: 1, type: "audio", data_b64: "AA=="})
+    assert audio_reaches_provider?(provider)
+    :ok = FakeProvider.emit(provider, %Events.UserTranscript{text: "Move this button", final?: true})
+    assert_receive {:api_stub, "POST", "/internal/voice/transcript", [@internal_secret], spoken_body}, 2_000
+
+    assert %{
+             "actor" => "creator",
+             "conversation_id" => ^id,
+             "target" => ^target,
+             "text" => "Move this button",
+             "turn_id" => "user-2"
+           } = Jason.decode!(spoken_body)
+
+    {spoken, ws} = WsClient.await(ws, &(&1["type"] in ["delivery", "agent_audio", "agent_text"]))
+    assert %{"type" => "delivery", "draft_id" => "user-2", "pointed" => true, "request_id" => 3} = spoken
+    refute Map.has_key?(spoken, "input")
+    refute_received {:api_stub, _, _, _, _}
+    Mint.HTTP.close(ws.conn)
+
+    {:ok, resumed} = WsClient.connect(port, "/?token=" <> token("u1", target: target, nonce: "renewed"))
+    resumed = WsClient.send_json(resumed, %{v: 1, type: "start", target: target})
+    {replayed_opening, resumed} = WsClient.await(resumed, &match?(%{"type" => "delivery"}, &1))
+    assert replayed_opening == opening
+    {replayed, resumed} = WsClient.await(resumed, &match?(%{"type" => "delivery"}, &1))
+    assert replayed == spoken
+    :ok = FakeProvider.emit(provider, %Events.UserTranscript{text: "And the label", final?: true})
+    assert_receive {:api_stub, "POST", "/internal/voice/transcript", [@internal_secret], resumed_body}, 2_000
+    assert %{"conversation_id" => ^id, "turn_id" => "user-3", "text" => "And the label"} = Jason.decode!(resumed_body)
+
+    resumed = WsClient.send_json(resumed, %{v: 1, type: "end"})
+    assert {%{"type" => "ended"}, _ws} = WsClient.await(resumed, &match?(%{"type" => "ended"}, &1))
+  end
+
   @tag api_body: ~s({"delivery_id":"d-1","status":"needs_choice"})
   test "the fake provider reads budget details and keeps a needs-choice session live", %{
     port: port,
@@ -378,8 +453,20 @@ defmodule OgmVoice.E2EFakeProviderTest do
   end
 
   defp provider_ref do
-    [{_id, session}] = sessions()
+    [{_id, session}] = Enum.filter(sessions(), fn {key, _pid} -> is_binary(key) end)
     :sys.get_state(session).provider_ref
+  end
+
+  defp audio_reaches_provider?(provider, attempts \\ 20)
+  defp audio_reaches_provider?(_provider, 0), do: false
+
+  defp audio_reaches_provider?(provider, attempts) do
+    if {:push_audio, "AA=="} in FakeProvider.calls(provider) do
+      true
+    else
+      Process.sleep(5)
+      audio_reaches_provider?(provider, attempts - 1)
+    end
   end
 
   defp push_briefing(port, budget, sizes, waiting_on \\ nil) do

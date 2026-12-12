@@ -8,48 +8,50 @@ type Context = Awaited<ReturnType<Browser['newContext']>>;
 type Page = Awaited<ReturnType<Awaited<ReturnType<Browser['newContext']>>['newPage']>>;
 type Locator = ReturnType<Page['locator']>;
 
-// The prod voice check (#879): as the QA creator, open a seeded build's chat on a phone, hold the mic while a recorded
-// clip plays into a fake microphone and see the words land in the message box, then hold a short voice session and
+// The prod voice check (#879): as the QA creator, open a seeded build's chat on a phone, dictate a recorded clip
+// into a fake microphone and see the words reach the chat, then hold a short voice session and
 // see the agent's audio stream back and the turn stored in the chat. Everything after the seed is the deployed path:
 // the app, the API's tokens, the voice host and ElevenLabs.
 
 /** Spoken by Piper's public-domain LJSpeech voice, 16 kHz mono; together 3.2 s, under the ticket's 10 s cap. */
 export const CLIPS = { dictate: 'say.wav', talk: 'hello.wav' } as const;
 export const CLIP_SECONDS = { dictate: 1.61, talk: 1.62 } as const;
-/** Every spoken word must reach the box in order; distinctive-word-only checks miss clipped openings. */
+/** Match the complete phrase so the smoke check catches a clipped opening. */
 export const DICTATED = /\bmake\b.*\bthe\b.*\bsk(?:y|ies)\b.*\bblue\b/iu;
+const SPOKEN = /\bhello[\s,.!?]+can you hear me\b/iu;
 const MEDIA_DIR = new URL('../qa/voice-e2e/', import.meta.url);
 const VIEWPORT = { width: 390, height: 844 };
-const IPHONE_UA =
+export const IPHONE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1';
 const TITLE = 'QA voice';
-/** The vendored aiur composer's button names (apps/web/vendor/aiur-conversation); a renamed button blinds this check. */
 export const LABELS = {
-  dictate: 'Dictate',
-  startVoice: 'Switch to voice conversation',
-  endVoice: 'End voice conversation',
+  voice: 'Voice',
+  send: 'Send',
+  talkLive: 'Talk live',
+  closeVoice: 'Close voice',
 } as const;
 
-/** Voice is offered from the active dictation row in the shared composer. */
-export async function startVoiceFromDictation(dialog: ReturnType<Page['getByRole']>): Promise<void> {
-  await dialog.getByRole('button', { name: LABELS.dictate }).click({ timeout: 20_000 });
-  // The dictation row animates in, and under host load WebKit never sees the offer stable; the step still fails
-  // unless the call reaches listening.
-  const start = dialog.getByRole('button', { name: LABELS.startVoice });
-  await start.waitFor({ state: 'visible', timeout: 20_000 });
-  await start.click({ timeout: 20_000, force: true });
+async function startDictation(container: Locator) {
+  await container.getByRole('button', { name: LABELS.voice, exact: true }).tap({ timeout: 20_000 });
 }
 
-export async function endVoiceConversation(dialog: ReturnType<Page['getByRole']>): Promise<void> {
-  // The control pulses while the call is live, so WebKit never sees it stable; it is already resolved and visible.
-  await dialog.getByRole('button', { name: LABELS.endVoice }).click({ timeout: 20_000, force: true });
+export async function startVoiceConversation(container: Locator): Promise<void> {
+  const timeout = { timeout: 20_000 };
+  await startDictation(container);
+  await container.getByRole('button', { name: LABELS.talkLive, exact: true, pressed: false }).tap(timeout);
+  await container.getByRole('button', { name: LABELS.talkLive, exact: true, pressed: true }).waitFor(timeout);
+}
+
+export async function endVoiceConversation(dialog: Locator): Promise<void> {
+  const close = dialog.getByRole('button', { name: LABELS.closeVoice, exact: true });
+  await close.tap({ timeout: 20_000 });
+  await close.waitFor({ state: 'hidden', timeout: 20_000 });
 }
 
 /** Release a failed one-way attempt so it cannot hide the next attempt's microphone. */
-export async function cancelFailedDictation(page: Page, dialog: ReturnType<Page['getByRole']>): Promise<void> {
-  const cancel = dialog.getByRole('button', { name: 'Cancel dictation' });
+export async function cancelFailedDictation(dialog: Locator): Promise<void> {
+  const cancel = dialog.getByRole('button', { name: LABELS.closeVoice, exact: true });
   if (await cancel.isVisible().catch(() => false)) await cancel.dispatchEvent('click').catch(() => undefined);
-  await page.mouse.up().catch(() => undefined);
 }
 
 export type VoiceE2eConfig = {
@@ -78,7 +80,7 @@ export type VoiceTally = {
 };
 
 export type VoiceStep = {
-  name: 'new-game-dictation' | 'dictation' | 'two-way';
+  name: 'new-game-dictation' | 'dictation' | 'two-way' | 'executor-text' | 'executor-dictation' | 'executor-two-way';
   ok: boolean;
   failure?: string;
   detail?: string;
@@ -166,10 +168,10 @@ export function tallyFrames(frames: readonly string[]): VoiceTally {
   return tally;
 }
 
-/** One-way: the complete clip's words reached the message box in order. */
-export function dictationFailure(box: string): string | null {
-  if (!box.trim()) return 'the message box stayed empty after the clip';
-  if (!DICTATED.test(box)) return `the message box shows "${box.slice(0, 80)}", not the clip's words`;
+/** One-way: the complete clip's words reached the chat in order. */
+export function dictationFailure(text: string): string | null {
+  if (!text.trim()) return 'the dictated message was empty';
+  if (!DICTATED.test(text)) return `the dictated message was "${text.slice(0, 80)}", not the clip's words`;
   return null;
 }
 
@@ -183,8 +185,8 @@ export function twoWayFailure(
   if (tally.errors.length) failures.push(`the voice socket sent errors: ${tally.errors.join(', ')}`);
   if (tally.agentAudioFrames === 0) failures.push('no agent audio streamed back');
   else if (playedSeconds <= 0) failures.push('the agent audio arrived but the app played none of it');
-  // Only the creator's turn proves the clip was heard: an agent greeting alone would be stored without it.
-  if (!stored.some((message) => message.actor === 'creator' && message.text?.trim()))
+  // Match the live clip. The earlier dictation and the agent's greeting can both be present before the live turn.
+  if (!stored.some((message) => message.actor === 'creator' && SPOKEN.test(message.text ?? '')))
     failures.push("no transcript of the creator's turn was stored in the chat");
   return failures.length ? failures.join('; ') : null;
 }
@@ -324,17 +326,6 @@ async function until(check: () => boolean | Promise<boolean>, timeoutMs: number)
   }
 }
 
-/** Wait for the composer to finish committing, and reject its reported errors. */
-export async function waitForDictationCommit(
-  isSettled: () => Promise<boolean>,
-  error: () => Promise<string | null>,
-  timeoutMs: number,
-): Promise<void> {
-  if (!(await until(isSettled, timeoutMs))) throw new StepFailed('dictation did not finish committing');
-  const message = await error();
-  if (message) throw new StepFailed(`dictation failed: ${message}`);
-}
-
 export async function openChat(page: Page, origin: string, title = TITLE): Promise<void> {
   const timeout = { timeout: 20_000 };
   await page.goto(`${origin}/all`, { waitUntil: 'load', timeout: 60_000 });
@@ -365,26 +356,16 @@ export async function openNewGameChat(page: Page, context: Context, origin: stri
   if (!intercepted) throw new StepFailed('New Game did not request its QA draft fixture');
 }
 
-async function dictateOn(
+export async function dictateOn(
   page: Page,
   container: Locator,
-  name: 'new-game-dictation' | 'dictation',
+  messagePath: string,
   wait: number,
   onAudioSent: () => void,
+  requiredPrefix = '',
 ): Promise<string> {
-  const mic = container.getByRole('button', { name: LABELS.dictate });
-  await mic.waitFor({ timeout: 20_000 });
-  // New Game's talk step puts its composer below the fold at phone size; a press off screen never reaches the mic.
-  await mic.scrollIntoViewIfNeeded();
-  const composer = container.locator('aiur-composer');
-  await composer.evaluate((element) => {
-    element.addEventListener('aiur-composer-error', () => element.setAttribute('data-qa-dictation-error', ''));
-  });
-  const box = (await mic.boundingBox())!;
-  const textbox = container.locator('textarea').first();
   const requestedBefore = await page.evaluate(() => (window as unknown as MicWindow).__ogmFakeMic.requested);
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
+  await startDictation(container);
   await page.waitForFunction(
     (before) => (window as unknown as MicWindow).__ogmFakeMic.requested > before,
     requestedBefore,
@@ -394,21 +375,18 @@ async function dictateOn(
   await page.evaluate(() => (window as unknown as MicWindow).__ogmFakeMic.play('dictate'));
   onAudioSent();
   await page.waitForTimeout(CLIP_SECONDS.dictate * 1000 + 800);
-  await page.mouse.up();
-  await waitForDictationCommit(
-    async () => textbox.evaluate((input) => !(input as HTMLTextAreaElement).readOnly),
-    async () =>
-      (await composer.getAttribute('data-qa-dictation-error')) !== null
-        ? 'the composer reported an error'
-        : (await container.getByRole('alert').isVisible())
-          ? await container.getByRole('alert').innerText()
-          : null,
-    wait,
-  );
-  await until(async () => dictationFailure(await textbox.inputValue()) === null, wait);
-  const text = await textbox.inputValue();
-  const failure = dictationFailure(text);
-  if (failure) throw new StepFailed(`${name}: ${failure}`);
+  const [response] = await Promise.all([
+    page.waitForResponse((item) => new URL(item.url()).pathname === messagePath && item.request().method() === 'POST', {
+      timeout: wait,
+    }),
+    container.getByRole('button', { name: LABELS.send, exact: true }).tap({ timeout: 20_000 }),
+  ]);
+  if (!response.ok()) throw new StepFailed(`the dictated message send answered ${response.status()}`);
+  const body = response.request().postDataJSON() as { text?: unknown } | null;
+  const text = typeof body?.text === 'string' ? body.text : '';
+  if (!text.startsWith(requiredPrefix)) throw new StepFailed('the dictated message lost its reply marker');
+  const failure = dictationFailure(text.slice(requiredPrefix.length).trim());
+  if (failure) throw new StepFailed(failure);
   return text;
 }
 
@@ -441,7 +419,8 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
     if (!webkit) await context.grantPermissions(['local-network-access'], { origin: config.origin });
     // A dead run's build would list beside this one; the seed replaces it.
     const fixture = await internal(config, '/voice-fixtures', { method: 'POST', body: JSON.stringify({ run }) });
-    if (typeof fixture.draftId !== 'string') throw new StepFailed('voice fixture did not return a New Game draft');
+    if (typeof fixture.draftId !== 'string' || typeof fixture.jobId !== 'string')
+      throw new StepFailed('voice fixture did not return the draft and build IDs');
     await context.addCookies([{ ...config.cookie, url: config.origin }]);
     await context.addInitScript(installFakeMic, clips);
     // Software WebKit drawing the glass on a loaded host starves the page, so taps never settle (#2131).
@@ -482,16 +461,21 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
     try {
       await openNewGameChat(page, context, config.origin, fixture.draftId);
       const firstSocket = dictationSockets.length;
-      const text = await dictateOn(page, page.locator('.talk-host'), 'new-game-dictation', wait, () => {
-        cost.audioSentSeconds += CLIP_SECONDS.dictate;
-      });
-      if (!dictationAttemptHealth(dictationSockets.slice(firstSocket)))
+      const text = await dictateOn(
+        page,
+        page.locator('.talk-host'),
+        `/api/v1/jobs/${encodeURIComponent(`draft:${fixture.draftId}`)}/chat`,
+        wait,
+        () => {
+          cost.audioSentSeconds += CLIP_SECONDS.dictate;
+        },
+      );
+      if (!(await until(() => dictationAttemptHealth(dictationSockets.slice(firstSocket)), wait)))
         throw new StepFailed('dictation socket did not settle cleanly');
       await still('new-game-dictation');
-      await page.locator('.talk-host textarea').first().fill('');
       steps.push({ name: 'new-game-dictation', ok: true, detail: text });
     } catch (error) {
-      await cancelFailedDictation(page, page.locator('.talk-host'));
+      await cancelFailedDictation(page.locator('.talk-host'));
       await failed('new-game-dictation', error);
     }
 
@@ -499,16 +483,15 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
       await openChat(page, config.origin);
       frames.length = 0;
       const firstSocket = dictationSockets.length;
-      const text = await dictateOn(page, dialog, 'dictation', wait, () => {
+      const text = await dictateOn(page, dialog, `/api/v1/jobs/${encodeURIComponent(fixture.jobId)}/chat`, wait, () => {
         cost.audioSentSeconds += CLIP_SECONDS.dictate;
       });
-      if (!dictationAttemptHealth(dictationSockets.slice(firstSocket)))
+      if (!(await until(() => dictationAttemptHealth(dictationSockets.slice(firstSocket)), wait)))
         throw new StepFailed('dictation socket did not settle cleanly');
       await still('dictation');
-      await dialog.locator('textarea').first().fill('');
       steps.push({ name: 'dictation', ok: true, detail: text });
     } catch (error) {
-      await cancelFailedDictation(page, dialog);
+      await cancelFailedDictation(dialog);
       reopenForVoice = true;
       await failed('dictation', error);
     }
@@ -517,7 +500,7 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
       if (reopenForVoice || !(await dialog.isVisible())) await openChat(page, config.origin);
       frames.length = 0;
       callStarted = Date.now();
-      await startVoiceFromDictation(dialog);
+      await startVoiceConversation(dialog);
       const listening = await until(() => tallyFrames(frames).states.includes('listening'), wait);
       if (!listening)
         throw new StepFailed(
@@ -539,7 +522,7 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
       await until(async () => {
         const report = await internal(config, `/voice-fixtures/${run}`);
         stored = (report.messages as typeof stored) ?? [];
-        return stored.some((message) => message.actor === 'creator' && message.text?.trim());
+        return stored.some((message) => message.actor === 'creator' && SPOKEN.test(message.text ?? ''));
       }, 15_000);
       const tally = tallyFrames(frames);
       const failure = twoWayFailure(tally, playedSeconds, stored);

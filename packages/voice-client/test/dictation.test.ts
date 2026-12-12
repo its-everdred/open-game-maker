@@ -172,8 +172,8 @@ describe('Dictation', () => {
       { v: 1, type: 'commit' },
     ]);
     expect(transcripts).toEqual([
-      { kind: 'partial', text: 'make the' },
-      { kind: 'partial', text: 'make the door red' },
+      { kind: 'partial', text: 'make the', settled: '', interim: 'make the' },
+      { kind: 'partial', text: 'make the door red', settled: 'make the door red', interim: '' },
       { kind: 'final', text: 'make the door red' },
     ]);
     expect(audio.stop).toHaveBeenCalledOnce();

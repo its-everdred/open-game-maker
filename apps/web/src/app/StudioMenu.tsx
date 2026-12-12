@@ -44,12 +44,15 @@ import {
 } from '../features/commands-inbox/commands';
 import { QuestionSession } from '../features/commands-inbox/QuestionSession';
 import { ExecutorThread } from '../features/executor-thread/ExecutorThread';
+import { ChatBar } from '../features/chat-bar/ChatBar';
+import { useDock } from '../features/build-chat/dock';
 import {
   closeThread,
   openThread,
   useNewestThreadText,
   useThreadAccess,
   useThreadPolling,
+  useThreadStore,
   useUnreadReplies,
 } from '../features/executor-thread/thread';
 import { signOut } from '../lib/api/auth';
@@ -250,9 +253,10 @@ export function StudioMenu() {
   const buildingJobs = useMemo(() => visibleJobs.filter(isBuilding), [visibleJobs]);
   // Blocking still controls the menu state; its badge uses the approved orange for every open review.
   const blocked = canCreate && decisions.commands.some((command) => command.blocking);
-  // The instance owner's thread with the Executor. A reply only raises a count, never text over the screen; its text
-  // shows when the owner opens the thread.
+  // The menu's unread count and chat previews share the instance owner's Executor thread.
   const threadAccess = useThreadAccess(isShowcase ? undefined : actionPrincipal, session?.session?.id);
+  const threadOpen = useThreadStore((state) => state.open);
+  const dockView = useDock((state) => state.view);
   useThreadPolling(actionPrincipal, threadAccess, session?.session?.id);
   const unreadReplies = useUnreadReplies(threadAccess ? reviewPrincipal : undefined);
   const newestThreadText = useNewestThreadText(threadAccess ? actionPrincipal : undefined);
@@ -1068,6 +1072,17 @@ export function StudioMenu() {
       ) : null}
       {createPortal(tray, trayHost)}
       {canCreate && reviewPrincipal ? <JobConversationModal /> : null}
+      {canCreate &&
+      threadAccess &&
+      creatorId &&
+      !isGameView &&
+      !threadOpen &&
+      dockView === 'collapsed' &&
+      !open &&
+      !deck &&
+      !questions
+        ? createPortal(<ChatBar key={location.pathname} creatorId={creatorId} />, document.body)
+        : null}
       {canCreate && threadAccess && creatorId ? (
         <ExecutorThread
           creatorId={creatorId}

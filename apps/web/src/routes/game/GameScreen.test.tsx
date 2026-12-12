@@ -7,6 +7,7 @@ import type { OgmHost } from '../../app/testHook';
 import { GameMenuProvider, useGameMenu } from '../../app/GameMenu';
 import { App } from '../../app/App';
 import { bugContext } from '../../features/bug-report';
+import { enterComposerText } from '../../features/build-chat/composer.testing';
 import { GamesScreen } from '../games/GamesScreen';
 import { route as gameRoute } from './route';
 
@@ -647,11 +648,9 @@ describe('GameScreen', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
-      target: { value: 'The door is stuck' },
-    });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    const send = enterComposerText('The door is stuck');
+    await waitFor(() => expect(send).not.toHaveAttribute('aria-disabled', 'true'));
+    fireEvent.click(send);
 
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/reports', expect.anything()));
     const request = fetchSpy.mock.calls.find(([url]) => url === '/api/v1/reports')?.[1] as RequestInit | undefined;
@@ -679,11 +678,9 @@ describe('GameScreen', () => {
       await readyPlayFrame();
       fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
       fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
-      fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
-        target: { value: 'The door is stuck' },
-      });
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
-      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      const send = enterComposerText('The door is stuck');
+      await waitFor(() => expect(send).not.toHaveAttribute('aria-disabled', 'true'));
+      fireEvent.click(send);
 
       await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/reports', expect.anything()));
       expect(editorApi.createPlaySnapshot).toHaveBeenCalledWith('game', {

@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import type { MountGameFrameOptions } from '../../features/editor/frame';
 import { bugContext, setBugContext } from '../../features/bug-report';
+import { enterComposerText } from '../../features/build-chat/composer.testing';
 import { useConversation } from '../../features/build-chat/conversation';
 import { LiveScreen } from './LiveScreen';
 
@@ -19,7 +20,10 @@ vi.mock('../../lib/api/session', () => ({
 const ownerReport = vi.hoisted(() =>
   vi.fn<(...args: unknown[]) => Promise<{ jobId: string }>>().mockResolvedValue({ jobId: 'job1' }),
 );
-vi.mock('../../features/game-menu/file-bug', () => ({ fileBug: ownerReport }));
+vi.mock('../../features/game-menu/file-bug', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../features/game-menu/file-bug')>()),
+  fileBug: ownerReport,
+}));
 vi.mock('../../features/build-chat/JobConversationModal', () => ({
   JobConversationModal: () => (useConversation((state) => state.jobId) ? <p>Conversation open</p> : null),
 }));
@@ -166,8 +170,7 @@ it('opens the authorized workspace generation at the linked scenario', async () 
   expect(screen.getByRole('dialog', { name: 'Paused' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
   expect(frame.captureStill).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), { target: { value: 'Stuck' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  fireEvent.click(enterComposerText('Stuck'));
   await screen.findByRole('button', { name: 'Close' });
   const reportCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url).includes('/reports'));
   expect(JSON.parse(String(reportCall?.[1]?.body))).toMatchObject({
@@ -301,8 +304,7 @@ it('uses the owner bug workflow for the game owner', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
   fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
   await waitFor(() => expect(frame.captureStill).toHaveBeenCalledTimes(3));
-  fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), { target: { value: 'Stuck' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  fireEvent.click(enterComposerText('Stuck'));
   await waitFor(() => expect(ownerReport).toHaveBeenCalledOnce());
   expect(ownerReport.mock.calls[0]?.[1]).toMatchObject({ gameId: 'g1', branchId: 'main', owner: true });
   fireEvent.click(await screen.findByRole('button', { name: 'Keep talking to the agent' }));
