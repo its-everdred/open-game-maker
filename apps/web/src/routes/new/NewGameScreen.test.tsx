@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { ScopeChoices } from '@ogm/contracts/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router';
 
@@ -292,6 +293,52 @@ describe('NewGameScreen', () => {
     fireEvent.click(button('Add'));
     expect(screen.getByText('“Moon base”')).toBeVisible();
     expect(screen.getByRole('img', { name: '3 of 3 picked' })).toBeVisible();
+  });
+
+  it('keeps custom answers within the combined draft request limit', async () => {
+    const originalFetch = vi.mocked(fetch).getMockImplementation()!;
+    let draftChoices: unknown;
+    vi.mocked(fetch).mockImplementation((input, options) => {
+      if (String(input).endsWith('/api/v1/game-drafts')) {
+        draftChoices = JSON.parse(String(options?.body)).choices;
+        if (!ScopeChoices.safeParse(draftChoices).success) {
+          return Promise.resolve(Response.json({ error: 'invalid_request' }, { status: 400 }));
+        }
+        return Promise.resolve(Response.json({ draftId: 'd_1', jobId: 'draft:d_1' }, { status: 201 }));
+      }
+      return originalFetch(input, options);
+    });
+    const vibe = 'v'.repeat(1100);
+    const world = 'w'.repeat(1100);
+    renderScreen('/new?step=vibe');
+
+    const saveCustom = (field: string, value: string) => {
+      fireEvent.click(button('Other'));
+      fireEvent.click(button('Type it'));
+      fireEvent.change(screen.getByRole('textbox', { name: field }), { target: { value } });
+      fireEvent.click(button('Add'));
+    };
+    saveCustom('Your own vibe', vibe);
+    fireEvent.click(button('Next'));
+    fireEvent.click(button('Skip')); // Look
+    saveCustom('Your own world', world);
+    fireEvent.click(button('Next'));
+    fireEvent.click(button('Next')); // Players
+    await screen.findByRole('heading', { name: 'Adjust', level: 1 });
+    fireEvent.click(button('Next')); // Adjust
+    await screen.findByRole('heading', { name: 'Start with' });
+    await waitFor(() => expect(button('Next')).toBeEnabled());
+    fireEvent.click(button('Next')); // Summary
+    await screen.findByRole('heading', { name: 'Fonts' });
+    fireEvent.click(button('Next')); // Fonts
+    await screen.findByRole('heading', { name: 'Sound' });
+    fireEvent.click(button('Skip')); // Sound
+
+    await waitFor(() => expect(draftChoices).toBeDefined());
+    const parsed = ScopeChoices.safeParse(draftChoices);
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.other).toHaveLength(2000);
+    expect(parsed.data?.other?.startsWith(`vibe: ${vibe}\nworld: w`)).toBe(true);
   });
 
   it('leads the Art step with tabletop styles once Tabletop is the genre', async () => {

@@ -15,6 +15,7 @@ type OtherDictation = {
 export function OtherTile({
   title,
   value,
+  maxLength,
   full,
   atLimit = false,
   tall = false,
@@ -26,6 +27,7 @@ export function OtherTile({
 }: {
   title: string;
   value?: string;
+  maxLength?: number;
   full: boolean;
   atLimit?: boolean;
   tall?: boolean;
@@ -45,14 +47,14 @@ export function OtherTile({
     if (!dictation) return;
     const offTranscript = dictation.on('transcript', (transcript: DictationTranscript) => {
       if (transcript.kind !== 'final') return;
-      setDraft(transcript.text);
+      setDraft(transcript.text.slice(0, maxLength));
       setMode('type');
     });
     return () => {
       dictation.pressEnd();
       offTranscript();
     };
-  }, [dictation]);
+  }, [dictation, maxLength]);
 
   if (value && mode !== 'type') {
     return (
@@ -90,7 +92,7 @@ export function OtherTile({
           className="new-other-form"
           onSubmit={(event) => {
             event.preventDefault();
-            const next = draft.trim();
+            const next = draft.slice(0, maxLength).trim();
             if (next && full && !value) {
               onFull?.();
               return;
@@ -105,7 +107,8 @@ export function OtherTile({
           <GlassTextarea
             id={`new-other-${title}`}
             rows={3}
-            placeholder="Describe it…"
+            placeholder={maxLength === 0 ? 'No space left for custom choices.' : 'Describe it…'}
+            maxLength={maxLength}
             autoFocus
             value={draft}
             onChange={(event) => setDraft(event.target.value)}

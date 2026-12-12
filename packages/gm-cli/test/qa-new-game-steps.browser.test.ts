@@ -26,7 +26,20 @@ function talk() {
   });
   finish.disabled = true;
   let recommended = false;
-  button('Send', () => { if (!text.value) return; const value = text.value; const line = document.createElement('p'); line.className = 'ogm-message-agent'; line.textContent = count === 0 ? 'I recommend a small forest game.' : 'Scope agreed.'; log.append(line); text.value = ''; count++; if (count === 1 && /recommend/i.test(value)) recommended = true; if (count === 2 && recommended && /agree/i.test(value)) finish.disabled = false; });
+  button('Send', () => {
+    if (!text.value) return;
+    const value = text.value;
+    text.value = '';
+    count++;
+    if (count === 1 && /recommend/i.test(value)) {
+      const line = document.createElement('p');
+      line.className = 'ogm-message-agent';
+      line.textContent = 'I recommend a small forest game.';
+      log.append(line);
+      recommended = true;
+    }
+    if (count === 2 && recommended && /agree/i.test(value)) finish.disabled = false;
+  });
 }
 function sound() { screen('Sound'); button('Skip', talk); }
 function fonts() { screen('Fonts'); button('Skip', sound).className = 'skip-fonts'; button('Next', sound); }
@@ -97,7 +110,7 @@ async function journey(status: number, viewport = { width: 390, height: 844 }) {
 }
 
 describe('New Game browser steps', () => {
-  it('finishes after two builder replies and records the choice screens', async () => {
+  it('finishes after a recommendation and scope agreement and records the choice screens', async () => {
     const result = await journey(201);
     expect(result.result).toMatchObject({ value: { gameId: 'g_123', requestId: 'j_123' } });
     expect('value' in result.result ? result.result.value.finishedAt : undefined).toEqual(expect.any(Number));

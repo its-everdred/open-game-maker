@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AgreedScope, ChatCommand, ScopeChoices } from '@ogm/contracts';
 
 import { ApiError } from '../../lib/api/client';
-import { reduceMessages, type StreamedChatMessage } from '../build-chat/stream';
+import { reduceMessagesInArrivalOrder, type StreamedChatMessage } from '../build-chat/stream';
 import { createReplyReader } from '../voice-preferences/reply-reader';
 import { scopeTransport, type ScopeTransport } from './transport';
 
@@ -52,6 +52,10 @@ export function useScopeSession(gameId: string, choices: ScopeChoices, transport
   const latestScope = useRef<string | undefined>(undefined);
   const retainDraft = useRef(false);
   const choicesKey = JSON.stringify(choices);
+  const addMessage = useCallback(
+    (message: StreamedChatMessage) => setMessages((existing) => reduceMessagesInArrivalOrder(existing, message)),
+    [],
+  );
 
   useEffect(() => {
     let current = true;
@@ -115,7 +119,7 @@ export function useScopeSession(gameId: string, choices: ScopeChoices, transport
       stopStream = transport.subscribe(createdJobId, (message, live) => {
         if (current) {
           if (live) reader.push(message);
-          setMessages((existing) => reduceMessages(existing, message));
+          addMessage(message);
         }
       });
       void refresh(createdSessionId).catch(pollFailed);
@@ -171,12 +175,7 @@ export function useScopeSession(gameId: string, choices: ScopeChoices, transport
         void transport.abandonSession(gameId, sessionIdForCleanup).catch(() => undefined);
       }
     };
-  }, [attempt, choicesKey, gameId, transport]);
-
-  const addMessage = useCallback(
-    (message: StreamedChatMessage) => setMessages((existing) => reduceMessages(existing, message)),
-    [],
-  );
+  }, [addMessage, attempt, choicesKey, gameId, transport]);
   const retain = useCallback(() => {
     retainDraft.current = true;
   }, []);
@@ -213,7 +212,7 @@ export function useScopeSession(gameId: string, choices: ScopeChoices, transport
       });
   }, [addMessage, jobId, queued, status, transport]);
 
-  // Server-minted and agent-minted IDs do not share a chronological ordering.
+  // Keep stream order when multiple messages share a timestamp.
   const orderedMessages = useMemo(
     () => [...messages].sort((first, second) => Date.parse(first.at) - Date.parse(second.at)),
     [messages],

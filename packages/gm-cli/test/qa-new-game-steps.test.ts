@@ -9,8 +9,12 @@ const gamePath = '/api/v1/games';
 const jobPath = '/api/v1/jobs';
 const origin = 'http://127.0.0.1';
 
-function submission(gameStatus = 201) {
+function submission({ gameStatus = 201, showAgreement = true } = {}) {
   const delivered: Array<{ path: string; status: number }> = [];
+  let visibleReplies = 0;
+  const send = vi.fn(async () => {
+    if (send.mock.calls.length === 1 || showAgreement) visibleReplies += 1;
+  });
   let intercept: Handler;
   let onResponse: ((event: ResponseEvent) => void) | undefined;
   const post = async (path: string, status: number, body: object) => {
@@ -34,23 +38,30 @@ function submission(gameStatus = 201) {
     waitFor: vi.fn(),
     isVisible: () => true,
     fill: vi.fn(),
-    count: () => 0,
-    nth: () => locator,
+  };
+  const replies = {
+    count: () => visibleReplies,
+    nth: (index: number) => ({
+      waitFor: async () => {
+        if (index >= visibleReplies) throw new Error('builder did not send a visible reply');
+      },
+    }),
   };
   const page = {
     goto: vi.fn(),
-    locator: () => locator,
-    getByRole: (_role: string, { name }: { name: string }) =>
-      name === 'Make the plan'
-        ? {
-            click: async () => {
-              const body = gameStatus === 201 ? { id: 'g_123' } : { details: { gameId: 'g_123' } };
-              if ((await post(gamePath, gameStatus, body)) === 201) {
-                await post(jobPath, 202, { jobId: 'j_123' });
-              }
-            },
+    locator: () => replies,
+    getByRole: (_role: string, { name }: { name: string }) => {
+      if (name === 'Send') return { click: send };
+      if (name !== 'Make the plan') return locator;
+      return {
+        click: async () => {
+          const body = gameStatus === 201 ? { id: 'g_123' } : { details: { gameId: 'g_123' } };
+          if ((await post(gamePath, gameStatus, body)) === 201) {
+            await post(jobPath, 202, { jobId: 'j_123' });
           }
-        : locator,
+        },
+      };
+    },
     waitForFunction: vi.fn(),
     waitForURL: vi.fn(),
     route: (_pattern: RegExp, handler: Handler) => {
@@ -64,10 +75,19 @@ function submission(gameStatus = 201) {
         };
       }),
   } as unknown as Page;
-  return { delivered, page };
+  return { delivered, page, send };
 }
 
 describe('New Game QA receipt recording', () => {
+  it('admits the agreed plan when the second turn has no visible assistant text', async () => {
+    const { page, send } = submission({ showAgreement: false });
+    await expect(newGameSteps(page, origin, vi.fn(), vi.fn())).resolves.toMatchObject({
+      gameId: 'g_123',
+      requestId: 'j_123',
+    });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   it('records the game ID before letting the page continue admission', async () => {
     const { delivered, page } = submission();
     let release!: () => void;
@@ -98,7 +118,7 @@ describe('New Game QA receipt recording', () => {
   });
 
   it('records the partially created game ID before reporting provisioning failure', async () => {
-    const { delivered, page } = submission(502);
+    const { delivered, page } = submission({ gameStatus: 502 });
     const created = vi.fn(() => {
       expect(delivered).toEqual([]);
     });

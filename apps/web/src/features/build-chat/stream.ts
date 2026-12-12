@@ -10,6 +10,21 @@ export type StreamedChatMessage = Omit<BuildChatMessage, 'id' | 'kind'> & {
 type EventSourceFactory = (url: string) => EventSource;
 
 export function reduceMessages(messages: StreamedChatMessage[], incoming: StreamedChatMessage): StreamedChatMessage[] {
+  return reconcileMessages(messages, incoming, 'id');
+}
+
+export function reduceMessagesInArrivalOrder(
+  messages: StreamedChatMessage[],
+  incoming: StreamedChatMessage,
+): StreamedChatMessage[] {
+  return reconcileMessages(messages, incoming, 'arrival');
+}
+
+function reconcileMessages(
+  messages: StreamedChatMessage[],
+  incoming: StreamedChatMessage,
+  order: 'id' | 'arrival',
+): StreamedChatMessage[] {
   const withoutDuplicate = messages.filter((message) => message.id !== incoming.id);
   if (
     incoming.optimistic &&
@@ -20,7 +35,8 @@ export function reduceMessages(messages: StreamedChatMessage[], incoming: Stream
   const reconciled = incoming.optimistic
     ? withoutDuplicate
     : withoutDuplicate.filter((message) => !matchesOptimistic(message, incoming));
-  return [...reconciled, incoming].sort((left, right) => left.id.localeCompare(right.id));
+  const next = [...reconciled, incoming];
+  return order === 'arrival' ? next : next.sort((left, right) => left.id.localeCompare(right.id));
 }
 
 export function chatStreamUrl(jobId: string, since: number): string {

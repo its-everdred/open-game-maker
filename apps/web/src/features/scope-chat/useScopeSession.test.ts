@@ -114,6 +114,23 @@ describe('useScopeSession', () => {
     );
   });
 
+  it('keeps consecutive assistant replies with the same timestamp in stream order', async () => {
+    const transport = fakeTransport();
+    vi.mocked(transport.subscribe).mockImplementation((jobId, onMessage) => {
+      const reply = { job_id: jobId, at: '2026-11-02T06:59:00.000Z', actor: 'agent', kind: 'text' } as const;
+      onMessage({ ...reply, id: 'm_f0000000-0000-0000-0000-000000000000', text: 'Start with one island.' }, true);
+      onMessage({ ...reply, id: 'm_10000000-0000-0000-0000-000000000000', text: 'Then unlock the next one.' }, true);
+      return vi.fn();
+    });
+
+    const { result } = renderHook(() => useScopeSession('new-draft', choices, transport));
+    await waitFor(() => expect(result.current.status).toBe('agreed'));
+    expect(result.current.turns.map(({ text }) => text)).toEqual([
+      'Start with one island.',
+      'Then unlock the next one.',
+    ]);
+  });
+
   it('keeps native media decisions out of the text quick replies', async () => {
     const transport = fakeTransport();
     vi.mocked(transport.subscribe).mockImplementation((jobId, onMessage) => {

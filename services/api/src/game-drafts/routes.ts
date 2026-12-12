@@ -196,9 +196,10 @@ const routes = new Hono<ApiBindings>()
         const replies = (transcript ?? []).filter((event) => event.role === 'assistant');
         const jobId = `draft:${draft.id}`;
         let insertedTranscript = false;
-        for (const [index, event] of replies.entries()) {
+        // Aiur returns the newest reply first. Append chat rows in conversation order.
+        for (const event of [...replies].reverse()) {
           const hex = createHash('sha256')
-            .update(`${draft.id}\0${event.turn_id ?? index}\0${event.body}`)
+            .update(`${draft.id}\0${event.turn_id ?? event.timestamp ?? ''}\0${event.body}`)
             .digest('hex')
             .slice(0, 32);
           const id = `m_${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
@@ -218,7 +219,7 @@ const routes = new Hono<ApiBindings>()
           }
         }
         if (insertedTranscript) getChatRuntime(deps).hub.publish(jobId);
-        for (const event of replies.reverse()) {
+        for (const event of replies) {
           const match = /```ogm-scope\s*([\s\S]*?)```/u.exec(event.body);
           if (!match) continue;
           try {

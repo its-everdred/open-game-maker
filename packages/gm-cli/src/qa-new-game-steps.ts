@@ -73,13 +73,16 @@ export async function newGameSteps(
   await still('talk');
   const composer = page.getByRole('textbox', { name: 'Type or talk', exact: true });
   const builder = page.locator('.talk-log .ogm-message-agent');
-  for (const turn of QA_TURNS) {
-    const before = await builder.count();
+  const send = async (turn: string) => {
     await composer.fill(turn, timeout);
     await button('Send').click(timeout);
-    await builder.nth(before).waitFor(timeout);
-  }
-  await still('conversation');
+  };
+  const before = await builder.count();
+  await send(QA_TURNS[0]);
+  await builder.nth(before).waitFor(timeout);
+  await send(QA_TURNS[1]);
+
+  // The final assistant reply can consist solely of the agreed scope.
   const finish = button('Make the plan');
   await page.waitForFunction(
     () => {
@@ -89,6 +92,7 @@ export async function newGameSteps(
     undefined,
     { timeout: 180_000 },
   );
+  await still('conversation');
   const receipts = new Map<string, CreationReceipt | Error>();
   const pattern = /\/api\/v1\/(games|jobs)$/u;
   const handler: Parameters<Page['route']>[1] = async (route) => {

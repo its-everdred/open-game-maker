@@ -32,6 +32,7 @@ import {
   STEP_ORDER,
   STATIC_STEPS,
   choiceLabels,
+  customScopeAnswerLimit,
   scopeChoicesFrom,
   type ChoiceKey,
   type NewGameChoices,
@@ -223,6 +224,7 @@ export function NewGameScreen({ canAnswerCommands = false }: { canAnswerCommands
       : stepDefinition(step);
   const selected = current ? (choices[current.key] ?? { picks: [] }) : undefined;
   const count = selected ? selected.picks.length + (selected.other ? 1 : 0) : 0;
+  const otherMaxLength = current ? customScopeAnswerLimit(choices, current.key) : undefined;
 
   const openedSet =
     step === 'adjust' && !adjustLocation.packId
@@ -424,6 +426,7 @@ export function NewGameScreen({ canAnswerCommands = false }: { canAnswerCommands
                 families={catalog.data ?? []}
                 selected={selected?.picks ?? []}
                 other={selected?.other}
+                otherMaxLength={otherMaxLength}
                 suggestedTags={suggestedTags}
                 suggestedBy={suggestedBy}
                 onOtherChange={(other) => {
@@ -469,6 +472,7 @@ export function NewGameScreen({ canAnswerCommands = false }: { canAnswerCommands
                     key={current.key}
                     title={current.title}
                     value={selected?.other}
+                    maxLength={otherMaxLength}
                     full={current.max > 1 && count >= current.max}
                     atLimit={step !== 'genre' && current.max > 1 && count >= current.max}
                     tall={step === 'players'}

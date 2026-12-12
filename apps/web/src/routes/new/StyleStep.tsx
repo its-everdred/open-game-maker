@@ -17,6 +17,7 @@ export function StyleStep({
   families,
   selected,
   other,
+  otherMaxLength,
   suggestedTags = [],
   suggestedBy,
   onOtherChange,
@@ -25,6 +26,7 @@ export function StyleStep({
   families: CatalogFamily[];
   selected: string[];
   other: string | undefined;
+  otherMaxLength?: number;
   /** Use tags the picked genres suggest; their packs and styles come first (#1540). */
   suggestedTags?: readonly string[];
   /** The picked genre those tags come from; its badge marks the promoted styles and sets. */
@@ -141,7 +143,14 @@ export function StyleStep({
             suggestedBy={suggestedBy}
             onOpen={openFamily}
           />
-          <OtherTile title="Style" value={other} full={false} look onChange={onOtherChange} />
+          <OtherTile
+            title="Style"
+            value={other}
+            maxLength={otherMaxLength}
+            full={false}
+            look
+            onChange={onOtherChange}
+          />
         </div>
       ) : null}
 
