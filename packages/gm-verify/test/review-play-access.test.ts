@@ -217,6 +217,39 @@ it('matches a denial from the exact live-resolve request', async () => {
   access.dispose();
 });
 
+it('reports an unavailable live preview without identifying a concealed 404 as a boot failure', async () => {
+  const page = new EventEmitter();
+  const access = watchReviewAccess(page as unknown as Page, `${origin}/live/restorebound/42`, true);
+  const response = (path: string) => ({
+    url: () => `${origin}/api/v1/games/${path}`,
+    request: () => ({ method: () => 'GET' }),
+    status: () => 404,
+  });
+  page.emit('response', response('other/live/42'));
+  expect(await access.failure()).toBeUndefined();
+  page.emit('response', response('live-resolve/restorebound/42'));
+  expect((await access.failure())?.failure).toBe('game_unavailable');
+  access.dispose();
+});
+
+it('reports a stale pinned live generation separately from a missing frame', async () => {
+  const page = new EventEmitter();
+  const access = watchReviewAccess(page as unknown as Page, `${origin}/live/restorebound/42?generation=old`, true);
+  page.emit('response', {
+    url: () => `${origin}/api/v1/games/live-resolve/restorebound/42`,
+    request: () => ({ method: () => 'GET' }),
+    status: () => 200,
+    json: async () => ({ game: { id: 'g-actual' } }),
+  });
+  page.emit('response', {
+    url: () => `${origin}/api/v1/games/g-actual/live/42?generation=old`,
+    request: () => ({ method: () => 'GET' }),
+    status: () => 409,
+  });
+  expect((await access.failure())?.failure).toBe('generation_changed');
+  access.dispose();
+});
+
 it('reports the coming-soon denial on a slug play link before any game frame loads', async () => {
   vi.useFakeTimers();
   setup({ denial: 'coming_soon', denialGame: 'resolve/restorebound', frame: false });

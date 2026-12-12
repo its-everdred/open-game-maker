@@ -99,10 +99,21 @@ it('does not enable a live link without verified session evidence', () => {
   expect(checkedPlay(liveUrl, liveConfig)).toBe(false);
 });
 
-it('does not use the QA session as an unauthorized substitute for the live-review session', () => {
+it('keeps using an existing authorized session for live links when no separate live state is configured', () => {
+  const liveUrl = 'https://app.example.test/live/game/42?scenario=one';
+  exec.mockReturnValue(JSON.stringify({ ...pass, url: liveUrl, generation: '00000000-0000-0000-0000-000000000000' }));
+  expect(checkedPlay(liveUrl, config)).toBe(true);
+  expect(exec).toHaveBeenCalledWith(
+    config.command,
+    ['qa', 'review-play', liveUrl, '--json', '--require-session', '--storage-state', config.storageState],
+    expect.any(Object),
+  );
+});
+
+it('fails closed when no session is configured for a live review', () => {
   const liveUrl = 'https://app.example.test/live/game/42?scenario=one';
   const record = vi.fn();
-  expect(checkedPlay(liveUrl, config, record)).toBe(false);
+  expect(checkedPlay(liveUrl, { command: config.command, origins: config.origins }, record)).toBe(false);
   expect(record).toHaveBeenCalledWith(expect.objectContaining({ verdict: 'fail', failure: 'session_missing' }));
   expect(exec).not.toHaveBeenCalled();
 });

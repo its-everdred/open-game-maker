@@ -7,6 +7,8 @@ export type ReviewPlayFailure =
   | 'qa_role_required'
   | 'coming_soon'
   | 'access_denied'
+  | 'game_unavailable'
+  | 'generation_changed'
   | 'play_missing'
   | 'play_unavailable'
   | 'frame_missing'
@@ -19,6 +21,8 @@ const messages: Record<ReviewPlayFailure, string> = {
   qa_role_required: 'review session does not have the QA platform role',
   coming_soon: 'game access denied: coming_soon',
   access_denied: 'game access denied',
+  game_unavailable: 'game or review access is unavailable (HTTP 404)',
+  generation_changed: 'live generation changed during the check',
   play_missing: 'Play button was not found',
   play_unavailable: 'Play button was not usable',
   frame_missing: 'game frame was not found',
@@ -86,8 +90,17 @@ export function watchReviewAccess(page: Page, url: string, hasSession: boolean) 
           .catch(() => {}),
       );
     }
-    if ((!resolve && !game) || (response.status() !== 401 && response.status() !== 403)) return;
+    if (!resolve && !game) return;
     const failureRef = resolve ? ref : path[3]!;
+    if (response.status() === 404) {
+      failures.push({ ref: failureRef, failure: 'game_unavailable' });
+      return;
+    }
+    if (response.status() === 409 && parts[0] === 'live' && path[4] === 'live' && path[5] === parts[2]) {
+      failures.push({ ref: failureRef, failure: 'generation_changed' });
+      return;
+    }
+    if (response.status() !== 401 && response.status() !== 403) return;
     pending.push(
       (async () => {
         if (response.status() === 401) {
@@ -109,9 +122,16 @@ export function watchReviewAccess(page: Page, url: string, hasSession: boolean) 
   return {
     async failure(): Promise<ReviewPlayError | undefined> {
       await Promise.all(pending);
-      const failure = (['coming_soon', 'session_expired', 'session_missing', 'access_denied'] as const).find((item) =>
-        failures.some((entry) => refs.has(entry.ref) && entry.failure === item),
-      );
+      const failure = (
+        [
+          'coming_soon',
+          'session_expired',
+          'session_missing',
+          'access_denied',
+          'generation_changed',
+          'game_unavailable',
+        ] as const
+      ).find((item) => failures.some((entry) => refs.has(entry.ref) && entry.failure === item));
       return failure ? new ReviewPlayError(failure) : undefined;
     },
     dispose() {

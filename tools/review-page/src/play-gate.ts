@@ -8,7 +8,7 @@ export function checkedPlay(url: string, config?: PlayGateConfig, record?: (repo
   const target = new URL(url);
   if (/^\/(?:g|play)\//u.test(target.pathname) && !target.searchParams.get('build')) return false;
   const live = target.pathname.startsWith('/live/');
-  const storageState = live ? config.liveStorageState : config.storageState;
+  const storageState = live ? (config.liveStorageState ?? config.storageState) : config.storageState;
   if (!storageState) {
     record?.({
       url,
