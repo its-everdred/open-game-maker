@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { DeviceSyncRequestSchema, parseDeviceRecord, ScoreRecordSchema, scoresSchemas } from './scores.js';
+import {
+  DeviceSyncRequestSchema,
+  DeviceSyncResponseSchema,
+  parseDeviceRecord,
+  ScoreRecordSchema,
+  scoresSchemas,
+} from './scores.js';
 
 function fixture(path: string): unknown {
   return JSON.parse(readFileSync(new URL(`../fixtures/${path}.json`, import.meta.url), 'utf8'));
@@ -40,6 +46,13 @@ describe('score and sync fixtures', () => {
       'ok',
       'unsupported',
     ]);
+    const { results } = DeviceSyncResponseSchema.parse(fixture('scores/device-sync.response'));
+    expect(results).toHaveLength(batch.records.length);
+    expect(results[1]).toEqual({ status: 'rejected', reason: 'invalid' });
+    expect(results[4]).toEqual({ status: 'unsupported' });
+    expect(DeviceSyncResponseSchema.safeParse({ results: [{ status: 'accepted' }], syncedThrough: 1044 }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -94,5 +107,13 @@ describe('device record parsing', () => {
     expect(result.status === 'ok' && result.record.type === 'save' && JSON.stringify(result.record.data)).toBe(
       JSON.stringify(data),
     );
+  });
+
+  it('preserves all validated run metadata for signature verification', () => {
+    const score = ScoreRecordSchema.parse(fixture('scores/score-record/basic'));
+    const run: unknown = JSON.parse('{"durationMs":312000,"__proto__":3}');
+    const record = { ...score, run };
+    expect(JSON.stringify(ScoreRecordSchema.parse(record))).toBe(JSON.stringify(record));
+    expect(parseDeviceRecord({ ...score, run: JSON.parse('{"__proto__":3.5}') })).toMatchObject({ status: 'invalid' });
   });
 });

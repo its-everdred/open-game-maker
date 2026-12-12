@@ -247,11 +247,38 @@ describe('one-use device pairing routes', () => {
     expect(await (await app.request('/api/v1/me/devices', { headers: asUser(owner.userId) })).json()).toEqual({
       devices: [],
     });
+  });
 
-    const transfer = mintClaimToken(deps, { userId: other.userId, gameIds });
-    expect(await claimed(await claim({ claimToken: transfer.claimToken, ...device }))).toMatchObject({
-      userId: other.userId,
-    });
+  it('clears profile account mappings only when a revoked device changes owners', async () => {
+    const { app, deps, claim } = await fixture();
+    clock(time);
+    const pair = async (userId: string) => {
+      const { claimToken } = mintClaimToken(deps, { userId, gameIds });
+      return claimed(await claim({ claimToken, ...device }));
+    };
+    const revoke = () =>
+      app.request(`/api/v1/me/devices/${device.deviceId}`, { method: 'DELETE', headers: asUser(owner.userId) });
+
+    await pair(owner.userId);
+    const profile = {
+      deviceId: device.deviceId,
+      profileId: 'prf_01JF0000000000000000000000',
+      name: 'Test profile',
+      color: '#4ea1ff',
+      createdAt: stamp,
+      userId: owner.userId,
+    };
+    deps.db.insert(schema.deviceProfiles).values(profile).run();
+    const readProfile = () =>
+      deps.db.select().from(schema.deviceProfiles).where(eq(schema.deviceProfiles.deviceId, device.deviceId)).get();
+
+    expect((await revoke()).status).toBe(204);
+    await pair(owner.userId);
+    expect(readProfile()).toEqual(profile);
+
+    expect((await revoke()).status).toBe(204);
+    expect(await pair(other.userId)).toMatchObject({ userId: other.userId });
+    expect(readProfile()).toEqual({ ...profile, userId: null });
   });
 
   it('refuses expired and unauthentic claims, invalid public keys, and accounts that lost access', async () => {

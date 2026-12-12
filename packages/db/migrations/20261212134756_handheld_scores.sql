@@ -30,7 +30,7 @@ CREATE INDEX `device_sync_batches_device_received_index` ON `device_sync_batches
 CREATE TABLE `device_unsupported_records` (
 	`id` text PRIMARY KEY NOT NULL,
 	`device_id` text NOT NULL,
-	`client_seq` integer NOT NULL,
+	`client_seq` integer,
 	`v` integer NOT NULL,
 	`raw_json` text NOT NULL,
 	`received_at` text NOT NULL

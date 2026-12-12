@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { migrate, openDb, schema } from '../src/index.js';
@@ -70,6 +73,20 @@ it('allows multiple web scores with NULL device IDs and sequences', () => {
       ])
       .run().changes,
   ).toBe(2);
+});
+
+it('preserves an unsupported record without an ID or sequence from its device', () => {
+  const { db } = connection;
+  const rawJson = readFileSync(
+    new URL('../../contracts/fixtures/scores-negative/v2-record.json', import.meta.url),
+    'utf8',
+  );
+  const digest = createHash('sha256').update(rawJson).digest('hex');
+  const record = { id: `${deviceId}:raw:${digest}`, deviceId, v: 2, rawJson, receivedAt: at };
+
+  db.insert(schema.deviceUnsupportedRecords).values(record).run();
+
+  expect(db.select().from(schema.deviceUnsupportedRecords).get()).toEqual({ ...record, clientSeq: null });
 });
 
 it('stores scoreboard definitions per build and cascades score, definition and save-import rows when a game is deleted', () => {

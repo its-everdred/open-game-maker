@@ -5,54 +5,100 @@
     "results": {
       "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "flags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "reason": {
+                "type": "string"
+              },
+              "importId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "headRevision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "accepted",
+                  "duplicate",
+                  "flagged",
+                  "save_applied",
+                  "save_conflict"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "status"
+            ],
+            "additionalProperties": false
           },
-          "status": {
-            "type": "string",
-            "enum": [
-              "accepted",
-              "duplicate",
-              "flagged",
-              "rejected",
-              "unsupported",
-              "save_applied",
-              "save_conflict"
-            ]
-          },
-          "flags": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "reason": {
-            "type": "string"
-          },
-          "importId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "headRevision": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "revision": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
+          {
+            "type": "object",
+            "properties": {
+              "flags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "reason": {
+                "type": "string"
+              },
+              "importId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "headRevision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "rejected",
+                  "unsupported"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "additionalProperties": false
           }
-        },
-        "required": [
-          "id",
-          "status"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "syncedThrough": {

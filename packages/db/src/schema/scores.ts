@@ -133,9 +133,10 @@ export const saveImports = sqliteTable(
 );
 
 export const deviceUnsupportedRecords = sqliteTable('device_unsupported_records', {
+  // Use deviceId:seq or, without a sequence, deviceId:raw:<SHA-256 of rawJson> for the submitting device.
   id: text('id').primaryKey(),
   deviceId: text('device_id').notNull(),
-  clientSeq: integer('client_seq').notNull(),
+  clientSeq: integer('client_seq'),
   v: integer('v').notNull(),
   rawJson: text('raw_json').notNull(),
   receivedAt: text('received_at').notNull(),

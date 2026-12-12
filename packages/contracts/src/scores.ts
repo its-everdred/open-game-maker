@@ -39,7 +39,19 @@ const runFields = {
   mode: z.string().max(64).optional(),
   seed: z.number().int().optional(),
 };
-const recordedRun = z.object(runFields).catchall(z.union([z.number().int(), z.string().max(64)]));
+const runMetadata = z.union([z.number().int(), z.string().max(64)]);
+const runShape = z.object(runFields).catchall(runMetadata);
+const { properties: runProperties, additionalProperties: runAdditionalProperties } = z.toJSONSchema(runShape);
+// Validate without rebuilding the object so signed metadata retains every own key.
+const recordedRun = z
+  .unknown()
+  .refine((run): run is z.infer<typeof runShape> => {
+    if (!runShape.safeParse(run).success) return false;
+    // Zod skips this own key in catchall objects, so validate its value explicitly.
+    const property = Object.getOwnPropertyDescriptor(run, '__proto__');
+    return property === undefined || runMetadata.safeParse(property.value).success;
+  }, 'Invalid run metadata')
+  .meta({ type: 'object', properties: runProperties, additionalProperties: runAdditionalProperties });
 
 export const ScoreEntryInputSchema = z.object({
   value: nonnegativeInt,
@@ -161,7 +173,7 @@ export function parseDeviceRecord(raw: unknown): DeviceRecordParseResult {
   const newer = newerRecord.safeParse(raw);
   if (newer.success) {
     const { v, id } = newer.data;
-    return { status: 'unsupported', v, ...(typeof id === 'string' ? { id } : {}) };
+    return { status: 'unsupported', v, ...(typeof id === 'string' && id.length > 0 ? { id } : {}) };
   }
   const result = DeviceRecordSchema.safeParse(raw);
   return result.success ? { status: 'ok', record: result.data } : { status: 'invalid', issues: result.error.issues };
@@ -180,15 +192,26 @@ export const SCORE_FLAGS = [
   'unknown_board',
 ] as const;
 
-export const RecordOutcomeSchema = z.strictObject({
-  id: z.string().min(1),
-  status: z.enum(['accepted', 'duplicate', 'flagged', 'rejected', 'unsupported', 'save_applied', 'save_conflict']),
+const outcomeFields = {
   flags: z.array(z.string()).optional(),
   reason: z.string().optional(),
   importId: artifactId.optional(),
   headRevision: RevisionSchema.optional(),
   revision: RevisionSchema.optional(),
-});
+};
+export const RecordOutcomeSchema = z.discriminatedUnion('status', [
+  z.strictObject({
+    ...outcomeFields,
+    id: z.string().min(1),
+    status: z.enum(['accepted', 'duplicate', 'flagged', 'save_applied', 'save_conflict']),
+  }),
+  z.strictObject({
+    ...outcomeFields,
+    // Rejected and unsupported input may not have an identifier. Results retain input order.
+    id: z.string().min(1).optional(),
+    status: z.enum(['rejected', 'unsupported']),
+  }),
+]);
 export type RecordOutcome = z.infer<typeof RecordOutcomeSchema>;
 
 export const DeviceSyncRequestSchema = z.strictObject({
