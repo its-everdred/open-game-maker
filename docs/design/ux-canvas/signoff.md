@@ -1,7 +1,7 @@
 # Canvas sign-off
 
 Kevin's verdict on each page and artboard of the canvas export (version 1797064806-1ffe), as of 2026-12-12. Sources:
-his Settings wave 4 approval (#2583, 2026-12-12), the Executor's held-screens pass (2026-12-12), his wave review of 2026-12-12 (relayed by the coordinator),
+his Settings wave 4 approval (#2583, 2026-12-12), the Executor's held-screens and handheld passes (2026-12-12), his wave review of 2026-12-12 (relayed by the coordinator),
 his picks on the review page (relayed on #2502), his approvals of the menu rows (flat, like prod), Toast, orbs and
 pills, the New Game sound phone views and the effects view (relayed by the coordinator, 2026-12-11), the asset browser review (#2538), the Resources review (#2539),
 themes (#2489), the chat bar (#2490) and the UI library cards (#2422, #2423). The canvas had no comments.
@@ -31,6 +31,8 @@ The "design pass" column names the pass that last changed the artboard. All four
 - **wave 4** (Settings, #2583): the one user list (`.ulist` in `glass.css`) on Users, UsersLandscape, Admin, Access,
   AccessLandscape and Components.
 - **held** (2026-12-12, Executor): the held-screens pass, listed under the state above.
+- **handheld** (2026-12-12, Executor): the Handheld page (#2664, #2657, #2691, #2701, #2640, #2668, #2683, #2667,
+  #2670, #2671, #2672, #2711).
 
 **Wave review, 2026-12-12.** Themes (#2489) wave 2 is approved in full, including the shared darker card tokens
 from wave 3 (`--card-fill`, `--card-fill-hi`, `--card-gloss` in `glass.css`). Activity (#2502), Games, sign-in and
@@ -183,3 +185,22 @@ The sound browser also follows the one asset browser (ABSound, below).
 | Themes | signed off: wave 2 approved in full (#2489, 2026-12-12) | his light-theme words in the Tokens row | Dark, Light A · Sunrise and Light C · Prism side by side: buttons, orbs, options, choices and picture choices on moving gradient backgrounds, with `themes.css` | D |
 | ThemeOptions (new) | signed off: wave 2 approved in full (#2489, 2026-12-12) | — | Dark, Light A · Sunrise and Light C · Prism with the input options on light (A lighter wash, recommended; B darker wash) and the progress edge options; bright buttons glow in every theme; `themes.css` wave 2 rules | D, wave 2 |
 | ChatComposer (new) | awaiting his look (#2490) | his chat-bar words in the AgentChat row | the one chat bar: attach, field, Send with text, mic menu (Dictate, Talk live), dictating and live states | C |
+
+## Handheld
+
+Every artboard on this page is new in 1797068688-cfe1.
+
+| artboard | state | Kevin's words | canvas change | design pass |
+|---|---|---|---|---|
+| ExportMore, ExportDevice, ExportChecking, Export, ExportBlocked, ExportIncompatible, ExportDone, ExportDeviceLandscape, ExportCheckLandscape, ExportDoneLandscape, ExportCheckDesktop, ExportDoneDesktop | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Download from the game menu: device, check and choose, rights blocked, not a handheld game, downloaded and the install guide (phone, landscape, desktop) (#2664) | handheld |
+| Player, PlayerSettings, PlayerLibrary640, PlayerSettings640 | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Handheld player: library and settings, at 752×560 and 640×480 (#2657) | handheld |
+| PlayerMatch, PlayerOnline, PlayerNearby, PlayerWaiting, PlayerMatch640, PlayerOnline640, PlayerNearby640, PlayerWaiting640 | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Multiplayer: play online or nearby, rooms, Minis, waiting for players (752×560 and 640×480) (#2691) | handheld |
+| PlayerName, PlayerName640 | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Letter grid name entry (752×560 and 640×480) (#2711) | handheld |
+| Cursor, CursorDrag, CursorPad, CursorPortrait | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Pointer: touch-drag, drag held, gamepad, portrait (#2701) | handheld |
+| SettingsControls, SettingsControlsHide, GameControls | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | On-screen controls in Settings and the play menu (#2640) | handheld |
+| ExportSdWriting, ExportSdWritten | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Write to SD card: writing, done (#2668) | handheld |
+| ExportDeck, ExportDeckDone | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Steam Deck: live device, installer guide (#2683) | handheld |
+| ImportDrop, Sync, ImportUnknown, ImportNothing | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Import from a card: drop, preview counts, unknown device, nothing new (#2667) | handheld |
+| SavesFromDevice | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Saves: copy from device (#2670) | handheld |
+| ScoreClaim, ScoreClaimed | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Score claim by QR: claim, claimed (#2671) | handheld |
+| ScoresFlagged | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Owner review: flagged scores (#2672) | handheld |
