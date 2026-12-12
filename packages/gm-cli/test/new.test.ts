@@ -53,7 +53,7 @@ describe('gm new', () => {
     expect(JSON.parse(readFileSync(join(game, 'gm.manifest.json'), 'utf8')).id).toBe('latchlight-local');
     expect(JSON.parse(readFileSync(join(game, 'gm.lock.json'), 'utf8')).template).toBe('game-portable-2d');
     const portable = await gm(['check', 'portable', '--json'], { cwd: game });
-    expect(portable.out.join('\n')).toContain('"ok": true');
+    expect(JSON.parse(portable.out.join('\n'))).toMatchObject({ ok: true });
     expect(portable.code).toBe(0);
   });
 

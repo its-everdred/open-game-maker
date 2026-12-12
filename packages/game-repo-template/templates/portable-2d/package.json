@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "check": "pnpm typecheck && gm check portable",
     "test": "vitest run",
-    "build:profiles": "vite build --mode profile && vite build --mode mini && node scripts/mini-build.mjs",
+    "build:profiles": "vite build --mode profile && node scripts/mini-build.mjs",
     "test:profiles": "pnpm build:profiles && gm verify profile web --dist dist-profile && gm verify profile mini --dist dist-mini && gm verify profile deck --dist dist-profile",
     "test:mini-export": "node scripts/check-mini-export.mjs"
   },
