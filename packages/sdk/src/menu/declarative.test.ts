@@ -183,6 +183,12 @@ describe('declarative menus', () => {
     expect(context.fillText).toHaveBeenCalledWith('Confirm', expect.any(Number), expect.any(Number));
     frame(confirm);
     expect(onSelect).not.toHaveBeenCalled();
+
+    buttons[0]!.pressed = false;
+    vi.advanceTimersByTime(20);
+    buttons[0]!.pressed = true;
+    vi.advanceTimersByTime(20);
+    expect(onSelect).toHaveBeenCalledOnce();
   });
 
   it('restores focus across stacked Mini screens and waits for a fresh press when input was held', () => {

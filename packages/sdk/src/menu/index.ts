@@ -237,7 +237,9 @@ onMenuFrame(onHostFrame);
 let padsFocused = false;
 
 function pollPads(act: boolean): void {
-  const getGamepads = stack.at(-1)?.options.getGamepads ?? (() => navigator.getGamepads?.() ?? []);
+  let browserLayer = stack.length - 1;
+  while (browserLayer >= 0 && !stack[browserLayer]?.dom) browserLayer--;
+  const getGamepads = stack[browserLayer]?.options.getGamepads ?? (() => navigator.getGamepads?.() ?? []);
   const focused = document.hasFocus();
   // Pads are unreadable without focus; the first read after gaining it only notes what is already held.
   if (!padsFocused) act = false;
