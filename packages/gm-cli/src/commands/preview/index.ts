@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path';
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
 import { readLock } from '../../lock.js';
-import { gameDir, hasRootGame, workspaceRoot } from '../../outbox.js';
+import { gameDir, workspaceRoot } from '../../outbox.js';
 import { scanReferences, unlisted } from '../../references.js';
 import {
   assertForkBuildOutput,
@@ -61,13 +61,13 @@ export const command: GmCommand = {
     if (!workerUpload && !ctx.blobApi)
       throw new UsageError('no daemon upload configuration', 'run inside a configured worker workspace');
     const rootRecipe = forkBuildRecipe(root, root);
-    let game = hasRootGame(root) ? root : gameDir(ctx.cwd, root);
+    let game = gameDir(ctx.cwd, root);
     const isGame = (dir: string) =>
       existsSync(join(dir, 'package.json')) &&
       ((dir === root && rootRecipe) ||
         existsSync(join(dir, 'gm.manifest.json')) ||
         existsSync(join(dir, 'manifest.json')));
-    if (game === root && !hasRootGame(root) && ctx.cwd !== root) {
+    if (game === root && !rootRecipe && ctx.cwd !== root) {
       let candidate = ctx.cwd;
       while (candidate !== root && candidate.startsWith(`${root}/`)) {
         if (isGame(candidate)) {

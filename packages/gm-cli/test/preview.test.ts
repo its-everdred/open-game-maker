@@ -25,7 +25,6 @@ describe('gm preview', () => {
       writeFileSync(join(game, 'package.json'), JSON.stringify({ scripts: { build: 'custom' } }));
       writeFileSync(join(game, 'manifest.json'), '{}');
       writeFileSync(join(root, 'package.json'), '{}');
-      writeFileSync(join(root, 'manifest.json'), '{"unrelated":true}');
       writeFileSync(join(game, 'design', 'design.json'), '{"base":true}');
       git('add', 'games');
       git('commit', '-qm', 'fixture');

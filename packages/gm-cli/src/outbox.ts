@@ -41,9 +41,8 @@ export function workspaceRoot(cwd: string, env?: NodeJS.ProcessEnv): string {
 }
 
 /**
- * The game's own folder: the nearest directory from `cwd` up to the workspace root holding a `gm.manifest.json`.
- * A one-game repository answers its root; a monorepo (Open-Games: `games/<slug>/`) answers the game's folder, so a
- * game's ledger and rules never leak to its siblings.
+ * The game's own folder: the nearest game manifest from `cwd` up to the workspace root. A root build recipe explicitly
+ * identifies a standalone fork. If both root and nested directories could be games, do not guess which is registered.
  */
 export function hasRootGame(root: string): boolean {
   if (existsSync(join(root, '.ogm-build.json')) || existsSync(join(root, 'gm.manifest.json'))) return true;
@@ -55,12 +54,37 @@ export function hasRootGame(root: string): boolean {
   }
 }
 
+/** A fallback for a missing workspace must never turn an ambiguous game into a successful check. */
+export class AmbiguousGameError extends CommandError {
+  constructor() {
+    super(
+      'ambiguous game location: both the repository root and a nested folder may be games; run from the repository root for a standalone fork',
+    );
+  }
+}
+
+export function rethrowAmbiguousGame(error: unknown): void {
+  if (error instanceof AmbiguousGameError) throw error;
+}
+
 export function gameDir(cwd: string, root: string = workspaceRoot(cwd)): string {
   let dir = resolve(cwd);
   const top = resolve(root);
-  if (hasRootGame(top)) return top;
+  // A root build recipe explicitly makes the entire checkout one fork. Otherwise, preserve the nearest-game rule.
+  if (existsSync(join(top, '.ogm-build.json'))) return top;
   while (dir.startsWith(top)) {
-    if (existsSync(join(dir, 'gm.manifest.json'))) return dir;
+    const manifest =
+      existsSync(join(dir, 'gm.manifest.json')) ||
+      (dir !== top && existsSync(join(dir, 'package.json')) && existsSync(join(dir, 'manifest.json')));
+    if (manifest) {
+      if (
+        dir !== top &&
+        existsSync(join(top, 'package.json')) &&
+        (hasRootGame(top) || existsSync(join(top, 'manifest.json')))
+      )
+        throw new AmbiguousGameError();
+      return dir;
+    }
     if (dir === top) break;
     dir = dirname(dir);
   }

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { buildLiveSnapshot } from '../../live-build.js';
-import { gameDir, hasRootGame, workspaceRoot } from '../../outbox.js';
+import { gameDir, workspaceRoot } from '../../outbox.js';
 import { forkBuildRecipe } from '../../fork-build.js';
 
 export const command: GmCommand = {
@@ -15,7 +15,7 @@ export const command: GmCommand = {
     if (args.length) throw new UsageError('gm live-build takes no arguments', 'gm help live-build');
     const root = workspaceRoot(ctx.cwd, ctx.env ?? {});
     const rootRecipe = forkBuildRecipe(root, root);
-    const game = hasRootGame(root) ? root : gameDir(ctx.cwd, root);
+    const game = gameDir(ctx.cwd, root);
     if (
       (!rootRecipe && !existsSync(join(game, 'gm.manifest.json')) && !existsSync(join(game, 'manifest.json'))) ||
       !existsSync(join(game, 'package.json'))

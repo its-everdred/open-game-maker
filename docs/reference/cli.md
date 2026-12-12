@@ -65,6 +65,9 @@ request; the creator's verdict and optional note go back to that ticket. The gam
 recorded branch. The conversation review card opens that exact draft; the editor canvas uses a preview when the branch
 has no build yet.
 For a standalone game, the worker credential supplies the registered slug; without one, pass `--game <slug>`.
+If the repository root and a nested folder both appear to be games, the CLI refuses ambiguous folder-scoped commands;
+run standalone preview and live-build from the repository root. `gm context` and `gm plan check --game` also refuse an
+ambiguous named folder, and `gm work search` refuses when both root and folder decision inventories exist.
 Standalone npm build recipes are described in the [operator runbook](../ops/runbook.md#standalone-npm-builds).
 
 ## Post a review round

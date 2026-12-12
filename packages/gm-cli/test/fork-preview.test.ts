@@ -302,8 +302,63 @@ it('uses the scoped game identity when recording review changes from a root work
   }
 });
 
+it.each(['gm.manifest.json', 'manifest.json', 'no manifest', 'ambiguous path'])(
+  'rejects a scoped review from another nested game with %s and a root manifest',
+  async (manifest) => {
+    const root = tempDir('fork-review-mixed-');
+    const nested = join(root, 'games', 'other');
+    execFileSync('git', ['-C', root, 'init', '-q']);
+    mkdirSync(nested, { recursive: true });
+    mkdirSync(join(root, '.gm/context'), { recursive: true });
+    writeFileSync(join(root, 'gm.manifest.json'), '{}');
+    if (manifest !== 'no manifest' && manifest !== 'ambiguous path') writeFileSync(join(nested, manifest), '{}');
+    if (manifest === 'manifest.json') writeFileSync(join(nested, 'package.json'), '{}');
+    if (manifest === 'ambiguous path') writeFileSync(join(root, 'package.json'), '{}');
+    writeFileSync(join(root, '.gm/context/preview.json'), JSON.stringify({ token }));
+    const round = join(root, 'round.json');
+    writeFileSync(
+      round,
+      JSON.stringify({
+        id: '11111111-1111-4111-8111-111111111111',
+        track: 'game',
+        phase: 'prototype',
+        category: 'gameplay',
+        ticket: '42',
+        sha: 'a'.repeat(40),
+        question: 'How does it play?',
+        media: [{ kind: 'build', ref: 'live', scenario: 'start', notes: ['checked'] }],
+      }),
+    );
+    let sent = false;
+    const relay = setInterval(() => {
+      const directory = join(root, '.gm/preview');
+      if (!existsSync(directory)) return;
+      const name = readdirSync(directory).find((file) => file.endsWith('.json'));
+      if (!name) return;
+      sent = true;
+      writeFileSync(
+        join(directory, name.replace(/\.json$/, '.response')),
+        JSON.stringify({ state: 'done', id: '11111111-1111-4111-8111-111111111111', round: 1 }),
+      );
+    }, 20);
+    try {
+      const result = await gm(['review', 'post', round], { cwd: nested });
+      expect(result.code).toBe(1);
+      expect(result.err.join('\n')).toContain(
+        manifest === 'ambiguous path'
+          ? 'ambiguous game location'
+          : 'game_mismatch: token game space-game, current game other',
+      );
+      expect(sent).toBe(false);
+    } finally {
+      clearInterval(relay);
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
 it.each(['gm.manifest.json', 'manifest.json'])(
-  'posts a root fork review with %s from a games subdirectory',
+  'posts a root fork review with %s from the repository root',
   async (manifest) => {
     const root = tempDir('fork-review-root-');
     execFileSync('git', ['-C', root, 'init', '-q']);
@@ -340,7 +395,7 @@ it.each(['gm.manifest.json', 'manifest.json'])(
       );
     }, 20);
     try {
-      const result = await gm(['review', 'post', round], { cwd: join(root, 'games', 'engine') });
+      const result = await gm(['review', 'post', round], { cwd: root });
       expect(result.code, result.err.join('\n')).toBe(0);
       expect(slug).toBe('space-game');
     } finally {

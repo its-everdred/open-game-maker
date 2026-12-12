@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { ReviewSubmission, type ViewportId } from '@ogm/contracts';
 import { validateReviewClip } from '@ogm/gm-verify';
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
-import { gameDir, hasRootGame, workspaceRoot } from '../../outbox.js';
+import { AmbiguousGameError, gameDir, hasRootGame, workspaceRoot } from '../../outbox.js';
 import { verifyImageProvenance } from '../../image-provenance.js';
 import { submitReviewRelay } from '../../review-relay.js';
 import { putBlob } from '../../blobs.js';
@@ -73,13 +73,23 @@ export const command: GmCommand = {
         throw new CommandError('requested game does not match the scoped preview token');
       const localGame = gameDir(ctx.cwd, root);
       const pathParts = relative(root, realpathSync(ctx.cwd)).split(sep);
-      const cwdGame = hasRootGame(root)
-        ? null
-        : pathParts[0] === 'games' && pathParts[1]
-          ? pathParts[1]
-          : localGame !== root
-            ? basename(localGame)
-            : null;
+      if (
+        localGame === root &&
+        pathParts[0] === 'games' &&
+        pathParts[1] &&
+        hasRootGame(root) &&
+        existsSync(join(root, 'package.json')) &&
+        !existsSync(join(root, '.ogm-build.json'))
+      )
+        throw new AmbiguousGameError();
+      const cwdGame =
+        localGame !== root
+          ? basename(localGame)
+          : hasRootGame(root) && existsSync(join(root, 'package.json'))
+            ? null
+            : pathParts[0] === 'games' && pathParts[1]
+              ? pathParts[1]
+              : null;
       if (cwdGame && cwdGame !== slug)
         throw new CommandError(`game_mismatch: token game ${slug}, current game ${cwdGame}`);
       scopedSlug = slug;
@@ -208,7 +218,7 @@ export const command: GmCommand = {
       ctx.out(await submitReviewRelay(root, scopedSlug, scoped.token, parsed.data, attachments));
       return EXIT.ok;
     }
-    const game = hasRootGame(root) ? root : gameDir(ctx.cwd, root);
+    const game = gameDir(ctx.cwd, root);
     const slug = typeof flags.game === 'string' ? previewGame(root, game, undefined, flags.game) : basename(game);
     if (parsed.data.media.some((media) => media.kind === 'audio'))
       throw new CommandError('mock audio requires a ticket-scoped preview credential');

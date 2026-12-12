@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import type { GateResult, RunL0Options } from '@ogm/gm-verify';
@@ -7,7 +7,7 @@ import type { GateResult, RunL0Options } from '@ogm/gm-verify';
 import { EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
 import { command as assetsCommand } from './assets.js';
 import { command as lookCommand } from '../look/check.js';
-import { gameDir, workspaceRoot } from '../../outbox.js';
+import { gameDir, rethrowAmbiguousGame, workspaceRoot } from '../../outbox.js';
 import { checkLoading } from '../../loading-check.js';
 import { checkDescription } from '../../description-check.js';
 import { checkControls } from '../../controls-check.js';
@@ -138,7 +138,8 @@ function ticketGate(cwd: string, body: string, base: string, lane?: string, phas
     try {
       root = workspaceRoot(cwd);
       game = gameDir(cwd, root);
-    } catch {
+    } catch (error) {
+      rethrowAmbiguousGame(error);
       // The ticket gate can run in a bare worktree fixture without a manifest.
     }
     const slug = basename(game);
@@ -160,7 +161,8 @@ function ticketGate(cwd: string, body: string, base: string, lane?: string, phas
     let hasTicketDecision = false;
     if (ticketNumber) {
       try {
-        const inventory = withSharedEntries(root, slug, readInventory(inventoryFile(root, slug)));
+        const rootGame = game === root;
+        const inventory = withSharedEntries(root, slug, readInventory(inventoryFile(root, slug, rootGame)), rootGame);
         hasTicketDecision = entriesForTicket(inventory, ticketNumber).some(
           (decision) =>
             decision.status === 'answered' &&
@@ -176,7 +178,7 @@ function ticketGate(cwd: string, body: string, base: string, lane?: string, phas
     const recorded = hasApprovedScreen || hasTicketDecision;
     if (!recorded)
       problems.push(
-        `lane:creative ${effectiveLabels.has('phase:build') ? 'phase:build needs an approved prototype' : 'phase:prototype needs an approved mock'} recorded in games/${slug}/review/decisions.json or ${relative(root, inventoryFile(root, slug))}`,
+        `lane:creative ${effectiveLabels.has('phase:build') ? 'phase:build needs an approved prototype' : 'phase:prototype needs an approved mock'} recorded in games/${slug}/review/decisions.json or ${relative(root, inventoryFile(root, slug, game === root))}`,
       );
   }
   if (effectiveLabels.has('lane:clone')) {
@@ -230,7 +232,31 @@ export function printGate(ctx: GmContext, result: GateResult): number {
   return result.ok ? EXIT.ok : EXIT.failed;
 }
 
+function checkGameLocation(cwd: string): void {
+  try {
+    gameDir(cwd, workspaceRoot(cwd, {}));
+  } catch (error) {
+    rethrowAmbiguousGame(error);
+    // Static checks also work outside a git workspace, but a broken worktree must not bypass game selection.
+    let dir = resolve(cwd);
+    while (true) {
+      let hasGit = false;
+      try {
+        lstatSync(join(dir, '.git'));
+        hasGit = true;
+      } catch (inspection) {
+        if ((inspection as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+      if (hasGit) throw error;
+      const parent = dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+}
+
 export async function runSelected(ctx: GmContext, checks: RunL0Options): Promise<number> {
+  checkGameLocation(ctx.cwd);
   const verify = await import('@ogm/gm-verify');
   return printGate(ctx, verify.runL0(ctx.cwd, checks));
 }
@@ -264,6 +290,7 @@ export const command: GmCommand = {
     const lane = flags.lane as string | undefined;
     if (lane !== undefined && !['creative', 'clone'].includes(lane))
       throw new UsageError(`invalid ticket lane "${lane}"`, 'use --lane creative|clone');
+    checkGameLocation(ctx.cwd);
     const verify = await import('@ogm/gm-verify');
     const gate = verify.runL0(ctx.cwd);
 
@@ -328,7 +355,8 @@ export const command: GmCommand = {
     let game = ctx.cwd;
     try {
       game = gameDir(ctx.cwd);
-    } catch {
+    } catch (error) {
+      rethrowAmbiguousGame(error);
       // The static gate also works outside a game repository.
     }
     const playAreaGame = findPlayAreaGame(ctx.cwd, game);

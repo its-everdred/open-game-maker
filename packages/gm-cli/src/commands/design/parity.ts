@@ -139,7 +139,7 @@ export const command: GmCommand = {
         designServer = await serveDesign(root);
         const design = designUrl(designServer.url, root, source);
         const errors = new Set<string>();
-        const recorded = parityExceptions(root, slug, screen);
+        const recorded = parityExceptions(root, slug, screen, false);
         for (const error of recorded.errors) errors.add(error);
         for (const { id, quote } of recorded.exceptions) ctx.out(`parity exception ${id}: "${quote}"`);
         let live = '',
