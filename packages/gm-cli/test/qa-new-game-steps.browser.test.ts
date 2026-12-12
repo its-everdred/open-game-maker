@@ -5,23 +5,36 @@ type Browser = Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launch']>>;
 let browser: Browser;
 
 // A small interactive boundary fixture exercises actual browser clicks, response capture, two turns and redirect.
-const html = `<!doctype html><html><body><main id="root"></main><script>
+const html = `<!doctype html><html><head>
+<style>@media (orientation: landscape) { .skip-fonts { display: none; } }</style>
+</head><body><main id="root"></main><script>
 const root = document.querySelector('#root');
 const button = (text, action) => { const b = document.createElement('button'); b.textContent = text; b.onclick = action; root.append(b); return b; };
 function screen(title) { root.replaceChildren(); const h = document.createElement('h1'); h.textContent = title; root.append(h); }
 function pick(title, choice, next) { screen(title); button(choice, () => { button('Next', next); }); }
 function talk() {
   screen('Talk it through');
-  const builder = document.createElement('section'); builder.setAttribute('aria-label', 'Builder');
-  const caption = document.createElement('div'); caption.className = 'caption'; builder.append(caption); root.append(builder);
-  const form = document.createElement('div'); form.className = 'build-chat-composer'; const text = document.createElement('textarea'); form.append(text); root.append(form);
-  let count = 0; const finish = button('Finish', async () => { await fetch('/api/v1/jobs', { method: 'POST' }); location.href = '/all?spotlight=g_123'; }); finish.disabled = true;
+  const log = document.createElement('div'); log.className = 'talk-log'; root.append(log);
+  const composer = document.createElement('div'); const shadow = composer.attachShadow({ mode: 'open' });
+  const text = document.createElement('textarea'); text.placeholder = 'Type or talk'; shadow.append(text); root.append(composer);
+  let count = 0;
+  const finish = button('Make the plan', async () => {
+    const game = await fetch('/api/v1/games', { method: 'POST' });
+    if (!game.ok) return;
+    await fetch('/api/v1/jobs', { method: 'POST' });
+    location.href = '/all?spotlight=g_123';
+  });
+  finish.disabled = true;
   let recommended = false;
-  button('Send', () => { if (!text.value) return; const value = text.value; const line = document.createElement('p'); line.className = 'line'; line.textContent = count === 0 ? 'I recommend a small forest game.' : 'Scope agreed.'; caption.append(line); text.value = ''; count++; if (count === 1 && /recommend/i.test(value)) recommended = true; if (count === 2 && recommended && /agree/i.test(value)) finish.disabled = false; });
+  button('Send', () => { if (!text.value) return; const value = text.value; const line = document.createElement('p'); line.className = 'ogm-message-agent'; line.textContent = count === 0 ? 'I recommend a small forest game.' : 'Scope agreed.'; log.append(line); text.value = ''; count++; if (count === 1 && /recommend/i.test(value)) recommended = true; if (count === 2 && recommended && /agree/i.test(value)) finish.disabled = false; });
 }
-function players() { pick('Players', 'Solo', async () => { const r = await fetch('/api/v1/games', { method: 'POST' }); if (r.ok) talk(); else { screen('Talk it through'); button('Try again', () => {}); } }); }
+function sound() { screen('Sound'); button('Skip', talk); }
+function fonts() { screen('Fonts'); button('Skip', sound).className = 'skip-fonts'; button('Next', sound); }
+function summary() { screen('Start with'); button('Next', fonts); }
+function adjust() { screen('Adjust'); button('Next', summary); }
+function players() { pick('Players', 'Solo', adjust); }
 function world() { pick('World', 'Forest', players); }
-function art() { screen('Art'); button('Pixel art', () => { screen('Art'); button('Kenney 1-Bit', () => { screen('Art'); button('Select Kenney 1-Bit', () => { screen('Art'); button('Next', world); }); }); }); }
+function art() { screen('Look'); button('Pixel art', () => { screen('Look'); button('Kenney 1-Bit', () => { screen('Look'); button('Select Kenney 1-Bit', () => { screen('Look'); button('Next', world); }); }); }); }
 function vibe() { pick('Vibe', 'Cozy', art); }
 function genre() { pick('Genre', 'Adventure', vibe); }
 if (location.search) { root.innerHTML = '<div data-game-id="g_123"><p class="games-spotlight-job">Building</p></div>'; }
@@ -35,9 +48,11 @@ afterAll(async () => {
   await browser?.close();
 });
 
-async function journey(status: number) {
+async function journey(status: number, viewport = { width: 390, height: 844 }) {
+  const posts: string[] = [];
   const server = createServer((request, response) => {
     const path = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
+    if (request.method === 'POST') posts.push(path);
     if (path === '/api/v1/games') {
       response.writeHead(status, { 'content-type': 'application/json' });
       response.end(JSON.stringify(status === 201 ? { id: 'g_123' } : { details: { gameId: 'g_123' } }));
@@ -51,7 +66,7 @@ async function journey(status: number) {
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ viewport });
   try {
     const page = await context.newPage();
     const stills: string[] = [];
@@ -73,6 +88,7 @@ async function journey(status: number) {
       ),
       stills,
       created,
+      posts,
     };
   } finally {
     await context.close();
@@ -86,13 +102,19 @@ describe('New Game browser steps', () => {
     expect(result.result).toMatchObject({ value: { gameId: 'g_123', requestId: 'j_123' } });
     expect('value' in result.result ? result.result.value.finishedAt : undefined).toEqual(expect.any(Number));
     expect(result.created).toEqual([{ id: 'g_123', status: 201, ok: true }]);
-    expect(result.stills).toContain('conversation');
+    expect(result.stills.slice(-7)).toEqual(['adjust', 'summary', 'fonts', 'sound', 'talk', 'conversation', 'library']);
     expect(result.stills).toContain('library');
+    expect(result.posts).toEqual(['/api/v1/games', '/api/v1/jobs']);
+  });
+  it('continues from Fonts in landscape when the Skip button is hidden', async () => {
+    const result = await journey(201, { width: 844, height: 390 });
+    expect(result.result).toMatchObject({ value: { gameId: 'g_123', requestId: 'j_123' } });
   });
   it('retains the game ID when provisioning returns 502', async () => {
     const result = await journey(502);
     expect(result.result).toEqual({ error: 'game creation returned 502' });
     expect(result.created).toEqual([{ id: 'g_123', status: 502, ok: false }]);
+    expect(result.posts).toEqual(['/api/v1/games']);
   });
 });
 import { createServer } from 'node:http';

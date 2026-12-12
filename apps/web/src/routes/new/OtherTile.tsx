@@ -16,6 +16,9 @@ export function OtherTile({
   title,
   value,
   full,
+  atLimit = false,
+  tall = false,
+  look = false,
   limitFeedback = 0,
   onChange,
   onFull,
@@ -24,9 +27,12 @@ export function OtherTile({
   title: string;
   value?: string;
   full: boolean;
+  atLimit?: boolean;
+  tall?: boolean;
+  look?: boolean;
   limitFeedback?: number;
   onChange(value?: string): void;
-  onFull(): void;
+  onFull?(): void;
   dictation?: OtherDictation;
 }) {
   const [mode, setMode] = useState<Mode>('face');
@@ -48,7 +54,7 @@ export function OtherTile({
     };
   }, [dictation]);
 
-  if (value) {
+  if (value && mode !== 'type') {
     return (
       <GlassPane
         className={`new-option new-other filled${limitFeedback ? ' new-limit-shake' : ''}`}
@@ -142,9 +148,11 @@ export function OtherTile({
       icon={<Icon name="ng-other" />}
       selected={false}
       accent="info"
-      material="catalogue"
+      material={look ? 'look' : 'catalogue'}
+      catalogueSize={tall ? 'tall' : undefined}
+      aria-disabled={atLimit || undefined}
       onClick={() => {
-        if (full) onFull();
+        if (full) onFull?.();
         else setMode('pick');
       }}
     />

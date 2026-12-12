@@ -5,24 +5,32 @@ import type { AgreedScope, ScopeChoices } from '@ogm/contracts';
 import { GENRE_SUGGESTED_TAGS, suggestedTagsFor } from '@ogm/contracts/browser';
 
 import { registerTestApi } from '../../app/testHook';
-import { GlassButton, GlassStepDots } from '../../components/glass';
+import {
+  CatalogueIcon,
+  GlassButton,
+  GlassDrillTally,
+  GlassOrb,
+  GlassPickCapacity,
+  GlassTag,
+  GlassWantButtons,
+} from '../../components/glass';
 import { ScopeChat } from '../../features/scope-chat';
 import { CatalogueDetailScreen } from '../catalogue-detail/CatalogueDetailScreen';
 import { AdjustStep, initialAdjustView } from './AdjustStep';
 import { AdjustSummary } from './AdjustSummary';
-import { emptyAdjustSelection, countAdjustChoices } from './adjust-selection';
+import { emptyAdjustSelection, countAdjustChoices, toggleAdjustChoice } from './adjust-selection';
 import { loadAdjustInventory } from './adjust-inventory';
 import { emptyAdjustSaveState, saveAdjustSelection } from './adjust-save';
 import { FontsStep } from './FontsStep';
-import { adjustStyleChoices, styleChoices, useCatalog, type CatalogPack } from './catalog';
+import { adjustStyleChoices, styleChoices, useCatalog } from './catalog';
 import { SoundStep } from './SoundStep';
+import { NewGameFrame } from './NewGameFrame';
 import { OptionTile } from './OptionTile';
 import { OtherTile } from './OtherTile';
 import { StyleStep } from './StyleStep';
 import {
   STEP_ORDER,
   STATIC_STEPS,
-  WORLD_OPTIONS,
   choiceLabels,
   scopeChoicesFrom,
   type ChoiceKey,
@@ -44,19 +52,6 @@ const STEP_COLORS: Record<ChoiceKey, string> = {
   world: 'var(--green-b)',
   players: 'var(--aqua-b)',
 };
-
-const PROTOTYPE_STEPS: StepKey[] = [
-  'genre',
-  'vibe',
-  'family',
-  'world',
-  'players',
-  'adjust',
-  'summary',
-  'fonts',
-  'sound',
-  'talk',
-];
 
 const testState: { step: StepKey; picks: NewGameChoices; sessionId?: string } = {
   step: 'genre',
@@ -86,17 +81,8 @@ export function NewGameScreen() {
   const families = useMemo(() => styleChoices(catalog.data ?? []), [catalog.data]);
   const adjustStyles = useMemo(() => adjustStyleChoices(catalog.data ?? []), [catalog.data]);
   const step = validStep(search.get('step'));
-  const stepIndex = PROTOTYPE_STEPS.indexOf(step);
+  const stepIndex = STEP_ORDER.indexOf(step);
   const selectedFamily = families.find(({ id }) => id === choices.family?.picks[0]);
-  const availableSettings = selectedFamily?.packs.some((pack) => pack.settings?.length)
-    ? selectedFamily.packs.flatMap((pack) => pack.settings ?? [])
-    : undefined;
-  const allPacks = families.flatMap((family) => family.packs);
-  const lookPacks = selectedFamily?.packs ?? [];
-  const worldImage = (settings: string[]) => {
-    const shows = (pack: CatalogPack) => Boolean(pack.settings?.some((setting) => settings.includes(setting)));
-    return thumbnail(lookPacks, shows) ?? thumbnail(allPacks, shows);
-  };
   const genrePicks = choices.genre?.picks;
   const suggestedTags = useMemo(() => suggestedTagsFor(genrePicks ?? []), [genrePicks]);
   const suggestedBy = STATIC_STEPS.genre.options.find(
@@ -202,11 +188,15 @@ export function NewGameScreen() {
       setChoice(key, { ...current, picks: current.picks.filter((pick) => pick !== id) });
       return;
     }
+    if (max === 1) {
+      setChoice(key, { picks: [id] });
+      return;
+    }
     if (current.picks.length + (current.other ? 1 : 0) >= max) {
       rejectLimit();
       return;
     }
-    setChoice(key, { ...current, picks: max === 1 ? [id] : [...current.picks, id] });
+    setChoice(key, { ...current, picks: [...current.picks, id] });
   };
 
   const back = () => {
@@ -224,40 +214,110 @@ export function NewGameScreen() {
       return;
     }
     if (stepIndex === 0) navigate('/all');
-    else go(PROTOTYPE_STEPS[stepIndex - 1]!);
+    else go(STEP_ORDER[stepIndex - 1]!);
   };
 
   const current =
     step === 'talk' || step === 'fonts' || step === 'sound' || step === 'adjust' || step === 'summary'
       ? undefined
-      : stepDefinition(step, families, availableSettings, worldImage);
+      : stepDefinition(step);
   const selected = current ? (choices[current.key] ?? { picks: [] }) : undefined;
   const count = selected ? selected.picks.length + (selected.other ? 1 : 0) : 0;
 
-  return (
-    <section className="new-game-screen">
-      <header className="new-game-head">
-        <div className="new-head-back">
-          <GlassButton className="new-back" size="sm" onClick={back} disabled={finishing}>
-            Back
-          </GlassButton>
-        </div>
-        <h1>
-          {step === 'talk'
-            ? 'Talk it through'
-            : step === 'fonts'
-              ? 'Fonts'
-              : step === 'sound'
-                ? 'Sound'
-                : step === 'summary'
-                  ? 'Start with'
-                  : step === 'adjust'
-                    ? 'Adjust'
-                    : current?.title}
-        </h1>
-        <GlassStepDots appearance="new-game" step={stepIndex + 1} total={PROTOTYPE_STEPS.length} />
-      </header>
+  const openedSet =
+    step === 'adjust' && !adjustLocation.packId
+      ? adjustStyles.find(({ id }) => id === adjustLocation.setId)
+      : undefined;
+  const adjustCount = countAdjustChoices(adjust);
+  const next = () => go(STEP_ORDER[stepIndex + 1] ?? 'talk');
+  const editAdjust = () => {
+    setAdjustLocation({});
+    go('adjust');
+  };
+  const skip = () => {
+    if (current) {
+      setChoice(current.key, { picks: [] });
+      if (current.key === 'family') setCamera(undefined);
+    }
+    if (step === 'fonts') setFonts({});
+    next();
+  };
+  const showSkip = current !== undefined || step === 'fonts';
+  const title =
+    {
+      talk: 'Talk it through',
+      fonts: 'Fonts',
+      sound: 'Sound',
+      summary: 'Start with',
+      adjust: 'Adjust',
+    }[step as 'talk' | 'fonts' | 'sound' | 'summary' | 'adjust'] ??
+    current?.title ??
+    '';
+  const answerValue = (key: 'genre' | 'vibe' | 'family' | 'world' | 'players') => {
+    const choice = choices[key];
+    const labels =
+      key === 'family'
+        ? selectedFamily
+          ? [selectedFamily.familyLabel ?? selectedFamily.label]
+          : []
+        : choiceLabels(key, choice);
+    return [...labels, ...(choice?.other ? [choice.other] : [])].join(', ');
+  };
 
+  return (
+    <NewGameFrame
+      step={step}
+      index={stepIndex}
+      title={title}
+      drillTitle={openedSet?.label}
+      back={back}
+      finishing={finishing}
+      headerAction={
+        openedSet && (
+          <GlassWantButtons
+            label={openedSet.label}
+            value={adjust.set[openedSet.id]}
+            onChange={(value) => setAdjust((selection) => toggleAdjustChoice(selection, 'set', openedSet.id, value))}
+          />
+        )
+      }
+      footer={
+        step !== 'talk' &&
+        !previewId && (
+          <>
+            {step === 'adjust' && <GlassDrillTally wanted={adjustCount.want} unwanted={adjustCount.avoid} />}
+            {step === 'summary' && (
+              <GlassOrb className="new-adjust-action" size="lg" aria-label="Adjust" onClick={editAdjust}>
+                <CatalogueIcon name="adjust" size={24} />
+              </GlassOrb>
+            )}
+            {showSkip && (
+              <GlassButton className="new-skip" size="lg" onClick={skip}>
+                Skip
+              </GlassButton>
+            )}
+            <GlassButton
+              className="new-next"
+              tone={step === 'sound' ? 'go' : 'info'}
+              size="lg"
+              aria-label={step === 'sound' ? undefined : 'Next'}
+              disabled={step === 'summary' && !summaryReady}
+              onClick={next}
+            >
+              {step === 'sound' ? (
+                soundIds.some((id) => adjust.asset[id]) ? (
+                  'Next'
+                ) : (
+                  'Skip'
+                )
+              ) : (
+                <CatalogueIcon name="forward" size={24} />
+              )}
+            </GlassButton>
+          </>
+        )
+      }
+    >
       <div
         className="new-game-body"
         data-step={step}
@@ -267,6 +327,7 @@ export function NewGameScreen() {
           <TalkStep
             choices={choices}
             fonts={fonts}
+            lookLabel={selectedFamily?.familyLabel ?? selectedFamily?.label}
             camera={camera}
             onFinish={finish}
             onSession={(sessionId) => {
@@ -292,6 +353,16 @@ export function NewGameScreen() {
               selectedStyleId={choices.family?.picks[0]}
               allowAiGenerated={true}
               selection={adjust}
+              showTally={false}
+              showSetActions={false}
+              answers={(['genre', 'vibe', 'family', 'world', 'players'] as const).map((key) => ({
+                label: key === 'family' ? 'Look' : STATIC_STEPS[key].title,
+                value: answerValue(key) || 'Open-ended',
+                onEdit: () => {
+                  setAdjustLocation({});
+                  go(key);
+                },
+              }))}
               onChange={setAdjust}
               onPreview={(asset) => setPreviewId(asset.id)}
               location={adjustLocation}
@@ -308,10 +379,7 @@ export function NewGameScreen() {
             styles={adjustStyles}
             selection={adjust}
             allowAiGenerated={true}
-            onEdit={() => {
-              setAdjustLocation({});
-              go('adjust');
-            }}
+            onEdit={editAdjust}
             onReady={setSummaryReady}
           />
         ) : step === 'sound' ? (
@@ -343,34 +411,31 @@ export function NewGameScreen() {
           />
         ) : (
           <>
-            <p className="new-ask">{current?.ask}</p>
-            {current?.hint ? <p className="new-hint">{current.hint}</p> : null}
             {step === 'family' && catalog.isError ? (
               <p className="new-retry" role="alert">
                 Style choices are unavailable. <GlassButton onClick={() => void catalog.refetch()}>Retry</GlassButton>
               </p>
+            ) : step === 'family' && catalog.isPending ? (
+              <p role="status">Loading looks…</p>
             ) : step === 'family' ? (
               <StyleStep
                 families={catalog.data ?? []}
                 selected={selected?.picks ?? []}
                 other={selected?.other}
-                full={count >= (current?.max ?? 1)}
                 suggestedTags={suggestedTags}
                 suggestedBy={suggestedBy}
-                onFull={rejectLimit}
-                onOtherChange={(other) =>
+                onOtherChange={(other) => {
+                  setCamera(undefined);
                   setChoices((currentChoices) => ({
                     ...currentChoices,
-                    family: { picks: selected?.picks ?? [], ...(other ? { other } : {}) },
-                    world: undefined,
-                  }))
-                }
+                    family: { picks: [], ...(other ? { other } : {}) },
+                  }));
+                }}
                 onSelect={(id, camera) => {
                   setCamera(camera);
                   setChoices((currentChoices) => ({
                     ...currentChoices,
                     family: { picks: [id] },
-                    world: undefined,
                   }));
                 }}
               />
@@ -379,62 +444,59 @@ export function NewGameScreen() {
                 className="new-option-grid"
                 role="group"
                 aria-label={current?.ask}
-                data-layout={step === 'world' ? 'tiles' : undefined}
+                data-layout={step === 'players' ? 'players' : 'choices'}
               >
                 {current?.options.map((item) => (
                   <OptionTile
                     key={item.id}
                     {...item}
                     pressed={selected?.picks.includes(item.id) ?? false}
+                    atLimit={
+                      step !== 'genre' &&
+                      count >= (current?.max ?? 1) &&
+                      !selected?.picks.includes(item.id) &&
+                      current?.max !== 1
+                    }
+                    tall={step === 'players'}
                     limitFeedback={limitFeedback}
                     onToggle={() => toggle(current.key, item.id, current.max)}
                   />
                 ))}
-                {current && current.key !== 'world' ? (
+                {current ? (
                   <OtherTile
+                    key={current.key}
                     title={current.title}
                     value={selected?.other}
-                    full={count >= current.max}
+                    full={current.max > 1 && count >= current.max}
+                    atLimit={step !== 'genre' && current.max > 1 && count >= current.max}
+                    tall={step === 'players'}
                     limitFeedback={limitFeedback}
                     onFull={rejectLimit}
                     onChange={(other) =>
-                      setChoice(current.key, { picks: selected?.picks ?? [], ...(other ? { other } : {}) })
+                      setChoice(current.key, {
+                        picks: current.max === 1 && other ? [] : (selected?.picks ?? []),
+                        ...(other ? { other } : {}),
+                      })
                     }
                   />
                 ) : null}
               </div>
             )}
-            {current && current.max > 1 && current.key !== 'world' ? (
-              <PickCapacity count={count} max={current.max} />
+            {current && current.max > 1 ? (
+              <>
+                {step === 'genre' && <p className="new-hint">{current.hint}</p>}
+                <PickCapacity count={count} max={current.max} visible={step !== 'genre'} />
+              </>
             ) : null}
           </>
         )}
       </div>
-
-      {step !== 'talk' && !previewId ? (
-        <footer className="new-game-foot">
-          <GlassButton
-            className="new-next"
-            tone="go"
-            size="lg"
-            disabled={step === 'summary' && !summaryReady}
-            onClick={() => go(PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk')}
-          >
-            {count ||
-            ((step === 'adjust' || step === 'summary') &&
-              (countAdjustChoices(adjust).want || countAdjustChoices(adjust).avoid)) ||
-            (step === 'sound' && soundIds.some((id) => adjust.asset[id])) ||
-            (step === 'fonts' && (fonts.title || fonts.gameText))
-              ? 'Next'
-              : 'Skip'}
-          </GlassButton>
-        </footer>
-      ) : null}
-    </section>
+    </NewGameFrame>
   );
 }
 
-function PickCapacity({ count, max }: { count: number; max: number }) {
+function PickCapacity({ count, max, visible }: { count: number; max: number; visible: boolean }) {
+  if (visible) return <GlassPickCapacity count={count} capacity={max} />;
   return (
     <div className="new-pick-capacity" role="img" aria-label={`${count} of ${max} picked`}>
       {Array.from({ length: max }, (_, index) => (
@@ -444,40 +506,18 @@ function PickCapacity({ count, max }: { count: number; max: number }) {
   );
 }
 
-function thumbnail(packs: CatalogPack[], matches: (pack: CatalogPack) => boolean): string | null {
-  return packs.find((pack) => pack.thumbnailUrl && matches(pack))?.thumbnailUrl ?? null;
-}
-
 function validStep(value: string | null): StepKey {
   return STEP_ORDER.includes(value as StepKey) ? (value as StepKey) : 'genre';
 }
 
-function stepDefinition(
-  step: Exclude<StepKey, 'adjust' | 'summary' | 'fonts' | 'sound' | 'talk'>,
-  families: { id: string; label: string }[],
-  availableSettings: string[] | undefined,
-  worldImage: (settings: string[]) => string | null,
-): StepDefinition {
+function stepDefinition(step: keyof typeof STATIC_STEPS | 'family'): StepDefinition {
   if (step === 'family') {
     return {
       key: 'family',
-      title: 'Art',
+      title: 'Look',
       ask: 'What should it look like?',
-      hint: 'Pick one',
       max: 1,
-      options: families,
-    };
-  }
-  if (step === 'world') {
-    return {
-      ...STATIC_STEPS.world,
-      hint: undefined,
-      max: WORLD_OPTIONS.length,
-      options: WORLD_OPTIONS.map(({ settings, ...item }) => ({
-        ...item,
-        disabled: availableSettings !== undefined && !settings.some((setting) => availableSettings.includes(setting)),
-        image: worldImage(settings),
-      })),
+      options: [],
     };
   }
   return STATIC_STEPS[step];
@@ -486,12 +526,14 @@ function stepDefinition(
 function TalkStep({
   choices,
   fonts,
+  lookLabel,
   camera,
   onFinish,
   onSession,
 }: {
   choices: NewGameChoices;
   fonts: NonNullable<ScopeChoices['fonts']>;
+  lookLabel?: string;
   camera?: string;
   onFinish(input: {
     gameId: string;
@@ -505,21 +547,15 @@ function TalkStep({
 }) {
   const rows = (Object.keys(choices) as ChoiceKey[]).flatMap((key) => {
     const choice = choices[key];
-    const labels = choiceLabels(key, choice);
+    const labels = key === 'family' && lookLabel ? [lookLabel] : choiceLabels(key, choice);
     if (choice?.other) labels.push(`“${choice.other}”`);
     return labels.length > 0 ? [{ key, labels }] : [];
   });
   return (
     <>
       {rows.length > 0 ? (
-        <div className="new-summary talk-picks" aria-label="Your picks">
-          {rows.flatMap((row) =>
-            row.labels.map((label) => (
-              <span className="new-chip" key={`${row.key}-${label}`}>
-                {label}
-              </span>
-            )),
-          )}
+        <div className="talk-picks" role="group" aria-label="Your picks">
+          {rows.flatMap((row) => row.labels.map((label) => <GlassTag key={`${row.key}-${label}`}>{label}</GlassTag>))}
         </div>
       ) : null}
       <ScopeChat

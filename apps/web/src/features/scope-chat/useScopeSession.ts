@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import type { AgreedScope, ScopeChoices } from '@ogm/contracts';
+import type { AgreedScope, ChatCommand, ScopeChoices } from '@ogm/contracts';
 
 import { ApiError } from '../../lib/api/client';
 import { reduceMessages, type StreamedChatMessage } from '../build-chat/stream';
 import { createReplyReader } from '../voice-preferences/reply-reader';
 import { scopeTransport, type ScopeTransport } from './transport';
 
-export type ScopeTurn = { id: string; who: 'you' | 'builder'; text: string };
+export type ScopeTurn = {
+  id: string;
+  who: 'you' | 'builder';
+  text: string;
+  quickReply?: { jobId: string; command: ChatCommand };
+};
 export type ScopeStatus = 'connecting' | 'open' | 'agreed' | 'unavailable' | 'error' | 'reauthenticate';
 
 /**
@@ -208,25 +213,35 @@ export function useScopeSession(gameId: string, choices: ScopeChoices, transport
       });
   }, [addMessage, jobId, queued, status, transport]);
 
+  // Server-minted and agent-minted IDs do not share a chronological ordering.
+  const orderedMessages = useMemo(
+    () => [...messages].sort((first, second) => Date.parse(first.at) - Date.parse(second.at)),
+    [messages],
+  );
   const turns: ScopeTurn[] = [
-    ...messages.flatMap((message) =>
-      message.text && message.actor !== 'system'
-        ? [
-            {
-              id: message.id,
-              who: message.actor === 'creator' ? ('you' as const) : ('builder' as const),
-              text: message.text,
-            },
-          ]
-        : [],
-    ),
+    ...orderedMessages.flatMap<ScopeTurn>(({ id, actor, text, job_id: replyJobId, command }) => {
+      if (actor === 'system') return [];
+      // Single text choices can be answered in the interview. Media and multi-pick reviews need their review surface.
+      if (
+        actor === 'agent' &&
+        command &&
+        command.pick !== 'many' &&
+        command.options.length > 0 &&
+        command.options.every((option) => !option.media_id && !option.playable)
+      ) {
+        return [{ id, who: 'builder', text: command.question, quickReply: { jobId: replyJobId, command } }];
+      }
+      return text ? [{ id, who: actor === 'creator' ? 'you' : 'builder', text }] : [];
+    }),
     ...queued,
   ];
 
   // A new attempt is a new draft: the failed one was already closed. The creator's own words carry over and are sent to
   // the new draft, so a lost conversation never makes them say it all again.
   const tryAgain = useCallback(() => {
-    const said = messages.flatMap((message) => (message.actor === 'creator' && message.text ? [message.text] : []));
+    const said = orderedMessages.flatMap((message) =>
+      message.actor === 'creator' && message.text ? [message.text] : [],
+    );
     setSessionId(undefined);
     setJobId(undefined);
     setScope(undefined);
@@ -239,7 +254,7 @@ export function useScopeSession(gameId: string, choices: ScopeChoices, transport
     setStatus('connecting');
     setError('');
     setAttempt((current) => current + 1);
-  }, [messages]);
+  }, [orderedMessages]);
 
   return { sessionId, jobId, scope, turns, status, error, send, addMessage, retain, tryAgain };
 }

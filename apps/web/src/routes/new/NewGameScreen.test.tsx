@@ -42,38 +42,7 @@ const catalog = [
   },
 ];
 
-type CatalogPackFixture = {
-  id: string;
-  name: string;
-  thumbnailId: string | null;
-  aiGenerated: boolean;
-  cameras?: string[];
-  settings?: string[];
-};
 let catalogResponse: unknown[] = catalog;
-
-/** The catalog plus a 3D look whose cameras come from its packs, not a hardcoded set. */
-function withLowPoly(packs: CatalogPackFixture[], views = ['follow', 'fps']) {
-  catalogResponse = [
-    ...catalog,
-    {
-      ...catalog[0]!,
-      id: 'low-poly-3d',
-      label: 'Low poly',
-      dimension: '3d',
-      views,
-      sets: [],
-      packs: packs.map((pack) => ({ ...pack, tags: [] })),
-    },
-  ];
-}
-
-async function openLook(tab: string, look: string) {
-  renderScreen('/new?step=family');
-  fireEvent.click(await screen.findByRole('button', { name: tab }));
-  fireEvent.click(screen.getByRole('button', { name: `Select ${look}` }));
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-}
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -124,7 +93,7 @@ function renderScreen(entry = '/new?step=genre') {
 }
 
 function button(label: string): HTMLButtonElement {
-  return screen.getByText(label, { selector: 'button, button *' }).closest('button') as HTMLButtonElement;
+  return screen.getByRole<HTMLButtonElement>('button', { name: label });
 }
 
 describe('NewGameScreen', () => {
@@ -145,10 +114,10 @@ describe('NewGameScreen', () => {
     expect(container.querySelector('.new-game-head > .new-head-back')).toContainElement(
       screen.getByRole('button', { name: 'Back' }),
     );
-    expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-button');
-    expect(button('Skip')).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-orb');
+    expect(button('Next')).toHaveClass('ogm-glass-button', 'ogm-tone-info');
     expect(container.querySelector('.new-game-head > h1')).toHaveTextContent('Genre');
-    expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 10');
+    expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 11');
     expect(screen.queryByText(/Create your game|Game setup|Choose a template/)).toBeNull();
   });
 
@@ -181,7 +150,7 @@ describe('NewGameScreen', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Asset choices are unavailable.');
     expect(screen.getByRole('button', { name: 'Retry' })).toHaveClass('ogm-glass-button');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('button', { name: 'SmallScaleInt' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Open SmallScaleInt' })).toBeVisible();
   });
 
   it('shows the pick limit and rejects a fourth pick', async () => {
@@ -245,20 +214,17 @@ describe('NewGameScreen', () => {
     fireEvent.click(button('Next'));
     expect(screen.getByRole('heading', { name: 'World' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Camera' })).not.toBeInTheDocument();
-    expect(button('Fantasy')).toBeEnabled();
-    expect(button('Fantasy').querySelector('img')).toHaveAttribute('src', `/blobs/sha256/${'a'.repeat(64)}`);
-    expect(button('Sci-fi')).toBeDisabled();
-    expect(button('Western')).toBeDisabled();
-    fireEvent.click(button('Fantasy'));
+    fireEvent.click(button('Forest'));
+    expect(button('Forest')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(button('Next'));
     fireEvent.click(button('Solo'));
     fireEvent.click(button('Next'));
 
     expect(await screen.findByRole('heading', { name: 'Adjust' })).toBeVisible();
-    fireEvent.click(button('Skip'));
+    fireEvent.click(button('Next'));
     expect(await screen.findByRole('heading', { name: 'Start with' })).toBeVisible();
-    await waitFor(() => expect(button('Skip')).toBeEnabled());
-    fireEvent.click(button('Skip'));
+    await waitFor(() => expect(button('Next')).toBeEnabled());
+    fireEvent.click(button('Next'));
     expect(await screen.findByRole('heading', { name: 'Fonts' })).toBeVisible();
     fireEvent.click(button('Skip'));
     expect(await screen.findByRole('heading', { name: 'Sound' })).toBeVisible();
@@ -266,22 +232,45 @@ describe('NewGameScreen', () => {
     expect(await screen.findByRole('heading', { name: 'Talk it through' })).toBeVisible();
   });
 
-  it('offers worlds from the selected style without asking for a camera', async () => {
-    withLowPoly([
-      { id: 'keep', name: 'Keep', thumbnailId: null, aiGenerated: false, cameras: ['side'], settings: ['castle'] },
-      {
-        id: 'station',
-        name: 'Station',
-        thumbnailId: null,
-        aiGenerated: false,
-        cameras: ['isometric'],
-        settings: ['sci-fi'],
-      },
-    ]);
-    await openLook('Low poly', 'Low poly');
-    expect(screen.getByRole('heading', { name: 'World' })).toBeVisible();
-    expect(button('Fantasy')).toBeEnabled();
-    expect(button('Sci-fi')).toBeEnabled();
+  it('limits World to three answers and lets Players replace a choice', () => {
+    renderScreen('/new?step=world');
+    for (const name of ['Castle', 'Space', 'Ocean']) fireEvent.click(button(name));
+    expect(screen.getByRole('img', { name: '3 of 3 picked' })).toBeVisible();
+    expect(button('Forest')).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(button('Forest'));
+    expect(button('Forest')).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(button('Ocean'));
+    fireEvent.click(button('Forest'));
+    expect(button('Forest')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(button('Next'));
+
+    expect(screen.getByRole('img', { name: 'Step 5 of 11' })).toBeVisible();
+    fireEvent.click(button('Solo'));
+    fireEvent.click(button('Multiplayer'));
+    expect(button('Solo')).toHaveAttribute('aria-pressed', 'false');
+    expect(button('Multiplayer')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(button('Other'));
+    fireEvent.click(button('Type it'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your own players' }), { target: { value: 'Hot seat' } });
+    fireEvent.click(button('Add'));
+    expect(button('Multiplayer')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('“Hot seat”')).toBeVisible();
+  });
+
+  it('edits a saved custom World choice without counting it twice', () => {
+    renderScreen('/new?step=world');
+    fireEvent.click(button('Other'));
+    fireEvent.click(button('Type it'));
+    const field = () => screen.getByRole('textbox', { name: 'Your own world' });
+    fireEvent.change(field(), { target: { value: 'Cloud city' } });
+    fireEvent.click(button('Add'));
+
+    fireEvent.click(button('Edit'));
+    expect(field()).toHaveValue('Cloud city');
+    fireEvent.change(field(), { target: { value: 'Moon base' } });
+    fireEvent.click(button('Add'));
+    expect(screen.getByText('“Moon base”')).toBeVisible();
+    expect(screen.getByRole('img', { name: '1 of 3 picked' })).toBeVisible();
   });
 
   it('leads the Art step with tabletop styles once Tabletop is the genre', async () => {
@@ -305,7 +294,13 @@ describe('NewGameScreen', () => {
       vi.fn().mockImplementation((input: RequestInfo | URL) =>
         Promise.resolve(
           new Response(
-            JSON.stringify(String(input).endsWith('/audio-styles') ? { families: [] } : [...catalog, tabletop]),
+            JSON.stringify(
+              String(input).endsWith('/audio-styles')
+                ? { families: [] }
+                : String(input).includes('/usage?')
+                  ? { count: 0 }
+                  : [...catalog, tabletop],
+            ),
             {
               status: 200,
               headers: { 'content-type': 'application/json' },
@@ -397,7 +392,7 @@ describe('NewGameScreen', () => {
     );
     renderScreen('/new?step=talk');
 
-    await screen.findByRole('button', { name: 'Finish' });
+    await screen.findByRole('button', { name: 'Make the plan' });
     expect(calls.some((path) => path.endsWith('/api/v1/game-drafts'))).toBe(true);
     expect(calls.some((path) => path.includes('/api/v1/games'))).toBe(false);
   });
@@ -452,7 +447,7 @@ describe('NewGameScreen', () => {
     );
     const view = renderScreen('/new?step=talk');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Finish' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Make the plan' }));
     await waitFor(() => expect(calls.some((path) => path.endsWith('/api/v1/games'))).toBe(true));
     view.unmount();
 
@@ -518,7 +513,7 @@ describe('NewGameScreen', () => {
     renderScreen('/new?step=sound');
 
     expect(await screen.findByRole('heading', { name: 'Sound' })).toBeVisible();
-    expect(document.querySelector('.new-dots')).toHaveAttribute('aria-label', 'Step 9 of 10');
+    expect(document.querySelector('.new-dots')).toHaveAttribute('aria-label', 'Step 9 of 11');
     // Artists are the packs' vendors, A–Z; each pack shows how many of its songs match.
     const artists = (await screen.findAllByRole('heading', { level: 2 }, { timeout: 10_000 })).map(
       (node) => node.textContent,

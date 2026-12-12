@@ -224,10 +224,6 @@
   "apps/web/src/routes/new/StyleStep.tsx": {
     "own-button": 3
   },
-  "apps/web/src/routes/new/new.css": {
-    "backdrop-filter": 2,
-    "box-shadow": 1
-  },
   "apps/web/src/routes/new/sound-step.css": {
     "box-shadow": 2
   },

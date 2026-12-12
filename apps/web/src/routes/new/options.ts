@@ -10,12 +10,12 @@ export const STEP_ORDER = [
   'genre',
   'vibe',
   'family',
-  'sound',
   'world',
   'players',
   'adjust',
   'summary',
   'fonts',
+  'sound',
   'talk',
 ] as const;
 export type StepKey = (typeof STEP_ORDER)[number];
@@ -180,6 +180,9 @@ export function audioDirectionFrom(choices: NewGameChoices): AudioDirection | un
 export function choiceLabels(key: ChoiceKey, choice: StepChoice | undefined): string[] {
   if (!choice) return [];
   if (key === 'genre' || key === 'vibe' || key === 'world') return labelsFor(key, choice.picks);
+  if (key === 'players') {
+    return choice.picks.map((pick) => STATIC_STEPS.players.options.find(({ id }) => id === pick)?.label ?? pick);
+  }
   if (key === 'sound') {
     const labels = new Map<string, string>(AUDIO_STYLES.map(({ id, label }) => [id, label]));
     return choice.picks.map((pick) => labels.get(pick) ?? pick);

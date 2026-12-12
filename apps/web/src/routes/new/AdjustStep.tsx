@@ -1,12 +1,17 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { PACK_USE_TAGS } from '@ogm/contracts/browser';
 import {
   CatalogueChip,
   CatalogueIcon,
+  GlassAdjustPackRow,
   GlassAdjustTile,
   GlassButton,
   GlassDrillTally,
+  GlassPane,
+  GlassWantButtons,
+  LicenceBadge,
+  UsedInBadge,
   type LicenceKind,
 } from '../../components/glass';
 import { cataloguePacks, type Asset } from '../catalogue/api';
@@ -34,6 +39,18 @@ const kinds = [
   ['voice', 'Voices'],
   ['ui-kit', 'UI'],
 ] as const;
+
+const desktopQuery = '(min-width: 1024px) and (min-height: 541px)';
+function desktopSnapshot() {
+  return window.matchMedia?.(desktopQuery).matches ?? false;
+}
+function subscribeToDesktop(callback: () => void) {
+  const query = window.matchMedia?.(desktopQuery);
+  query?.addEventListener('change', callback);
+  return () => query?.removeEventListener('change', callback);
+}
+
+type AdjustAnswer = { label: string; value: string; onEdit(): void };
 
 export type AdjustView = {
   kind: string;
@@ -65,6 +82,9 @@ export function AdjustStep({
   view: controlledView,
   onViewChange,
   suggestedTags = [],
+  answers = [],
+  showTally = true,
+  showSetActions = true,
 }: {
   styles: StyleChoice[];
   selectedStyleId?: string;
@@ -81,8 +101,12 @@ export function AdjustStep({
   onViewChange?(view: AdjustView): void;
   /** Use tags the picked genres suggest (`suggestedTagsFor`): their filter starts on. */
   suggestedTags?: readonly string[];
+  answers?: readonly AdjustAnswer[];
+  showTally?: boolean;
+  showSetActions?: boolean;
 }) {
   const [localView, setLocalView] = useState(initialAdjustView);
+  const desktop = useSyncExternalStore(subscribeToDesktop, desktopSnapshot, () => false);
   const view = controlledView ?? localView;
   const updateView = (patch: Partial<AdjustView>) => (onViewChange ?? setLocalView)({ ...view, ...patch });
   const { kind, styleOnly, worldOnly, vibeOnly } = view;
@@ -111,7 +135,13 @@ export function AdjustStep({
         : [],
     ),
   );
-  const groupLicence = (ids: string[]): LicenceKind | undefined => {
+  const assetCounts = new Map(
+    (packData.data?.packs ?? []).flatMap(({ id, counts }) =>
+      counts ? [[id, Object.values(counts).reduce((total, count) => total + count, 0)] as const] : [],
+    ),
+  );
+  const vendors = new Map((packData.data?.packs ?? []).map(({ id, vendor }) => [id, vendor]));
+  const groupLicence = (ids: readonly string[]): LicenceKind | undefined => {
     const values = ids.map((id) => licences.get(id));
     return values.length && values.every((value) => value && value === values[0]) ? values[0] : undefined;
   };
@@ -128,135 +158,212 @@ export function AdjustStep({
       ),
     }))
     .filter((style) => style.packs.length > 0);
-  const currentSet = visibleStyles.find((style) => style.id === setId);
+  const currentSet = baseStyles.find((style) => style.id === setId);
+  const currentPacks = visibleStyles.find((style) => style.id === setId)?.packs ?? [];
+  const showAssets = Boolean(packId && currentSet);
   const count = countAdjustChoices(selection);
   const choose = (level: AdjustLevel, id: string, choice: AdjustChoice) =>
     onChange(toggleAdjustChoice(selection, level, id, choice));
+  const renderPack = (pack: (typeof currentPacks)[number]) => {
+    const assetCount = assetCounts.get(pack.id);
+    return (
+      <Group
+        key={pack.id}
+        title={pack.name}
+        image={pack.thumbnailUrl}
+        kind={kind}
+        packIds={[pack.id]}
+        detail={assetCount === undefined ? undefined : `${assetCount} ${assetCount === 1 ? 'asset' : 'assets'}`}
+        drillCount={assetCount === undefined ? undefined : { count: assetCount, unit: 'asset' }}
+        allowAiGenerated={allowAiGenerated}
+        licence={groupLicence([pack.id])}
+        choice={selection.pack[pack.id]}
+        row={desktop}
+        onOpen={() => onLocationChange({ setId, packId: pack.id })}
+        onChoice={(choice) => choose('pack', pack.id, choice)}
+      />
+    );
+  };
+  const sets = visibleStyles.map((style) => {
+    const packIds = (styles.find((item) => item.id === style.id)?.packs ?? style.packs).map((pack) => pack.id);
+    return (
+      <Group
+        key={style.id}
+        title={style.label}
+        image={style.packs.find((pack) => pack.thumbnailUrl)?.thumbnailUrl}
+        packIds={packIds}
+        detail={[...new Set(packIds.map((id) => vendors.get(id)).filter(Boolean))].join(', ')}
+        drillCount={{ count: packIds.length, unit: 'pack' }}
+        allowAiGenerated={allowAiGenerated}
+        licence={groupLicence(packIds)}
+        choice={selection.set[style.id]}
+        selected={style.id === setId}
+        onOpen={() => onLocationChange({ setId: style.id })}
+        onChoice={(choice) => choose('set', style.id, choice)}
+      />
+    );
+  });
+  const showAnswers = desktop && answers.length > 0 && !showAssets;
   return (
-    <section className="adjust-step" aria-label="Adjust assets">
-      {(selectedStyle || worlds.length > 0 || vibes.length > 0 || offeredTags.length > 0) && (
-        <div className="adjust-filters">
-          {selectedStyle && (
-            <CatalogueChip
-              aria-label={`Look: ${selectedStyle.label}`}
-              selected={styleOnly}
-              onClick={() => {
-                updateView({ styleOnly: !styleOnly });
-                onLocationChange({});
-              }}
-            >
-              {selectedStyle.label}
-            </CatalogueChip>
-          )}
-          {worlds.length > 0 && (
-            <CatalogueChip
-              aria-label={`World: ${worlds.join(', ')}`}
-              selected={worldOnly}
-              onClick={() => {
-                updateView({ worldOnly: !worldOnly });
-                onLocationChange({});
-              }}
-            >
-              {worlds.join(', ')}
-            </CatalogueChip>
-          )}
-          {vibes.length > 0 && (
-            <CatalogueChip
-              aria-label={`Vibe: ${vibes.join(', ')}`}
-              selected={vibeOnly}
-              onClick={() => {
-                updateView({ vibeOnly: !vibeOnly });
-                onLocationChange({});
-              }}
-            >
-              {vibes.join(', ')}
-            </CatalogueChip>
-          )}
-          {offeredTags.map(({ id, label }) => (
-            <CatalogueChip
-              key={id}
-              selected={activeTags.includes(id)}
-              onClick={() => {
-                updateView({
-                  tags: activeTags.includes(id) ? activeTags.filter((tag) => tag !== id) : [...activeTags, id],
-                });
-                onLocationChange({});
-              }}
-            >
-              {label}
-            </CatalogueChip>
-          ))}
+    <section
+      className="adjust-step"
+      aria-label="Adjust assets"
+      data-browse={showAssets ? 'assets' : currentSet ? 'packs' : 'sets'}
+    >
+      {currentSet && !showAssets && !desktop && showSetActions && (
+        <div className="adjust-set-choice">
+          <GlassWantButtons
+            label={currentSet.label}
+            value={selection.set[currentSet.id]}
+            onChange={(choice) => choose('set', currentSet.id, choice)}
+          />
         </div>
       )}
-      <div className="adjust-kinds" role="group" aria-label="Asset type">
-        {kinds.map(([value, label]) => (
-          <CatalogueChip
-            key={value}
-            selected={kind === value}
-            onClick={() => {
-              updateView({ kind: value });
-              onLocationChange({});
-            }}
-          >
-            <CatalogueIcon name={value} />
-            {label}
-          </CatalogueChip>
-        ))}
+      <div
+        className="adjust-layout"
+        data-answers={showAnswers}
+        data-detail={desktop && Boolean(currentSet) && !showAssets}
+      >
+        {showAnswers && (
+          <GlassPane className="adjust-answers" role="region" aria-label="Your answers">
+            {answers.map(({ label, value, onEdit }) => (
+              <GlassButton key={label} tone="ghost" embedded onClick={onEdit} className="adjust-answer">
+                <span className="adjust-answer-copy">
+                  <span>{label}</span>
+                  <strong>{value}</strong>
+                </span>
+                <CatalogueIcon name="chevronDown" size={14} />
+              </GlassButton>
+            ))}
+          </GlassPane>
+        )}
+        <div className="adjust-browser">
+          {(!currentSet || showAssets) &&
+            (selectedStyle || worlds.length > 0 || vibes.length > 0 || offeredTags.length > 0) && (
+              <div className="adjust-filters">
+                {selectedStyle && (
+                  <CatalogueChip
+                    aria-label={`Look: ${selectedStyle.label}`}
+                    selected={styleOnly}
+                    onClick={() => {
+                      updateView({ styleOnly: !styleOnly });
+                      onLocationChange({});
+                    }}
+                  >
+                    {selectedStyle.familyLabel ?? selectedStyle.label}
+                    {styleOnly && <CatalogueIcon name="chevronDown" size={12} />}
+                  </CatalogueChip>
+                )}
+                {worlds.length > 0 && (
+                  <CatalogueChip
+                    aria-label={`World: ${worlds.join(', ')}`}
+                    selected={worldOnly}
+                    onClick={() => {
+                      updateView({ worldOnly: !worldOnly });
+                      onLocationChange({});
+                    }}
+                  >
+                    {worlds.join(', ')}
+                    {worldOnly && <CatalogueIcon name="chevronDown" size={12} />}
+                  </CatalogueChip>
+                )}
+                {vibes.length > 0 && (
+                  <CatalogueChip
+                    aria-label={`Vibe: ${vibes.join(', ')}`}
+                    selected={vibeOnly}
+                    onClick={() => {
+                      updateView({ vibeOnly: !vibeOnly });
+                      onLocationChange({});
+                    }}
+                  >
+                    {vibes.join(', ')}
+                    {vibeOnly && <CatalogueIcon name="chevronDown" size={12} />}
+                  </CatalogueChip>
+                )}
+                {offeredTags.map(({ id, label }) => (
+                  <CatalogueChip
+                    key={id}
+                    selected={activeTags.includes(id)}
+                    onClick={() => {
+                      updateView({
+                        tags: activeTags.includes(id) ? activeTags.filter((tag) => tag !== id) : [...activeTags, id],
+                      });
+                      onLocationChange({});
+                    }}
+                  >
+                    {label}
+                  </CatalogueChip>
+                ))}
+              </div>
+            )}
+          <div className="adjust-kinds" role="group" aria-label="Asset type">
+            {kinds.map(([value, label]) => (
+              <CatalogueChip
+                key={value}
+                selected={kind === value}
+                onClick={() => {
+                  updateView({ kind: value });
+                  onLocationChange(currentSet ? { setId: currentSet.id } : {});
+                }}
+              >
+                <CatalogueIcon name={value} />
+                {label}
+              </CatalogueChip>
+            ))}
+          </div>
+          {matches.isPending ? (
+            <p>Loading assets…</p>
+          ) : matches.isError ? (
+            <p role="alert">
+              Assets are unavailable. <GlassButton onClick={() => void matches.refetch()}>Retry</GlassButton>
+            </p>
+          ) : packId && currentSet ? (
+            <AdjustAssetGrid
+              filters={{ kind, style: currentSet.familyId, pack: packId, allowAiGenerated }}
+              choices={selection.asset}
+              onChoice={(id, choice, asset) => {
+                onAssetProvenance?.(asset);
+                choose('asset', id, choice);
+              }}
+              onPreview={onPreview}
+            />
+          ) : currentSet && !desktop ? (
+            <div className="adjust-groups">
+              {currentPacks.length === 0 && <p>No packs are available.</p>}
+              {currentPacks.map(renderPack)}
+            </div>
+          ) : (
+            <div className="adjust-groups">
+              {visibleStyles.length === 0 && <p>No asset sets are available.</p>}
+              {sets}
+            </div>
+          )}
+        </div>
+        {desktop && currentSet && !showAssets && (
+          <GlassPane className="adjust-desktop-detail" role="region" aria-label={currentSet.label}>
+            <SetPreview
+              set={currentSet}
+              licence={groupLicence(currentSet.packs.map(({ id }) => id))}
+              allowAiGenerated={allowAiGenerated}
+            />
+            <div className="adjust-desktop-title">
+              <h2>{currentSet.label}</h2>
+              <GlassWantButtons
+                label={currentSet.label}
+                value={selection.set[currentSet.id]}
+                onChange={(choice) => choose('set', currentSet.id, choice)}
+              />
+            </div>
+            {matches.isSuccess && (
+              <div className="adjust-desktop-packs">
+                {currentPacks.length === 0 && <p>No packs are available.</p>}
+                {currentPacks.map(renderPack)}
+              </div>
+            )}
+          </GlassPane>
+        )}
       </div>
-      {matches.isPending ? (
-        <p>Loading assets…</p>
-      ) : matches.isError ? (
-        <p role="alert">
-          Assets are unavailable. <GlassButton onClick={() => void matches.refetch()}>Retry</GlassButton>
-        </p>
-      ) : packId && currentSet ? (
-        <AdjustAssetGrid
-          filters={{ kind, style: currentSet.familyId, pack: packId, allowAiGenerated }}
-          choices={selection.asset}
-          onChoice={(id, choice, asset) => {
-            onAssetProvenance?.(asset);
-            choose('asset', id, choice);
-          }}
-          onPreview={onPreview}
-        />
-      ) : currentSet ? (
-        <div className="adjust-groups">
-          {currentSet.packs.length === 0 && <p>No packs are available.</p>}
-          {currentSet.packs.map((pack) => (
-            <Group
-              key={pack.id}
-              title={pack.name}
-              image={pack.thumbnailUrl}
-              packIds={[pack.id]}
-              allowAiGenerated={allowAiGenerated}
-              licence={groupLicence([pack.id])}
-              choice={selection.pack[pack.id]}
-              onOpen={() => onLocationChange({ setId, packId: pack.id })}
-              onChoice={(choice) => choose('pack', pack.id, choice)}
-            />
-          ))}
-        </div>
-      ) : (
-        <div className="adjust-groups">
-          {visibleStyles.length === 0 && <p>No asset sets are available.</p>}
-          {visibleStyles.map((style) => (
-            <Group
-              key={style.id}
-              title={style.label}
-              image={style.packs.find((pack) => pack.thumbnailUrl)?.thumbnailUrl}
-              packIds={(styles.find((item) => item.id === style.id)?.packs ?? style.packs).map((pack) => pack.id)}
-              allowAiGenerated={allowAiGenerated}
-              licence={groupLicence(
-                (styles.find((item) => item.id === style.id)?.packs ?? style.packs).map((pack) => pack.id),
-              )}
-              choice={selection.set[style.id]}
-              onOpen={() => onLocationChange({ setId: style.id })}
-              onChoice={(choice) => choose('set', style.id, choice)}
-            />
-          ))}
-        </div>
-      )}
-      <GlassDrillTally appearance="new-game" wanted={count.want} unwanted={count.avoid} />
+      {showTally && <GlassDrillTally wanted={count.want} unwanted={count.avoid} />}
     </section>
   );
 }
@@ -270,6 +377,11 @@ function Group({
   packIds,
   allowAiGenerated,
   licence,
+  kind,
+  detail,
+  drillCount,
+  selected,
+  row,
 }: {
   title: string;
   image?: string | null;
@@ -279,7 +391,68 @@ function Group({
   packIds: string[];
   allowAiGenerated: boolean;
   licence?: LicenceKind;
+  kind?: string;
+  detail?: string;
+  drillCount: { count: number; unit: 'pack' | 'asset' } | undefined;
+  selected?: boolean;
+  row?: boolean;
 }) {
+  const usedInCount = useAdjustUsage(packIds, allowAiGenerated);
+  if (row) {
+    return (
+      <GlassAdjustPackRow
+        title={title}
+        image={image}
+        detail={detail}
+        usedInCount={usedInCount}
+        value={choice}
+        onOpen={onOpen}
+        onChange={onChoice}
+      />
+    );
+  }
+  return (
+    <GlassAdjustTile
+      title={title}
+      image={image}
+      licence={licence}
+      kind={kind}
+      pack={detail}
+      drillCount={drillCount}
+      selected={selected}
+      openLabel={`Open ${title}`}
+      usedInCount={usedInCount}
+      value={choice}
+      onOpen={onOpen}
+      onChange={onChoice}
+    />
+  );
+}
+
+function SetPreview({
+  set,
+  licence,
+  allowAiGenerated,
+}: {
+  set: StyleChoice;
+  licence?: LicenceKind;
+  allowAiGenerated: boolean;
+}) {
+  const usage = useAdjustUsage(
+    set.packs.map(({ id }) => id),
+    allowAiGenerated,
+  );
+  const image = set.packs.find((pack) => pack.thumbnailUrl)?.thumbnailUrl;
+  return (
+    <div className="adjust-desktop-stage">
+      {image && <img src={image} alt={set.label} />}
+      {licence && <LicenceBadge kind={licence} />}
+      {usage !== undefined && <UsedInBadge count={usage} />}
+    </div>
+  );
+}
+
+function useAdjustUsage(packIds: readonly string[], allowAiGenerated: boolean) {
   const usage = useQuery({
     queryKey: ['adjust-usage', [...packIds].sort(), allowAiGenerated],
     queryFn: ({ signal }) => fetchAdjustUsage(packIds, allowAiGenerated, signal),
@@ -287,16 +460,5 @@ function Group({
     retry: false,
     staleTime: 60_000,
   });
-  return (
-    <GlassAdjustTile
-      variant="group"
-      title={title}
-      image={image}
-      licence={licence}
-      usedInCount={usage.data}
-      value={choice}
-      onOpen={onOpen}
-      onChange={onChoice}
-    />
-  );
+  return usage.data;
 }

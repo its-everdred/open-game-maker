@@ -68,6 +68,7 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   expect(tile!.height).toBeGreaterThanOrEqual(64);
   await selectOption(page, adventure, 'genre', 'adventure');
   await activate(page, 'Next');
+  await expect(page.getByRole('heading', { name: 'Vibe' })).toBeVisible();
 
   await activate(page, 'Other');
   await activate(page, 'Type it');
@@ -116,8 +117,9 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await expect.poll(() => newGameState(page).then((state) => state?.picks.family?.picks)).toContain('smallscaleint');
   await activate(page, 'Next');
   await expect(page.getByRole('heading', { name: 'World' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Step 4 of 11' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Camera' })).toHaveCount(0);
-  await selectOption(page, page.getByRole('button', { name: 'Fantasy' }), 'world', 'fantasy');
+  await selectOption(page, page.getByRole('button', { name: 'Sky islands' }), 'world', 'sky');
   await activate(page, 'Next');
   await selectOption(page, page.getByRole('button', { name: 'Solo' }), 'players', 'single');
   await activate(page, 'Next');
@@ -133,14 +135,15 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await expect(page.getByRole('heading', { name: 'Sound' })).toBeVisible();
   await activate(page, 'Skip');
 
+  await expect(page.getByRole('img', { name: 'Step 11 of 11' })).toBeVisible();
   await expect(page.getByText('“Moonlit”')).toBeVisible();
   await expect(page.getByText('Three small islands will make a good first version.')).toBeVisible();
   expect(routes.scopeRequests[0]).toMatchObject({ choices: { family: 'smallscaleint', pov: 'isometric' } });
   expect(routes.gameCreations).toBe(0);
-  await page.getByRole('textbox', { name: 'Message the builder' }).fill('Keep the first version small.');
+  await page.getByRole('textbox', { name: 'Type or talk' }).fill('Keep the first version small.');
   await activate(page, 'Send');
   await expect(page.getByText('Keep the first version small.')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'Finish' })).toBeEnabled({ timeout: 5_000 });
+  await expect(page.getByRole('button', { name: 'Make the plan' })).toBeEnabled({ timeout: 5_000 });
 
   const testApi = await page.evaluate(() => {
     const api = window.__ogmHost?.get('new') as NewGameTestApi;
@@ -151,7 +154,7 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   expect(testApi.sessionId).toBeTruthy();
 
   expect(routes.gameCreations).toBe(0);
-  await activate(page, 'Finish');
+  await activate(page, 'Make the plan');
   await expect(page.getByRole('button', { name: 'Queue for the reset' })).toBeVisible();
   expect(routes.gameCreations).toBe(1);
   expect(routes.allowlistChanges).toEqual([{ method: 'POST', ids: ['e2e:smallscaleint-knight'] }]);
@@ -186,7 +189,7 @@ test('style detail fits its media and navigation into phone and desktop viewport
       await page.goto('/new?test&step=family', { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => window.__ogmHost?.get('new') !== undefined);
       if (index === 0) {
-        const familyIcons = page.locator('[data-style-family] .ogm-option-icon svg');
+        const familyIcons = page.locator('[data-style-family] .ogm-option-icon');
         await expect(familyIcons).toHaveCount(5);
         expect(
           await familyIcons.evaluateAll((icons) => icons.every((icon) => icon.getBoundingClientRect().width > 0)),
@@ -434,7 +437,7 @@ const aiStyleCatalog = [
 
 // Kevin approved the form on 2026-12-03 asking that its titles be centered: the title sits on the screen's centre line,
 // not in the space left beside Back, and a long title must not run into Back.
-test('form step titles and questions are centered on the screen', async ({ page }, testInfo) => {
+test('wizard headers follow the viewport layout and clear Back', async ({ page }, testInfo) => {
   test.setTimeout(600_000);
   test.skip(testInfo.project.name !== 'desktop', 'the test sets each viewport');
   await installAuthRoutes(page, { signedIn: true, github: 'kim' });
@@ -470,49 +473,26 @@ test('form step titles and questions are centered on the screen', async ({ page 
         return range.getBoundingClientRect().left;
       });
 
-      expect(Math.abs(titleBox!.x + titleBox!.width / 2 - viewport.width / 2), step).toBeLessThanOrEqual(1);
-      expect(textLeft, step).toBeGreaterThanOrEqual(backBox!.x + backBox!.width);
-      const question = page.locator('.new-ask:visible');
-      // The talk step asks nothing above its chat (Kevin 2026-12-10: one chat screen, no helper text);
-      // the Sound step's artboard (NgSoundA) has no question line either (core #1693).
-      if (['genre', 'vibe', 'family', 'view', 'world', 'players'].includes(step)) {
-        await expect(question).toHaveCount(1);
-        const box = await question.boundingBox();
-        expect(Math.abs(box!.x + box!.width / 2 - viewport.width / 2), step).toBeLessThanOrEqual(1);
-        await expect(question).toHaveCSS('text-align', 'center');
+      const sideHeader = (viewport.width === 844 || viewport.width >= 1024) && ['adjust', 'fonts'].includes(step);
+      if (!sideHeader) {
+        expect(Math.abs(titleBox!.x + titleBox!.width / 2 - viewport.width / 2), step).toBeLessThanOrEqual(1);
       }
-      if (viewport.width === 844) {
+      expect(textLeft, step).toBeGreaterThanOrEqual(backBox!.x + backBox!.width);
+      await expect(page.locator('.new-ask:visible')).toHaveCount(0);
+      if (viewport.width === 844 && !sideHeader) {
         await page.evaluate(() => {
           document.documentElement.style.setProperty('--safe-l', '48px');
           document.documentElement.style.setProperty('--safe-r', '16px');
         });
-        for (const element of [title, ...((await question.count()) ? [question] : [])]) {
-          const box = await element.boundingBox();
-          expect(
-            Math.abs(box!.x + box!.width / 2 - viewport.width / 2),
-            `${step}: asymmetric safe area`,
-          ).toBeLessThanOrEqual(1);
-        }
+        const box = await title.boundingBox();
+        expect(
+          Math.abs(box!.x + box!.width / 2 - viewport.width / 2),
+          `${step}: asymmetric safe area`,
+        ).toBeLessThanOrEqual(1);
         await page.evaluate(() => {
           document.documentElement.style.removeProperty('--safe-l');
           document.documentElement.style.removeProperty('--safe-r');
         });
-      }
-      if (viewport.width === 390 && (step === 'view' || step === 'world')) {
-        const controls = page.locator('.new-back, .new-dots, .new-option-grid, .new-game-foot');
-        const afterBoxes = await controls.evaluateAll((elements) =>
-          elements.map((element) => element.getBoundingClientRect().toJSON()),
-        );
-        await attachCdpScreenshot(page, testInfo, `${step}-after`);
-        const before = await page.addStyleTag({
-          content: '.new-game-head { grid-template-columns: 1fr auto 1fr } .new-game-head > h1 { transform: none }',
-        });
-        await attachCdpScreenshot(page, testInfo, `${step}-before`);
-        const beforeBoxes = await controls.evaluateAll((elements) =>
-          elements.map((element) => element.getBoundingClientRect().toJSON()),
-        );
-        expect(afterBoxes).toEqual(beforeBoxes);
-        await before.evaluate((element) => element.remove());
       }
     }
   }
@@ -556,7 +536,5 @@ function newGameState(page: Page): Promise<NewGameTestApi | undefined> {
 }
 
 async function activate(page: Page, name: string | RegExp) {
-  const button = page.getByRole('button', { name });
-  await expect(button).toBeVisible();
-  await button.evaluate((element: HTMLButtonElement) => element.click());
+  await page.getByRole('button', { name, exact: true }).click();
 }

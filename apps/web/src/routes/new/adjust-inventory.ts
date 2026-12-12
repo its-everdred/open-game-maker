@@ -1,4 +1,4 @@
-import { catalogueAsset } from '../catalogue/api';
+import { catalogueAsset, previewUrl } from '../catalogue/api';
 import { ApiError } from '../../lib/api/client';
 import { ATLAS_PACK, atlasGroupChoice, isAtlasAsset } from './adjust-atlas';
 import type { StyleChoice } from './catalog';
@@ -47,6 +47,7 @@ export async function loadAdjustInventory(
       setIds: [...(setIdsByPack.get(asset.pack.id) ?? [])],
       kind: asset.kind,
       title: asset.title,
+      thumbnail: previewUrl(asset),
       usedInCount: new Set(asset.usedIn.map((entry) => entry.game)).size,
     });
   };

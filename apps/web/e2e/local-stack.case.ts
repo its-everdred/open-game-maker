@@ -158,15 +158,15 @@ for (const viewport of [
         await tap('Next');
         await expect(page.getByRole('heading', { name: 'Camera' })).toHaveCount(0);
         await expect(page.getByRole('heading', { name: 'World' })).toBeVisible();
-        await tap('Fantasy');
+        await tap('Sky islands');
         await tap('Next');
         await tap('Solo');
         await tap('Next');
         await expect(page.getByRole('heading', { name: 'Adjust' })).toBeVisible();
-        await tap('Skip');
+        await tap('Next');
         await expect(page.getByRole('heading', { name: 'Start with' })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeEnabled({ timeout: 90_000 });
-        await tap('Skip');
+        await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled({ timeout: 90_000 });
+        await tap('Next');
         await expect(page.getByRole('heading', { name: 'Fonts' })).toBeVisible();
         await tap('Skip');
         await expect(page.getByRole('heading', { name: 'Sound' })).toBeVisible();
@@ -178,7 +178,7 @@ for (const viewport of [
           await route.continue();
         });
         await tap('Skip');
-        const message = page.getByRole('textbox', { name: 'Message the builder' });
+        const message = page.getByRole('textbox', { name: 'Type or talk' });
         await expect(message).toBeVisible({ timeout: 90_000 });
         await message.fill(scopeMessage);
         await expect(page.getByText('Connecting…', { exact: true })).toBeVisible();
@@ -195,11 +195,11 @@ for (const viewport of [
         expect(sent.status()).toBe(201);
         await expect(page.getByText(scopeMessage)).toBeVisible();
         await expect.poll(() => delivered).toContain(scopeMessage);
-        await expect(page.getByRole('button', { name: 'Finish', exact: true })).toBeEnabled({ timeout: 90_000 });
+        await expect(page.getByRole('button', { name: 'Make the plan', exact: true })).toBeEnabled({ timeout: 90_000 });
         const admission = page.waitForResponse(
           (response) => new URL(response.url()).pathname === '/api/v1/jobs' && response.request().method() === 'POST',
         );
-        await tap('Finish');
+        await tap('Make the plan');
         const admitted = await admission;
         expect(admitted.status()).toBe(202);
         const { jobId } = (await admitted.json()) as { jobId: string };
