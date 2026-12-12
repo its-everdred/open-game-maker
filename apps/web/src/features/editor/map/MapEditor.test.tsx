@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import type { ComponentProps } from 'react';
 import type { SceneDoc } from '@ogm/contracts/browser';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter, useSearchParams } from 'react-router';
 import { ApiError } from '../../../lib/api/client';
-import type { MapPointer } from './MapCanvas';
 
 const { getEditorScene, getEditorScenes, saveEditorScene } = vi.hoisted(() => ({
   getEditorScene: vi.fn(),
@@ -31,15 +30,12 @@ vi.mock('./MapCanvas', () => ({
     onPress,
     onRelease,
     onHover,
-  }: {
-    children?: ReactNode;
-    onPress(point: MapPointer): void;
-    onRelease(point: MapPointer): void;
-    onHover(point: MapPointer): void;
-  }) => (
+    inset,
+  }: ComponentProps<typeof import('./MapCanvas').MapCanvas>) => (
     <div
       className="map-canvas"
       data-testid="map-canvas"
+      data-right-inset={inset.right}
       onMouseMove={(event) => {
         const cell = { x: Math.floor(event.clientX / 2), y: 0 };
         onHover({ point: cell, cell });
@@ -119,6 +115,28 @@ it('builds the map maker chrome from the UI library', async () => {
   }
   fireEvent.click(screen.getByRole('button', { name: 'Floor' }));
   expect(screen.getByRole('button', { name: 'Floor' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('fits the map to the left of a side tray offset from the safe edge', async () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly measure: () => void) {}
+      observe(element: HTMLElement) {
+        if (!element.classList.contains('map-tray')) return;
+        Object.defineProperties(element, {
+          offsetLeft: { value: 324 },
+          offsetWidth: { value: 340 },
+          offsetHeight: { value: 360 },
+        });
+        Object.defineProperty(element.parentElement, 'offsetWidth', { value: 740 });
+        this.measure();
+      }
+      disconnect() {}
+    },
+  );
+  render(<MapEditor gameId="side-tray" scene="cellar" />);
+  await waitFor(() => expect(screen.getByTestId('map-canvas')).toHaveAttribute('data-right-inset', '416'));
 });
 
 it('uses the locked palette with catalogue metadata for search, sets and tags', async () => {

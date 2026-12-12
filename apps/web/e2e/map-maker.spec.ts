@@ -278,6 +278,9 @@ for (const viewport of [
     await expect(page.getByRole('button', { name: 'Save map' })).toHaveAttribute('data-unchanged', 'true', {
       timeout: 30_000,
     });
+    const panel = await page.getByRole('region', { name: 'Map', exact: true }).boundingBox();
+    const chat = await page.getByRole('button', { name: 'Chat', exact: true }).boundingBox();
+    expect(panel!.x + panel!.width).toBeLessThan(chat!.x);
     await still(page, `${viewport.name}-1-open`, testInfo);
 
     // Place: pick the chest from the tray and tap a cell.

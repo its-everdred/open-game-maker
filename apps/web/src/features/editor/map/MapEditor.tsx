@@ -146,7 +146,7 @@ function MapEditorReady({
       if (!surface) return;
       const beside = element.offsetWidth <= surface.offsetWidth / 2 && element.offsetHeight > 50;
       const bottom = beside ? 0 : element.offsetHeight;
-      const right = beside ? element.offsetWidth : 0;
+      const right = beside ? surface.offsetWidth - element.offsetLeft : 0;
       setTrayInset((current) => (current.bottom === bottom && current.right === right ? current : { bottom, right }));
     });
     observer.observe(element);

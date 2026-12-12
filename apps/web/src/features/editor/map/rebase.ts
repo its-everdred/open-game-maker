@@ -18,6 +18,7 @@ export function rebaseMapDraft(base: SceneDoc, draft: SceneDoc, head: SceneDoc):
     let edited = false;
     for (const cell of new Set([...Object.keys(before), ...Object.keys(after)])) {
       const value = after[cell];
+      if (value === before[cell]) continue;
       const encoded = canonical(value ?? null);
       if (encoded === canonical(before[cell] ?? null) || encoded === canonical(tiles[cell] ?? null)) continue;
       if (value === undefined) delete tiles[cell];

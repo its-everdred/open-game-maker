@@ -89,6 +89,11 @@
     --editor-picks-top: calc(var(--safe-t, 0px) + 66px);
   }
 
+  .dev-panel-host .ogm-glass-pane.ogm-editor-panel-visuals[data-expanded='true'] {
+    top: calc(var(--safe-t, 0px) + 70px);
+    height: auto;
+  }
+
   .dev-panel-fields {
     gap: 6px;
   }
