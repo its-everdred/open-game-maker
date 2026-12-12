@@ -284,7 +284,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-button',
         name: 'GlassButton',
         status: 'preferred',
-        rule: 'Use role colour and glow for a primary action. Other buttons use glass by default. A toggle takes pressed (on is solid).',
+        rule: 'Use role colour and glow for a primary action and glass for secondary actions. A toggle takes pressed (on is solid).',
         importLine: lib('GlassButton'),
         exports: ['GlassButton'],
         material: 'glass',
