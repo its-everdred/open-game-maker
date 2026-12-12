@@ -178,7 +178,7 @@ export function GameDetail({
             {tags.map((tag, index) => (
               <li key={`${tag.key}:${index}`} style={{ '--tag-color': tag.color } as CSSProperties}>
                 <Icon name={tag.key} />
-                {tag.label}
+                <span>{tag.label}</span>
               </li>
             ))}
           </ul>
@@ -192,7 +192,10 @@ export function GameDetail({
             onClick={onPlay}
             disabled={editLoading || game.canPlay === false}
           >
-            Play
+            <span className="games-action-label">Play</span>
+            <svg className="games-action-icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+              <path d="M8 5.5v13l11-6.5z" fill="currentColor" />
+            </svg>
           </GlassButton>
           {edit && (
             <GlassButton
@@ -205,7 +208,22 @@ export function GameDetail({
               disabled={editLoading}
               aria-busy={editLoading}
             >
-              Edit
+              <span className="games-action-label">Edit</span>
+              <svg
+                className="games-action-icon"
+                viewBox="0 0 24 24"
+                width="26"
+                height="26"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 20h4L19 9l-4-4L4 16z" />
+                <path d="M13.5 6.5l4 4" />
+              </svg>
             </GlassButton>
           )}
           {settings && (
