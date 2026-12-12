@@ -10,8 +10,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { issueSessionGrant } from '../src/artifacts/session-grants.js';
 import { inspectGrant } from '../src/artifacts/grants.js';
+import { createApp } from '../src/app/app.js';
 import { ensureMainBranch } from '../src/design/store.js';
-import { ids } from './budget/fixture.js';
+import { agentSceneRoutes } from '../src/internal/agent-scenes.js';
+import { ids, insertJob } from './budget/fixture.js';
 import { asUser, demoteToPlayer, makeApp } from './helpers.js';
 import { cave, checkout, cleanupSceneRoots, GROUND, json, setup } from './scenes-fixture.js';
 
@@ -541,6 +543,32 @@ describe('published scene pool', () => {
       ).json(),
     ).toEqual({ head: { rev: 1, doc: inheritedDoc } });
     expect((await app.request(`${forkEditor}/editor/scenes/goblin-cave`, { headers: owner })).status).toBe(200);
+
+    // The fork's CLI names the fork, even though the inherited document keeps its source identity.
+    insertJob(deps, { id: 'fork-agent-job', gameId: forkId, branchId: forkBranch.id });
+    deps.registry.ticketJobResolver = async (repo, ticket) =>
+      repo === 'instance/games' && ticket === '1301'
+        ? {
+            jobId: 'fork-agent-job',
+            gameId: forkId,
+            repo,
+            kind: 'feature',
+            game: { title: 'Fork', family: 'any', pov: 'iso', genre: 'adventure', multiplayer: false },
+          }
+        : null;
+    const internal = createApp(deps);
+    internal.route(
+      '/internal',
+      agentSceneRoutes({ identityForSecret: async () => ({ repo: 'instance/games', slug: 'fork-game' }) }),
+    );
+    const sceneUrl = 'http://127.0.0.1/internal/jobs/by-ticket/1301/scenes/goblin-cave';
+    const forkHeaders = { authorization: 'Bearer fork', 'x-ogm-scene-game': 'fork-game' };
+    expect(await (await internal.request(sceneUrl, { headers: forkHeaders })).json()).toMatchObject({
+      head: { rev: 1, doc: { game: 'source-game' } },
+    });
+    expect(
+      (await internal.request(sceneUrl, { headers: { ...forkHeaders, 'x-ogm-scene-game': 'source-game' } })).status,
+    ).toBe(403);
 
     // The fork can include that same saved scene in a later build of its own.
     const forkArtifact = join(deps.config.gamesRoot, forkId, 'fork-build');

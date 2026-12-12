@@ -181,6 +181,7 @@ async function readSceneIn(
   dir: string,
   id: string,
   game?: string | ReadonlySet<string>,
+  strictIO = false,
 ): Promise<SceneFiles | undefined> {
   if (!SceneIdSchema.safeParse(id).success) return undefined;
   try {
@@ -200,7 +201,9 @@ async function readSceneIn(
     const log = lines.map((line) => SceneRevisionSchema.parse(JSON.parse(line)));
     if (log.length !== rev || log.some((revision, index) => revision.rev !== index + 1)) return undefined;
     return { head: { rev, doc }, log };
-  } catch {
+  } catch (error) {
+    const failure = error as NodeJS.ErrnoException;
+    if (strictIO && typeof failure.code === 'string' && typeof failure.syscall === 'string') throw error;
     return undefined;
   }
 }
@@ -218,9 +221,15 @@ async function scenesDir(checkout: string, gamePath: string): Promise<string | u
 }
 
 /** A scene document committed in the game's checkout (`scenes/<scene>.scene.json` and its log), if `gm scene pull` would accept it. */
-export async function readSceneFiles(checkout: string, gamePath: string, id: string): Promise<SceneFiles | undefined> {
+export async function readSceneFiles(
+  checkout: string,
+  gamePath: string,
+  id: string,
+  strictIO = false,
+): Promise<SceneFiles | undefined> {
   const dir = await scenesDir(checkout, gamePath);
-  return dir ? readSceneIn(dir, id) : undefined;
+  if (!dir || (strictIO && !(await sceneFilesExist(checkout, gamePath, id)))) return undefined;
+  return readSceneIn(dir, id, undefined, strictIO);
 }
 
 /** Reserve even invalid or incomplete repository scenes; creating over one would hide its history. */
@@ -257,6 +266,7 @@ export async function listSceneDocs(
   game?: string | ReadonlySet<string>,
   exclude: ReadonlySet<string> = new Set(),
   withHash = false,
+  strictIO = false,
 ): Promise<SceneSummary[]> {
   const dir = await scenesDir(checkout, gamePath);
   if (!dir) return [];
@@ -265,7 +275,7 @@ export async function listSceneDocs(
     if (!name.endsWith('.scene.json')) continue;
     const id = name.slice(0, -'.scene.json'.length);
     if (exclude.has(id)) continue;
-    const files = await readSceneIn(dir, id, game);
+    const files = await readSceneIn(dir, id, game, strictIO);
     if (!files) continue;
     const summary = sceneSummary(id, files.log);
     scenes.push(withHash ? { ...summary, hash: sha256Canonical(files.head.doc) } : summary);

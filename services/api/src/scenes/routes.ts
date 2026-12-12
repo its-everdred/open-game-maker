@@ -77,7 +77,13 @@ async function runtimeScene(c: { get(key: 'deps'): ApiBindings['Variables']['dep
   const stored = readSceneHead(c.get('deps').db, game.id, scene);
   if (stored) return stored;
   const target = checkoutOf(c, game);
-  const files = target ? await readSceneFiles(target.checkout, target.path, scene).catch(() => undefined) : undefined;
+  if (!target) throw new HttpError(503, 'scene_source_unavailable');
+  let files: Awaited<ReturnType<typeof readSceneFiles>>;
+  try {
+    files = await readSceneFiles(target.checkout, target.path, scene, true);
+  } catch {
+    throw new HttpError(503, 'scene_source_unavailable');
+  }
   return files &&
     sceneGameSlugs(c.get('deps').db, game).has(files.head.doc.game) &&
     !seedRefusal(files, { game: files.head.doc.game, scene })
@@ -224,7 +230,14 @@ export default new Hono<ApiBindings>()
     if (!target) throw new HttpError(503, 'scene_source_unavailable');
     let files: Awaited<ReturnType<typeof listSceneDocs>>;
     try {
-      files = await listSceneDocs(target.checkout, target.path, sceneGameSlugs(c.get('deps').db, game), known, true);
+      files = await listSceneDocs(
+        target.checkout,
+        target.path,
+        sceneGameSlugs(c.get('deps').db, game),
+        known,
+        true,
+        true,
+      );
     } catch {
       throw new HttpError(503, 'scene_source_unavailable');
     }

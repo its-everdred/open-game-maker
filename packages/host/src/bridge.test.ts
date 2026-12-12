@@ -515,6 +515,26 @@ describe('HostBridge', () => {
     bridge.close();
   });
 
+  it.each(['success', 'mixed'] as const)('bounds repeated %s scene results during startup', (kind) => {
+    vi.useFakeTimers();
+    const onFatal = vi.fn();
+    let now = 0;
+    const { bridge } = harness(() => 'owner', { readyTimeoutMs: 10, onFatal, now: () => now });
+    for (let index = 0; index <= 14; index++) {
+      now = index * 10_000;
+      vi.advanceTimersByTime(8);
+      if (onFatal.mock.calls.length > 0) break;
+      bridge.send(
+        'scenes.result',
+        kind === 'mixed' && index % 2 === 0
+          ? { requestId: `scene-${index}`, ok: false }
+          : { requestId: `scene-${index}`, ok: true, kind: 'list', scenes: [] },
+      );
+    }
+    expect(onFatal).toHaveBeenCalledWith(expect.objectContaining({ code: 'ready-timeout' }));
+    bridge.close();
+  });
+
   it('lets a finite batch of unavailable scenes finish before startup fallback', () => {
     vi.useFakeTimers();
     const onFatal = vi.fn();
