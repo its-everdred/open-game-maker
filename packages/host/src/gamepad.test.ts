@@ -157,40 +157,75 @@ describe('GamepadPoller', () => {
   });
 
   it('accepts a fresh press before the first play poll after its release in edit mode', () => {
-    const withTrigger = (gamepad: Gamepad): Gamepad => {
+    const withControls = (gamepad: Gamepad, opposing = false): Gamepad => {
       const buttons = [...gamepad.buttons];
       buttons[6] = { pressed: false, touched: true, value: 0.4 };
+      buttons[12] = { pressed: true, touched: true, value: 1 };
+      if (opposing) buttons[13] = { pressed: true, touched: true, value: 1 };
       return { ...gamepad, buttons };
     };
-    let current = withTrigger(pad(0, [1], [0.8, 0, 0, 0]));
+    let current = withControls(pad(0, [1], [0.8, 0, 0, 0]));
     const frames = vi.fn();
     const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
-    const mapping = { move: 'leftStick', jump: 'a', throttle: 'lt' };
-    const actions = { move: 'stick', jump: 'button', throttle: 'axis' } as const;
+    const mapping = { move: 'leftStick', jump: 'a', throttle: 'lt', navigate: 'dpad' };
+    const actions = { move: 'stick', jump: 'button', throttle: 'axis', navigate: 'stick' } as const;
     poller.setMapping(mapping, actions);
     poller.onFrame(frames);
     poller.poll();
     poller.setMode('edit');
 
-    poller.setMapping({ move: 'leftStick', jump: 'a' }, { move: 'stick', jump: 'button' });
-    current = withTrigger(pad(0, [0], [0.8, 0, 0, 0]));
+    poller.setMapping(
+      { move: 'leftStick', jump: 'a', navigate: 'dpad' },
+      { move: 'stick', jump: 'button', navigate: 'stick' },
+    );
+    current = withControls(pad(0, [0], [0.8, 0, 0, 0]), true);
     poller.poll(20);
     poller.setMode('play');
     poller.setMapping(mapping, actions);
-    current = withTrigger(pad(0, [1], [0.8, 0, 0, 0]));
+    current = withControls(pad(0, [1], [0.8, 0, 0, 0]));
     poller.poll(30);
 
     expect(frames).toHaveBeenCalledTimes(3);
     expect(frames).toHaveBeenLastCalledWith(
-      expect.objectContaining({ actions: { move: { x: 0, y: 0 }, jump: true, throttle: 0 } }),
+      expect.objectContaining({ actions: { move: { x: 0, y: 0 }, jump: true, throttle: 0, navigate: { x: 0, y: 0 } } }),
     );
     current = pad(0, [1]);
     poller.poll(40);
-    current = withTrigger(pad(0, [1], [0.8, 0, 0, 0]));
+    current = withControls(pad(0, [1], [0.8, 0, 0, 0]));
     poller.poll(50);
     expect(frames).toHaveBeenLastCalledWith(
-      expect.objectContaining({ actions: { move: { x: 0.8, y: 0 }, jump: true, throttle: 0.4 } }),
+      expect.objectContaining({
+        actions: { move: { x: 0.8, y: 0 }, jump: true, throttle: 0.4, navigate: { x: 0, y: -1 } },
+      }),
     );
+  });
+
+  it('keeps opposing D-pad buttons blocked until both are released', () => {
+    const withDpad = (up: number, down: number): Gamepad => {
+      const buttons = Array<number>(14).fill(0);
+      buttons[0] = 1;
+      buttons[12] = up;
+      buttons[13] = down;
+      return pad(0, buttons);
+    };
+    let current = withDpad(1, 0);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
+    poller.setMapping({ navigate: 'dpad' }, { navigate: 'stick' });
+    poller.onFrame(frames);
+    poller.poll();
+    poller.setMode('edit');
+    current = withDpad(1, 1);
+    poller.setMode('play');
+    poller.poll(20);
+    current = withDpad(1, 0);
+    poller.poll(30);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { navigate: { x: 0, y: 0 } } }));
+    current = withDpad(0, 0);
+    poller.poll(40);
+    current = withDpad(1, 0);
+    poller.poll(50);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { navigate: { x: 0, y: -1 } } }));
   });
 
   it('waits for controls first pressed in edit mode to be released before play', () => {

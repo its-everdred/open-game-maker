@@ -115,20 +115,20 @@ export class GamepadPoller {
       const pads = Array.from(this.getGamepads());
       for (const pad of pads) {
         if (!pad?.connected || this.claims.has(pad.index)) continue;
-        const held = Object.entries(this.actions).some(([action, kind]) => {
+        const held = Object.keys(this.actions).some((action) => {
           const binding = this.mapping[action];
-          return binding && this.active(this.readBinding(pad, binding, kind));
+          return binding && this.bindingPhysicallyActive(pad, binding);
         });
         if (held || this.anyButtonPressed(pad)) this.claim(pad.index);
       }
       for (const [deviceIndex, playerIndex] of this.claims) {
         const pad = pads.find((item) => item?.connected && item.index === deviceIndex);
         if (!pad) continue;
-        this.releaseInactiveBindings(pad, playerIndex, true);
+        this.releaseInactiveBindings(pad, playerIndex);
         const blocked = this.blocked.get(playerIndex) ?? new Set<string>();
-        for (const [action, kind] of Object.entries(this.actions)) {
+        for (const action of Object.keys(this.actions)) {
           const binding = this.mapping[action];
-          if (binding && this.active(this.readBinding(pad, binding, kind))) blocked.add(binding);
+          if (binding && this.bindingPhysicallyActive(pad, binding)) blocked.add(binding);
         }
         if (blocked.size) this.blocked.set(playerIndex, blocked);
       }
@@ -226,19 +226,25 @@ export class GamepadPoller {
     return values;
   }
 
-  private releaseInactiveBindings(pad: Gamepad, playerIndex: number, includePhysical = false): void {
+  private releaseInactiveBindings(pad: Gamepad, playerIndex: number): void {
     const blocked = this.blocked.get(playerIndex);
     for (const binding of blocked ?? []) {
-      const kinds = Object.entries(this.actions).flatMap(([action, kind]) =>
-        this.mapping[action] === binding ? [kind] : [],
-      );
-      // Mappings can change again before the first play poll, so preserve any physically held control.
-      if (includePhysical || !kinds.length) {
-        kinds.push(binding === 'leftStick' || binding === 'rightStick' || binding === 'dpad' ? 'stick' : 'button');
-        if (includePhysical) kinds.push('axis');
-      }
-      if (!kinds.some((kind) => this.active(this.readBinding(pad, binding, kind)))) blocked!.delete(binding);
+      if (!this.bindingPhysicallyActive(pad, binding)) blocked!.delete(binding);
     }
+  }
+
+  private bindingPhysicallyActive(pad: Gamepad, binding: string): boolean {
+    if (binding === 'dpad') {
+      return [12, 13, 14, 15].some((index) => {
+        const button = pad.buttons[index];
+        return button !== undefined && (button.pressed || button.value !== 0);
+      });
+    }
+    if (binding === 'leftStick' || binding === 'rightStick') {
+      return this.active(this.readBinding(pad, binding, 'stick'));
+    }
+    const button = pad.buttons[BUTTONS[binding] ?? -1];
+    return button !== undefined && (button.pressed || button.value !== 0);
   }
 
   private active(value: ActionValue): boolean {
