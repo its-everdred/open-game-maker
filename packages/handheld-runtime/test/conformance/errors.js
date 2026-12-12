@@ -32,6 +32,14 @@
   await unavailable(() => document.createElement('div'), 'document.createElement');
   await unavailable(() => new Image(), 'Image');
   await unavailable(() => createImageBitmap(atlas), 'createImageBitmap');
+  await unavailable(() => new ImageData(1, 1), 'ImageData');
+  await unavailable(() => new Path2D(), 'Path2D');
+  await unavailable(() => new OffscreenCanvas(1, 1), 'OffscreenCanvas');
+  await unavailable(() => WebAssembly, 'WebAssembly');
+  await unavailable(() => performance.mark('test'), 'performance.mark');
+  if (typeof performance.now() !== 'number' || typeof performance.timeOrigin !== 'number') {
+    throw new Error('Expected the Mini clock and time origin');
+  }
   await unavailable(() => {
     ctx.fillStyle = 'red';
   }, 'CanvasRenderingContext2D.fillStyle');
@@ -46,6 +54,9 @@
     'mini subset: drawImage destination size requires nonzero integer multiples of the source size',
   );
   await rejects(() => ctx.fillText('a', 0, 0), TypeError, 'mini subset: fillText() needs a registered bitmap font');
+  for (let depth = 0; depth < 32; depth++) ctx.save();
+  await rejects(() => ctx.save(), RangeError, 'mini subset: save() depth 32 exceeded');
+  for (let depth = 0; depth < 32; depth++) ctx.restore();
   await rejects(
     () => ogm.loadImage('../atlas.png'),
     TypeError,
@@ -70,4 +81,10 @@
   ctx.fillStyle = '#fff';
   ctx.fillRect(157, 117, 6, 6);
   atlas.close();
+
+  requestAnimationFrame(() => {
+    const task = Promise.reject(new Error('Handled frame callback rejection'));
+    void task.catch(() => {});
+    return task;
+  });
 })();

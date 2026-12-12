@@ -3,6 +3,7 @@
 
 #include "canvas.h"
 #include "font.h"
+#include "subset_gen.h"
 
 typedef struct ogm_canvas_font {
   struct ogm_canvas_font *next;
@@ -14,7 +15,7 @@ typedef struct ogm_canvas_font {
 typedef struct {
   ogm_fb_t *fb;
   ogm_draw_state_t current;
-  ogm_draw_state_t stack[OGM_SAVE_DEPTH];
+  ogm_draw_state_t stack[OGM_MINI_MAX_SAVE_DEPTH];
   unsigned depth;
   ogm_canvas_font_t *fonts;
   ogm_canvas_font_t *default_font;

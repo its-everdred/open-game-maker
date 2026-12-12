@@ -74,6 +74,25 @@ describe('Mini Canvas2D', () => {
     expect(() => ctx.clearRect(0, 0, 1, 0.5)).toThrow(/clearRect.*integer/);
   });
 
+  it('rejects the 33rd save without changing either stack and reuses space after restoring', () => {
+    const { ctx, methods } = setup();
+    for (let depth = 0; depth < 31; depth++) ctx.save();
+    ctx.textAlign = 'left';
+    ctx.save();
+    ctx.textAlign = 'center';
+
+    expect(() => ctx.save()).toThrow(new RangeError('mini subset: save() depth 32 exceeded'));
+    expect(methods.save).toHaveBeenCalledTimes(32);
+    ctx.restore();
+    expect(ctx.textAlign).toBe('left');
+    ctx.save();
+    expect(methods.save).toHaveBeenCalledTimes(33);
+
+    for (let depth = 0; depth < 33; depth++) ctx.restore();
+    expect(ctx.textAlign).toBe('start');
+    expect(methods.restore).toHaveBeenCalledTimes(33);
+  });
+
   it('uses nearest-neighbor source-over drawing and accepts solid colors and alpha', () => {
     const { ctx, raw } = setup();
     expect(ctx.imageSmoothingEnabled).toBe(false);

@@ -118,6 +118,7 @@ async function drawInShim({ source, ticks, width, height }) {
   opaque.width = width;
   opaque.height = height;
   const output = opaque.getContext('2d', { alpha: false });
+  const taskMarker = document.createElement('details');
 
   let now = 0;
   let nextId = 1;
@@ -127,10 +128,6 @@ async function drawInShim({ source, ticks, width, height }) {
   const realSetTimeout = globalThis.setTimeout;
   const rejections = [];
   globalThis.addEventListener('unhandledrejection', (event) => rejections.push(event.reason));
-  const invoke = (callback, receiver, args) => {
-    const result = Reflect.apply(callback, receiver, args);
-    if (result instanceof Promise) result.catch((reason) => rejections.push(reason));
-  };
   const schedule = (callback, delay, args, repeat) => {
     const interval = Math.min(Math.max(Number(delay) || 0, repeat || firingTimers ? 1 : 0), 2147483647);
     const id = nextId++;
@@ -158,16 +155,22 @@ async function drawInShim({ source, ticks, width, height }) {
       if (!next || next.due > now) break;
       if (next.interval) next.due += next.interval;
       else timers.delete(next.id);
-      invoke(next.callback, globalThis, next.args);
+      Reflect.apply(next.callback, globalThis, next.args);
     }
     firingTimers = false;
     for (const id of [...frames.keys()]) {
       const callback = frames.get(id);
       frames.delete(id);
-      if (callback) invoke(callback, undefined, [now]);
+      if (callback) callback(now);
     }
-    if (globalThis.tick) invoke(globalThis.tick, globalThis, [tick]);
+    if (typeof globalThis.tick === 'function') globalThis.tick(tick);
     await new Promise((resolve) => realSetTimeout(resolve, 0));
+    // Toggle events share the DOM task source with unhandledrejection. By now
+    // the microtask checkpoint has queued rejection reports ahead of this marker.
+    await new Promise((resolve) => {
+      taskMarker.addEventListener('toggle', resolve, { once: true });
+      taskMarker.open = !taskMarker.open;
+    });
     if (rejections.length) {
       throw new AggregateError(rejections, rejections.map(String).join('\n'));
     }

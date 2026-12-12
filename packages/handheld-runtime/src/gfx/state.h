@@ -5,8 +5,6 @@
 
 #include "gfx.h"
 
-enum { OGM_SAVE_DEPTH = 32 };
-
 typedef enum { OGM_ALIGN_START, OGM_ALIGN_LEFT, OGM_ALIGN_CENTER,
                OGM_ALIGN_RIGHT } ogm_text_align_t;
 typedef enum { OGM_BASELINE_ALPHABETIC, OGM_BASELINE_TOP,

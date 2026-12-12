@@ -8,6 +8,7 @@
 #define OGM_MINI_BITMAP { "width", "height", "close" }
 #define OGM_MINI_SDK { "loadImage", "registerBitmapFont" }
 #define OGM_MINI_MAX_IMAGE_EDGE 512
+#define OGM_MINI_MAX_SAVE_DEPTH 32
 #define OGM_MINI_UNAVAILABLE_FMT "mini subset: %s is not available"
 
 #endif

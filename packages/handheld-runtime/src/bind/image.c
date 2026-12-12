@@ -231,33 +231,6 @@ static JSValue image_bytes(JSContext *ctx, JSValueConst this_val, int argc,
   return JS_NewInt64(ctx, (int64_t)rt->image_bytes);
 }
 
-static JSValue unavailable_image(JSContext *ctx, JSValueConst this_val,
-                                 int which) {
-  (void)this_val;
-  return JS_ThrowTypeError(ctx, OGM_MINI_UNAVAILABLE_FMT,
-                           which ? "createImageBitmap" : "Image");
-}
-
-static JSValue set_unavailable_image(JSContext *ctx, JSValueConst this_val,
-                                     JSValueConst value, int which) {
-  (void)value;
-  return unavailable_image(ctx, this_val, which);
-}
-
-static int block_image_globals(JSContext *ctx) {
-  static const JSCFunctionListEntry globals[] = {
-      JS_CGETSET_MAGIC_DEF("Image", unavailable_image, set_unavailable_image,
-                           0),
-      JS_CGETSET_MAGIC_DEF("createImageBitmap", unavailable_image,
-                           set_unavailable_image, 1),
-  };
-  JSValue global = JS_GetGlobalObject(ctx);
-  int status = JS_SetPropertyFunctionList(ctx, global, globals,
-                                          sizeof(globals) / sizeof(*globals));
-  JS_FreeValue(ctx, global);
-  return status;
-}
-
 int ogm_install_images(ogm_rt_t *rt) {
   JSContext *ctx = rt->ctx;
   const char *limit = getenv("OGM_IMAGE_KB");
@@ -300,5 +273,5 @@ int ogm_install_images(ogm_rt_t *rt) {
       ogm_set_js_prop(ctx, rt->api, "__imageBytes",
                       JS_NewCFunction(ctx, image_bytes, "__imageBytes", 0)) < 0)
     return -1;
-  return block_image_globals(ctx);
+  return 0;
 }
