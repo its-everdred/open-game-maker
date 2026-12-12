@@ -84,9 +84,9 @@ async function main(): Promise<number> {
         pending = true;
       }
     }
-    // A review can arrive during promotion or stay held after an inconclusive play. Recheck live state each sweep.
-    const { live } = inventory.candidates.length ? await host.inventory() : inventory;
-    host.retryHeldReview(live);
+    // Reviews can stay held after the release check or an inconclusive play. Recheck settled builds each sweep.
+    const { live, skipped } = inventory.candidates.length ? await host.inventory() : inventory;
+    await host.retryHeldReview([...live, ...(skipped ?? [])]);
     return pending ? 75 : 0;
   }
 
@@ -102,6 +102,7 @@ async function main(): Promise<number> {
         : inventory.rejected.some(matches)
           ? 'failed'
           : 'skipped',
+      ...(inventory.skipped?.some(matches) ? { skipReason: 'private' } : {}),
     });
     return 0;
   }

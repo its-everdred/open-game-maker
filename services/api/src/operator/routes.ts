@@ -144,6 +144,7 @@ function facts(deps: AppDeps, game: ReturnType<typeof gameFor>) {
       title: game.title,
       repo: { owner: game.githubOwner, name: game.githubRepo, path: game.githubPath },
       repoVisibility: game.repoVisibility,
+      visibility: game.visibility,
     },
     daemon: daemon
       ? {
@@ -462,6 +463,16 @@ const routes = new Hono<ApiBindings>()
       ...(round ? { roundId: round.id, round: round.round } : {}),
       ...(waiting ? { waiting } : {}),
     });
+  })
+  .post('/games/:ref/builds/:buildId/prototype-review/retry', async (c) => {
+    requireOperator(c);
+    const deps = c.get('deps');
+    const game = gameFor(deps, c.req.param('ref'));
+    const buildId = c.req.param('buildId');
+    const held = ReviewSubmission.safeParse(heldRound(deps.db, buildId));
+    if (!held.success || !phonePass(latestPlayCheck(deps.db, buildId))) return c.json({ retried: false });
+    const posted = await postPrototypeReview(deps, game, held.data);
+    return c.json(posted.body as object, posted.status);
   })
   .get('/games/:ref', (c) => {
     requireOperator(c);

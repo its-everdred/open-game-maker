@@ -101,7 +101,7 @@ function submission(buildId: string) {
 }
 
 describe('game review rounds wait for a passing phone play (#2150)', () => {
-  it('posts the private build review after the release check passes and publication is skipped', async () => {
+  it.each([false, true])('recovers a deferred private review with a stored phone pass: %s', async (storedPass) => {
     const { app, deps, buildId, publishResult } = await published({ gameReleaseCheck: true });
     expect(publishResult).toBe('pending');
     const game = `${operatorPrefix}/games/castle-game`;
@@ -109,18 +109,31 @@ describe('game review rounds wait for a passing phone play (#2150)', () => {
       app.request(`${game}/${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
     const held = await post('prototype-reviews', submission(buildId));
     expect(held.status).toBe(202);
-    const playWhilePending = await post(`builds/${buildId}/play-checks`, playCheck(buildId, 'pass'));
-    expect(await playWhilePending.json()).toMatchObject({
-      review: { state: 'waiting', reason: 'release check pending' },
-    });
+    if (storedPass) {
+      const playWhilePending = await post(`builds/${buildId}/play-checks`, playCheck(buildId, 'pass'));
+      expect(await playWhilePending.json()).toMatchObject({
+        review: { state: 'waiting', reason: 'release check pending' },
+      });
+    }
     expect(deps.db.select().from(schema.reviewRounds).all()).toHaveLength(0);
 
     const { headRev } = deps.db.select().from(schema.branches).get()!;
     const release = await post(`builds/${buildId}/release-check`, { result: 'passed', designRev: headRev });
     expect(await release.json()).toMatchObject({ publishResult: 'skipped' });
     expect(deps.db.select().from(schema.games).get()?.publishedReleaseId).toBeNull();
-    const play = await post(`builds/${buildId}/play-checks`, playCheck(buildId, 'pass'));
-    expect(await play.json()).toMatchObject({ review: { state: 'posted' } });
+    const inventory = await app.request(`${operatorPrefix}/release-checks`, { headers });
+    expect(await inventory.json()).toMatchObject({
+      live: [],
+      skipped: [{ buildId, reviewNeedsPlay: !storedPass, reviewNeedsPost: storedPass }],
+    });
+    if (storedPass) {
+      const retry = await post(`builds/${buildId}/prototype-review/retry`, {});
+      expect(retry.status).toBe(201);
+      expect(await retry.json()).toMatchObject({ state: 'posted' });
+    } else {
+      const play = await post(`builds/${buildId}/play-checks`, playCheck(buildId, 'pass'));
+      expect(await play.json()).toMatchObject({ review: { state: 'posted' } });
+    }
     expect(deps.db.select().from(schema.reviewRounds).all()).toHaveLength(1);
   });
 
@@ -142,7 +155,13 @@ describe('game review rounds wait for a passing phone play (#2150)', () => {
 
     const recorded = await post(`builds/${buildId}/play-checks`, playCheck(buildId, 'pass'));
     expect(recorded.status).toBe(503); // This fixture cannot check the hold on the submission's source ticket.
-    expect(await inventory()).toMatchObject({ live: [{ buildId, reviewNeedsPlay: false }] });
+    expect(await inventory()).toMatchObject({ live: [{ buildId, reviewNeedsPlay: false, reviewNeedsPost: true }] });
+
+    deps.db.update(schema.games).set({ githubOwner: 'studio', githubRepo: 'castle-game' }).run();
+    deps.registry.reviewHold = async () => false;
+    const retried = await post(`builds/${buildId}/prototype-review/retry`, {});
+    expect(retried.status).toBe(201);
+    expect(await inventory()).toMatchObject({ live: [{ buildId, reviewNeedsPlay: false, reviewNeedsPost: false }] });
   });
 
   it('holds a round with no gameplay check and posts it, naming build, device and path, once a phone play passes', async () => {

@@ -6,16 +6,22 @@ import { randomUUID } from 'node:crypto';
 
 export type ReleaseBuild = { gameId: string; slug: string | null; buildId: string; gitSha: string };
 type CandidateBuild = ReleaseBuild & { designRev: number };
-type LiveBuild = ReleaseBuild & { releaseId: string; reviewNeedsPlay: boolean };
+type ReviewBuild = ReleaseBuild & { reviewNeedsPlay?: boolean; reviewNeedsPost?: boolean };
+type LiveBuild = ReviewBuild & { releaseId: string };
 export type ReleaseInventory = {
   enabled: boolean;
   artifactReleaseGate: boolean;
   candidates: CandidateBuild[];
   live: LiveBuild[];
   rejected: ReleaseBuild[];
+  skipped?: ReviewBuild[];
 };
 type Failure = Pick<ReleaseBuild, 'gameId' | 'slug' | 'buildId'> & { releaseId?: string; designRev?: number };
-type Result = { publishResult: 'published' | 'skipped' | 'failed' | 'pending'; rolledBack?: boolean };
+type Result = {
+  publishResult: 'published' | 'skipped' | 'failed' | 'pending';
+  rolledBack?: boolean;
+  skipReason?: 'private';
+};
 type Backfill = {
   ready: boolean;
   games: {
@@ -97,12 +103,15 @@ export class ReleaseCheckHost {
 
   /** Save the failure before the API call so a crash or GitHub outage cannot drop the repair. */
   async failure(build: Failure): Promise<Result> {
-    const { gameId, buildId, releaseId } = build;
+    const { gameId, buildId, releaseId, designRev } = build;
     if (![gameId, buildId, ...(releaseId ? [releaseId] : [])].every(validId))
       throw new Error('invalid release check identifiers');
+    if (!releaseId && (designRev === undefined || !Number.isSafeInteger(designRev) || designRev < 0))
+      throw new Error('invalid candidate design revision');
     const dir = join(this.state, 'failures');
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const file = join(dir, `${gameId}.${buildId}.${releaseId || 'candidate'}.json`);
+    const checked = releaseId ? `live-${releaseId}` : `candidate-${designRev}`;
+    const file = join(dir, `${gameId}.${buildId}.${checked}.json`);
     const temporary = `${file}.${randomUUID()}.tmp`;
     writeFileSync(temporary, JSON.stringify(build), { mode: 0o600 });
     renameSync(temporary, file);
@@ -168,11 +177,13 @@ export class ReleaseCheckHost {
     return result.error || result.status === null ? 75 : result.status;
   }
 
-  retryHeldReview(live: LiveBuild[]): void {
+  async retryHeldReview(builds: ReviewBuild[]): Promise<void> {
     const dir = join(this.state, 'review-play');
-    const next = live
+    const next = builds
       .filter(
-        (build) => build.reviewNeedsPlay && [build.gameId, build.slug || build.gameId, build.buildId].every(validId),
+        (build) =>
+          (build.reviewNeedsPlay || build.reviewNeedsPost) &&
+          [build.gameId, build.slug || build.gameId, build.buildId].every(validId),
       )
       .map((build) => {
         const marker = join(dir, build.gameId);
@@ -182,13 +193,20 @@ export class ReleaseCheckHost {
     // The publish hook waits five minutes before retrying a host-inconclusive play.
     if (!next || Date.now() - next.lastAttempt < 300_000) return;
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const script = process.env.OGM_QA_GAME_PLAY || join(this.repo, 'ops/bin/ogm-qa-game-play');
     const { gameId, slug, buildId } = next.build;
-    spawnSync(script, ['--game', slug || gameId, '--build', buildId, '--repo', this.repo], {
-      timeout: 3_600_000,
-      stdio: ['ignore', 2, 2],
-    });
-    writeFileSync(next.marker, '', { mode: 0o600 });
+    try {
+      if (next.build.reviewNeedsPost) {
+        await this.request(`games/${gameId}/builds/${buildId}/prototype-review/retry`, {});
+      } else {
+        const script = process.env.OGM_QA_GAME_PLAY || join(this.repo, 'ops/bin/ogm-qa-game-play');
+        spawnSync(script, ['--game', slug || gameId, '--build', buildId, '--repo', this.repo], {
+          timeout: 3_600_000,
+          stdio: ['ignore', 2, 2],
+        });
+      }
+    } finally {
+      writeFileSync(next.marker, '', { mode: 0o600 });
+    }
   }
 
   async check(build: CandidateBuild): Promise<Result> {

@@ -12,6 +12,7 @@ import {
   expectsHostStick,
   firstTapPath,
   frameStddev,
+  hasTapPath,
   installPlayTrace,
   judgePlay,
   moveKey,
@@ -395,7 +396,9 @@ async function runViewport(
     tapPathDeclared: manifest
       ? typeof flags.mode === 'string'
         ? manifest.modes?.some((mode) => mode.id === flags.mode) === true
-        : startsInPlay(manifest)
+        : releaseCheck
+          ? hasTapPath(manifest)
+          : startsInPlay(manifest)
       : false,
     frameStddev: null,
     idleChange: null,
@@ -421,6 +424,10 @@ async function runViewport(
   }
   if (typeof flags.mode === 'string' && !manifest.modes?.some((mode) => mode.id === flags.mode)) {
     observation.stopped = `check/host problem: published build has no mode "${flags.mode}"`;
+    return report(observation, []);
+  }
+  if (releaseCheck && !observation.tapPathDeclared) {
+    observation.stopped = 'the candidate manifest names no play tap path';
     return report(observation, []);
   }
 

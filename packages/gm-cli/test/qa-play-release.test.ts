@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { openScopedPlay, playGrant, releasePlayDesign, type PlayPage } from '../src/qa-play-route.js';
+import {
+  openScopedPlay,
+  playGrant,
+  releasePlayDesign,
+  watchScopedPlayNetwork,
+  type PlayPage,
+} from '../src/qa-play-route.js';
 
 const token = 'a'.repeat(43);
 const games = 'https://games.example.test';
@@ -40,6 +46,26 @@ describe('scoped candidate play', () => {
     expect(playGrant(build, 'other', 'candidate')).toBeUndefined();
     expect(playGrant(build, 'game', 'live')).toBeUndefined();
     expect(playGrant(new URL('manifest.json', build), 'game', 'candidate')).toBeUndefined();
+  });
+
+  it('allows an absent cache plan without ignoring an authorization failure or a missing required asset', () => {
+    const listeners = new Map<string, (response: unknown) => void>();
+    const page = { on: (event: string, listener: (response: unknown) => void) => listeners.set(event, listener) };
+    const problem = vi.fn();
+    watchScopedPlayNetwork(page as unknown as PlayPage, new URL(opening).origin, build, problem);
+    const response = (path: string, missing: boolean) =>
+      listeners.get('response')!({
+        status: () => 404,
+        headers: () => (missing ? { 'x-ogm-artifact-status': 'missing' } : {}),
+        request: () => ({ url: () => new URL(path, build).href }),
+      });
+
+    response('assets/cache-plan.json', true);
+    expect(problem).not.toHaveBeenCalled();
+    response('assets/cache-plan.json', false);
+    expect(problem).toHaveBeenLastCalledWith('host', expect.stringContaining('HTTP 404'));
+    response('assets/startup.js', true);
+    expect(problem).toHaveBeenLastCalledWith('artifact', expect.stringContaining('missing file'));
   });
 
   it.each([

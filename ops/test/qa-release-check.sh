@@ -11,18 +11,30 @@ export OGM_ENV_DIR=$scratch/env OGM_QA_ROOT=$scratch/state OGM_QA_GAME_PLAY=$scr
 mkdir -p "$OGM_ENV_DIR" "$scratch/db"
 cat > "$scratch/mock.cjs" <<'JS'
 const http = require('node:http');
-const { appendFileSync, existsSync, writeFileSync } = require('node:fs');
+const { appendFileSync, existsSync, rmSync, writeFileSync } = require('node:fs');
 const state = process.env.STATE;
 const info = (buildId) => ({ gameId: 'g1', slug: 'example', buildId, gitSha: 'a'.repeat(40), designRev: 8 });
 let live = { ...info('good'), releaseId: 'r1' };
 let candidate = info('broken');
 let rejected = [];
+let olderFailureAttempts = 0;
+let finishOlderRetry;
+const newerFailureArrived = new Promise((resolve) => { finishOlderRetry = resolve; });
 const server = http.createServer(async (req, res) => {
   if (req.headers['x-ogm-internal'] !== 'test-operator') { res.writeHead(401).end(); return; }
   const send = (body) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   if (req.url === '/internal/operator/release-checks') {
     send({ enabled: true, artifactReleaseGate: true, candidates: candidate ? [candidate] : [],
-      live: [{ ...live, reviewNeedsPlay: existsSync(state + '/review-waiting') }], rejected });
+      live: [{ ...live, reviewNeedsPlay: existsSync(state + '/review-waiting') }], rejected,
+      skipped: existsSync(state + '/private-review-waiting') ? [{ ...info('private'), gameId: 'g2', slug: 'private-game',
+        reviewNeedsPlay: !existsSync(state + '/private-review-played'), reviewNeedsPost: existsSync(state + '/private-review-played') }] : [] });
+    return;
+  }
+  if (req.method === 'POST' && req.url === '/internal/operator/games/g2/builds/private/prototype-review/retry') {
+    appendFileSync(state + '/review-retry-attempts', 'private\n');
+    if (existsSync(state + '/review-tracker-down')) { res.writeHead(503).end(); return; }
+    rmSync(state + '/private-review-waiting');
+    send({ state: 'posted' });
     return;
   }
   if (req.url === '/internal/operator/release-checks/backfill') {
@@ -35,6 +47,17 @@ const server = http.createServer(async (req, res) => {
   let content = '';
   for await (const chunk of req) content += chunk;
   const { result, releaseId, designRev } = JSON.parse(content);
+  if (build === 'spool' && result === 'failed') {
+    if (designRev === 8) {
+      if (++olderFailureAttempts === 1) { res.writeHead(503).end(); return; }
+      await newerFailureArrived;
+      send({ publishResult: 'skipped', buildId: build });
+    } else {
+      send({ publishResult: 'failed', buildId: build });
+      finishOlderRetry();
+    }
+    return;
+  }
   if (!releaseId && designRev !== 8) { res.writeHead(409).end(); return; }
   appendFileSync(state + '/verdicts', [build, result, releaseId].filter(Boolean).join(' ') + '\n');
   if (result === 'failed') {
@@ -60,6 +83,11 @@ if [[ $* == --game\ example\ --build\ fixed\ --repo\ * ]]; then
   printf '%s\n' "$4" >> "$STATE/review-plays"
   [[ -f $STATE/review-play-available ]] || exit 75
   rm "$STATE/review-waiting"
+  exit 0
+fi
+if [[ $* == --game\ private-game\ --build\ private\ --repo\ * ]]; then
+  printf '%s\n' "$4" >> "$STATE/review-plays"
+  touch "$STATE/private-review-played"
   exit 0
 fi
 [[ $* == --release-check\ --game\ example\ --build\ *\ --release-rev\ 8\ --repo\ * ]] || exit 64
@@ -111,6 +139,23 @@ check --sweep
 check --sweep
 assert_eq $'fixed\nfixed' "$(cat "$scratch/review-plays")" 'the sweep retries until the review has recorded evidence'
 
+touch "$scratch/private-review-waiting"
+check --sweep
+assert_eq $'fixed\nfixed\nprivate' "$(cat "$scratch/review-plays")" 'an intentionally skipped private build gets its missing phone play'
+touch -d '6 minutes ago' "$OGM_QA_ROOT/release-checks/review-play/g2"
+touch "$scratch/review-tracker-down"
+rc=0
+check --sweep || rc=$?
+assert_eq 75 "$rc" 'a review post that could not reach the tracker remains retryable'
+rm "$scratch/review-tracker-down"
+check --sweep
+assert_eq private "$(cat "$scratch/review-retry-attempts")" 'a failed review post has a cooldown'
+touch -d '6 minutes ago' "$OGM_QA_ROOT/release-checks/review-play/g2"
+check --sweep
+check --sweep
+assert_eq $'private\nprivate' "$(cat "$scratch/review-retry-attempts")" 'stored proof retries the held review without another play'
+assert_eq $'fixed\nfixed\nprivate' "$(cat "$scratch/review-plays")" 'posting existing phone evidence performs no new play'
+
 python3 - "$scratch/db/ogm.sqlite3" <<'PY'
 import sqlite3, sys
 db = sqlite3.connect(sys.argv[1])
@@ -124,19 +169,23 @@ insert into builds values ('fixed','g1');
 """)
 PY
 cat > "$scratch/health.cjs" <<'JS'
-const { writeFileSync } = require('node:fs');
+const { existsSync, writeFileSync } = require('node:fs');
 const arg = (flag) => process.argv[process.argv.indexOf(flag) + 1];
 const role = arg('--role');
+const playerIphone = role === 'player' && arg('--device') === 'iphone';
+const firstAttempt = process.env.STATE + '/first-confirmation-attempt';
+const retryTransportFailure = !!(playerIphone && process.env.RETRY_TRANSPORT_FAILED && existsSync(firstAttempt));
+if (playerIphone && process.env.RETRY_TRANSPORT_FAILED) writeFileSync(firstAttempt, '');
 let failures = [];
 if (role !== 'player') failures = ['missing ' + role + ' session'];
-else if (arg('--device') === 'iphone') failures = [process.env.HEALTH_FAILURE];
+else if (playerIphone) failures = [retryTransportFailure ? 'HTTP 503 https://games.example/' : process.env.HEALTH_FAILURE];
 writeFileSync(arg('--out') + '/health-check.json', JSON.stringify({
   gameId: 'g1', buildId: 'fixed', actualRole: role, role, device: arg('--device'),
   observedBuild: process.env.OBSERVED_BUILD || 'fixed', observedBuildMatches: !process.env.OBSERVED_BUILD,
   observedReleaseIds: [process.env.OBSERVED_RELEASE || 'r2'],
-  missingBuildFiles: role === 'player' && arg('--device') === 'iphone' && process.env.VERIFIED_MISSING ? ['index.html'] : [],
+  missingBuildFiles: playerIphone && process.env.VERIFIED_MISSING && !retryTransportFailure ? ['index.html'] : [],
   buildDocumentLoaded: !process.env.OBSERVED_BUILD && !process.env.VERIFIED_MISSING,
-  releaseTransportFailed: process.env.TRANSPORT_FAILED === '1',
+  releaseTransportFailed: process.env.TRANSPORT_FAILED === '1' || retryTransportFailure,
   sessionUserHash: 'a'.repeat(64), failures,
 }));
 process.exitCode = failures.length ? 1 : 0;
@@ -171,9 +220,33 @@ HEALTH_FAILURE='game asset HTTP 404: https://games.example/d/g1/fixed/redacted/m
 assert_eq 1 "$rc" 'ambiguous asset response still alerts'
 assert_eq fixed "$(live)" 'an ambiguous 404 cannot roll back a release'
 rc=0
+HEALTH_FAILURE='game asset HTTP 404: https://games.example/d/g1/fixed/redacted/index.html' VERIFIED_MISSING=1 RETRY_TRANSPORT_FAILED=1 health > "$scratch/health-log" || rc=$?
+assert_eq 75 "$rc" 'a transport failure during confirmation keeps the rollback request queued'
+assert_eq fixed "$(live)" 'an inconclusive confirmation keeps the live release'
+rc=0
 HEALTH_FAILURE='game asset HTTP 404: https://games.example/d/g1/fixed/redacted/index.html' VERIFIED_MISSING=1 health > "$scratch/health-log" || rc=$?
 assert_eq 1 "$rc" 'confirmed regression still reports health failure'
 assert_eq good "$(live)" 'confirmed live regression restored the good build'
 assert_grep 'fixed failed r2' "$scratch/verdicts"
 assert_eq $'broken candidate\nfixed live' "$(cat "$scratch/repair-delivered")" 'one report per confirmed failed build'
+
+touch "$scratch/tracker-down"
+OGM_QA_ROOT=$scratch/spool-state node --input-type=module - "$repo" <<'JS'
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const repo = process.argv[2];
+const { ReleaseCheckHost, readApiEnv } = await import(pathToFileURL(join(repo, 'ops/bin/release-check-host.ts')));
+const host = new ReleaseCheckHost(repo, readApiEnv());
+const build = { gameId: 'g1', slug: 'example', buildId: 'spool' };
+await assert.rejects(host.failure({ ...build, designRev: 8 }), /HTTP 503/);
+const retry = host.retryFailures();
+await assert.rejects(host.failure({ ...build, designRev: 9 }), /repair ticket delivery pending/);
+assert.equal(await retry, true);
+const dir = join(host.state, 'failures');
+const retained = readdirSync(dir).map((entry) => JSON.parse(readFileSync(join(dir, entry), 'utf8')));
+assert.deepEqual(retained, [{ ...build, designRev: 9 }]);
+JS
 echo 'qa-release-check: ok'

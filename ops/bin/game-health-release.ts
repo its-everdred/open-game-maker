@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-/** Suite and shell errors remain alerts. Rollback needs evidence attributable to this release's bytes. */
+/** Undefined means the check could not verify this release. An empty array carries no confirmed game failures. */
 export function playerReleaseFailures(
   reportPath: string,
   gameId: string,
@@ -48,7 +48,7 @@ export function playerReleaseFailures(
       /^(?:HTTP |game asset HTTP (?!404:)|health check exceeded)/u.test(String(failure)),
     )
   )
-    return [];
+    return undefined;
   const confirmed = new Set<string>();
   if (Array.isArray(report.missingBuildFiles)) {
     for (const file of report.missingBuildFiles) {

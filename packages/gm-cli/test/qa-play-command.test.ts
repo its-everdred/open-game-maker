@@ -214,6 +214,38 @@ describe('qa play-check published build', () => {
       rmSync(root, { recursive: true, force: true });
     }
   }, 10_000);
+  it('rejects a release candidate whose manifest never declares how to enter play', async () => {
+    const root = tempDir();
+    try {
+      writeFileSync(
+        join(root, 'api.env'),
+        'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\nOGM_INTERNAL_TOKEN=fixture\nOGM_API_PORT=1234\n',
+      );
+      writeFileSync(join(root, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=value\n');
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (request: URL | string) => {
+          const url = new URL(request);
+          if (url.pathname.endsWith('/access'))
+            return Response.json({ url: `https://games.example.test/d/game/build/${'a'.repeat(43)}/` });
+          if (url.pathname.endsWith('/release-design')) return Response.json({ designRev: 17, doc: {} });
+          return Response.json({ title: 'No tap path' });
+        }),
+      );
+      acquireSlot.mockClear().mockRejectedValue(new Error('no capture slot'));
+      const result = await gm(
+        ['qa', 'play-check', 'game', 'build', '--release-check', '--release-rev', '17', '--out', 'out', '--json'],
+        { cwd: root, env: { OGM_ENV_DIR: root } },
+      );
+      expect(result.code).toBe(1);
+      expect(JSON.parse(result.out[0]!).failures).toEqual(
+        expect.arrayContaining([expect.stringContaining('candidate manifest names no play tap path')]),
+      );
+      expect(acquireSlot).not.toHaveBeenCalled();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
   it('retains a missing session diagnosis in the combined report', async () => {
     const root = tempDir();
     try {

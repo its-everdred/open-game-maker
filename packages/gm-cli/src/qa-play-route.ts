@@ -7,6 +7,9 @@ export type PlayPage = Awaited<
 type PlayResponse = Awaited<ReturnType<PlayPage['waitForResponse']>>;
 type PlayRequest = ReturnType<PlayResponse['request']>;
 
+// The SDK accepts a 404 for its cache plan and loads without it.
+export const OPTIONAL_BUILD_CACHE_PLAN = 'assets/cache-plan.json';
+
 /** Only accept a scoped grant for the exact build under test. */
 export function playGrant(build: URL, gameId: string, buildId: string): string | undefined {
   const prefix = `/d/${encodeURIComponent(gameId)}/${encodeURIComponent(buildId)}/`;
@@ -113,8 +116,10 @@ export function watchScopedPlayNetwork(
     const status = item.status();
     // A denied scoped grant can also look like a missing file. Its 404 is ambiguous.
     if (![401, 403, 404, 408, 425, 429].includes(status) && status < 500) return;
-    const from = source(item.request());
+    const request = item.request();
+    const from = source(request);
     if (status === 404 && from === 'the scoped game' && item.headers()['x-ogm-artifact-status'] === 'missing') {
+      if (new URL(request.url()).pathname === `${build.pathname}${OPTIONAL_BUILD_CACHE_PLAN}`) return;
       onProblem('artifact', 'an authorized request found a missing file in the scoped build (HTTP 404)');
     } else if (from) onProblem('host', `check/host problem: ${from} returned HTTP ${status} during candidate play`);
   };

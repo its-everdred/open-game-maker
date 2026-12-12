@@ -2,13 +2,28 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { createPublishJob } from '../../src/operator/publish.js';
-import { recordReleaseCheck } from '../../src/releases/release-check-store.js';
+import { recordReleaseCheck, releaseFailed } from '../../src/releases/release-check-store.js';
 import { setReleaseRuntime } from '../../src/releases/routes.js';
 import { asUser, INTERNAL_TOKEN, makeApp } from '../helpers.js';
 import { ids, insertBuild, now, publish, setup, sha } from '../release-fixtures.js';
+
+const storageFault = vi.hoisted(() => ({ path: '' }));
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs/promises')>();
+  return {
+    ...fs,
+    realpath: new Proxy(fs.realpath, {
+      apply(target, receiver, args) {
+        if (args[0] === storageFault.path)
+          return Promise.reject(Object.assign(new Error('fixture storage temporarily unavailable'), { code: 'EIO' }));
+        return Reflect.apply(target, receiver, args);
+      },
+    }),
+  };
+});
 
 const operatorHeaders = { 'x-ogm-internal': INTERNAL_TOKEN, 'content-type': 'application/json' };
 const creatorHeaders = { ...asUser(ids.user), 'content-type': 'application/json' };
@@ -139,6 +154,41 @@ it('keeps source intact if a delayed health failure rules out the in-flight roll
   expect(operations.map(({ kind }) => kind)).toEqual(['release', 'release']);
 });
 
+it('restores a usable predecessor when a newer release tag still serves the failed snapshot', async () => {
+  const { deps, source } = setup();
+  insertBuild(deps, source);
+  const { app } = await makeApp(deps);
+  const first = await publish(app);
+  expect(first.status).toBe(201);
+  const { id: firstReleaseId } = (await first.json()) as { id: string };
+  deps.config.artifactReleaseGate = true;
+  deps.config.gameReleaseCheck = true;
+  queueCandidate({ deps, source });
+
+  const report = (body: object) =>
+    app.request(releaseCheckPath(ids.build2), {
+      method: 'POST',
+      headers: operatorHeaders,
+      body: JSON.stringify(body),
+    });
+  const passed = await report({ result: 'passed', designRev: 0 });
+  const observed = (await passed.json()) as { publishResult?: string; releaseId?: string };
+  expect(observed).toMatchObject({ publishResult: 'published', releaseId: expect.any(String) });
+  const retagged = await publish(app, ids.build2);
+  expect(retagged.status).toBe(201);
+  const { id: retaggedId } = (await retagged.json()) as { id: string };
+  expect(retaggedId).not.toBe(observed.releaseId);
+
+  const failing = await report({ result: 'failed', releaseId: observed.releaseId });
+  expect(await failing.json()).toMatchObject({
+    publishResult: 'failed',
+    rolledBack: true,
+    releaseId: firstReleaseId,
+  });
+  expect(deps.db.select().from(schema.games).get()?.publishedReleaseId).toBe(firstReleaseId);
+  expect(releaseFailed(deps, retaggedId)).toBe(true);
+});
+
 it('automatically promotes a repaired private build after the only release was withdrawn', async () => {
   const { deps, source } = setup();
   insertBuild(deps, source);
@@ -168,6 +218,47 @@ it('automatically promotes a repaired private build after the only release was w
   const outcome = await repair.json();
   expect(outcome).toMatchObject({ publishResult: 'published', buildId: ids.build2 });
   expect(game()).toMatchObject({ visibility: 'private', publishedReleaseId: outcome.releaseId });
+});
+
+it('retries recovery when checking the last good artifact encounters a storage error', async () => {
+  const { deps, source } = setup();
+  insertBuild(deps, source);
+  insertBuild(deps, source, { id: ids.build2 });
+  const { app } = await makeApp(deps);
+  const first = await publish(app);
+  expect(first.status).toBe(201);
+  const { id: firstReleaseId } = (await first.json()) as { id: string };
+  const second = await publish(app, ids.build2);
+  expect(second.status).toBe(201);
+  const { id: secondReleaseId } = (await second.json()) as { id: string };
+  deps.config.artifactReleaseGate = true;
+  deps.config.gameReleaseCheck = true;
+
+  const verdict = () =>
+    app.request(releaseCheckPath(ids.build2), {
+      method: 'POST',
+      headers: operatorHeaders,
+      body: JSON.stringify({ result: 'failed', releaseId: secondReleaseId }),
+    });
+  const pointer = () => deps.db.select().from(schema.games).get()?.publishedReleaseId;
+  storageFault.path = join(deps.config.gamesRoot, ids.game, ids.build);
+  const temporarilyUnavailable = await Promise.resolve(verdict()).finally(() => {
+    storageFault.path = '';
+  });
+  expect(temporarilyUnavailable.status).toBe(502);
+  expect(await temporarilyUnavailable.json()).toEqual({ error: 'artifact_unavailable' });
+  expect(pointer()).toBe(secondReleaseId);
+  expect(releaseFailed(deps, secondReleaseId)).toBe(false);
+
+  const recovered = await verdict();
+  expect(recovered.status).toBe(200);
+  expect(await recovered.json()).toMatchObject({
+    publishResult: 'failed',
+    rolledBack: true,
+    releaseId: firstReleaseId,
+  });
+  expect(pointer()).toBe(firstReleaseId);
+  expect(releaseFailed(deps, secondReleaseId)).toBe(true);
 });
 
 it.each(['cancelled', 'failed'] as const)('does not promote a staged build from a %s job', async (state) => {

@@ -39,6 +39,7 @@ let dropUploads = 0;
 let breakUploads = 0;
 // Release-gate refusals the recovery read returns for a failed publish.
 let failedReasons: string[] = [];
+let releaseOutcome: { publishResult: string; skipReason?: string } = { publishResult: 'published' };
 let root: string;
 let origin: string;
 let checkout: string;
@@ -383,7 +384,7 @@ node -e 'const body = process.env.GH_EXECUTOR_PR === process.argv[1] ? "Automati
         request.method === 'POST' &&
         request.url === '/internal/operator/games/g_blobs/builds/build_held/release-check'
       )
-        return json(200, JSON.stringify({ publishResult: 'published', buildId: 'build_held', releaseId: 'release_1' }));
+        return json(200, JSON.stringify({ ...releaseOutcome, buildId: 'build_held' }));
       if (request.method === 'GET' && request.url?.startsWith('/internal/operator/games/blobs/review-change/'))
         return json(
           200,
@@ -1514,5 +1515,41 @@ describe('gm publish release check', () => {
     expect(passing.out.join(' ')).toContain('published games/blobs');
     const verdict = requests.find((r) => r.url.endsWith('/release-check'))!;
     expect(JSON.parse(verdict.body.toString())).toEqual({ result: 'passed', designRev: 8 });
+  });
+
+  it('reports a failed release even if the upload finishes after background QA rejects it', async () => {
+    uploadAnswer = {
+      status: 201,
+      body: '{"state":"done","jobId":"j_hold","buildId":"build_held","publishResult":"failed"}',
+    };
+    const run = await publish(['blobs', '--api', api]);
+    expect(run.code).toBe(1);
+    expect(run.err.join(' ')).toContain('release check failed for blobs build build_held');
+    expect(requests.some((r) => r.url.endsWith('/release-check'))).toBe(false);
+  });
+
+  it('uses the release verdict to distinguish private skips from superseded builds', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(checkout, 'fetch', '-q', 'origin', 'main:refs/remotes/origin/main');
+    gameCommit('another game change (#1002)');
+    uploadAnswer = {
+      status: 201,
+      body: '{"state":"done","jobId":"j_hold","buildId":"build_held","publishResult":"pending"}',
+    };
+    releaseOutcome = { publishResult: 'skipped' };
+    try {
+      const run = await publish(['blobs', '--api', api]);
+      expect(run.code).toBe(0);
+      expect(run.out.join(' ')).toContain('automatic release skipped');
+      expect(requests.some((r) => r.url.endsWith('/prototype-reviews'))).toBe(false);
+
+      gameCommit('a private game change (#1003)');
+      releaseOutcome = { publishResult: 'skipped', skipReason: 'private' };
+      const privateSkip = await publish(['blobs', '--api', api]);
+      expect(privateSkip.code).toBe(0);
+      expect(requests.some((r) => r.url.endsWith('/prototype-reviews'))).toBe(true);
+    } finally {
+      releaseOutcome = { publishResult: 'published' };
+    }
   });
 });

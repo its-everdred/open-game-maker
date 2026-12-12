@@ -856,9 +856,8 @@ export const command: GmCommand = {
         const buildId = String(answer.buildId ?? '');
         const coreRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
         const play = `${env.OGM_APP_ORIGIN?.replace(/\/+$/, '') ?? ''}/g/${encodeURIComponent(facts.gameId)}?build=${encodeURIComponent(buildId)}`;
-        let awaitingRelease = false;
         if (answer.publishResult === 'pending') {
-          const result = await new Promise<string>((done) => {
+          const result = await new Promise<{ publishResult: string; skipReason?: 'private' }>((done) => {
             const child = spawn(
               process.execPath,
               [
@@ -886,35 +885,40 @@ export const command: GmCommand = {
             child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
               ctx.err(chunk.trimEnd());
             });
-            child.once('error', () => done('pending'));
+            const pending = { publishResult: 'pending' };
+            child.once('error', () => done(pending));
             child.once('close', (code) => {
               try {
-                done(code === 0 ? String(JSON.parse(output).publishResult) : 'pending');
+                const result = code === 0 ? JSON.parse(output) : null;
+                if (['published', 'skipped', 'failed'].includes(result?.publishResult)) {
+                  done({
+                    publishResult: result.publishResult,
+                    ...(result.skipReason === 'private' ? { skipReason: 'private' } : {}),
+                  });
+                } else done(pending);
               } catch {
-                done('pending');
+                done(pending);
               }
             });
           });
-          if (result === 'published' || (result === 'skipped' && !facts.listed)) {
-            answer.publishResult = result;
-            if (result === 'skipped') answer.skipReason = 'private';
-          } else if (result === 'failed') {
-            if (ctx.json)
-              printJson(ctx, {
-                state: 'failed',
-                slug: facts.slug,
-                gameId: facts.gameId,
-                sha: commit,
-                buildId,
-                jobId: answer.jobId,
-                publishResult: 'failed',
-              });
-            else ctx.err(`release check failed for ${facts.slug} build ${buildId}`);
-            return EXIT.failed;
-          } else {
-            awaitingRelease = true;
-          }
+          answer.publishResult = result.publishResult;
+          answer.skipReason = result.skipReason;
         }
+        if (answer.publishResult === 'failed') {
+          if (ctx.json)
+            printJson(ctx, {
+              state: 'failed',
+              slug: facts.slug,
+              gameId: facts.gameId,
+              sha: commit,
+              buildId,
+              jobId: answer.jobId,
+              publishResult: 'failed',
+            });
+          else ctx.err(`release check failed for ${facts.slug} build ${buildId}`);
+          return EXIT.failed;
+        }
+        const awaitingRelease = answer.publishResult === 'pending';
         if (
           !awaitingRelease &&
           answer.publishResult !== 'published' &&

@@ -36,6 +36,7 @@ import {
   type CaptureInterval,
 } from '../../qa-health-check.js';
 import { readEnvFile } from '../publish/index.js';
+import { OPTIONAL_BUILD_CACHE_PLAN } from '../../qa-play-route.js';
 import { tapGameStep } from '../../qa-tap-path.js';
 import { healthChromiumDns } from '../../qa-health-dns.js';
 import { measureBlankFrameRate, measureRenderedFrameRate } from '../../qa-frame-control.js';
@@ -98,7 +99,7 @@ export const command: GmCommand = {
     const consoleLog: string[] = [];
     const network: string[] = [];
     const httpErrors: string[] = [];
-    const httpResponses: { url: string; method: string; status: number; errorCode?: string }[] = [];
+    const httpResponses: { url: string; method: string; status: number; errorCode?: string; optional?: boolean }[] = [];
     const responseReadings: Promise<void>[] = [];
     const markResponseOverflow = () => {
       if (!failures.includes('health response collection exceeded limit'))
@@ -158,6 +159,7 @@ export const command: GmCommand = {
       httpRecorded = true;
       for (const response of httpResponses) {
         if (
+          !response.optional &&
           !expectedHealthHttpError(
             role,
             response.method,
@@ -360,6 +362,7 @@ export const command: GmCommand = {
         page.on('response', (response) => {
           const status = response.status();
           const url = new URL(response.url());
+          let optional = false;
           if (launchOrigins.has(url.origin) && status >= 500) releaseTransportFailed = true;
           if (status === 404 && healthFrameBuildMatches(url.href, games, gameId, buildId) === true) {
             if (response.headers()['x-ogm-artifact-status'] === 'missing') {
@@ -370,7 +373,8 @@ export const command: GmCommand = {
                 : url.pathname.startsWith(scoped)
                   ? url.pathname.slice(scoped.length).split('/').slice(1).join('/')
                   : '';
-              missingBuildFiles.add(file.endsWith('/') || file === '' ? `${file}index.html` : file);
+              optional = file === OPTIONAL_BUILD_CACHE_PLAN;
+              if (!optional) missingBuildFiles.add(file.endsWith('/') || file === '' ? `${file}index.html` : file);
             } else releaseTransportFailed = true;
           }
           if (
@@ -415,6 +419,7 @@ export const command: GmCommand = {
               url: response.url(),
               method: response.request().method(),
               status,
+              optional,
             };
             httpResponses.push(recorded);
             const deniedUrl = new URL(recorded.url);
@@ -454,6 +459,20 @@ export const command: GmCommand = {
             releaseTransportFailed = true;
           if (network.length < 2000) network.push(`request failed (${reason}) ${healthResource(request.url())}`);
         });
+        const tryAgainVisible = () =>
+          page
+            .getByRole('button', { name: 'Try again' })
+            .isVisible()
+            .catch(() => false);
+        const sampleBridge = async () => {
+          const state = await page.evaluate(() => ({
+            bridge: (window as unknown as { __ogmHost?: { game?: { bridgeState?: string } } }).__ogmHost?.game
+              ?.bridgeState,
+            trace: (window as unknown as { __playTrace?: PlayTraceEntry[] }).__playTrace ?? [],
+          }));
+          trace = state.trace.slice(-300).map((entry) => ({ ...entry, t: String(entry.t).slice(0, 120) }));
+          return state.bridge;
+        };
         try {
           await page.goto(`${app}/all`, { timeout: 60_000 });
           const identity = await page.evaluate(async (id) => {
@@ -496,20 +515,8 @@ export const command: GmCommand = {
           const deadline = Date.now() + 150_000;
           let ready = false;
           while (Date.now() < deadline) {
-            if (
-              await page
-                .getByRole('button', { name: 'Try again' })
-                .isVisible()
-                .catch(() => false)
-            )
-              throw new Error('the shell shows Try again');
-            const state = await page.evaluate(() => ({
-              bridge: (window as unknown as { __ogmHost?: { game?: { bridgeState?: string } } }).__ogmHost?.game
-                ?.bridgeState,
-              trace: (window as unknown as { __playTrace?: PlayTraceEntry[] }).__playTrace ?? [],
-            }));
-            trace = state.trace.slice(-300).map((entry) => ({ ...entry, t: String(entry.t).slice(0, 120) }));
-            if (state.bridge === 'error') throw new Error('bridge error');
+            if (await tryAgainVisible()) throw new Error('the shell shows Try again');
+            if ((await sampleBridge()) === 'error') throw new Error('bridge error');
             if (trace.some((entry) => entry.dir === 'in' && (entry.t === 'load.done' || entry.t === 'load.frame'))) {
               const iframe = page.locator('.game-frame iframe');
               const iframeVisible = await iframe.isVisible().catch(() => null);
@@ -600,13 +607,7 @@ export const command: GmCommand = {
               throw error;
             });
             await page.waitForTimeout(1200);
-            if (
-              await page
-                .getByRole('button', { name: 'Try again' })
-                .isVisible()
-                .catch(() => false)
-            )
-              throw new Error('the shell shows Try again');
+            if (await tryAgainVisible()) throw new Error('the shell shows Try again');
           }
           const stick = page.locator('[data-stick="move"]').first();
           const requiresStick = expectsHostStick(manifest);
@@ -642,20 +643,14 @@ export const command: GmCommand = {
           await page
             .getByRole('dialog', { name: /^(Paused|Game menu|Menu)$/u })
             .waitFor({ state: 'visible', timeout: 15_000 });
-          const finalBridge = await page.evaluate(
-            () =>
-              (window as unknown as { __ogmHost?: { game?: { bridgeState?: string } } }).__ogmHost?.game?.bridgeState,
-          );
+          const retryVisible = await tryAgainVisible();
+          const finalBridge = await sampleBridge();
           if (finalBridge === 'error') failures.push('bridge error');
-          if (
-            await page
-              .getByRole('button', { name: 'Try again' })
-              .isVisible()
-              .catch(() => false)
-          )
-            failures.push('the shell shows Try again');
+          if (retryVisible) failures.push('the shell shows Try again');
         } catch (error) {
           failures.push(clean(error instanceof Error ? error.message.split('\n')[0]! : String(error)));
+          // A game can report its error immediately before the shell displays Try again.
+          if (actualRole) await bounded(sampleBridge(), 2_000, 'bridge evidence').catch(() => undefined);
           // A broken game may error before the bridge's first frame. Observe the failing frame if it navigated.
           if (
             !observedBuild &&
@@ -676,18 +671,20 @@ export const command: GmCommand = {
             failures.every((failure) =>
               /^(?:game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?)$/u.test(failure),
             ) &&
-            httpResponses.every((response) =>
-              expectedHealthHttpError(
-                role,
-                response.method,
-                response.url,
-                app,
-                response.status,
-                gameId,
-                api.OGM_ARTIFACT_RELEASE_GATE === 'true' || api.OGM_ARTIFACT_RELEASE_GATE === '1',
-                actualRole,
-                response.errorCode,
-              ),
+            httpResponses.every(
+              (response) =>
+                response.optional ||
+                expectedHealthHttpError(
+                  role,
+                  response.method,
+                  response.url,
+                  app,
+                  response.status,
+                  gameId,
+                  api.OGM_ARTIFACT_RELEASE_GATE === 'true' || api.OGM_ARTIFACT_RELEASE_GATE === '1',
+                  actualRole,
+                  response.errorCode,
+                ),
             )
           ) {
             try {

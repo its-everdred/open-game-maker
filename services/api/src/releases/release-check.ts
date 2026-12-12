@@ -27,22 +27,29 @@ import { requireReleaseArtifact } from './artifact.js';
 import { publish, requireReleasePolicy, type ReleaseRuntime } from './service.js';
 
 type BuildRef = { gameId: string; slug: string; buildId: string; gitSha: string };
-type LiveRef = BuildRef & { releaseId: string; reviewPending: 0 | 1 };
+type ReviewRef = BuildRef & { reviewPending: 0 | 1 };
+type LiveRef = ReviewRef & { releaseId: string };
 type CandidateRef = BuildRef & { designRev: number };
 type Outcome = {
   publishResult: 'pending' | 'published' | 'failed' | 'skipped';
   buildId: string;
   releaseId?: string;
   rolledBack?: boolean;
+  skipReason?: 'private';
 };
 
 export function releaseCheckInventory(deps: AppDeps) {
   const base = `SELECT g.id AS gameId, COALESCE(g.slug, g.id) AS slug, b.id AS buildId, b.git_sha AS gitSha`;
+  const reviewPending = `(b.prototype_review_state = 'pending' AND g.release_state = 'released' AND g.slug IS NOT NULL
+                          AND g.slug NOT LIKE 'qa-%') AS reviewPending`;
+  const reviewWork = <T extends ReviewRef>({ reviewPending, ...build }: T) => {
+    const held = reviewPending === 1 && Boolean(heldRound(deps.db, build.buildId));
+    const passed = held && Boolean(phonePass(latestPlayCheck(deps.db, build.buildId)));
+    return { ...build, reviewNeedsPlay: held && !passed, reviewNeedsPost: passed };
+  };
   const live = deps.sqlite
     .prepare<[string], LiveRef>(
-      `${base}, r.id AS releaseId,
-        (b.prototype_review_state = 'pending' AND g.release_state = 'released' AND g.slug IS NOT NULL
-         AND g.slug NOT LIKE 'qa-%') AS reviewPending FROM games g
+      `${base}, r.id AS releaseId, ${reviewPending} FROM games g
        JOIN releases r ON r.id = g.published_release_id AND r.game_id = g.id
        JOIN builds b ON b.id = r.build_id AND b.game_id = g.id
        JOIN override_snapshots s ON s.id = r.snapshot_id AND s.game_id = g.id AND s.build_id = b.id
@@ -51,13 +58,7 @@ export function releaseCheckInventory(deps: AppDeps) {
        ORDER BY g.id`,
     )
     .all(releaseCheckPrefix)
-    .map(({ reviewPending, ...build }) => ({
-      ...build,
-      reviewNeedsPlay:
-        reviewPending === 1 &&
-        Boolean(heldRound(deps.db, build.buildId)) &&
-        !phonePass(latestPlayCheck(deps.db, build.buildId)),
-    }));
+    .map(reviewWork);
   const candidates = deps.sqlite
     .prepare<[string, string], CandidateRef>(
       `${base}, br.head_rev AS designRev
@@ -92,8 +93,8 @@ export function releaseCheckInventory(deps: AppDeps) {
     )
     .all(releaseCheckPrefix, releaseCheckPrefix, failedReleasePrefix);
   const skipped = deps.sqlite
-    .prepare<[], BuildRef>(
-      `${base} FROM games g
+    .prepare<[], ReviewRef>(
+      `${base}, ${reviewPending} FROM games g
        JOIN branches br ON br.game_id = g.id AND br.name = 'main'
        JOIN builds b ON b.id = br.latest_build_id AND b.game_id = g.id AND b.branch_id = br.id
        WHERE g.delisted_at IS NULL AND g.visibility = 'private' AND g.published_release_id IS NULL
@@ -103,7 +104,8 @@ export function releaseCheckInventory(deps: AppDeps) {
          )
        ORDER BY g.id`,
     )
-    .all();
+    .all()
+    .map(reviewWork);
   return {
     enabled: releaseCheckEnabled(deps),
     artifactReleaseGate: deps.config.artifactReleaseGate === true,
@@ -116,8 +118,8 @@ export function releaseCheckInventory(deps: AppDeps) {
 
 function currentRelease(deps: AppDeps, gameId: string) {
   return deps.sqlite
-    .prepare<[string], { id: string; buildId: string; designRev: number }>(
-      `SELECT r.id, r.build_id AS buildId, s.head_rev AS designRev FROM games g
+    .prepare<[string], { id: string; buildId: string; designRev: number; snapshotHash: string }>(
+      `SELECT r.id, r.build_id AS buildId, s.head_rev AS designRev, s.sha256 AS snapshotHash FROM games g
        JOIN releases r ON r.id = g.published_release_id AND r.game_id = g.id
        JOIN override_snapshots s ON s.id = r.snapshot_id AND s.game_id = g.id AND s.build_id = r.build_id
        WHERE g.id = ? AND g.delisted_at IS NULL`,
@@ -210,19 +212,21 @@ async function rejectRelease(
           )
           .get(releaseId, gameId, buildId)
       : undefined;
+    // A later release tag may still serve the exact build and design that failed.
+    const matchesFailure = (pointer: ReturnType<typeof currentRelease>) =>
+      !!knownRelease && pointer?.buildId === buildId && pointer.snapshotHash === knownRelease.sha256;
     if (releaseId) {
       if (!knownRelease) return skipped;
-      if (releaseFailed(deps, releaseId)) return failure;
+      if (releaseFailed(deps, releaseId) && !matchesFailure(release)) return failure;
     } else if (
       releaseCheck(deps, buildId) === 'failed' ||
       (designRev !== undefined && candidateRevisionFailed(deps, buildId, designRev))
     )
       return failure;
     if (!releaseId && !releaseCheck(deps, buildId)) throw new ReleaseError('release_check_not_requested', 409);
-    const wasCurrent = releaseId !== undefined && release?.id === releaseId;
     const restore =
-      wasCurrent && knownRelease
-        ? await previousPlayableRelease(deps, runtime, game, releaseId, buildId, knownRelease.sha256)
+      release && matchesFailure(release)
+        ? await previousPlayableRelease(deps, runtime, game, release.id, buildId, release.snapshotHash)
         : null;
     return deps.sqlite
       .transaction(() => {
@@ -231,10 +235,10 @@ async function rejectRelease(
           if (designRev === undefined || requireGameBranch(deps, gameId, branchId).headRev !== designRev)
             return skipped;
           if (live?.buildId === buildId && live.designRev === designRev) return skipped;
-        } else if (live?.id === releaseId) {
+        } else if (live && matchesFailure(live)) {
           // A rebuild or manual rollback may have moved the publication while policy checks were in flight.
           if (
-            !wasCurrent ||
+            live.id !== release?.id ||
             (restore &&
               (releaseCheck(deps, restore.id) === 'failed' ||
                 releaseFailed(deps, restore.releaseId) ||
@@ -248,8 +252,9 @@ async function rejectRelease(
                AND delisted_at IS NULL AND visibility = ? AND repo_visibility = ?
                RETURNING release_state AS releaseState`,
             )
-            .get(restore?.releaseId ?? null, gameId, releaseId, game.visibility, game.repoVisibility);
+            .get(restore?.releaseId ?? null, gameId, live.id, game.visibility, game.repoVisibility);
           if (!moved) throw new ReleaseError('pointer_moved', 409);
+          if (live.id !== releaseId) recordFailedRelease(deps, live.id, buildId, live.snapshotHash);
           if (restore && moved.releaseState === 'released')
             deps.db
               .insert(schema.gameHealthReleaseEvents)
@@ -268,7 +273,7 @@ async function rejectRelease(
           else recordReleaseCheck(deps, buildId, 'failed');
           updatePublishResult(deps, buildId, 'failed');
         }
-        return releaseId && live?.id === releaseId
+        return matchesFailure(live)
           ? { ...failure, rolledBack: restore !== null, ...(restore ? { releaseId: restore.releaseId } : {}) }
           : failure;
       })
@@ -304,9 +309,9 @@ export async function applyReleaseCheck(
     .get();
   const stale = branch.latestBuildId !== buildId;
   if (!automatic || stale || game.delistedAt !== null || !canAutomaticallyPublish(deps, game)) {
-    if (automatic)
-      updatePublishResult(deps, buildId, game.visibility === 'private' && !stale ? 'skipped_private' : 'skipped');
-    return { publishResult: 'skipped', buildId };
+    const privateSkip = automatic && !stale && game.delistedAt === null && game.visibility === 'private';
+    if (automatic) updatePublishResult(deps, buildId, privateSkip ? 'skipped_private' : 'skipped');
+    return { publishResult: 'skipped', buildId, ...(privateSkip ? { skipReason: 'private' } : {}) };
   }
   try {
     const released = await publish(deps, runtime, {
