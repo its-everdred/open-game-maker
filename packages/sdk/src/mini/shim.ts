@@ -219,7 +219,13 @@ function guardWindow(view: Window & typeof globalThis): void {
       return { matches: false, addEventListener() {}, removeEventListener() {} };
     },
   });
+  Object.defineProperty(view.navigator, 'getGamepads', {
+    value: () => [],
+    configurable: false,
+    writable: false,
+  });
   for (const key of blockedNavigator) {
+    if (key === 'getGamepads') continue;
     if (key in view.navigator) blockProperty(view.navigator, key, `navigator.${key}`);
   }
 }
