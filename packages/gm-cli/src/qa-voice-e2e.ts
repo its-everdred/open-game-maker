@@ -27,7 +27,7 @@ export const LABELS = {
   voiceMode: 'Choose voice mode',
   dictate: 'Dictate',
   stopDictation: 'Stop dictation',
-  startVoice: 'Two-way voice',
+  startVoice: 'Talk live',
   endVoice: 'End voice conversation',
 } as const;
 

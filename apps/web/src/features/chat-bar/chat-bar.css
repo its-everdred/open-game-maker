@@ -48,14 +48,15 @@
   border-radius: var(--ogm-radius-lg);
 }
 .executor-point-outline span {
-  position: absolute;
-  bottom: calc(100% + 4px);
-  left: 0;
+  position: fixed;
+  width: max-content;
+  overflow: hidden;
   background: var(--ogm-role-chat);
   color: var(--ogm-ink-dark);
   font: 800 12px var(--ogm-font-body);
   border-radius: var(--ogm-radius-pill);
   padding: 4px 10px;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .executor-point-name {

@@ -103,6 +103,7 @@ export function AiurComposer({
   const releaseLiveRef = useRef<(() => void) | undefined>(undefined);
   const microphoneMuted = useRef(false);
   const voiceStarting = useRef(false);
+  const sendInFlight = useRef(false);
   const cancelDictation = useRef<(() => void) | undefined>(undefined);
   const activeDictation = useRef<Dictation | undefined>(undefined);
   const dictationFailed = useRef(false);
@@ -208,7 +209,8 @@ export function AiurComposer({
       canChooseVoice,
       canDictate: Boolean(dictation),
       microphoneMuted,
-      voiceBusy: () => voiceStarting.current || Boolean(voiceRef.current),
+      voiceBusy: () =>
+        sendInFlight.current || voiceStarting.current || Boolean(voiceRef.current) || Boolean(input?.readOnly),
       endCall: () => void stopVoiceRef.current?.(),
       setMuted: (muted, live) => {
         if (live) voiceRef.current?.setMuted(muted);
@@ -354,13 +356,7 @@ export function AiurComposer({
                 if (executor) unlockSpeech();
                 const target = executor ? { ...voiceTarget, session_id: crypto.randomUUID() } : voiceTarget;
                 const executorSession = executor
-                  ? callbacks.current.openExecutorVoice?.(
-                      (id, text) =>
-                        setVoiceTranscript((current) =>
-                          reduceVoiceTranscript(current, { v: 1, type: 'agent_text', turn_id: id, text, final: true }),
-                        ),
-                      () => voiceRef.current?.recoverMicrophone(),
-                    )
+                  ? callbacks.current.openExecutorVoice?.(() => voiceRef.current?.recoverMicrophone())
                   : undefined;
                 const sessionToken = async () => {
                   try {
@@ -436,9 +432,11 @@ export function AiurComposer({
                   resetVoice();
                   onEnd();
                 });
-                voice.on('transcript', (frame) =>
-                  setVoiceTranscript((current) => reduceVoiceTranscript(current, frame)),
-                );
+                voice.on('transcript', (frame) => {
+                  // The Executor journal displays delivered turns. Only show the interim words here.
+                  const preview = executor && frame.kind === 'final' ? { ...frame, text: '' } : frame;
+                  setVoiceTranscript((current) => reduceVoiceTranscript(current, preview));
+                });
                 if (executor) {
                   voice.on('delivery', (frame) => {
                     if (frame.status === 'failed') {
@@ -510,7 +508,7 @@ export function AiurComposer({
           }
         : {}),
     };
-    element.onSend = async (text, attachments) => {
+    const postDraft: NonNullable<ComposerElement['onSend']> = async (text, attachments) => {
       if (callbacks.current.sendDisabled) throw codedError('starting', 'Message is not ready to send');
       if (dictationFailed.current) throw codedError('incomplete_transcript', 'Review the dictation before sending');
       if (!element.isConnected) throw codedError('cancelled', 'The conversation was closed');
@@ -595,6 +593,14 @@ export function AiurComposer({
       pendingAdmission.current = undefined;
       setError('');
     };
+    element.onSend = async (text, attachments) => {
+      sendInFlight.current = true;
+      try {
+        await postDraft(text, attachments);
+      } finally {
+        sendInFlight.current = false;
+      }
+    };
     const onError = (event: Event) => {
       const detail = (event as CustomEvent<ComposerErrorDetail>).detail;
       const failure = describeComposerError(detail);
@@ -644,6 +650,8 @@ export function AiurComposer({
   useEffect(() => {
     if (!voiceMenu) return;
     const { trigger } = voiceMenu;
+    const composer = ref.current;
+    composer?.setAttribute('data-voice-menu', '');
     trigger.setAttribute('aria-expanded', 'true');
     menuRoot.current?.querySelector('button')?.focus();
     const dismiss = (event: Event) => {
@@ -661,6 +669,7 @@ export function AiurComposer({
     document.addEventListener('focusin', dismiss, true);
     document.addEventListener('keydown', escape, true);
     return () => {
+      composer?.removeAttribute('data-voice-menu');
       if (trigger.hasAttribute('aria-expanded')) trigger.setAttribute('aria-expanded', 'false');
       document.removeEventListener('pointerdown', dismiss, true);
       document.removeEventListener('focusin', dismiss, true);
@@ -714,7 +723,7 @@ export function AiurComposer({
           })}
           {voiceMenu && (
             <div ref={menuRoot} className="build-chat-voice-menu">
-              <GlassMenu label="Voice mode">
+              <GlassMenu label="Voice mode" className="ogm-composer-voice-options">
                 {voiceMenu.dictate && (
                   <GlassMenuItem
                     onClick={() => {
@@ -722,6 +731,10 @@ export function AiurComposer({
                       voiceMenu.dictate?.();
                     }}
                   >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="9" y="3" width="6" height="11" rx="3" />
+                      <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
+                    </svg>
                     Dictate
                   </GlassMenuItem>
                 )}
@@ -732,7 +745,10 @@ export function AiurComposer({
                     voiceMenu.converse();
                   }}
                 >
-                  Two-way voice
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 12h1M8 8v8M12 5v14M16 8v8M20 12h-1" />
+                  </svg>
+                  Talk live
                 </GlassMenuItem>
               </GlassMenu>
             </div>

@@ -106,12 +106,23 @@ test('opens the Executor thread, sends text and attaches a pointed library compo
   await testInfo.attach('pinned bar', { body: await page.screenshot(), contentType: 'image/png' });
   await page.locator('.executor-chat-bar').getByRole('button', { name: 'Open the Executor chat' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Executor' });
+  const mic = dialog.getByRole('button', { name: 'Choose voice mode' });
+  const send = dialog.getByRole('button', { name: 'Send' });
+  await expect(mic).toBeVisible();
+  await expect(send).toBeHidden();
+  const micBox = await mic.boundingBox();
   const fileChooser = page.waitForEvent('filechooser');
   await dialog.getByRole('button', { name: 'Attach files', exact: true }).click();
   await (await fileChooser).setFiles([]);
   await dialog.getByRole('textbox').fill('Hello Executor');
+  await expect(mic).toBeHidden();
   await expectSendInsideComposer(page);
-  await dialog.getByRole('button', { name: 'Send' }).click();
+  const sendBox = await send.boundingBox();
+  expect(sendBox!.x).toBeCloseTo(micBox!.x);
+  expect(sendBox!.width).toBe(40);
+  await send.click();
+  await expect(mic).toBeVisible();
+  await expect(send).toBeHidden();
   await expect(dialog.getByText('Reply 1')).toBeVisible();
   await expect(point).toHaveCount(0);
   await testInfo.attach('expanded thread', { body: await page.screenshot(), contentType: 'image/png' });
@@ -137,9 +148,9 @@ test('opens the Executor thread, sends text and attaches a pointed library compo
   await page.getByRole('button', { name: 'Comment on this' }).click();
   await expect(dialog.getByText('GlassButton', { exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(dialog.locator('.executor-thread-pointed img')).toBeVisible();
-  await expectSendInsideComposer(page);
   await testInfo.attach('crop chip', { body: await page.screenshot(), contentType: 'image/png' });
   await dialog.getByRole('textbox').fill('Change this');
+  await expectSendInsideComposer(page);
   await dialog.getByRole('button', { name: 'Send' }).click();
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1]).toMatchObject({
@@ -245,17 +256,18 @@ test('dictates a message and speaks the Executor reply to a pointed live voice t
   await page.goto('/all');
   await page.locator('.executor-chat-bar').getByRole('button', { name: 'Open the Executor chat' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Executor' });
-  await expect(dialog.getByRole('button', { name: 'Two-way voice', exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Talk live', exact: true })).toHaveCount(0);
   await activate(dialog.getByRole('button', { name: 'Choose voice mode' }));
-  await expect(dialog.getByRole('button', { name: 'Two-way voice', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Talk live', exact: true })).toBeVisible();
   const chooserStill = testInfo.outputPath('voice-mode-chooser.png');
   await page.screenshot({ path: chooserStill });
   await testInfo.attach('voice mode chooser', { path: chooserStill, contentType: 'image/png' });
   expect(dictationSockets).toBe(0);
   await activate(dialog.getByRole('button', { name: 'Dictate', exact: true }));
   await expect(dialog.getByRole('textbox')).toHaveValue('This message was dictated');
+  await dialog.getByRole('button', { name: 'Stop dictation' }).click();
   await expectSendInsideComposer(page);
-  await dialog.getByRole('button', { name: 'Stop and send' }).click();
+  await dialog.getByRole('button', { name: 'Send' }).click();
   await expect.poll(() => sent[0]?.text).toBe('This message was dictated');
   await expect(dialog.getByText('Reply 1', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Close' }).click();
@@ -267,10 +279,17 @@ test('dictates a message and speaks the Executor reply to a pointed live voice t
   const y = box.y + box.height / 2;
   if (hasTouch) await page.touchscreen.tap(x, y);
   else await page.mouse.click(x, y);
+  const caption = page.locator('.executor-point-outline span');
+  await expect(caption).toHaveText('GlassOrb · New game');
+  const captionBox = await caption.boundingBox();
+  const viewport = page.viewportSize();
+  if (!captionBox || !viewport) throw new Error('Point caption is outside the viewport');
+  expect(captionBox.x).toBeGreaterThanOrEqual(0);
+  expect(captionBox.x + captionBox.width).toBeLessThanOrEqual(viewport.width);
   await page.getByRole('button', { name: 'Comment on this' }).click();
   await expect(dialog.getByText('GlassOrb', { exact: true })).toBeVisible({ timeout: 20_000 });
   const microphone = dialog.getByRole('button', { name: 'Choose voice mode' });
-  const twoWay = dialog.getByRole('button', { name: 'Two-way voice', exact: true });
+  const twoWay = dialog.getByRole('button', { name: 'Talk live', exact: true });
   if (hasTouch) {
     await microphone.tap();
     await twoWay.tap();
@@ -283,7 +302,7 @@ test('dictates a message and speaks the Executor reply to a pointed live voice t
   }
   await expect(dialog.getByRole('button', { name: 'End voice conversation' })).toBeVisible();
   expect(dictationSockets).toBe(1);
-  await expectSendInsideComposer(page);
+  await expect(dialog.getByRole('button', { name: 'Send' })).toBeHidden();
   await expect
     .poll(() => tokens.filter((token) => token.executor_point))
     .toMatchObject([
@@ -298,6 +317,7 @@ test('dictates a message and speaks the Executor reply to a pointed live voice t
   await expect(dialog.getByRole('button', { name: 'Remove', exact: true })).toHaveCount(0);
   const journal = dialog.getByRole('log', { name: '', exact: true });
   await expect(journal.getByText(voiceReply, { exact: true })).toBeVisible();
+  await expect(dialog.getByText(voiceReply, { exact: true })).toHaveCount(1);
   await expect
     .poll(() => page.evaluate(() => Reflect.get(window, '__executorSpeech') as string[]))
     .toContain(voiceReply);

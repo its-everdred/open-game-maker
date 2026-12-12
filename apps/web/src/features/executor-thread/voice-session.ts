@@ -10,8 +10,7 @@ export function startExecutorVoiceSession(
   point: ReturnType<OpenExecutorVoice>['point'],
   onPointDelivered: () => void,
   onClose: () => void,
-  onReply: Parameters<OpenExecutorVoice>[0],
-  onSpoken: Parameters<OpenExecutorVoice>[1],
+  onSpoken: Parameters<OpenExecutorVoice>[0],
 ): Omit<ReturnType<OpenExecutorVoice>, 'hasPendingPoint'> & { sent(message: ThreadMessage, after: number): void } {
   const owner = Symbol('Executor voice');
   const initial = useThreadStore.getState();
@@ -32,7 +31,6 @@ export function startExecutorVoiceSession(
       cursor = message.pos;
       const text = message.text.trim();
       if (message.role !== 'executor' || !text) continue;
-      onReply(message.id, text);
       if (!document.hidden) enqueueSpeech(owner, text, onSpoken);
     }
   };

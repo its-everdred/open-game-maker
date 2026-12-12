@@ -56,6 +56,9 @@ export function PointOverlay({ onClose }: { onClose(restoreFocus: boolean): void
   };
   const rect = selected?.rect;
   const label = selected && pointLabel(selected.element);
+  const labelOnRight = rect && rect.left + rect.right > window.innerWidth;
+  const labelInset = rect ? Math.max(8, labelOnRight ? window.innerWidth - rect.right : rect.left) : 0;
+  const labelAbove = rect && rect.top >= 32;
   return (
     <div
       ref={overlay}
@@ -74,7 +77,15 @@ export function PointOverlay({ onClose }: { onClose(restoreFocus: boolean): void
           className="executor-point-outline"
           style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
         >
-          <span>
+          <span
+            style={{
+              left: labelOnRight ? undefined : labelInset,
+              right: labelOnRight ? labelInset : undefined,
+              maxWidth: `calc(100vw - ${labelInset + 8}px)`,
+              bottom: labelAbove ? window.innerHeight - rect.top + 4 : undefined,
+              top: labelAbove ? undefined : Math.min(rect.bottom + 4, window.innerHeight - 32),
+            }}
+          >
             {selected.component}
             {label ? ` · ${label}` : ''}
           </span>

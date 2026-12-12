@@ -109,7 +109,7 @@ export function ExecutorThread({
     if (useThreadStore.getState().pointed === point) clearPointed();
   };
 
-  const openExecutorVoice: OpenExecutorVoice = (onReply, onSpoken) => {
+  const openExecutorVoice: OpenExecutorVoice = (onSpoken) => {
     const point = useThreadStore.getState().pointed;
     setVoicePoint(point);
     const unlockPoint = () => setVoicePoint((current) => (current === point ? undefined : current));
@@ -128,7 +128,6 @@ export function ExecutorThread({
         if (activeVoice.current === session) activeVoice.current = undefined;
         unlockPoint();
       },
-      onReply,
       onSpoken,
     );
     activeVoice.current = session;

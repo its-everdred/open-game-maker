@@ -5,10 +5,7 @@ import { VoiceClientError, type DictationConnection, type FrameOf } from '@ogm/v
 
 export type BuildVoiceTarget = Extract<VoiceTarget, { kind: 'build' }>;
 export type ExecutorVoicePoint = VoiceTokenRequest['executor_point'];
-export type OpenExecutorVoice = (
-  onReply: (id: string, text: string) => void,
-  onSpoken: () => void,
-) => {
+export type OpenExecutorVoice = (onSpoken: () => void) => {
   point(): Promise<ExecutorVoicePoint>;
   hasPendingPoint(): boolean;
   delivered(frame: FrameOf<'delivery'>): void;

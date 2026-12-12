@@ -5,6 +5,7 @@ import type { CreatorCommand } from '@ogm/contracts/browser';
 import type { AiurComposer as ComposerElement } from '@aiur/conversation';
 import { VoiceClient } from '@ogm/voice-client';
 
+import * as speechQueue from '../voice-preferences/speech-queue';
 import { ExecutorThread } from './ExecutorThread';
 import {
   pull,
@@ -171,14 +172,16 @@ describe('executor thread', () => {
 
   it('reads the reply to a typed attachment message sent before the first spoken turn', async () => {
     const start = vi.spyOn(VoiceClient.prototype, 'startFromGesture').mockResolvedValue(undefined);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const speak = vi.spyOn(speechQueue, 'enqueueSpeech').mockImplementation(() => {});
     try {
       useThreadStore.setState({ owner: OWNER, journal: [reply(1, 'Already seen')], after: 1, loaded: true });
       render(<ExecutorThread creatorId={OWNER} title="Executor" context={{}} commands={[]} onOpenCommand={vi.fn()} />);
       await waitFor(() => expect(calls.some((call) => call.url.endsWith('/voice/token'))).toBe(true));
       const composer = document.querySelector('aiur-composer') as ComposerElement;
       fireEvent.click(composer.shadowRoot!.querySelector('[part="mic"]')!);
-      fireEvent.click(screen.getByRole('button', { name: 'Two-way voice' }));
-      const live = within(await screen.findByRole('log', { name: 'Live voice conversation' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Talk live' }));
+      await waitFor(() => expect(composer).toHaveAttribute('data-live-call'));
 
       pages = [
         {
@@ -195,12 +198,16 @@ describe('executor thread', () => {
       await act(async () => {
         await composer.onSend!('Keep this image', [{ name: file.name, file }]);
       });
-      expect(live.getByText('Image kept')).toBeTruthy();
-      expect(live.queryByText('Earlier reply')).toBeNull();
+      const journal = within(screen.getByRole('log', { name: '' }));
+      expect(journal.getByText('Image kept')).toBeVisible();
+      expect(screen.getAllByText('Image kept')).toHaveLength(1);
+      expect(speak).toHaveBeenCalledExactlyOnceWith(expect.any(Symbol), 'Image kept', expect.any(Function));
       expect(calls.find((call) => call.url.endsWith('/messages') && call.method === 'POST')?.body).toMatchObject({
         attachments: [{ upload_id: 'up_1', kind: 'image', mime_type: 'image/png' }],
       });
     } finally {
+      speak.mockRestore();
+      hidden.mockRestore();
       start.mockRestore();
     }
   });

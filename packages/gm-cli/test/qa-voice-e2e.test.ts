@@ -83,7 +83,7 @@ it('starts a live call by tapping the mic and then two-way voice', async () => {
     }),
   };
   await startVoiceConversation(dialog as unknown as Parameters<typeof startVoiceConversation>[0]);
-  expect(steps).toEqual(['Choose voice mode', 'Two-way voice']);
+  expect(steps).toEqual(['Choose voice mode', 'Talk live']);
 });
 
 it('routes New Game draft creation to the seeded QA fixture and blocks a second create', async () => {

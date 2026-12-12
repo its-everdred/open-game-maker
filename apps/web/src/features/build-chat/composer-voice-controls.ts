@@ -54,6 +54,9 @@ export function bindComposerVoiceControls(
 ) {
   const microphone = element.shadowRoot?.querySelector<HTMLButtonElement>('[part="mic"]');
   const stop = element.shadowRoot?.querySelector<HTMLButtonElement>('[part="stop"]');
+  const stopIcon = stop?.querySelector('svg');
+  const stopPath = stopIcon?.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
+  if (stopPath) stopIcon?.replaceChildren(stopPath);
   const isLive = () => element.hasAttribute('data-live-call');
   const isVoiceActive = () => element.hasAttribute('data-recording') || isLive();
   const syncControls = () => {
@@ -61,9 +64,10 @@ export function bindComposerVoiceControls(
       const hide = !isVoiceActive();
       if (stop.hidden !== hide) stop.hidden = hide;
       stop.setAttribute('aria-label', isLive() ? 'End voice conversation' : 'Stop dictation');
+      stopPath?.setAttribute('d', isLive() ? 'M6 6l12 12M18 6L6 18' : 'M5 12.5l4.5 4.5L19 7.5');
     }
     if (!microphone) return;
-    const shouldHide = !isVoiceActive() && !canDictate && !canChooseVoice;
+    const shouldHide = !isLive() && (isVoiceActive() || (!canDictate && !canChooseVoice));
     if (microphone.hidden !== shouldHide) microphone.hidden = shouldHide;
     if (isVoiceActive()) {
       microphone.removeAttribute('aria-expanded');
@@ -122,7 +126,9 @@ export function bindComposerVoiceControls(
     if (!microphone || !event.composedPath().includes(microphone)) return;
     // In chooser mode the upstream mic must leave the click available to the browser.
     if (!isVoiceActive()) {
-      if (canChooseVoice) event.stopPropagation();
+      const busy = voiceBusy();
+      if (busy) event.preventDefault();
+      if (busy || canChooseVoice) event.stopPropagation();
       return;
     }
     if (event.type !== 'pointerdown' || (event as PointerEvent).button > 0) return;
@@ -135,7 +141,8 @@ export function bindComposerVoiceControls(
     if (stop && isLive() && path.includes(stop)) {
       event.stopPropagation();
       endCall();
-      microphone?.focus();
+      if (element.value || element.attachments.length) element.focus();
+      else microphone?.focus();
       return;
     }
     if (!microphone || !path.includes(microphone) || chooseDictation) return;
@@ -146,9 +153,12 @@ export function bindComposerVoiceControls(
       toggleMicrophone();
       return;
     }
+    if (voiceBusy()) {
+      event.stopPropagation();
+      return;
+    }
     if (!canChooseVoice) return;
     event.stopPropagation();
-    if (voiceBusy()) return;
     setVoiceMenu((current) =>
       current
         ? null

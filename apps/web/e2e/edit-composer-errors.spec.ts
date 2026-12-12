@@ -22,7 +22,7 @@ test('the edit page names a blocked microphone, a refused voice token and a fail
 
   await composer.getByRole('button', { name: 'Choose voice mode' }).click();
   await voiceMode.getByRole('button', { name: 'Dictate', exact: true }).click();
-  await composer.getByRole('button', { name: 'Stop and send' }).click();
+  await composer.getByRole('button', { name: 'Stop dictation' }).click();
   await expect(alert).toHaveText(/^Microphone blocked\..*Safari.*\(dictation: mic_denied\)$/);
   await page.screenshot({ path: testInfo.outputPath('edit-mic-denied.png') });
   await expect
@@ -30,7 +30,7 @@ test('the edit page names a blocked microphone, a refused voice token and a fail
     .toContainEqual(expect.objectContaining({ action: 'dictation', code: 'mic_denied', target_kind: 'edit' }));
 
   await composer.getByRole('button', { name: 'Choose voice mode' }).click();
-  await voiceMode.getByRole('button', { name: 'Two-way voice', exact: true }).click();
+  await voiceMode.getByRole('button', { name: 'Talk live', exact: true }).click();
   await expect(alert).toHaveText('Voice unavailable. (voice: api_403)');
   await page.screenshot({ path: testInfo.outputPath('edit-token-403.png') });
   await expect
