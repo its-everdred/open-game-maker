@@ -116,7 +116,7 @@ export function buildRoutes(opts: {
         .where(eq(schema.jobs.id, admitted.jobId))
         .get();
       if (!game) return c.json({ error: { code: 'not_found' } }, 404);
-      return c.json({ path: game.path, visibility: game.visibility });
+      return c.json({ path: game.path, visibility: game.visibility, slug: game.slug });
     })
     .post('/jobs/by-ticket/:identifier/publish-checks', bodyLimit({ maxSize: 65536 }), async (c) => {
       const admitted = await admit(c);

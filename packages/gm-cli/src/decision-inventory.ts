@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { CreatorDecision, DecisionInventory, type DecisionInventory as Inventory } from '@ogm/contracts';
 
 import { CommandError, UsageError } from './command.js';
-import { gameDir, workspaceRoot } from './outbox.js';
+import { gameDir, hasRootGame, workspaceRoot } from './outbox.js';
 
 export function inventoryPath(cwd: string): { file: string; slug: string } {
   const root = workspaceRoot(cwd);
@@ -20,6 +20,8 @@ export function inventoryCandidates(slug: string): [string, string] {
 /** The file `gm decisions` writes: game-local if it exists, else the root path. Gates read both (`inventoryRecords`). */
 export function inventoryFile(root: string, slug: string): string {
   const [local, shared] = inventoryCandidates(slug).map((path) => join(root, path)) as [string, string];
+  const standalone = join(root, 'docs', 'decisions.json');
+  if (hasRootGame(root) && (existsSync(standalone) || (!existsSync(local) && !existsSync(shared)))) return standalone;
   return existsSync(local) ? local : shared;
 }
 
@@ -35,6 +37,13 @@ export function mergeInventory<T>(local: T[], shared: T[]): T[] {
 
 /** The merged inventory read leniently, each entry with the root-relative path that records it. */
 export function inventoryRecords(root: string, slug: string): { entry: unknown; path: string }[] {
+  const standalone = join(root, 'docs', 'decisions.json');
+  if (inventoryFile(root, slug) === standalone && existsSync(standalone)) {
+    const value = readInventoryJson(standalone);
+    if (!Array.isArray(value))
+      throw new CommandError('invalid decision inventory: docs/decisions.json is not an array');
+    return value.map((entry: unknown) => ({ entry, path: 'docs/decisions.json' }));
+  }
   const [local, shared] = inventoryCandidates(slug).map((path) => {
     const file = join(root, path);
     if (!existsSync(file)) return [];
@@ -50,6 +59,7 @@ export function inventoryRecords(root: string, slug: string): { entry: unknown; 
  * the game's PR cannot fix never fails a gate that `own` passes.
  */
 export function withSharedEntries(root: string, slug: string, own: Inventory): Inventory {
+  if (inventoryFile(root, slug) === join(root, 'docs', 'decisions.json')) return own;
   const shared = join(root, inventoryCandidates(slug)[1]);
   if (shared === inventoryFile(root, slug) || !existsSync(shared)) return own;
   try {

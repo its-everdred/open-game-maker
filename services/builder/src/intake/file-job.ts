@@ -452,6 +452,12 @@ export function createIntake(deps: IntakeDeps) {
             for (const label of CREATOR_LANE_LABELS) {
               if (!labels.includes(label)) await deps.issues.addLabel(repo, row.issueNumber, label);
             }
+            const beforeTodo = deps.db
+              .select({ state: schema.jobs.state })
+              .from(schema.jobs)
+              .where(eq(schema.jobs.id, jobId))
+              .get()?.state;
+            if (beforeTodo !== 'queued' || cancellationRequested(jobId)) return { skipped: 'cancellation_requested' };
             const statePrefix = todo.slice(0, -'todo'.length);
             if (labels.some((label) => label.startsWith(statePrefix) && label !== todo))
               throw new Error('planner child state changed before queueing');
@@ -516,6 +522,12 @@ export function createIntake(deps: IntakeDeps) {
           for (const label of CREATOR_LANE_LABELS) {
             if (!labels.includes(label)) await deps.issues.addLabel(repo, row.issueNumber, label);
           }
+          const beforeTodo = deps.db
+            .select({ state: schema.jobs.state })
+            .from(schema.jobs)
+            .where(eq(schema.jobs.id, jobId))
+            .get()?.state;
+          if (beforeTodo !== 'admitted' || cancellationRequested(jobId)) return { skipped: 'cancellation_requested' };
           if (!labels.includes(todo)) await deps.issues.addLabel(repo, row.issueNumber, todo);
         } catch (error) {
           await notify({ code: 'github_failed', jobId, reasons: [message(error)] });

@@ -42,7 +42,7 @@ it('binds shared-repository jobs to their registered daemon', async () => {
   expect((await request('other-game')).status).toBe(404);
   const allowed = await request('shared-game');
   expect(allowed.status).toBe(200);
-  expect(await allowed.json()).toEqual({ path: 'games/castle-game', visibility: 'private' });
+  expect(await allowed.json()).toEqual({ path: 'games/castle-game', slug: 'castle-game', visibility: 'private' });
   addDaemon('castle-game', 4102);
   expect((await request('shared-game')).status).toBe(404);
   expect((await request('castle-game')).status).toBe(200);

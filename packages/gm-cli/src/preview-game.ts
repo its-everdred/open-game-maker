@@ -3,7 +3,11 @@ import { CommandError } from './command.js';
 
 /** The relay verifies the token; its public claim selects the registered game, not the checkout's directory name. */
 export function previewGame(root: string, game: string, token?: string, requested?: string): string {
-  if (resolve(root) !== resolve(game)) return basename(game);
+  if (resolve(root) !== resolve(game)) {
+    const slug = basename(game);
+    if (requested && requested !== slug) throw new CommandError('requested game does not match the game folder');
+    return slug;
+  }
   let slug = requested;
   if (token) {
     try {

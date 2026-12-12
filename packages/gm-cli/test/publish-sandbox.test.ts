@@ -24,6 +24,38 @@ it('constructs a network-off profile input without host credentials in the game 
   expect(env).toEqual({ PATH: '/bin', CODEX_HOME: profile, GIT_TERMINAL_PROMPT: '0' });
 });
 
+it('writes each sandbox path once when a checkout or npm cache overlaps another grant', () => {
+  const root = tempDir('fork-sandbox-');
+  const game = join(root, 'game');
+  const profile = join(game, '.gm', 'profile');
+  const cache = join(game, '.gm', 'npm-cache');
+  mkdirSync(profile, { recursive: true });
+  writePublishSandbox(profile, root, game, game, [], [cache], undefined, cache);
+  const config = readFileSync(join(profile, 'config.toml'), 'utf8');
+  for (const section of config.split(/\[permissions\.[^\]]+\.filesystem\]/).slice(1)) {
+    const entries = section.split('\n').filter((line) => line.startsWith('"'));
+    const keys = entries.map((line) => line.slice(0, line.indexOf(' = ')));
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(entries).toContain(`${JSON.stringify(game)} = "write"`);
+    expect(entries).toContain(`${JSON.stringify(profile)} = "deny"`);
+    expect(entries).toContain(`${JSON.stringify(cache)} = "write"`);
+  }
+});
+
+it('keeps the checkout Git metadata read-only while allowing build output', () => {
+  const root = tempDir('fork-git-sandbox-');
+  const game = join(root, 'game');
+  const profile = join(game, '.gm', 'profile');
+  mkdirSync(profile, { recursive: true });
+  mkdirSync(join(game, '.git'));
+  writePublishSandbox(profile, root, game, game);
+  const config = readFileSync(join(profile, 'config.toml'), 'utf8');
+  for (const section of config.split(/\[permissions\.[^\]]+\.filesystem\]/).slice(1)) {
+    expect(section).toContain(`${JSON.stringify(game)} = "write"`);
+    expect(section).toContain(`${JSON.stringify(join(game, '.git'))} = "read"`);
+  }
+});
+
 it('runs an install in the real publish sandbox when sandboxing is available', ({ skip }) => {
   const root = tempDir('publish-install-integration-');
   const workRoot = join(root, 'publish');
@@ -79,11 +111,11 @@ it('limits npm installs to the npm cache without allowing writes to the pnpm sto
   const profile = join(workRoot, 'job', 'profile');
   const checkout = join(workRoot, 'job', 'game');
   const store = join(root, 'store');
-  const cache = join(store, 'npm-cache');
+  const cache = join(workRoot, 'job', 'npm-cache');
   mkdirSync(profile, { recursive: true });
   mkdirSync(checkout, { recursive: true });
   mkdirSync(cache, { recursive: true });
-  writePublishSandbox(profile, root, workRoot, checkout, [], [], store);
+  writePublishSandbox(profile, root, workRoot, checkout, [], [cache], store, cache);
   expect(readFileSync(join(profile, 'config.toml'), 'utf8')).toContain('[permissions.npminstall]');
   const run = (script: string) =>
     spawnSync(

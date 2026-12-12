@@ -14,16 +14,27 @@ import {
 } from 'node:fs';
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { AgentOutboxLine, ChatPostPayload, Id, type AgentOutboxLine as AgentOutboxLineValue } from '@ogm/contracts';
+import {
+  AgentOutboxLine,
+  ChatPostPayload,
+  Id,
+  gameManifestSchema,
+  type AgentOutboxLine as AgentOutboxLineValue,
+} from '@ogm/contracts';
 
 import { CommandError, UsageError } from './command.js';
 
 const MAX_LINE_BYTES = 64 * 1024;
 const MAX_CLIP_BYTES = 25 * 1024 * 1024;
 
-export function workspaceRoot(cwd: string): string {
+export function workspaceRoot(cwd: string, env?: NodeJS.ProcessEnv): string {
   try {
-    return execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8' }).trim();
+    if (!env) return execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8' }).trim();
+    return execFileSync('/usr/bin/git', ['rev-parse', '--show-toplevel'], {
+      cwd,
+      encoding: 'utf8',
+      env: { PATH: '/usr/bin:/bin' },
+    }).trim();
   } catch {
     throw new UsageError('not inside a git workspace', 'run gm from a game workspace');
   }
@@ -34,9 +45,20 @@ export function workspaceRoot(cwd: string): string {
  * A one-game repository answers its root; a monorepo (Open-Games: `games/<slug>/`) answers the game's folder, so a
  * game's ledger and rules never leak to its siblings.
  */
+export function hasRootGame(root: string): boolean {
+  if (existsSync(join(root, '.ogm-build.json')) || existsSync(join(root, 'gm.manifest.json'))) return true;
+  if (!existsSync(join(root, 'package.json'))) return false;
+  try {
+    return gameManifestSchema.safeParse(JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'))).success;
+  } catch {
+    return false;
+  }
+}
+
 export function gameDir(cwd: string, root: string = workspaceRoot(cwd)): string {
   let dir = resolve(cwd);
   const top = resolve(root);
+  if (hasRootGame(top)) return top;
   while (dir.startsWith(top)) {
     if (existsSync(join(dir, 'gm.manifest.json'))) return dir;
     if (dir === top) break;

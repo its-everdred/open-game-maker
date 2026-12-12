@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
@@ -39,6 +39,44 @@ function game() {
 
 describe('gm decisions', () => {
   afterEach(() => vi.unstubAllGlobals());
+  it('uses a standalone fork inventory at its root regardless of checkout name', async () => {
+    const root = game();
+    writeFileSync(join(root, 'docs', 'decisions.json'), JSON.stringify([{ ...data[0], id: 'fork-enemies' }]));
+    const result = await gm(['decisions', 'next', '--ticket', '71', '--json'], { cwd: root });
+    expect(result.code).toBe(0);
+    expect(result.out.join('\n')).toContain('fork-enemies');
+    expect(result.out.join('\n')).not.toContain('enemy-style');
+  });
+  it('uses the root inventory for a validated manifest-only game', async () => {
+    const root = game();
+    rmSync(join(root, 'gm.manifest.json'));
+    writeFileSync(join(root, 'package.json'), '{}');
+    writeFileSync(
+      join(root, 'manifest.json'),
+      JSON.stringify({
+        id: 'fixture',
+        sdk: '^1.0.0',
+        title: 'Fixture',
+        inputs: { actions: {} },
+        presentation: { orientation: 'any', minLogical: { w: 320, h: 180 }, fit: 'responsive' },
+        view: 'topdown',
+        dimension: '2d',
+        capabilities: [],
+        palette: { categories: [], items: [] },
+        tools: [],
+        gizmos: {},
+        saves: false,
+        overrides: { aliases: {}, retired: [] },
+      }),
+    );
+    writeFileSync(join(root, 'docs', 'decisions.json'), JSON.stringify([{ ...data[0], id: 'fork-enemies' }]));
+    const result = await gm(['decisions', 'next', '--ticket', '71', '--json'], { cwd: root });
+    expect(result.code).toBe(0);
+    expect(result.out.join('\n')).toContain('fork-enemies');
+    expect(result.out.join('\n')).not.toContain('enemy-style');
+    expect((await gm(['decisions', 'render'], { cwd: root })).code).toBe(0);
+    expect(readFileSync(join(root, 'docs', 'decisions.md'), 'utf8')).toContain('fork-enemies');
+  });
   it('warns with invalid entry ids and renders the valid entries', async () => {
     const root = game();
     const file = join(root, 'docs', basename(root), 'decisions.json');

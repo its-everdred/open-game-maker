@@ -14,19 +14,29 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { DesignDocSchema } from '@ogm/contracts';
-import { assertForkBuildOutput } from './fork-build.js';
+import { sandboxPath } from './publish-sandbox.js';
+import {
+  assertForkBuildOutput,
+  assertRegularBuildFiles,
+  buildForkSnapshot,
+  ensureForkDirectory,
+} from './fork-build.js';
 
 /** Build into a private directory, then switch the live pointer after it succeeds. */
 export async function buildLiveSnapshot(
   game: string,
   env: NodeJS.ProcessEnv,
   recipe: { packageManager: 'npm' } | null = null,
+  standalone = false,
+  notice?: (message: string) => void,
 ): Promise<string> {
   const live = join(game, '.gm', 'live');
   const versions = join(live, 'versions');
-  mkdirSync(versions, { recursive: true });
+  if (recipe || standalone) ensureForkDirectory(game, versions);
+  else mkdirSync(versions, { recursive: true });
   const child = spawn('flock', ['-n', join(live, 'build.lock'), 'sh', '-c', 'printf locked; cat >/dev/null'], {
     stdio: ['pipe', 'pipe', 'pipe'],
+    ...(recipe || standalone ? { env: { PATH: sandboxPath([game], env.PATH ?? '/usr/bin:/bin') } } : {}),
   });
   const done = new Promise<void>((resolve) => {
     child.once('close', () => resolve());
@@ -69,17 +79,17 @@ export async function buildLiveSnapshot(
       ...(script.includes('--base') ? [] : ['--base=./']),
       ...(script.includes('--mode') ? [] : ['--mode=published']),
     ];
-    if (recipe) childEnv.OGM_BUILD_OUTPUT_DIR = target;
-    const result = spawnSync(recipe ? 'npm' : 'pnpm', ['run', 'build', ...(recipe ? [] : extra)], {
-      cwd: game,
-      env: childEnv,
-      encoding: 'utf8',
-    });
-    if (result.status !== 0)
-      throw new Error(`build failed: ${result.stderr || result.stdout || result.error?.message || ''}`);
-    if (recipe) assertForkBuildOutput(game, target);
+    if (recipe || standalone) {
+      const history = await buildForkSnapshot(game, childEnv, target, undefined, recipe?.packageManager ?? 'pnpm');
+      if (history) notice?.(`previous generated assets kept at ${history}`);
+    } else {
+      const result = spawnSync('pnpm', ['run', 'build', ...extra], { cwd: game, env: childEnv, encoding: 'utf8' });
+      if (result.status !== 0)
+        throw new Error(`build failed: ${result.stderr || result.stdout || result.error?.message || ''}`);
+    }
+    if (recipe || standalone) assertForkBuildOutput(game, target);
     if (!existsSync(join(target, 'index.html'))) throw new Error('build did not write its live output directory');
-    rejectLinks(target);
+    assertRegularBuildFiles(target, 'live builds');
     if (readFileSync(join(target, 'index.html'), 'utf8').includes('="/assets/'))
       throw new Error('live build loads assets from the origin root; set a relative base');
     try {
@@ -106,15 +116,5 @@ export async function buildLiveSnapshot(
     rmSync(pointer, { force: true });
     child.stdin.end();
     await done;
-  }
-}
-
-function rejectLinks(directory: string): void {
-  for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    if (entry.isSymbolicLink()) throw new Error('live builds cannot contain symbolic links');
-    if (entry.isDirectory()) rejectLinks(join(directory, entry.name));
-    else if (!entry.isFile()) throw new Error('live builds may contain only regular files');
-    else if (statSync(join(directory, entry.name)).nlink !== 1)
-      throw new Error('live builds cannot contain hard links');
   }
 }

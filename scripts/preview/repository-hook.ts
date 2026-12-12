@@ -4,9 +4,11 @@ import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
   closeSync,
+  cpSync,
   constants,
   existsSync,
   linkSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readFileSync,
@@ -18,7 +20,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, isAbsolute, join } from 'node:path';
 import { bootstrapPlanner } from './planner-bootstrap.ts';
 
 const operation = process.argv[2];
@@ -91,6 +93,39 @@ if (operation === 'remove') {
   } finally {
     rmSync(contextTemp, { force: true });
     closeSync(contextFd);
+  }
+  // Each fork receives only its own pre-seeded offline npm cache, never a writable host cache.
+  if (existsSync(join(workspace, '.ogm-build.json'))) {
+    let store = '';
+    try {
+      store = execFileSync('pnpm', ['store', 'path'], { cwd: '/', encoding: 'utf8', timeout: 30_000 }).trim();
+    } catch {
+      /* An empty cache makes npm's offline install fail explicitly if it needs a missing package. */
+    }
+    const source = isAbsolute(store) && existsSync(store) ? join(realpathSync(store), 'npm-cache', game) : '';
+    if (source && existsSync(source) && lstatSync(source).isDirectory()) {
+      if (realpathSync(source) !== source) throw new Error('unsafe npm cache source');
+      const cache = join(workspace, '.gm/cache');
+      if (!existsSync(cache)) mkdirSync(cache, { mode: 0o700 });
+      if (realpathSync(cache) !== cache) throw new Error('unsafe workspace cache');
+      const target = join(cache, 'npm');
+      const staged = join(cache, `.npm-${randomUUID()}`);
+      const previous = join(cache, `.npm-old-${randomUUID()}`);
+      try {
+        cpSync(source, staged, {
+          recursive: true,
+          filter: (file) => {
+            const stat = lstatSync(file);
+            return stat.isDirectory() || stat.isFile();
+          },
+        });
+        if (existsSync(target)) renameSync(target, previous);
+        renameSync(staged, target);
+      } finally {
+        rmSync(staged, { recursive: true, force: true });
+        rmSync(previous, { recursive: true, force: true });
+      }
+    }
   }
   if (issue.labels.some((label) => label.name === 'ogm:planner-child'))
     await bootstrapPlanner(workspace, ticket, game, token);

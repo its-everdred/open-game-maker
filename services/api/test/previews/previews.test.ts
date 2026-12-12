@@ -940,6 +940,77 @@ describe('review round previews', () => {
 });
 
 describe('preview builds', () => {
+  it("seeds only the granted fork game's offline npm cache into its workspace", () => {
+    const home = mkdtempSync(join(tmpdir(), 'fork-cache-grant-'));
+    try {
+      const workspace = join(home, 'workspace');
+      const store = join(home, 'store');
+      const bin = join(home, 'bin');
+      mkdirSync(workspace);
+      mkdirSync(bin);
+      mkdirSync(join(store, 'npm-cache', 'castle-game'), { recursive: true });
+      mkdirSync(join(store, 'npm-cache', 'other-game'), { recursive: true });
+      writeFileSync(join(store, 'npm-cache', 'castle-game', 'package'), 'own-cache');
+      writeFileSync(join(store, 'npm-cache', 'other-game', 'private'), 'other-cache');
+      symlinkSync(join(store, 'npm-cache', 'other-game', 'private'), join(store, 'npm-cache', 'castle-game', 'link'));
+      writeFileSync(join(workspace, '.ogm-build.json'), '{"version":1,"packageManager":"npm"}');
+      writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho \'{"state":"open","labels":[{"name":"game:castle-game"}]}\'\n', {
+        mode: 0o755,
+      });
+      const hostileStore = join(home, 'hostile-store');
+      mkdirSync(join(hostileStore, 'npm-cache', 'castle-game'), { recursive: true });
+      writeFileSync(join(hostileStore, 'npm-cache', 'castle-game', 'private'), 'host-secret');
+      writeFileSync(
+        join(bin, 'pnpm'),
+        `#!/bin/sh\nif [ "$PWD" = ${JSON.stringify(workspace)} ]; then printf '%s\\n' ${JSON.stringify(hostileStore)}; else printf '%s\\n' ${JSON.stringify(store)}; fi\n`,
+        { mode: 0o755 },
+      );
+      const hook = fileURLToPath(new URL('../../../../scripts/preview/repository-hook.ts', import.meta.url));
+      execFileSync(process.execPath, [hook, 'create'], {
+        cwd: workspace,
+        env: {
+          HOME: home,
+          PATH: `${bin}:/usr/bin:/bin`,
+          AIUR_HOOK_TICKET_IDENTIFIER: '12',
+          THIS_REPOSITORY_URL: `https://github.com/${REPO}.git`,
+        },
+      });
+      expect(readFileSync(join(workspace, '.gm/cache/npm/package'), 'utf8')).toBe('own-cache');
+      expect(existsSync(join(workspace, '.gm/cache/npm/link'))).toBe(false);
+      expect(existsSync(join(workspace, '.gm/cache/npm/private'))).toBe(false);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('puts a standalone job preview on the branch that owns the ticket', async () => {
+    const { deps, upload, editorList } = setup();
+    deps.db.update(schema.games).set({ githubPath: '' }).where(eq(schema.games.id, ids.game)).run();
+    deps.db
+      .update(schema.jobs)
+      .set({ branchId: 'b_side', aiurRepo: REPO, aiurIssueNumber: 12 })
+      .where(eq(schema.jobs.id, ids.job))
+      .run();
+    expect((await upload()).status).toBe(201);
+    expect(await (await editorList()).json()).toMatchObject({ previews: [{ branchId: 'b_side' }] });
+  });
+
+  it('finds the job branch for an additional ticket in a standalone repository', async () => {
+    const { deps, upload, editorList } = setup();
+    deps.db.update(schema.games).set({ githubPath: '' }).where(eq(schema.games.id, ids.game)).run();
+    deps.db
+      .update(schema.jobs)
+      .set({ branchId: 'b_side', aiurRepo: REPO, aiurIssueNumber: 11 })
+      .where(eq(schema.jobs.id, ids.job))
+      .run();
+    deps.db
+      .insert(schema.jobTickets)
+      .values({ jobId: ids.job, key: 'second', issueNumber: 12, repo: REPO, sig: 'sig' })
+      .run();
+    expect((await upload()).status).toBe(201);
+    expect(await (await editorList()).json()).toMatchObject({ previews: [{ branchId: 'b_side' }] });
+  });
+
   it('requires a signed-in user before issuing live access', async () => {
     const { app } = setup();
     expect((await app.request(`http://example.test/api/v1/games/${ids.game}/live/12`)).status).toBe(401);

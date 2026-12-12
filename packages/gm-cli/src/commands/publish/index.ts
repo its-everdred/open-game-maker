@@ -31,7 +31,7 @@ import { scanReferences, unlisted } from '../../references.js';
 import { saveMain, scanMain } from '../../used-in.js';
 import { mergePrototypeReviews, parsePrototypeReview } from '../../prototype-review.js';
 import { isTestPath } from '../../pr-review-check.js';
-import { publishSandboxEnv, writePublishSandbox } from '../../publish-sandbox.js';
+import { publishSandboxEnv, sandboxExecutable, sandboxPath, writePublishSandbox } from '../../publish-sandbox.js';
 import { publishBuildHash } from '../../publish-build-hash.js';
 import {
   legacyBlobGrants,
@@ -298,7 +298,7 @@ export const command: GmCommand = {
     // The build never sees the token; a fetch that wants credentials fails instead of prompting.
     const childEnv: Record<string, string | undefined> = { ...ctx.env, GIT_TERMINAL_PROMPT: '0' };
     delete childEnv.OGM_INTERNAL_TOKEN;
-    const sandbox = { profile: '' };
+    const sandbox = { profile: '', workspace: '', launcher: '', path: '' };
     const exec = (
       cmd: string,
       cmdArgs: string[],
@@ -309,6 +309,10 @@ export const command: GmCommand = {
     ) => {
       const sandboxed = cmd === 'pnpm' || cmd === 'npm';
       if (sandboxed && !sandbox.profile) throw new CommandError('game check sandbox is not configured');
+      if (sandboxed && !sandbox.launcher) {
+        sandbox.path = sandboxPath([checkout, sandbox.workspace], childEnv.PATH ?? '/usr/bin:/bin');
+        sandbox.launcher = sandboxExecutable([checkout, sandbox.workspace], sandbox.path);
+      }
       const sandboxTmp = sandboxed ? mkdtempSync(join(cwd, '.gm-publish-tmp-')) : '';
       // Node's output to a pipe arrives empty inside the sandbox, so the command writes it to files in its work dir.
       const outFile = join(sandboxTmp, 'stdout');
@@ -316,7 +320,7 @@ export const command: GmCommand = {
       /* gametest lifts the sandbox's socket filter; the loopback-only network namespace is what keeps it offline. */
       const loopbackOnly = profile === 'gametest';
       const result = spawnSync(
-        sandboxed ? 'codex' : cmd,
+        sandboxed ? sandbox.launcher : cmd,
         sandboxed
           ? [
               'sandbox',
@@ -341,7 +345,14 @@ export const command: GmCommand = {
           cwd,
           env: sandboxed
             ? publishSandboxEnv(
-                { ...childEnv, HOME: home, TMPDIR: sandboxTmp, XDG_RUNTIME_DIR: sandboxTmp, ...extraEnv },
+                {
+                  ...childEnv,
+                  HOME: home,
+                  TMPDIR: sandboxTmp,
+                  XDG_RUNTIME_DIR: sandboxTmp,
+                  ...extraEnv,
+                  PATH: sandbox.path,
+                },
                 sandbox.profile,
               )
             : { ...childEnv, ...extraEnv },
@@ -431,7 +442,8 @@ export const command: GmCommand = {
       );
     }
     mkdirSync(join(storePath, 'projects'), { recursive: true });
-    const npmCache = join(storePath, 'npm-cache');
+    const npmCache = join(scratch, 'npm-cache');
+    mkdirSync(npmCache, { recursive: true });
     let publishIndexCache: string | null = join(home, '.cache', 'ogm', 'assets', 'publish-index');
     try {
       // The sandbox must be able to deny this trusted cache before game code runs.
@@ -439,7 +451,6 @@ export const command: GmCommand = {
     } catch {
       publishIndexCache = null;
     }
-    writePublishSandbox(sandbox.profile, home, workRoot, work, protectedRoots, [stagedAssets], storePath);
     childEnv.npm_config_store_dir = storePath;
     const archive = join(workRoot, `${facts.slug}-${commit}.tgz`);
     let stage: string | null = null;
@@ -454,6 +465,18 @@ export const command: GmCommand = {
           : null;
       const added = git(['worktree', 'add', '--quiet', '--detach', ...(sparse ? ['--no-checkout'] : []), work, commit]);
       if (!added.ok) throw new CommandError(`cannot check ${commit} out of ${checkout}: ${tail(added.err, 3)}`);
+      sandbox.workspace = work;
+      // The worktree's .git file exists only after checkout; protect it in every sandbox profile.
+      writePublishSandbox(
+        sandbox.profile,
+        home,
+        workRoot,
+        work,
+        protectedRoots,
+        [stagedAssets, npmCache],
+        storePath,
+        npmCache,
+      );
       if (sparse) {
         const configured = exec('git', ['-C', work, 'sparse-checkout', 'set', '--cone', '--', ...sparse], work);
         if (!configured.ok) throw new CommandError(`cannot configure sparse checkout: ${tail(configured.err, 3)}`);
@@ -472,9 +495,11 @@ export const command: GmCommand = {
           .replace(/\/\/[^/@]*@/, '//') || realpathSync(checkout);
       const usedIn =
         assetsRoot && typeof flags.sha !== 'string' ? await scanMain(work, commit, repoSource, ctx.err) : null;
-      const inventoryPaths = inventoryCandidates(facts.slug).filter(
-        (path) => git(['cat-file', '-e', `${commit}:${path}`]).ok,
-      );
+      const candidates =
+        facts.repoPath === '' && git(['cat-file', '-e', `${commit}:docs/decisions.json`]).ok
+          ? ['docs/decisions.json']
+          : inventoryCandidates(facts.slug);
+      const inventoryPaths = candidates.filter((path) => git(['cat-file', '-e', `${commit}:${path}`]).ok);
       if (!inventoryPaths.length)
         say(`review gate: no decision inventory for ${facts.slug}; prototype review is not configured`);
       // The game's own build script is its production build; a script that already names a base or a mode keeps it.
@@ -539,12 +564,14 @@ export const command: GmCommand = {
       checks.push({ name: 'asset references', result: 'passed' });
 
       const pkg = JSON.parse(readFileSync(join(game, 'package.json'), 'utf8')) as {
-        scripts?: { build?: string; test?: string };
+        scripts?: { build?: string; test?: string; 'ogm:test-build'?: string };
       };
       const recipe = forkBuildRecipe(work, game);
       const manager = recipe?.packageManager ?? 'pnpm';
       if (recipe) {
-        mkdirSync(npmCache, { recursive: true });
+        const source = join(realpathSync(storePath), 'npm-cache', facts.slug);
+        if (existsSync(source) && realpathSync(source) !== source) throw new CommandError('unsafe npm cache source');
+        copyRegularTree(source, npmCache);
         childEnv.npm_config_cache = npmCache;
         childEnv.npm_config_logs_max = '0';
       }
@@ -640,7 +667,7 @@ export const command: GmCommand = {
         if (recipe) assertForkBuildOutput(game, dist);
         productionHash = publishBuildHash(dist);
         cpSync(dist, productionSnapshot, { recursive: true, verbatimSymlinks: true });
-        for (const file of FROM_REPO) {
+        for (const file of recipe ? ['assets.lock.json'] : FROM_REPO) {
           if (!existsSync(join(game, file))) continue;
           mkdirSync(dirname(join(productionSnapshot, file)), { recursive: true });
           cpSync(join(game, file), join(productionSnapshot, file), { verbatimSymlinks: true });
@@ -660,6 +687,10 @@ export const command: GmCommand = {
       // The SDK strips its test hooks from published builds. A gm test script needs a test-mode build,
       // while the immutable production snapshot remains outside the game sandbox.
       const needsTestBuild = /^\s*gm\s+test(?:\s|$)/u.test(pkg.scripts.test);
+      if (needsTestBuild && recipe && !pkg.scripts['ogm:test-build']) {
+        await failCheck('test configuration');
+        throw new CommandError('an npm fork using gm test needs an ogm:test-build script');
+      }
       if (needsTestBuild && !safePublishTestScript(pkg.scripts.test)) {
         await failCheck('test configuration');
         throw new CommandError('gm test must use the default dist directory and simple arguments');
@@ -669,7 +700,7 @@ export const command: GmCommand = {
         checks.push({ name: 'test configuration', result: 'passed' });
         const testBuild = exec(
           manager,
-          ['exec', ...(recipe ? ['--'] : []), 'vite', 'build', '--mode', 'test', '--base=./'],
+          recipe ? ['run', 'ogm:test-build'] : ['exec', 'vite', 'build', '--mode', 'test', '--base=./'],
           game,
           buildEnv,
           buildTimeout,
@@ -757,6 +788,7 @@ export const command: GmCommand = {
           '--',
           '.',
           `:(exclude)${basename(buildEnv.GM_ASSET_CACHE_DIR)}`,
+          ...(recipe ? [':(exclude)node_modules/**', ':(exclude)dist/**'] : []),
         ],
         work,
       );

@@ -500,6 +500,8 @@ describe('gm publish', () => {
     cpSync(join(upstream, 'games', 'blobs'), upstream, { recursive: true });
     rmSync(join(upstream, 'games'), { recursive: true });
     writeFileSync(join(upstream, '.ogm-build.json'), '{"version":1,"packageManager":"npm"}');
+    writeFileSync(join(upstream, 'manifest.json'), '{"upstream":"web manifest"}');
+    writeFileSync(join(upstream, 'design/design.json'), '{"upstream":true}');
     const npm = join(dirname(realpathSync(process.execPath)), 'npm');
     execFileSync(npm, ['install', '--package-lock-only', '--ignore-scripts', '--offline', '--no-audit', '--no-fund'], {
       cwd: upstream,
@@ -510,15 +512,19 @@ describe('gm publish', () => {
     git(upstream, 'commit', '-qm', 'standalone fork');
     execFileSync('git', ['clone', '-q', upstream, copy]);
     const sha = git(upstream, 'rev-parse', 'HEAD');
+    const home = hostHome();
+    const sharedCache = join(home, '.local/share/pnpm/store/v10/npm-cache/blobs');
+    mkdirSync(sharedCache, { recursive: true });
+    writeFileSync(join(sharedCache, 'sentinel'), 'shared');
     writeFileSync(
       join(bin, 'npm'),
-      `#!/usr/bin/env bash\nset -eu\nprintf "%s %s\\n" "\${SANDBOX_PROFILE:-host}" "$*" >> "$PNPM_LOG"\nexec ${JSON.stringify(npm)} "$@"\n`,
+      `#!/usr/bin/env bash\nset -eu\nprintf "%s %s\\n" "\${SANDBOX_PROFILE:-host}" "$*" >> "$PNPM_LOG"\nif [[ $1 == ci ]]; then printf changed > "$npm_config_cache/sentinel"; fi\nexec ${JSON.stringify(npm)} "$@"\n`,
       { mode: 0o755 },
     );
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_publish","buildId":"build_publish"}' };
     gameRepoPath = '';
     try {
-      const run = await publish(['blobs', '--api', api, '--checkout', copy, '--sha', sha]);
+      const run = await publish(['blobs', '--api', api, '--checkout', copy, '--sha', sha], { home });
       expect(run.err).toEqual([]);
       expect(run.code).toBe(0);
       expect(run.pnpm).toContain('npminstall ci --offline --include=dev --no-audit --no-fund');
@@ -536,6 +542,39 @@ describe('gm publish', () => {
         ]),
       );
       expect(git(upstream, 'rev-parse', 'HEAD')).toBe(sha);
+      expect(readFileSync(join(sharedCache, 'sentinel'), 'utf8')).toBe('shared');
+      const upload = requests.find(({ url }) => url.endsWith('/builds'))!;
+      const archive = join(root, 'npm-publish.tgz');
+      writeFileSync(archive, upload.body);
+      expect(JSON.parse(execFileSync('tar', ['-xzOf', archive, './manifest.json'], { encoding: 'utf8' }))).toEqual({
+        id: 'blobs',
+        sdk: '1.0.0',
+      });
+      expect(JSON.parse(execFileSync('tar', ['-xzOf', archive, './design/design.json'], { encoding: 'utf8' }))).toEqual(
+        {
+          schemaVersion: 1,
+          globals: {},
+          entities: {},
+        },
+      );
+
+      const pkg = JSON.parse(readFileSync(join(upstream, 'package.json'), 'utf8'));
+      pkg.scripts.test = 'gm test';
+      pkg.scripts['ogm:test-build'] = 'node test-build.cjs';
+      writeFileSync(join(upstream, 'package.json'), JSON.stringify(pkg));
+      writeFileSync(
+        join(upstream, 'test-build.cjs'),
+        "require('node:fs').writeFileSync(process.env.OGM_BUILD_OUTPUT_DIR + '/test-only', 'test');\n",
+      );
+      writeFileSync(join(bin, 'gm'), '#!/bin/sh\ntest "$1" = test && test -f "$OGM_BUILD_OUTPUT_DIR/test-only"\n', {
+        mode: 0o755,
+      });
+      git(upstream, 'add', '-A');
+      git(upstream, 'commit', '-qm', 'add test build');
+      const testSha = git(upstream, 'rev-parse', 'HEAD');
+      const tested = await publish(['blobs', '--api', api, '--checkout', copy, '--sha', testSha], { home });
+      expect(tested.code, tested.err.join('\n')).toBe(0);
+      expect(tested.pnpm).toContain('gamebuilder run ogm:test-build');
     } finally {
       gameRepoPath = 'games/blobs';
     }

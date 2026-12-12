@@ -186,6 +186,7 @@ describe('fileJob', () => {
           labels: expect.arrayContaining(['game:castle-run']),
         }),
       );
+      expect(input.calls).toContain('label:1:game:castle-run');
       expect(input.calls.indexOf('label:1:game:castle-run')).toBeLessThan(
         input.calls.indexOf('label:1:castle-run:todo'),
       );
@@ -201,6 +202,22 @@ describe('fileJob', () => {
     try {
       expect(await input.intake.fileJob('j_1')).toEqual({ deferred: 'github' });
       expect(input.calls).not.toContain('label:1:castle-run:todo');
+      expect(input.aiur.nudgeTodo).not.toHaveBeenCalled();
+    } finally {
+      close(input);
+    }
+  });
+
+  it('does not queue a standalone ticket cancelled while adding its game label', async () => {
+    const input = harness();
+    input.db.update(schema.games).set({ githubPath: '' }).where(eq(schema.games.id, 'g_1')).run();
+    vi.mocked(input.issues.addLabel).mockImplementation(async (_repo, _issue, label) => {
+      if (label === 'game:castle-run')
+        input.db.update(schema.jobs).set({ state: 'cancelled' }).where(eq(schema.jobs.id, 'j_1')).run();
+    });
+    try {
+      await input.intake.fileJob('j_1');
+      expect(input.issues.addLabel).not.toHaveBeenCalledWith('owner/game', 1, 'castle-run:todo');
       expect(input.aiur.nudgeTodo).not.toHaveBeenCalled();
     } finally {
       close(input);

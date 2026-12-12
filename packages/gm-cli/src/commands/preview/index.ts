@@ -16,10 +16,18 @@ import { dirname, join } from 'node:path';
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
 import { readLock } from '../../lock.js';
-import { gameDir, workspaceRoot } from '../../outbox.js';
+import { gameDir, hasRootGame, workspaceRoot } from '../../outbox.js';
 import { scanReferences, unlisted } from '../../references.js';
-import { assertForkBuildOutput, forkBuildRecipe } from '../../fork-build.js';
+import {
+  assertForkBuildOutput,
+  assertForkRevision,
+  assertRegularBuildFiles,
+  buildForkSnapshot,
+  ensureForkDirectory,
+  forkBuildRecipe,
+} from '../../fork-build.js';
 import { previewGame } from '../../preview-game.js';
+import { sandboxPath, trustedExecutable } from '../../publish-sandbox.js';
 
 export const command: GmCommand = {
   name: 'preview',
@@ -32,8 +40,13 @@ export const command: GmCommand = {
   },
   async run(ctx, args, flags) {
     if (args.length) throw new UsageError('gm preview takes no positional arguments', 'gm help preview');
-    const root = workspaceRoot(ctx.cwd);
-    const branch = spawnSync('git', ['-C', root, 'branch', '--show-current'], { encoding: 'utf8' }).stdout.trim();
+    const root = workspaceRoot(ctx.cwd, ctx.env ?? {});
+    const path = sandboxPath([root], ctx.env?.PATH ?? '/usr/bin:/bin');
+    const hostGit = trustedExecutable('git', [root], path);
+    const branch = spawnSync(hostGit, ['-C', root, 'branch', '--show-current'], {
+      encoding: 'utf8',
+      env: { PATH: path },
+    }).stdout.trim();
     const branchTicket = /^aiur\/(\d+)(?:-|$)/u.exec(branch)?.[1];
     const ticket = typeof flags.ticket === 'string' ? flags.ticket : String(ctx.config.aiurIssue ?? branchTicket ?? '');
     if (!/^[1-9]\d{0,15}$/u.test(ticket)) throw new UsageError('no valid ticket', 'gm preview --ticket <number>');
@@ -47,11 +60,14 @@ export const command: GmCommand = {
     const workerUpload = scoped?.token ? { token: scoped.token } : null;
     if (!workerUpload && !ctx.blobApi)
       throw new UsageError('no daemon upload configuration', 'run inside a configured worker workspace');
-    let game = gameDir(ctx.cwd, root);
+    const rootRecipe = forkBuildRecipe(root, root);
+    let game = hasRootGame(root) ? root : gameDir(ctx.cwd, root);
     const isGame = (dir: string) =>
       existsSync(join(dir, 'package.json')) &&
-      (existsSync(join(dir, 'gm.manifest.json')) || existsSync(join(dir, 'manifest.json')));
-    if (game === root && ctx.cwd !== root) {
+      ((dir === root && rootRecipe) ||
+        existsSync(join(dir, 'gm.manifest.json')) ||
+        existsSync(join(dir, 'manifest.json')));
+    if (game === root && !hasRootGame(root) && ctx.cwd !== root) {
       let candidate = ctx.cwd;
       while (candidate !== root && candidate.startsWith(`${root}/`)) {
         if (isGame(candidate)) {
@@ -70,9 +86,13 @@ export const command: GmCommand = {
     }
     if (!isGame(game)) throw new UsageError('not inside a game folder', 'run gm preview from the game folder');
     const slug = previewGame(root, game, workerUpload?.token, typeof flags.game === 'string' ? flags.game : undefined);
-    const git = spawnSync('git', ['-C', root, 'rev-parse', '--verify', 'HEAD'], { encoding: 'utf8' });
+    const git = spawnSync(hostGit, ['-C', root, 'rev-parse', '--verify', 'HEAD'], {
+      encoding: 'utf8',
+      env: { PATH: path },
+    });
     const sha = git.stdout.trim();
     if (git.status !== 0 || !/^[0-9a-f]{40}$/u.test(sha)) throw new CommandError('cannot resolve workspace HEAD');
+    if (game === root) assertForkRevision(root, sha, false, ctx.env);
     const missingAssets = unlisted(
       (await readLock(game))?.assets.map((entry) => entry.id) ?? [],
       await scanReferences(game),
@@ -82,10 +102,11 @@ export const command: GmCommand = {
         `assets.lock.json does not list assets the code uses:\n${missingAssets.map(({ id, file }) => `${id} (${file})`).join('\n')}\nTry: gm assets use <id>`,
       );
     const scratchRoot = join(root, '.gm', 'tmp');
-    mkdirSync(scratchRoot, { recursive: true });
+    const recipe = game === root ? rootRecipe : null;
+    if (game === root) ensureForkDirectory(game, scratchRoot);
+    else mkdirSync(scratchRoot, { recursive: true });
     const scratch = mkdtempSync(join(scratchRoot, 'preview-'));
     try {
-      const recipe = forkBuildRecipe(root, game);
       const pkg = JSON.parse(readFileSync(join(game, 'package.json'), 'utf8')) as { scripts?: { build?: string } };
       const script = pkg.scripts?.build ?? '';
       if (!script) throw new CommandError('the game has no build script');
@@ -93,26 +114,32 @@ export const command: GmCommand = {
         ...(script.includes('--base') ? [] : ['--base=./']),
         ...(script.includes('--mode') ? [] : ['--mode=published']),
       ];
-      const dist = recipe ? join(scratch, 'dist') : join(game, 'dist');
+      const dist = game === root ? join(scratch, 'dist') : join(game, 'dist');
       const childEnv: Record<string, string | undefined> = { ...ctx.env, NODE_ENV: 'production' };
-      if (recipe) childEnv.OGM_BUILD_OUTPUT_DIR = dist;
+      if (game === root) {
+        childEnv.OGM_ASSETS_ROOT = ctx.assetsRoot ?? undefined;
+        childEnv.OGM_BLOB_ROOT = ctx.blobRoot ?? undefined;
+      }
       delete childEnv.OGM_INTERNAL_TOKEN;
       delete childEnv.OGM_HOOK_SECRET_FILE;
-      const build = spawnSync(
-        recipe ? 'npm' : 'pnpm',
-        ['run', 'build', ...(!recipe && extra.length ? ['--', ...extra] : [])],
-        {
+      if (game === root) {
+        const history = await buildForkSnapshot(game, childEnv, dist, undefined, recipe?.packageManager ?? 'pnpm');
+        if (history) ctx.err(`previous generated assets kept at ${history}`);
+      } else {
+        const build = spawnSync('pnpm', ['run', 'build', ...(extra.length ? ['--', ...extra] : [])], {
           cwd: game,
           env: childEnv,
           encoding: 'utf8',
           maxBuffer: 64 * 1024 * 1024,
-        },
-      );
-      if (build.status !== 0)
-        throw new CommandError(
-          `the game's build failed:\n${(build.stderr || build.stdout || build.error?.message || '').split('\n').slice(-20).join('\n')}`,
-        );
-      if (recipe) assertForkBuildOutput(game, dist);
+        });
+        if (build.status !== 0)
+          throw new CommandError(
+            `the game's build failed:\n${(build.stderr || build.stdout || build.error?.message || '').split('\n').slice(-20).join('\n')}`,
+          );
+      }
+      if (game === root) assertForkBuildOutput(game, dist);
+      if (game === root) assertForkRevision(root, sha, true, ctx.env);
+      if (existsSync(dist)) assertRegularBuildFiles(dist, 'preview builds');
       const required = ['index.html', 'manifest.json', 'design/design.json', 'credits.json'];
       const missing = required.filter((file) => !existsSync(join(dist, file)));
       if (missing.length)
@@ -121,7 +148,7 @@ export const command: GmCommand = {
         throw new CommandError('dist/index.html loads assets from the origin root; set a relative base');
       const stage = join(scratch, 'stage');
       cpSync(dist, stage, { recursive: true, verbatimSymlinks: true });
-      for (const file of ['manifest.json', 'achievements.json']) {
+      for (const file of recipe ? [] : ['manifest.json', 'achievements.json']) {
         if (!existsSync(join(game, file))) continue;
         mkdirSync(dirname(join(stage, file)), { recursive: true });
         cpSync(join(game, file), join(stage, file));

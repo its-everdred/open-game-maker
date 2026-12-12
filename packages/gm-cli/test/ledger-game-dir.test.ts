@@ -25,4 +25,13 @@ describe('gameDir', () => {
     expect(gameDir(repo, repo)).toBe(repo);
     expect(gameDir(join(repo, 'games'), repo)).toBe(repo);
   });
+
+  it('keeps nested game manifests inside the registered root game', () => {
+    const fork = mkdtempSync(join(tmpdir(), 'gm-root-gamedir-'));
+    const nested = join(fork, 'games', 'example');
+    mkdirSync(nested, { recursive: true });
+    writeFileSync(join(fork, 'gm.manifest.json'), '{}');
+    writeFileSync(join(nested, 'gm.manifest.json'), '{}');
+    expect(gameDir(nested, fork)).toBe(fork);
+  });
 });

@@ -1,8 +1,20 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { env } from 'node:process';
 
 import { serve } from '@hono/node-server';
@@ -53,7 +65,12 @@ function workspace(build = COPY_WEB, test = "node -e \"require('fs').accessSync(
   writeFileSync(join(dir, 'build.mjs'), build);
   writeFileSync(
     join(dir, 'package.json'),
-    JSON.stringify({ name: 'fixture', private: true, scripts: { build: 'node build.mjs', test } }),
+    JSON.stringify({
+      name: 'fixture',
+      private: true,
+      packageManager: 'pnpm@10.33.0',
+      scripts: { build: 'node build.mjs', test },
+    }),
   );
   writeFileSync(join(dir, '.gitignore'), 'dist/\n.gm/\n.test-bin/\n');
   const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
@@ -66,10 +83,13 @@ function workspace(build = COPY_WEB, test = "node -e \"require('fs').accessSync(
 async function runHook(cwd: string, api: string, extra: Record<string, string> = {}, runBefore = false) {
   const secretFile = join(mkdtempSync(join(tmpdir(), 'ogm-hook-secret-')), 'hook-secret');
   writeFileSync(secretFile, SECRET);
-  const bin = join(cwd, '.test-bin');
-  mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, 'codex'), '#!/usr/bin/env bash\nwhile [[ "$1" != -- ]]; do shift; done\nshift\nexec "$@"\n');
+  const bin = mkdtempSync(join(tmpdir(), 'ogm-hook-bin-'));
+  writeFileSync(
+    join(bin, 'codex'),
+    '#!/usr/bin/env bash\nsandbox-helper || exit 42\nfor fd in /proc/$$/fd/*; do [[ "$(readlink "$fd" 2>/dev/null)" != "$PWD/.gm" ]] || exit 42; done\nwhile [[ "$1" != -- ]]; do shift; done\nshift\nexec "$@"\n',
+  );
   chmodSync(join(bin, 'codex'), 0o755);
+  writeFileSync(join(bin, 'sandbox-helper'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const stager = join(bin, 'stage.mjs');
   writeFileSync(
     stager,
@@ -78,7 +98,6 @@ async function runHook(cwd: string, api: string, extra: Record<string, string> =
   const child = spawn('bash', ['-c', `${runBefore ? `${beforeRun()}\n` : ''}${beforeRemove()}`], {
     cwd,
     env: {
-      PATH: `${bin}:${HOOK_PATH}`,
       HOME: cwd,
       // The hook runs `pnpm run build`; reuse corepack's cache rather than downloading pnpm into the fake HOME.
       COREPACK_HOME: env.COREPACK_HOME ?? join(homedir(), '.cache', 'node', 'corepack'),
@@ -89,12 +108,14 @@ async function runHook(cwd: string, api: string, extra: Record<string, string> =
       OGM_PUBLISH_ASSETS: cwd,
       OGM_PUBLISH_BLOBS: cwd,
       ...extra,
+      PATH: `${extra.TEST_UNTRUSTED_BIN ? `${extra.TEST_UNTRUSTED_BIN}:` : ''}${bin}:${extra.PATH ?? HOOK_PATH}`,
     },
   });
   let stderr = '';
   child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
   const status = await new Promise<number | null>((resolve) => child.on('close', resolve));
-  return { status, stderr };
+  rmSync(bin, { recursive: true, force: true });
+  return { status, stderr, secretFile };
 }
 
 async function serveApi(app: ReturnType<typeof world>['app']) {
@@ -113,6 +134,187 @@ function hookWorld() {
 }
 
 describe('before_remove hook to a playable build', () => {
+  it('keeps both versions and uploads when a generated asset changes during the build', async () => {
+    const { app } = hookWorld();
+    const api = await serveApi(app);
+    const { dir } = workspace(
+      "import {cpSync,mkdirSync,writeFileSync} from 'node:fs'; mkdirSync('public/a',{recursive:true}); writeFileSync('public/a/asset','current'); cpSync('web','dist',{recursive:true});",
+    );
+    try {
+      writeFileSync(join(dir, '.gitignore'), 'dist/\n.gm/\npublic/a/\n');
+      execFileSync('git', ['-C', dir, 'add', '.gitignore']);
+      execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'ignore output']);
+      mkdirSync(join(dir, 'public/a'), { recursive: true });
+      writeFileSync(join(dir, 'public/a/asset'), 'previous');
+      const hook = await runHook(dir, api.base);
+      expect(hook.stderr).toContain('previous generated assets retained on the daemon host');
+      expect(hook.stderr).toContain('build upload: HTTP 202');
+      expect(readFileSync(join(dir, 'public/a/asset'), 'utf8')).toBe('current');
+      const historyRoot = join(dirname(hook.secretFile), 'generated-asset-history');
+      const stash = readdirSync(historyRoot)[0]!;
+      expect(readFileSync(join(historyRoot, stash, 'files/public/a/asset'), 'utf8')).toBe('previous');
+    } finally {
+      await api.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it('leaves generated files untouched when durable backup storage is unavailable', async () => {
+    const { app } = hookWorld();
+    const api = await serveApi(app);
+    const { dir } = workspace("throw new Error('build must not run')");
+    const daemonDir = mkdtempSync(join(tmpdir(), 'ogm-hook-backup-unavailable-'));
+    const secretFile = join(daemonDir, 'hook-secret');
+    writeFileSync(secretFile, SECRET);
+    writeFileSync(join(daemonDir, 'generated-asset-history'), 'not a directory');
+    try {
+      writeFileSync(join(dir, '.gitignore'), 'dist/\n.gm/\npublic/a/\n');
+      execFileSync('git', ['-C', dir, 'add', '.gitignore']);
+      execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'ignore output']);
+      mkdirSync(join(dir, 'public/a'), { recursive: true });
+      writeFileSync(join(dir, 'public/a/asset'), 'previous');
+      const hook = await runHook(dir, api.base, { OGM_HOOK_SECRET_FILE: secretFile });
+      expect(hook.stderr).toContain('persistent generated asset backup unavailable');
+      expect(hook.stderr).not.toContain('build upload: HTTP 202');
+      expect(readFileSync(join(dir, 'public/a/asset'), 'utf8')).toBe('previous');
+    } finally {
+      await api.close();
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(daemonDir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it('keeps the original outside the workspace even when the build does not regenerate it', async () => {
+    const { app } = hookWorld();
+    const api = await serveApi(app);
+    const { dir } = workspace();
+    try {
+      writeFileSync(join(dir, '.gitignore'), 'dist/\n.gm/\npublic/a/\n');
+      execFileSync('git', ['-C', dir, 'add', '.gitignore']);
+      execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'ignore output']);
+      mkdirSync(join(dir, 'public/a'), { recursive: true });
+      writeFileSync(join(dir, 'public/a/asset'), 'previous');
+      const hook = await runHook(dir, api.base);
+      expect(hook.stderr).toContain('build upload: HTTP 202');
+      const historyRoot = join(dirname(hook.secretFile), 'generated-asset-history');
+      const stash = readdirSync(historyRoot)[0]!;
+      rmSync(dir, { recursive: true, force: true });
+      expect(readFileSync(join(historyRoot, stash, 'files/public/a/asset'), 'utf8')).toBe('previous');
+    } finally {
+      await api.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it('retains tracked source if a hook build changes it and refuses upload', async () => {
+    const { app } = hookWorld();
+    const api = await serveApi(app);
+    const { dir } = workspace(
+      "import {writeFileSync} from 'node:fs'; writeFileSync('public/assets/source', 'changed');",
+    );
+    try {
+      mkdirSync(join(dir, 'public/assets'), { recursive: true });
+      writeFileSync(join(dir, 'public/assets/source'), 'original');
+      execFileSync('git', ['-C', dir, 'add', 'public/assets/source']);
+      execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'track asset']);
+      const hook = await runHook(dir, api.base);
+      expect(hook.stderr).not.toContain('build upload: HTTP 202');
+      const historyRoot = join(dirname(hook.secretFile), 'generated-asset-history');
+      const stash = readdirSync(historyRoot)[0]!;
+      rmSync(dir, { recursive: true, force: true });
+      expect(readFileSync(join(historyRoot, stash, 'tracked/public/assets/source'), 'utf8')).toBe('original');
+      expect(readFileSync(join(historyRoot, stash, 'changed-tracked/public/assets/source'), 'utf8')).toBe('changed');
+    } finally {
+      await api.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it('stages and publishes an npm fork job at the reviewed source revision', async () => {
+    const { deps, app } = hookWorld();
+    const api = await serveApi(app);
+    const { dir } = workspace();
+    const protectedDir = mkdtempSync(join(tmpdir(), 'ogm-hook-lock-target-'));
+    try {
+      const npm = join(dirname(realpathSync(process.execPath)), 'npm');
+      writeFileSync(join(dir, '.ogm-build.json'), '{"version":1,"packageManager":"npm"}');
+      writeFileSync(join(dir, 'ogm-manifest.json'), readFileSync(join(dir, 'manifest.json')));
+      writeFileSync(join(dir, 'ogm-design.json'), readFileSync(join(dir, 'design/design.json')));
+      writeFileSync(join(dir, 'manifest.json'), '{"upstream":true}');
+      writeFileSync(join(dir, 'design/design.json'), '{"upstream":true}');
+      // Imported repositories need not have OGM's scratch paths in their .gitignore.
+      writeFileSync(
+        join(dir, '.gitignore'),
+        '.test-bin/\n.claude/\nsettings.local\npublic/a/\npublic/assets/*\n!public/assets/upstream.txt\n',
+      );
+      mkdirSync(join(dir, 'public/assets'), { recursive: true });
+      writeFileSync(join(dir, 'public/assets/upstream.txt'), 'upstream source');
+      writeFileSync(
+        join(dir, 'build.mjs'),
+        [
+          "import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';",
+          "if (existsSync('public/a/asset')) throw Error('stale generated asset');",
+          "if (readFileSync('public/assets/upstream.txt', 'utf8') !== 'upstream source') throw Error('lost source');",
+          "mkdirSync('public/a', { recursive: true });",
+          "mkdirSync('public/assets', { recursive: true });",
+          "writeFileSync('public/a/asset', 'previous generation');",
+          "writeFileSync('public/assets/manifest.json', 'generated');",
+          'const out = process.env.OGM_BUILD_OUTPUT_DIR;',
+          "cpSync('web', out, { recursive: true });",
+          "mkdirSync(out + '/design', { recursive: true });",
+          "cpSync('ogm-manifest.json', out + '/manifest.json');",
+          "cpSync('ogm-design.json', out + '/design/design.json');",
+        ].join('\n'),
+      );
+      rmSync(join(dir, 'manifest.json'));
+      execFileSync(
+        npm,
+        ['install', '--package-lock-only', '--ignore-scripts', '--offline', '--no-audit', '--no-fund'],
+        {
+          cwd: dir,
+          env: { PATH: `${dirname(npm)}:${HOOK_PATH}`, HOME: dir },
+        },
+      );
+      execFileSync('git', ['-C', dir, 'add', '-A']);
+      execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'npm fork']);
+      const sha = execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+      mkdirSync(join(dir, '.claude/skills/gm-core'), { recursive: true });
+      writeFileSync(join(dir, '.claude/skills/gm-core/SKILL.md'), 'injected skill');
+      mkdirSync(join(dir, '.gm/context'), { recursive: true });
+      writeFileSync(join(dir, '.gm/context/preview.json'), '{}');
+      const protectedFile = join(protectedDir, 'keep');
+      writeFileSync(protectedFile, 'do not truncate');
+      symlinkSync(protectedFile, join(dir, '.gm/fork-build.lock'));
+      writeFileSync(join(dir, 'settings.local'), 'uncommitted build input');
+      const dirty = await runHook(dir, api.base, { PATH: `${dirname(npm)}:${HOOK_PATH}` });
+      expect(dirty.stderr).toContain('game source is not clean');
+      expect(dirty.stderr).not.toContain('build upload: HTTP 202');
+      rmSync(join(dir, 'settings.local'));
+      mkdirSync(join(dir, 'public/a'), { recursive: true });
+      writeFileSync(join(dir, 'public/a/asset'), 'previous generation');
+      const localBin = join(dir, 'node_modules/.bin');
+      mkdirSync(localBin, { recursive: true });
+      writeFileSync(join(localBin, 'codex'), '#!/bin/sh\nexit 42\n', { mode: 0o755 });
+      writeFileSync(join(localBin, 'sandbox-helper'), '#!/bin/sh\nexit 42\n', { mode: 0o755 });
+      const hook = await runHook(dir, api.base, { TEST_UNTRUSTED_BIN: localBin, PATH: `${dirname(npm)}:${HOOK_PATH}` });
+      expect(hook.stderr).toContain('build upload: HTTP 202');
+      expect(readFileSync(protectedFile, 'utf8')).toBe('do not truncate');
+      expect(readFileSync(join(dir, 'public/a/asset'), 'utf8')).toBe('previous generation');
+      completeRun(deps);
+      const outcome = await publishStaged(deps, ids.job);
+      expect(outcome?.state).toBe('done');
+      const buildId = outcome?.state === 'done' ? outcome.buildId : '';
+      expect(deps.sqlite.prepare('SELECT git_sha FROM builds WHERE id = ?').get(buildId)).toEqual({ git_sha: sha });
+      expect(
+        JSON.parse(readFileSync(join(deps.config.gamesRoot, ids.game, buildId, 'manifest.json'), 'utf8')),
+      ).toMatchObject({ id: 'fixture' });
+    } finally {
+      await api.close();
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(protectedDir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   it('authorizes the upload with its real ticket grant and removes it afterwards', async () => {
     const { deps } = world();
     deps.sqlite

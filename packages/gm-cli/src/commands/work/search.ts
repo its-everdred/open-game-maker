@@ -5,7 +5,7 @@ import { loadIndex, search, searchCatalogue } from '@ogm/asset-cards';
 
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { inventoryRecords } from '../../decision-inventory.js';
-import { workspaceRoot } from '../../outbox.js';
+import { hasRootGame, workspaceRoot } from '../../outbox.js';
 import { readPreferences, validatePreferences, type Preference } from '../../preferences.js';
 import { terms } from '../../related-work.js';
 import { matchesWorkTicket, pullFiles, workRead as run } from '../../work-io.js';
@@ -43,10 +43,14 @@ export function matchesFeature(feature: Feature, query: string): boolean {
 
 function readDecisions(root: string, words: Set<string>): unknown[] {
   const slugs = new Set<string>();
-  for (const directory of [join(root, 'docs'), join(root, 'games')]) {
-    if (!existsSync(directory)) continue;
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      if (entry.isDirectory()) slugs.add(entry.name);
+  if (hasRootGame(root) && existsSync(join(root, 'docs', 'decisions.json'))) {
+    slugs.add('');
+  } else {
+    for (const directory of [join(root, 'docs'), join(root, 'games')]) {
+      if (!existsSync(directory)) continue;
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        if (entry.isDirectory()) slugs.add(entry.name);
+      }
     }
   }
   const found: unknown[] = [];
