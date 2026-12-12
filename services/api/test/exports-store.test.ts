@@ -8,7 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   exportsRoot,
+  exportDirectory,
   installedPlayer,
+  layoutDirectory,
   playerArchiveName,
   playerRelease,
   playerReleasesRoot,
@@ -17,6 +19,7 @@ import {
   writeRecord,
   type ExportRecord,
 } from '../src/exports/store.js';
+import { sweepExports } from '../src/exports/retention.js';
 import type { RightsRunner } from '../src/releases/rights.js';
 
 const gameId = 'g_00000000-0000-4000-8000-000000000001';
@@ -206,5 +209,30 @@ describe('handheld export storage', () => {
     await writeRecord(gamesRoot, record());
     await writeFile(join(exportsRoot(gamesRoot), 'records', `${exportId}.json`), '{}');
     await expect(readRecord(gamesRoot, exportId)).resolves.toBeUndefined();
+  });
+
+  it('expires personal files while retaining shared layouts for builds that are still present', async () => {
+    const exported = record();
+    const personal = exportDirectory(gamesRoot, exportId);
+    const layout = layoutDirectory(gamesRoot, digest);
+    const build = join(gamesRoot, gameId, buildId);
+    await mkdir(personal, { recursive: true });
+    await mkdir(layout, { recursive: true });
+    await mkdir(build, { recursive: true });
+    await writeFile(join(personal, 'personal.zip'), 'private fixture');
+    await writeFile(join(layout, 'source.json'), JSON.stringify({ gameId, buildId }));
+    await writeFile(join(layout, 'shareable.zip'), 'shared fixture');
+    await writeRecord(gamesRoot, exported);
+
+    const expiry = Date.parse(exported.response.expiresAt);
+    await expect(sweepExports(gamesRoot, expiry - 1)).resolves.toBe(0);
+    await expect(sweepExports(gamesRoot, expiry)).resolves.toBe(1);
+    await expect(readRecord(gamesRoot, exportId)).resolves.toBeUndefined();
+    await expect(readdir(personal)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(readFile(join(layout, 'shareable.zip'), 'utf8')).resolves.toBe('shared fixture');
+
+    await rm(build, { recursive: true });
+    await expect(sweepExports(gamesRoot, expiry + 1)).resolves.toBe(1);
+    await expect(readdir(layout)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });

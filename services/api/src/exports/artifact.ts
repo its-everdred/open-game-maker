@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import {
   artifactExportRightsSchema,
   gameManifestSchema,
-  MINI_PAK_HARD_MAX_BYTES,
   ogmPakManifestSchema,
   PROFILES,
   Sha256Schema,
@@ -28,7 +27,6 @@ import { readJson } from './store.js';
 
 const pakReceipt = z.looseObject({ pakSha256: Sha256Schema, pakBytes: z.number().int().positive() });
 const miniReceiptName = /^[a-z0-9]+(?:-[a-z0-9]+)*-mini\.ogmpak\.json$/u;
-const maxPakArchiveBytes = MINI_PAK_HARD_MAX_BYTES + 4 * 1024 * 1024;
 
 export type PublishedExport = {
   root: string;
@@ -95,7 +93,7 @@ export async function miniBundle(root: string, slug: string | null): Promise<Min
   }
   const registered = slug && `${slug}-mini.ogmpak.json`;
   const name =
-    registered && candidates.includes(registered) ? registered : candidates.length === 1 ? candidates[0] : undefined;
+    candidates.find((candidate) => candidate === registered) ?? (candidates.length === 1 ? candidates[0] : undefined);
   if (!name) return undefined;
 
   const receiptPath = await resolveFile(root, `handheld/${name}`);
@@ -105,7 +103,7 @@ export async function miniBundle(root: string, slug: string | null): Promise<Min
   if (!parsed.success) return undefined;
   const { pakSha256, pakBytes, ...manifestFields } = parsed.data;
   const manifest = ogmPakManifestSchema.safeParse(manifestFields);
-  if (!manifest.success || name !== `${manifest.data.slug}-mini.ogmpak.json` || pakBytes > maxPakArchiveBytes) {
+  if (!manifest.success || name !== `${manifest.data.slug}-mini.ogmpak.json`) {
     return undefined;
   }
   const info = await lstat(path);
