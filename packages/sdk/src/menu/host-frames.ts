@@ -54,7 +54,7 @@ export function deliverMenuFrame(frame: ActionFrame, act = true): void {
   let menuBindings = bindings;
   // Touch buttons still have the actions the displayed control set declares.
   if (hostInput && frame.source === 'gamepad') {
-    const stick = bindings ? bindings.stick : Object.keys(kinds).find((action) => kinds[action] === 'stick');
+    const stick = bindings?.stick ?? Object.keys(hostInput.bindings).find((action) => kinds[action] === 'stick');
     menuBindings = { stick, confirm: hostInput.menu.confirm, back: hostInput.menu.back };
   }
   for (const listener of listeners) listener(frame, kinds, act, menuBindings);

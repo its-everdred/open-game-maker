@@ -7,6 +7,7 @@ import {
   setHostInput,
   setMenuActionKinds,
   setMenuControlInputs,
+  setMenuControlLayout,
 } from './host-frames.js';
 import { createMenu, type Menu } from './index.js';
 import { SdkHostApi } from '../core/host-api.js';
@@ -178,6 +179,26 @@ describe('createMenu', () => {
     deliverMenuFrame(frame('gamepad', { attack: true }, 5));
     deliverMenuFrame(frame('gamepad', { attack: true }, 5));
     expect(clicks).toEqual(['play']);
+  });
+
+  it('navigates with the bound stick when only touch controls are hidden on the title', () => {
+    setMenuControlInputs({
+      actions: kinds,
+      controls: { gameplay: { layout: 'stick', stick: 'move', buttons: [] } },
+    });
+    setMenuControlLayout('none');
+    setHostInput({
+      profileId: 'generic-standard',
+      confirm: 'south',
+      back: 'east',
+      menu: { confirm: 'attack', back: 'charge' },
+      bindings: { move: 'leftStick', attack: 'south', charge: 'east' },
+    });
+    const { root } = title();
+    const menu = open({ root });
+    deliverMenuFrame(frame('gamepad', {}, 8));
+    deliverMenuFrame(frame('gamepad', { move: { x: 0, y: 1 } }, 8));
+    expect(menu.focused?.id).toBe('quit');
   });
 
   it.each([
