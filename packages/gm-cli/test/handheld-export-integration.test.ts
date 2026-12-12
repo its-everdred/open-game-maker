@@ -19,6 +19,7 @@ it.skipIf(!ogmrt)('packages a real Mini export through the publish step and runs
   await mkdir(snapshot);
   await writeFile(join(snapshot, 'manifest.json'), JSON.stringify({ ...fixture.manifest, sdk }));
   const checks: string[] = [];
+  const exported = new Map<string, Buffer>();
   await stageMiniForPublish({
     snapshot,
     scratch: fixture.cwd,
@@ -29,6 +30,8 @@ it.skipIf(!ogmrt)('packages a real Mini export through the publish step and runs
       const result = await gm(['export', '--profile', 'mini', '--out', out, '--json'], { cwd: fixture.cwd });
       expect(result.code, [...result.out, ...result.err].join('\n')).toBe(0);
       expect(JSON.parse(result.out[0]!)).toMatchObject({ ok: true, outputDir: out });
+      const filesRoot = join(out, 'game', 'files');
+      for (const name of await readdir(filesRoot)) exported.set(name, await readFile(join(filesRoot, name)));
     },
     passCheck: (name) => checks.push(name),
     failCheck: async (name) => {
@@ -49,7 +52,11 @@ it.skipIf(!ogmrt)('packages a real Mini export through the publish step and runs
   const members = new Map<string, Buffer>();
   for await (const member of entries) members.set(member.path, member.bytes);
   expect(manifest).toMatchObject({ kind: 'ogm', sdk, slug: 'portable-signals', entry: 'game.js' });
-  expect(members.get(`files/${fixture.miniName}`)).toEqual(fixture.icon);
+  expect(exported.size).toBe(1);
+  const [miniName, miniBytes] = [...exported][0]!;
+  expect(miniName).not.toBe(fixture.miniName);
+  expect(miniName).toBe(`${createHash('sha256').update(miniBytes).digest('hex')}.png`);
+  expect(members.get(`files/${miniName}`)).toEqual(miniBytes);
   expect(members.has(`files/${fixture.desktopName}`)).toBe(false);
   const bytes = await readFile(pak);
   expect(JSON.parse(await readFile(`${pak}.json`, 'utf8'))).toEqual({
@@ -60,6 +67,6 @@ it.skipIf(!ogmrt)('packages a real Mini export through the publish step and runs
   expect(await smokePak(pak, ogmrt!)).toMatchObject({
     kind: 'ogm',
     ticks: 300,
-    state: { tick: 300, state: { ticks: 300, marker: `./files/${fixture.miniName}` } },
+    state: { tick: 300, state: { ticks: 300, marker: `./files/${miniName}` } },
   });
 });
