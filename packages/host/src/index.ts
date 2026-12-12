@@ -24,6 +24,8 @@ export {
   type GamepadPollerOptions,
   type HostBinding,
   type HostButton,
+  type ClaimedPad,
+  type GamepadSystemButton,
   type PadSnapshot,
   type StandardPad,
 } from './gamepad.js';

@@ -46,6 +46,29 @@ const manifest = {
   inputs: { actions: { move: 'stick', attack: 'button', use: 'button', cast: 'button', block: 'button' } },
 };
 
+it('tracks the claimed controller profile and resets the binding profile after disconnect', () => {
+  const deck = {
+    index: 0,
+    id: 'Steam Deck (STANDARD GAMEPAD Vendor: 28de Product: 11ff)',
+    connected: true,
+    axes: [0, 0, 0, 0],
+    buttons: [{ pressed: true, touched: true, value: 1 }],
+  };
+  let pads = [deck];
+  vi.stubGlobal('navigator', { getGamepads: () => pads });
+  const { frame } = phoneFrame();
+  try {
+    expect(frame.inputProfile().id).toBe('generic-standard');
+    frame.gamepads.poll(0);
+    expect(frame.inputProfile().id).toBe('steam-deck');
+    pads = [];
+    frame.gamepads.poll(16);
+    expect(frame.inputProfile().id).toBe('generic-standard');
+  } finally {
+    frame.dispose();
+  }
+});
+
 it('keeps legacy self controls from acquiring a second host overlay', () => {
   const { frame, game, layer } = phoneFrame();
   game('ready', {

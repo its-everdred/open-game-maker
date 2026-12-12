@@ -71,6 +71,65 @@ describe('GamepadPoller', () => {
     expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ playerIndex: 1 }));
   });
 
+  it('reports the claimed player, device index and ID only when the claimed set changes', () => {
+    let pads: (Gamepad | null)[] = [pad(2, [])];
+    const onConnection = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => pads, onConnection });
+    poller.poll(0);
+    expect(onConnection).not.toHaveBeenCalled();
+    pads = [pad(2, [1])];
+    poller.poll(10);
+    poller.poll(20);
+    expect(onConnection).toHaveBeenCalledExactlyOnceWith([{ deviceIndex: 2, playerIndex: 0, id: 'pad-2' }]);
+    pads = [];
+    poller.poll(30);
+    expect(onConnection).toHaveBeenLastCalledWith([]);
+  });
+
+  it('sends one pause edge and preserves an explicitly bound Select action', () => {
+    const onSystemButton = vi.fn();
+    const frames = vi.fn();
+    let buttons = Array<number>(17).fill(0);
+    const poller = new GamepadPoller({ getGamepads: () => [pad(0, buttons)], onSystemButton });
+    poller.setSystemButtons({ pause: ['start', 'menu'], back: 'select' });
+    poller.setMapping({ map: 'select' }, { map: 'button' });
+    poller.onFrame(frames);
+
+    buttons[9] = 1;
+    poller.poll(0);
+    poller.poll(10);
+    expect(onSystemButton).toHaveBeenCalledExactlyOnceWith('pause', 0);
+    buttons = Array<number>(17).fill(0);
+    buttons[8] = 1;
+    buttons[16] = 1;
+    poller.poll(20);
+    expect(onSystemButton).toHaveBeenCalledTimes(2);
+    expect(onSystemButton).toHaveBeenLastCalledWith('pause', 0);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { map: true } }));
+  });
+
+  it('routes unbound Select to Back and does not replay a Start held in edit mode', () => {
+    const onSystemButton = vi.fn();
+    const buttons = Array<number>(17).fill(0);
+    const poller = new GamepadPoller({ getGamepads: () => [pad(0, buttons)], onSystemButton });
+    buttons[8] = 1;
+    poller.poll(0);
+    expect(onSystemButton).toHaveBeenCalledExactlyOnceWith('back', 0);
+
+    poller.setMode('edit');
+    buttons[8] = 0;
+    buttons[9] = 1;
+    poller.poll(10);
+    poller.setMode('play');
+    poller.poll(20);
+    expect(onSystemButton).toHaveBeenCalledTimes(1);
+    buttons[9] = 0;
+    poller.poll(30);
+    buttons[9] = 1;
+    poller.poll(40);
+    expect(onSystemButton).toHaveBeenLastCalledWith('pause', 0);
+  });
+
   it('applies a dead zone and emits unchanged state only as a keepalive', () => {
     let now = 0;
     let current = pad(0, [1], [0.1, 0.1, 0, 0]);

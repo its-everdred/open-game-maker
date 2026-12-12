@@ -2,11 +2,13 @@ import type { Tier } from '@ogm/contracts/assets';
 import { SDK_PROTOCOL, type GameToHost, type HostToGame } from '@ogm/contracts/bridge';
 import type { GameManifest } from '@ogm/contracts/game';
 import type { ActionFrame, RigInputMapping } from '@ogm/contracts/input';
+import type { InputProfile } from '@ogm/contracts/input-profile';
 
 import { hostAudioOutput, type HostAudioOutputOptions } from './audio-output.js';
 import { HostBridge, type HostFailure, type Role } from './bridge.js';
 import { HapticsController } from './haptics.js';
-import { DEFAULT_GAMEPAD_BUTTONS, GamepadPoller, type GamepadMapping } from './gamepad.js';
+import { DEFAULT_GAMEPAD_BUTTONS, GamepadPoller, type GamepadMapping, type GamepadSystemButton } from './gamepad.js';
+import { profileFor } from './input-profile.js';
 import { TouchOverlay } from './overlay.js';
 import { SettingsController, type Settings } from './settings.js';
 import { ViewportTracker } from './viewport.js';
@@ -45,6 +47,8 @@ export interface GameFrameOptions {
   tier?: Tier;
   capabilities: string[];
   inputMapping?: Partial<RigInputMapping>;
+  inputProfile?: InputProfile;
+  onSystemButton?: (button: GamepadSystemButton) => void;
   role: () => Role;
   onReady?: (manifest: GameManifest, marks: [string, number][], startupHold?: boolean) => void;
   onSaveWrite?: (payload: { saveSchemaVersion: number; data: unknown }) => void;
@@ -69,6 +73,7 @@ export interface GameFrame {
   iframe: HTMLIFrameElement;
   bridge: HostBridge;
   gamepads: GamepadPoller;
+  inputProfile(): InputProfile;
   overlay: TouchOverlay;
   viewport: ViewportTracker;
   send<T extends HostType>(type: T, payload: HostPayload<T>): void;
@@ -292,12 +297,27 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     },
   });
   overlay.setLoading(true);
-  const gamepads = new GamepadPoller({ onActivity: (at) => overlay.noteGamepadInput(at) });
+  let activeProfile = options.inputProfile ?? profileFor('');
+  const gamepads = new GamepadPoller({
+    onActivity: (at) => overlay.noteGamepadInput(at),
+    onSystemButton: options.onSystemButton,
+    onConnection: (pads) => {
+      const next = options.inputProfile ?? profileFor(pads[0]?.id ?? '');
+      if (next.id !== activeProfile.id) {
+        activeProfile = next;
+        updateGamepad(true);
+      }
+    },
+  });
   let controlInputs: GameManifest['inputs'] | undefined;
   let legacySelfControls = false;
   let frameMode = options.mode;
   let controlLayout = 'gameplay';
-  const updateGamepad = (contextChanged = false) => {
+  const updateGamepad = (contextChanged = false): void => {
+    gamepads.setSystemButtons({
+      pause: [...new Set([activeProfile.system.pause, 'start' as const])],
+      back: activeProfile.system.back,
+    });
     if (!controlInputs) return;
     const controls = controlInputs.controls;
     const selected = controls && Object.hasOwn(controls, controlLayout) ? controls[controlLayout] : undefined;
@@ -400,6 +420,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     overlay.noteKeyboardInput();
     options.onRawKey?.(code, down);
   });
+  updateGamepad();
   gamepads.setMode(options.mode === 'edit' ? 'edit' : 'play');
   overlay.setEnabled(options.mode === 'play');
   gamepads.start();
@@ -408,6 +429,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     iframe,
     bridge,
     gamepads,
+    inputProfile: () => activeProfile,
     overlay,
     viewport,
     send: bridge.send.bind(bridge) as GameFrame['send'],
