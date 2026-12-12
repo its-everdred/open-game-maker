@@ -22,11 +22,12 @@ import { HttpError } from '../app/errors.js';
 import type { AppDeps } from '../app/types.js';
 import { currentPublishedBuild } from '../artifacts/published.js';
 import type { GameRow } from '../games/games.js';
-import type { RightsRunner } from '../releases/rights.js';
+import { createGmRunner, gmBin, type RightsRunner } from '../releases/rights.js';
 import { readJson } from './store.js';
 
 const pakReceipt = z.looseObject({ pakSha256: Sha256Schema, pakBytes: z.number().int().positive() });
 const miniReceiptName = /^[a-z0-9]+(?:-[a-z0-9]+)*-mini\.ogmpak\.json$/u;
+const runExportRights = createGmRunner(gmBin);
 
 export type PublishedExport = {
   root: string;
@@ -120,9 +121,9 @@ export async function miniIncompatibility(build: PublishedExport): Promise<strin
 }
 
 export async function checkExportRights(
-  build: PublishedExport,
+  build: Pick<PublishedExport, 'root'>,
   mode: ExportMode,
-  run: RightsRunner,
+  run: RightsRunner = runExportRights,
 ): Promise<ExportBlocker[]> {
   try {
     const result = await run({ cwd: build.root, args: ['check', 'assets', '--artifact', '--export', mode, '--json'] });
