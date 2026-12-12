@@ -13,13 +13,13 @@ Open the installer and choose **Trust and Execute** if asked. In Gaming Mode, fi
 
 ## Controls
 
-Open the shortcut's controller settings and choose **Community Layouts → Open Game Maker → Apply Layout**. Keep the installed shortcut name.
+Open the shortcut's controller settings and select its current layout. Choose **Community Layouts → Open Game Maker → Apply Layout**. Keep the installed shortcut name.
 
-Move the pointer with the right trackpad. In chat, point at **Dictate**, hold **L4**, and release to stop. **R4** opens the game menu.
+Move the pointer with the right trackpad. In chat, point at **Dictate**, hold **L4**, and release to stop. **R4** opens the host game menu.
 
-If unavailable, choose **Gamepad with Mouse Trackpad** under **Templates**. Enable back grips. Assign **L4** to
+If unavailable, choose **Gamepad with Mouse Trackpad** under **Templates**. In **Edit Layout**, enable back grips. Assign **L4** to
 **Mouse → Left Mouse Click** and **R4** to **Gamepad → Menu (Start)** as **Regular Press**. Save the layout.
 
 ## Remove
 
-In Konsole, run `bash "${XDG_DATA_HOME:-$HOME/.local/share}/ogm/deck/uninstall.sh"`. This removes the shortcut and restores the controller override. Chrome remains available.
+In Desktop Mode, open Konsole and run `bash "${XDG_DATA_HOME:-$HOME/.local/share}/ogm/deck/uninstall.sh"`. This removes the shortcut and restores the controller override. Chrome remains available.
