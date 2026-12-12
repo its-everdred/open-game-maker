@@ -135,7 +135,7 @@ function FontSection({
   return (
     <section className="new-font-section" data-active={active} aria-label={`${label} font`}>
       <div className="new-font-label">
-        {label}
+        <span className="new-font-label-text">{label}</span>
         <span className="new-font-styles" role="group" aria-label={`${label} font style`}>
           <GlassButton
             aria-label={`Bold ${label}`}

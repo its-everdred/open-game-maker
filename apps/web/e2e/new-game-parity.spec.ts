@@ -75,7 +75,7 @@ test('landscape font panes keep separate choices and expand side by side on desk
   const [previewBox, titleBox] = await Promise.all([preview.boundingBox(), title.boundingBox()]);
   expect(previewBox?.width).toBeCloseTo(330, 0);
   expect(previewBox!.x + previewBox!.width).toBeLessThan(titleBox!.x);
-  await expect(title.getByRole('button', { name: 'Alder' })).toBeInViewport({ ratio: 0.5 });
+  await expect(title.getByRole('button', { name: 'Alder' })).toBeInViewport({ ratio: 0.98 });
   const columnCount = await title
     .locator('.new-font-grid')
     .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length);

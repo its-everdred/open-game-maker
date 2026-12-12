@@ -113,6 +113,23 @@
   .new-font-section[data-active='false'] {
     display: none;
   }
+  .new-font-section {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .new-font-label {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .new-font-label-text {
+    display: none;
+  }
+  .new-font-section > .catalogue-search {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .new-font-section > :is(.new-font-categories, .new-font-grid, p) {
+    grid-column: 1 / -1;
+  }
   .new-font-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
