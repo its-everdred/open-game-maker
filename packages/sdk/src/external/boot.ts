@@ -1,5 +1,6 @@
-import type { GameInstance, GameManifest, HostApi, PlayerSettings, Viewport } from '@ogm/contracts';
+import type { GameInstance, GameManifest, HostApi, PlayerSettings, SaveData, Viewport } from '@ogm/contracts';
 import type { GameToHost } from '@ogm/contracts/bridge';
+import { ImportedSaveCompatibilitySchema, sameImportedSaveCompatibility } from '@ogm/contracts/browser';
 import { MAX_PLAYERS } from '@ogm/contracts/input';
 import { z } from 'zod';
 
@@ -8,6 +9,7 @@ import type { BuildKind, Runtime } from '../core/runtime.js';
 import { loadReport } from '../shim-mgba/load-report.js';
 import { installStandaloneHost } from '../shim-mgba/standalone.js';
 import { createExternalInput, type ExternalInput } from './input.js';
+import { createExternalStorage, type ExternalStorage, type ExternalStorageConfig } from './storage.js';
 
 export interface ExternalGameContext {
   host: HostApi;
@@ -22,6 +24,8 @@ export interface ExternalGameContext {
   /** Check this after asynchronous startup before advancing the simulation. */
   isPaused(): boolean;
   signal: AbortSignal;
+  /** Scoped data is available before the adapter evaluates or starts upstream code. */
+  storage?: ExternalStorage;
 }
 
 /** Game-specific hooks. The game must pause simulation, workers and audio, and hide its duplicate pause menu. */
@@ -32,6 +36,12 @@ export interface ExternalGameAdapter {
   resume(): void;
   dispose(): void;
   input: ExternalInput;
+  storage?: {
+    config: ExternalStorageConfig;
+    /** Finish the engine's native checkpoint before the SDK captures its declared files. */
+    beforeCapture?(): void | Promise<void>;
+    canCapture?(): boolean;
+  };
   settings?(settings: PlayerSettings): void;
   viewport?(viewport: Viewport): void;
   /** JSON-safe simulation state with a monotonic simulation tick, for pause conformance only. */
@@ -59,12 +69,27 @@ type EmptyDesign = z.infer<typeof emptyDesign>;
 /** Boot an existing game through the SDK while keeping its source and build in its own repository. */
 export async function bootExternalGame(options: ExternalGameOptions): Promise<Runtime<EmptyDesign, unknown>> {
   const { adapter } = options;
-  if (options.manifest.saves) throw new Error('External saves require a game-specific save integration');
+  if (options.manifest.saves && !adapter.storage)
+    throw new Error('External saves require a game-specific save integration');
   if (options.manifest.deterministic) throw new Error('External replay requires a game-specific restore integration');
   if (options.manifest.net) throw new Error('External multiplayer requires a game-specific network integration');
   if (options.manifest.scenarios?.length) throw new Error('External scenarios require a game-specific integration');
+  const storageConfig = adapter.storage?.config;
+  const compatibility = storageConfig && ImportedSaveCompatibilitySchema.parse(storageConfig.compatibility);
+  if (storageConfig && compatibility) {
+    const { saveSchema, importedSave } = options.manifest;
+    if (saveSchema !== undefined && saveSchema !== storageConfig.saveSchemaVersion) {
+      throw new Error('External save manifest schema does not match the storage declaration');
+    }
+    if (importedSave && !sameImportedSaveCompatibility(importedSave, compatibility)) {
+      throw new Error('External save manifest compatibility does not match the storage declaration');
+    }
+  }
   const manifest: GameManifest = {
     ...options.manifest,
+    ...(storageConfig && compatibility
+      ? { saves: true, saveSchema: storageConfig.saveSchemaVersion, importedSave: compatibility }
+      : {}),
     inputs: {
       ...options.manifest.inputs,
       ...(adapter.input.pauseAction ? { externalPauseAction: adapter.input.pauseAction } : {}),
@@ -92,15 +117,24 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
   const startedAt = performance.now();
   let paused = false;
   let started = false;
+  let restoring = false;
   let initialized = false;
   let active = false;
   let disposed = false;
   let lastSettings: PlayerSettings | undefined;
   let lastViewport: Viewport | undefined;
+  const storage = storageConfig && createExternalStorage(storageConfig);
+  let lastSave: SaveData<unknown> | undefined;
   let begin = () => {};
   let release = () => {};
   let cleanup = () => {};
   let flushMenuResume = () => {};
+  function resumeEngine() {
+    if (!active || paused || restoring || disposed) return;
+    if (started) adapter.resume();
+    else begin();
+    flushMenuResume();
+  }
   const module = {
     manifest,
     designSchema: emptyDesign,
@@ -140,10 +174,7 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
         },
         resume() {
           paused = false;
-          if (!active) return;
-          if (started) adapter.resume();
-          else begin();
-          flushMenuResume();
+          resumeEngine();
         },
         dispose() {
           if (disposed) return;
@@ -155,13 +186,42 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
             try {
               adapter.dispose();
             } finally {
-              cleanup();
+              try {
+                storage?.dispose();
+              } finally {
+                cleanup();
+              }
             }
           }
         },
         applyDesign: () => 'live',
-        canSaveNow: () => false,
-        serialize: () => ({ saveSchemaVersion: 1, data: initialized && adapter.state ? adapter.state() : null }),
+        canSaveNow: () => initialized && !!storage?.canCapture() && adapter.storage?.canCapture?.() !== false,
+        serialize: () =>
+          lastSave ?? { saveSchemaVersion: 1, data: initialized && adapter.state ? adapter.state() : null },
+        ...(storage
+          ? {
+              async serializeAsync() {
+                if (!initialized) return lastSave!;
+                await adapter.storage?.beforeCapture?.();
+                const snapshot = await storage.capture();
+                lastSave = snapshot;
+                return snapshot;
+              },
+              canRestoreNow: () => !started,
+              async restoreAsync(snapshot: SaveData<unknown>) {
+                if (started) throw new Error('Restart the imported game to restore this save');
+                const next = structuredClone(snapshot);
+                restoring = true;
+                try {
+                  await storage.restore(next);
+                  lastSave = next;
+                } finally {
+                  restoring = false;
+                  resumeEngine();
+                }
+              },
+            }
+          : {}),
         restore: () => {
           throw new Error('External snapshots are not supported by this adapter');
         },
@@ -177,6 +237,7 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
   };
   let runtime: Runtime<EmptyDesign, unknown>;
   try {
+    lastSave = await storage?.empty();
     runtime = await boot(module, {
       hostOrigin: options.hostOrigin ?? (standalonePreview ? location.origin : undefined),
       build: options.build,
@@ -186,7 +247,11 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
   } catch (error) {
     abort.abort();
     try {
-      cleanup();
+      try {
+        storage?.dispose();
+      } finally {
+        cleanup();
+      }
     } catch {
       // Preserve the original boot failure.
     }
@@ -208,7 +273,7 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
     adapter.input,
     canPause && canResumeMenu ? () => runtime.host.requestPause?.() : undefined,
     () => runtime.localPlayerIndex,
-    () => runtime.clock.paused,
+    () => runtime.clock.paused || restoring,
   );
   release = input.release;
   let attachedCanvas: HTMLCanvasElement | undefined;
@@ -242,7 +307,7 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
   }
   runtime.onRawHostInput(input.observeHost);
   runtime.onStep((_dt, frames) => {
-    if (!initialized) return;
+    if (!initialized || restoring) return;
     input.step();
     for (const frame of frames) input.accept(frame);
   });
@@ -268,7 +333,7 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
   };
   let menuResumePending = false;
   flushMenuResume = () => {
-    if (!menuResumePending || !initialized || paused) return;
+    if (!menuResumePending || !initialized || paused || restoring) return;
     menuResumePending = false;
     input.menuResume();
   };
@@ -346,19 +411,20 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
     }
   };
   begin = () => {
-    if (started || disposed || paused) return;
+    if (started || disposed || paused || restoring) return;
     started = true;
     const context: ExternalGameContext = {
       host: runtime.host,
       signal: abort.signal,
       attachCanvas,
-      isPaused: () => paused,
+      isPaused: () => paused || restoring,
+      ...(storage ? { storage } : {}),
       firstFrame() {
         frameObserved = true;
         announceFirstFrame();
       },
       renderedFrame() {
-        if (disposed || !frameObserved || runtime.clock.paused) return;
+        if (disposed || !frameObserved || runtime.clock.paused || restoring) return;
         try {
           runtime.render();
         } catch (error) {

@@ -406,6 +406,8 @@ export interface GameInstance<D, S> {
   serializeAsync?(): Promise<SaveData<S>>;
   /** `false` mid-fight or mid-draft: the SDK's automatic save reuses the last safe save instead of `serialize()`. */
   canSaveNow?(): boolean;
+  /** A recoverable refusal before an active game enters the save restore transition. */
+  canRestoreNow?(): boolean;
   restore(save: SaveData<S>): void;
   /** Optional native hydration; resolves only after the game can read the restored state. */
   restoreAsync?(save: SaveData<S>): Promise<void>;

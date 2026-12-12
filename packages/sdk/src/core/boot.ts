@@ -672,6 +672,10 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           return;
         }
         case 'save.restore': {
+          if (active.instance.canRestoreNow?.() === false) {
+            send('error', { code: 'save_unsupported', message: 'Restart the game to restore this save' }, envelope.id);
+            return;
+          }
           let save = envelope.payload as SaveData<unknown>;
           const currentVersion = active.instance.serialize().saveSchemaVersion;
           if (save.saveSchemaVersion !== currentVersion) {
