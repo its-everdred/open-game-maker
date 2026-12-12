@@ -189,24 +189,28 @@ function expectContentAddresses(cwd: string, assetManifest: AssetManifest, cache
 }
 
 describe('gm build assets content addresses', () => {
-  it('builds a Mini-only fixture and budgets its boot files without resolving models', async () => {
-    const cwd = await game();
-    addFixtureAsset(cwd, { id: 't3:fixture/model', path: 'assets/model/missing.glb' });
+  it.each(['glb', 'gltf', 'fbx', 'obj'])(
+    'builds a Mini-only fixture and budgets its boot files without resolving a %s model',
+    async (format) => {
+      const cwd = await game();
+      addFixtureAsset(cwd, { id: 't3:fixture/model', path: `assets/model/missing.${format}` });
 
-    const result = await gm(['build', 'assets', '--tier', 'mini', '--no-cache', '--json'], { cwd });
-    expect(result, JSON.stringify(result.err)).toMatchObject({ code: 0 });
-    const built = manifest(cwd);
-    expect(built.tiers).toEqual(['mini']);
-    expect(built.assets['t3:fixture/model']).toBeUndefined();
-    const file = built.assets['t3:fixture/sprite/hero']!.file.mini!;
-    expect(file).toMatch(/\.png$/);
-    const bytes = built.files[file]!.bytes;
-    expectContentAddresses(cwd, built, plan(cwd));
-    const profileReports = JSON.parse(readFileSync(join(cwd, 'public/assets/budget-report.json'), 'utf8'));
-    expect(profileReports).toEqual(JSON.parse(result.out[0]!).profileReports);
-    expect(profileReports).toMatchObject([{ profile: 'mini', tier: 'mini', bundleBytes: bytes, bootBytes: bytes }]);
-    expect(plan(cwd).totals.mini?.ready).toEqual({ bytes, files: 1 });
-  });
+      const result = await gm(['build', 'assets', '--tier', 'mini', '--no-cache', '--json'], { cwd });
+      expect(result.code, result.out.join('\n')).toBe(0);
+      const built = manifest(cwd);
+      expect(built.tiers).toEqual(['mini']);
+      expect(built.assets['t3:fixture/model']).toBeUndefined();
+      const file = built.assets['t3:fixture/sprite/hero']!.file.mini!;
+      expect(file).toMatch(/\.png$/);
+      const bytes = built.files[file]!.bytes;
+      const cachePlan = plan(cwd);
+      expectContentAddresses(cwd, built, cachePlan);
+      const profileReports = JSON.parse(readFileSync(join(cwd, 'public/assets/budget-report.json'), 'utf8'));
+      expect(profileReports).toEqual(JSON.parse(result.out[0]!).profileReports);
+      expect(profileReports).toMatchObject([{ profile: 'mini', tier: 'mini', bundleBytes: bytes, bootBytes: bytes }]);
+      expect(cachePlan.totals.mini?.ready).toEqual({ bytes, files: 1 });
+    },
+  );
 
   it('warns above the Mini boot budget without failing below 1.25 times the limit', async () => {
     const cwd = await game();
