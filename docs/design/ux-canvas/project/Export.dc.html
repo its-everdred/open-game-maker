@@ -11,8 +11,9 @@
 <helmet>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Nunito:wght@600;700;800&amp;display=swap" rel="stylesheet">
 <style>body{margin:0;background:#0f0e16}a{color:#74c8ed}a:hover{color:#f2ead6}
-/* Play on a handheld (core #2664, HX-22): the game menu's More page gains a Download row; it opens a sub-page of the
-   same panel with three steps: device, check and choose, downloaded. Same sheet as Saves (#2618), ulist rows, seg, the
+/* Play on a handheld (core #2664, HX-22). Kevin 12-12: every export starts from the game's settings cog on the games
+   list, never inside the game; the in-game More page has no Download. A rights conflict offers a personal-use flag.
+   Three steps: device, check and choose, downloaded. Same sheet as Saves (#2618), ulist rows, seg, the
    go CTA with its bottom glow. One accent: green. Failures use the red-ink cross, never colour alone. */
 .ex-hd{display:flex;align-items:center;gap:10px;padding:16px 12px 10px 12px}
 .ex-hd .h2{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -41,17 +42,21 @@
 .ulist .u.dim .t,.ulist .u.dim .v{color:var(--muted)}
 .ex-seg{display:flex;flex-direction:column;gap:8px}
 .ex-seg .seg button:disabled{opacity:.45}
+.gs-ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--k) 20%,rgba(24,22,32,.6));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--k) 60%,transparent);color:var(--k)}
+.ulist .u.ack{min-height:60px;cursor:pointer}.ulist .u.ack .check{padding:0;min-height:0}.ulist .u.ack .check .box{width:24px;height:24px}
 .pk{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:none;background:rgba(242,234,214,.08);color:var(--ink-2)}
 /* downloaded: file row and the three-step picture guide */
 .gd{display:flex;flex-direction:column;gap:8px}
 .gd .st{position:relative;display:flex;align-items:center;gap:14px;padding:8px 14px 8px 8px;border-radius:18px;background:var(--card-gloss),var(--card-fill)}
 .gd .st::after{content:'';position:absolute;inset:-1px;padding:1px;border-radius:inherit;pointer-events:none;background:var(--rim-grad);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.gd{gap:0}.gd .st{border-radius:0}.gd .st+.st{box-shadow:inset 0 1px 0 rgba(242,234,214,.09)}.gd .st::after{display:none}
+.gd{position:relative;border-radius:18px;background:var(--card-gloss),var(--card-fill)}.gd .st{background:transparent}
 .gd .pic{position:relative;width:132px;height:88px;border-radius:12px;overflow:hidden;flex:none;background:#1a1824}
 .gd .pic svg{width:100%;height:100%}
 .gd .n{position:absolute;left:6px;top:6px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:700 14px/1 var(--display);background:var(--gloss),var(--ink);color:var(--dark)}
 .gd .t{font:600 17px/1.2 var(--display)}
-.ex-land .gd{flex-direction:row}.ex-land .gd .st{flex:1;flex-direction:column;align-items:stretch;gap:8px;padding:8px 8px 12px}
+.ex-land .gd{flex-direction:row}.ex-land .gd .st+.st{box-shadow:inset 1px 0 0 rgba(242,234,214,.09)}.ex-land .gd .st{flex:1;flex-direction:column;align-items:stretch;gap:8px;padding:8px 8px 12px}
 .ex-land .gd .pic{width:100%;height:96px}.ex-land .gd .t{padding:0 4px;font-size:16px}
 .ex-land .ex-hd{padding:8px 10px 6px 10px}.ex-land .ex-hd.nb{padding-left:18px}
 .ex-land .ex-body{padding:0 12px 8px;gap:10px}
@@ -74,7 +79,7 @@
 </style>
 </helmet>
 <div class="g rim {{wideCls}}" style="{{rootStyle}}">
-<img src="/_blob/1f72e615416034c1804c3659c388f6d7" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
+<img src="/_blob/a131695640ad1f3d6bef0ab38ad78371" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
 <div class="scrim"></div>
 <div class="sheet pane strong" style="{{sheetStyle}}">
 
@@ -88,8 +93,20 @@
 <div class="ulist">
 <a class="u" href="GameControls.dc.html"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8h10a5 5 0 0 1 4.9 6l-.6 3a2.5 2.5 0 0 1-4.3 1.1L15 16H9l-2 2.1A2.5 2.5 0 0 1 2.7 17l-.6-3A5 5 0 0 1 7 8z"></path><path d="M7 11v3M5.5 12.5h3"></path><circle cx="16" cy="11.5" r=".9" fill="currentColor"></circle><circle cx="18" cy="13.5" r=".9" fill="currentColor"></circle></svg><span class="grow t">Controls</span><svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a>
 <a class="u" href="Saves.dc.html"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5"></path><path d="M12 11v8M9 14l3-3 3 3"></path></svg><span class="grow t">Saves</span><svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a>
-<a class="u" href="ExportDevice.dc.html"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#94d742" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg><span class="grow t">Download</span><svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a>
 <button type="button" class="u" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6M12 7.5v.5"></path></svg><span class="grow t">Credits</span><svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isSettings}}" hint-placeholder-val="{{ false }}">
+<div class="ex-hd nb">
+<h1 class="h2">Blobs VS Blocks</h1>
+<a class="orb sm" href="GamesOpen.dc.html" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></a>
+</div>
+<div class="ex-body">
+<div class="ulist">
+<sc-if value="{{isOwner}}" hint-placeholder-val="{{ true }}"><a class="u" href="Versions.dc.html"><span class="gs-ic" style="--k:#94d742"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"></path><path d="M3 13l9 5 9-5"></path></svg></span><div class="grow"><div class="t">Versions</div><div class="s">v14 live · v15 testing</div></div><svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a><a class="u" href="Activity.dc.html"><span class="gs-ic" style="--k:#d795e4"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"></path></svg></span><div class="grow"><div class="t">Activity</div><div class="s">2 working · 1 needs you</div></div><svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a><a class="u" href="Access.dc.html"><span class="gs-ic" style="--k:#74c8ed"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c1.8.8 3 2.9 3 5.7"></path></svg></span><div class="grow"><div class="t">Access</div><div class="s">4 people</div></div><svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a></sc-if>
+<a class="u" href="ExportDevice.dc.html"><span class="gs-ic" style="--k:#94d742"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg></span><div class="grow"><div class="t">Download</div><div class="s">Play on a handheld</div></div><svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a>
 </div>
 </div>
 </sc-if>
@@ -98,7 +115,7 @@
 <div class="ex-hd">
 <a class="orb sm" href="{{backHref}}" aria-label="Back"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
 <h1 class="h2">{{title}}</h1>
-<a class="orb sm" href="PlayView.dc.html" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></a>
+<a class="orb sm" href="GamesOpen.dc.html" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></a>
 </div>
 </sc-if>
 
@@ -170,9 +187,12 @@
 <div class="dv" style="grid-template-columns:minmax(0,1fr)"><button class="opt off" aria-disabled="true" style="min-height:96px;flex-direction:row;gap:14px"><span class="pill wait">Soon</span><svg viewBox="0 0 48 48" width="52" height="52" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="14" width="44" height="20" rx="10"></rect><rect x="14" y="18" width="20" height="12" rx="1.5"></rect><circle cx="8.5" cy="20.5" r="2.4"></circle><circle cx="39.5" cy="20.5" r="2.4"></circle><path d="M7 27v4M5 29h4"></path><circle cx="39.5" cy="28.5" r="1.4" fill="currentColor"></circle></svg>Steam Deck</button></div>
 </div>
 </sc-if>
+<sc-if value="{{showAck}}" hint-placeholder-val="{{ false }}">
+<div class="ulist"><label class="u ack"><span class="check"><sc-if value="{{ackOn}}" hint-placeholder-val="{{ false }}"><input type="checkbox" checked aria-label="Personal use only"><span class="box" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></sc-if><sc-if value="{{ackOff}}" hint-placeholder-val="{{ true }}"><input type="checkbox" aria-label="Personal use only"><span class="box" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></sc-if></span><span class="grow t">Personal use only</span></label></div>
+</sc-if>
 <sc-if value="{{showChoices}}" hint-placeholder-val="{{ true }}">
-<div class="ex-seg"><div class="cap" id="ex-who" style="padding:0 6px">Who it's for</div>
-<div class="seg" role="group" aria-labelledby="ex-who"><button aria-pressed="{{personalOn}}">For my devices</button><button aria-pressed="{{shareOn}}">Shareable</button></div></div>
+<sc-if value="{{showSeg}}" hint-placeholder-val="{{ true }}"><div class="ex-seg"><div class="cap" id="ex-who" style="padding:0 6px">Who it's for</div>
+<div class="seg" role="group" aria-labelledby="ex-who"><button aria-pressed="{{personalOn}}">For my devices</button><button aria-pressed="{{shareOn}}">Shareable</button></div></div></sc-if>
 <div class="ulist"><button class="u" aria-label="Card system: {{firmwareLabel}}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"></path><path d="M10 3v4M13 3v4"></path></svg><span class="grow t">Card system</span><span class="v">{{firmwareLabel}}</span><svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button></div>
 </sc-if>
 </div>
@@ -209,18 +229,18 @@
 
 <sc-if value="{{hasFoot}}" hint-placeholder-val="{{ true }}">
 <div class="ex-ft">
+<sc-if value="{{ctaLocked}}" hint-placeholder-val="{{ false }}"><button type="button" class="btn go lg block" disabled style="opacity:.45"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg>Download · 1.8 MB</button></sc-if>
 <sc-if value="{{ctaDownload}}" hint-placeholder-val="{{ true }}"><a class="btn go lg block" href="{{doneHref}}"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg>Download · 1.8 MB</a></sc-if>
-<sc-if value="{{ctaSwitch}}" hint-placeholder-val="{{ false }}"><button class="btn block">Use For my devices</button></sc-if>
 <sc-if value="{{ctaPick}}" hint-placeholder-val="{{ false }}"><a class="btn block" href="{{pickerHref}}">Pick another device</a></sc-if>
-<sc-if value="{{ctaOk}}" hint-placeholder-val="{{ false }}"><a class="btn go lg block" href="PlayView.dc.html">Done</a></sc-if>
-<sc-if value="{{ctaDone}}" hint-placeholder-val="{{ false }}"><button class="btn block"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"></path><path d="M10 3v4M13 3v4"></path></svg>Write to SD card</button><a class="btn go lg block" href="PlayView.dc.html">Done</a><a class="dlagain" href="{{doneHref}}">Download again</a></sc-if>
+<sc-if value="{{ctaOk}}" hint-placeholder-val="{{ false }}"><a class="btn go lg block" href="GamesOpen.dc.html">Done</a></sc-if>
+<sc-if value="{{ctaDone}}" hint-placeholder-val="{{ false }}"><button class="btn block"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"></path><path d="M10 3v4M13 3v4"></path></svg>Write to SD card</button><a class="btn go lg block" href="GamesOpen.dc.html">Done</a><a class="dlagain" href="{{doneHref}}">Download again</a></sc-if>
 </div>
 </sc-if>
 
 </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"layout":{"editor":"enum","options":["phone","landscape","desktop"],"default":"phone"},"step":{"editor":"enum","options":["more","device","checking","check","blocked","incompatible","done","sdwriting","sdwritten","deck","deckdone"],"default":"check"},"firmware":{"editor":"enum","options":["spruce","minui"],"default":"spruce"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"layout":{"editor":"enum","options":["phone","landscape","desktop"],"default":"phone"},"step":{"editor":"enum","options":["settings","more","device","checking","check","blocked","personal","incompatible","done","sdwriting","sdwritten","deck","deckdone"],"default":"check"},"role":{"editor":"enum","options":["owner","player"],"default":"owner"},"firmware":{"editor":"enum","options":["spruce","minui"],"default":"spruce"},"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
   renderVals() {
     var layout = this.props.layout || 'phone';
@@ -235,11 +255,12 @@ class Component extends DCLogic {
       done: checkHref, deckdone: 'ExportDeck.dc.html'
     }[step] || pickerHref;
     var dims = { phone: [390, 844], landscape: [844, 390], desktop: [1440, 900] }[layout];
-    var sheet = { phone: 'top:60px', landscape: 'left:50%;right:auto;width:700px;margin-left:-350px;top:8px;bottom:8px', desktop: 'left:50%;right:auto;top:50%;bottom:auto;width:560px;margin:-' + (step === 'done' ? 340 : 262) + 'px 0 0 -280px;height:auto' }[layout];
-    var isCheck = step === 'check' || step === 'blocked' || step === 'incompatible';
+    var sheet = { phone: step === 'settings' ? 'top:auto' : 'top:60px', landscape: 'left:50%;right:auto;width:700px;margin-left:-350px;top:8px;bottom:8px', desktop: 'left:50%;right:auto;top:50%;bottom:auto;width:560px;margin:-' + (step === 'done' ? 340 : 262) + 'px 0 0 -280px;height:auto' }[layout];
+    var isCheck = step === 'check' || step === 'blocked' || step === 'personal' || step === 'incompatible';
     var checks = {
       check: [['Game type', 'Canvas 2D', 'ok'], ['Rights', 'For my devices', 'ok'], ['Size', '1.8 MB', 'ok']],
       blocked: [['Game type', 'Canvas 2D', 'ok'], ['Rights', '2 packs', 'no'], ['Size', '1.8 MB', 'ok']],
+      personal: [['Game type', 'Canvas 2D', 'ok'], ['Rights', 'Personal use', 'ok'], ['Size', '1.8 MB', 'ok']],
       incompatible: [['Game type', 'Needs 3D graphics', 'no'], ['Rights', '', 'na'], ['Size', '', 'na']]
     }[isCheck ? step : 'check'].map(function (r) {
       return { name: r[0], value: r[1], ok: r[2] === 'ok', no: r[2] === 'no', ck: 'ck ' + r[2], cls: 'u' + (r[2] === 'na' ? ' dim' : ''), vcls: 'v' + (r[2] === 'no' ? ' bad' : '') };
@@ -250,19 +271,19 @@ class Component extends DCLogic {
       sheetStyle: sheet,
       title: 'Play on a handheld',
       backHref: backHref, pickerHref: pickerHref, checkHref: checkHref, doneHref: doneHref,
-      isMore: step === 'more', hasSubHd: step !== 'more',
+      isMore: step === 'more', isSettings: step === 'settings', isOwner: this.props.role !== 'player', hasSubHd: step !== 'more' && step !== 'settings',
       isDevice: step === 'device', isChecking: step === 'checking' || step === 'sdwriting', progLabel: step === 'sdwriting' ? 'Writing to the card' : 'Checking the game',
       isDeckDevice: step === 'deck', isWritten: step === 'sdwritten', isDeckDone: step === 'deckdone', ctaOk: step === 'sdwritten' || step === 'deckdone',
       isCheckPhone: isCheck && !(land && step === 'check'), isCheckLand: land && step === 'check',
       isDone: step === 'done',
       checks: checks,
-      showPacks: step === 'blocked', showSuggest: step === 'incompatible', showChoices: step !== 'incompatible',
+      showPacks: step === 'blocked' || step === 'personal', showAck: step === 'blocked' || step === 'personal', ackOn: step === 'personal', ackOff: step !== 'personal', showSeg: step !== 'blocked' && step !== 'personal', showSuggest: step === 'incompatible', showChoices: step !== 'incompatible',
       personalOn: step === 'blocked' ? 'false' : 'true', shareOn: step === 'blocked' ? 'true' : 'false',
       firmware: firmware, firmwareLabel: firmware === 'minui' ? 'MinUI' : 'spruceOS',
       launcherFolder: firmware === 'minui' ? 'Tools' : 'App',
       step3: firmware === 'minui' ? 'Open Tools → OGM' : 'Open Apps → OGM',
       hasFoot: (isCheck && !(land && step === 'check')) || step === 'done' || step === 'sdwritten' || step === 'deckdone',
-      ctaDownload: step === 'check', ctaSwitch: step === 'blocked', ctaPick: step === 'incompatible', ctaDone: step === 'done'
+      ctaDownload: step === 'check' || step === 'personal', ctaLocked: step === 'blocked', ctaPick: step === 'incompatible', ctaDone: step === 'done'
     };
   }
 }

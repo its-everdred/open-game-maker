@@ -1,7 +1,7 @@
 # Canvas sign-off
 
-Kevin's verdict on each page and artboard of the canvas export (version 1797068688-cfe1), as of 2026-12-12. Sources:
-his Settings wave 4 approval (#2583, 2026-12-12), the Executor's held-screens and handheld passes (2026-12-12), his wave review of 2026-12-12 (relayed by the coordinator),
+Kevin's verdict on each page and artboard of the canvas export (version 1797091876-5469), as of 2026-12-12. Sources:
+his review notes on the handheld and held screens (2026-12-12, relayed by the Executor; applied as r7), his Settings wave 4 approval (#2583, 2026-12-12), the Executor's held-screens and handheld passes (2026-12-12), his wave review of 2026-12-12 (relayed by the coordinator),
 his picks on the review page (relayed on #2502), his approvals of the menu rows (flat, like prod), Toast, orbs and
 pills, the New Game sound phone views and the effects view (relayed by the coordinator, 2026-12-11), the asset browser review (#2538), the Resources review (#2539),
 themes (#2489), the chat bar (#2490) and the UI library cards (#2422, #2423). The canvas had no comments.
@@ -33,6 +33,25 @@ The "design pass" column names the pass that last changed the artboard. All four
 - **held** (2026-12-12, Executor): the held-screens pass, listed under the state above.
 - **handheld** (2026-12-12, Executor): the Handheld page (#2664, #2657, #2691, #2701, #2640, #2668, #2683, #2667,
   #2670, #2671, #2672, #2711).
+- **r7** (2026-12-12): Kevin's review notes, below. Every artboard it changed is "changes requested, applied (r7)" and
+  waits for his look.
+
+**Kevin's notes, 2026-12-12 (r7).** All applied on the canvas (README, "Changes in 1797091876-5469"):
+
+- UI library, global: "remove that light gray card style from UI library and canvas and in app completely. darker and
+  more transparent." No grey fill is left on the canvas; the app's tokens still need the same change.
+- Lists, global: "always use card lists when listing in UI vs individual cards with rounded corners and gaps for each."
+- Player library (#2657): "use lists cards for games list and logos instead of text".
+- Play nearby (#2691): kept, over Wi-Fi (same network, or a Mini Plus hotspot), never Bluetooth (docs/research/2628.md).
+- Export (#2664): "all the game export menus should be from the root game select settings cog, of the top level menu
+  settings page, not something user does in game"; on Export blocked: "just make sure player can flag it is for
+  personal use if there is a license conflict to get around issue".
+- PC controls (#2701): "on pc map wasd to walk, mouse direction to look, left click attack, right click block and hide
+  the on screen controls."
+- Score claim (#2671): "there's no QR".
+- Logo step (#2590): "the logo UX should have a separate client chat so user can describe it and have image mock
+  generate it on a transparent bg. player can optionally asset catalogue select fonts they like and dislike and send
+  those in the chat, but all logos should be image generated".
 
 **Wave review, 2026-12-12.** Themes (#2489) wave 2 is approved in full, including the shared darker card tokens
 from wave 3 (`--card-fill`, `--card-fill-hi`, `--card-gloss` in `glass.css`). Activity (#2502), Games, sign-in and
@@ -61,7 +80,7 @@ A pick of **prod** means the canvas should match prod. Those artboards were chan
 | Games | signed off (prod); open notes (#2551) | Games list: Prod | applied: matched to prod | A r2 |
 | GamesLandscape | changes requested, open | Games list (landscape): Prod, "this already looks good in prod. just allow the tags to take up multiple rows if there is room for them and they wont overflow in a weird way" | let the tags wrap onto more rows where they fit, without overflowing | A r2 |
 | GamesOpen, GamesOpenPlayer | menu rows signed off (flat, like prod); game cover unclear; open notes (#2551); wave 3 awaiting his look | Menu rows: Canvas, "prod glossy glass borders is best, but i like the icons of canvas"; then approved flat rows like prod (pass A). Game cover: Library, "i dont actually understand what im viewing here." | applied: flat menu rows like prod, with the canvas icons; cover matched to prod. The cover needs a clearer question for Kevin. | A r2 |
-| AccessEntry, Versions | no verdict yet (prod ships the approved settings design, #2041) | — | — | — |
+| AccessEntry, Versions | no verdict yet (prod ships the approved settings design, #2041) | — | r7: card lists; AccessEntry gains the Download row (#2664) | r7 |
 | Access, AccessLandscape | signed off (#2583, wave 4, 2026-12-12) | Approve | shared user list with role-coloured avatars | wave 4 |
 | Prod* (8) | no verdict yet | — | prod stills | — |
 
@@ -71,7 +90,7 @@ A pick of **prod** means the canvas should match prod. Those artboards were chan
 |---|---|---|---|---|
 | NgGenre | changes requested, applied; changed again in the held pass (#2580): Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) | Canvas, "remove the text, but add the number of options as filled in circles above approve. as player selects, fill in up to 3. label text that says "Pick up to 3" above it." | applied: text removed, three circles above Approve that fill as he picks, "Pick up to 3" label | — |
 | NgVibe, NgWorld, NgPlayers (new) | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) | — | New Game steps 2, 4 and 5 (#2580) | held |
-| NgLogo, NgLogoLandscape, NgLogoDesktop (new) | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) | — | New Game step 10, the logo (#2590) | held |
+| NgLogo, NgLogoLandscape, NgLogoDesktop | changes requested, applied (r7); awaiting his look | "the logo UX should have a separate client chat so user can describe it and have image mock generate it on a transparent bg. player can optionally asset catalogue select fonts they like and dislike and send those in the chat, but all logos should be image generated" | applied: a logo chat; the generated logo on a transparent ground, fonts liked and disliked from the catalogue in a message, generated options in the reply (#2590) | held, r7 |
 | NgLook | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) (#2580) | — | changed in the held pass | held |
 | NgAdjust, NgAdjustPacks, NgAdjustAssets, NgSummary, NgFonts, NgFontsSearch, NgFontsFilter, NgFontsPicked, NewGameChat | no verdict yet | — | — | — |
 | Prod* (6) | no verdict yet | — | prod stills | — |
@@ -191,19 +210,22 @@ The sound browser also follows the one asset browser (ABSound, below).
 
 ## Handheld
 
-Every artboard on this page is new in 1797068688-cfe1.
+Every artboard on this page is new in 1797068688-cfe1; r7 (1797091876-5469) changed some and added six.
 
 | artboard | state | Kevin's words | canvas change | design pass |
 |---|---|---|---|---|
-| ExportMore, ExportDevice, ExportChecking, Export, ExportBlocked, ExportIncompatible, ExportDone, ExportDeviceLandscape, ExportCheckLandscape, ExportDoneLandscape, ExportCheckDesktop, ExportDoneDesktop | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Download from the game menu: device, check and choose, rights blocked, not a handheld game, downloaded and the install guide (phone, landscape, desktop) (#2664) | handheld |
-| Player, PlayerSettings, PlayerLibrary640, PlayerSettings640 | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Handheld player: library and settings, at 752×560 and 640×480 (#2657) | handheld |
-| PlayerMatch, PlayerOnline, PlayerNearby, PlayerWaiting, PlayerMatch640, PlayerOnline640, PlayerNearby640, PlayerWaiting640 | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Multiplayer: play online or nearby, rooms, Minis, waiting for players (752×560 and 640×480) (#2691) | handheld |
+| ExportMore, ExportDevice, ExportChecking, Export, ExportBlocked, ExportIncompatible, ExportDone, ExportDeviceLandscape, ExportCheckLandscape, ExportDoneLandscape, ExportCheckDesktop, ExportDoneDesktop | changes requested, applied (r7); awaiting his look | "all the game export menus should be from the root game select settings cog, of the top level menu settings page, not something user does in game"; Export blocked: "just make sure player can flag it is for personal use if there is a license conflict to get around issue" | applied: Download is a row of the game's settings sheet (ExportMore is now Game settings); a rights conflict offers the Personal use only flag and locks Download until it is set; Close and Done return to the games list. Was: Download from the game menu: device, check and choose, rights blocked, not a handheld game, downloaded and the install guide (phone, landscape, desktop) (#2664) | handheld, r7 |
+| Player, PlayerSettings, PlayerLibrary640, PlayerSettings640 | changes requested, applied (r7); awaiting his look | "use lists cards for games list and logos instead of text" | applied: one card list with game logos in the rows; Settings as one list; the focus is the aqua ring on a dark row (#2657) | handheld, r7 |
+| PlayerMatch, PlayerOnline, PlayerNearby, PlayerWaiting, PlayerMatch640, PlayerOnline640, PlayerNearby640, PlayerWaiting640 | changes requested, applied (r7); awaiting his look | Play nearby: keep it, over Wi-Fi (research, #2628) | applied: card lists; the nearby list says Wi-Fi and the Play nearby chip uses the Wi-Fi icon (#2691) | handheld, r7 |
 | PlayerName, PlayerName640 | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Letter grid name entry (752×560 and 640×480) (#2711) | handheld |
 | Cursor, CursorDrag, CursorPad, CursorPortrait | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Pointer: touch-drag, drag held, gamepad, portrait (#2701) | handheld |
-| SettingsControls, SettingsControlsHide, GameControls | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | On-screen controls in Settings and the play menu (#2640) | handheld |
+| CursorPC (new) | changes requested, applied (r7); awaiting his look | "on pc map wasd to walk, mouse direction to look, left click attack, right click block and hide the on screen controls." | applied: PC legend (WASD walk, mouse look, left click attack, right click block); no on-screen controls or virtual cursor (#2701) | r7 |
+| SettingsControls, SettingsControlsHide, GameControls | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | On-screen controls in Settings and the play menu (#2640); r7: card lists, GameControls goes back to GameMore | handheld, r7 |
+| ExportPersonal, ExportMorePlayer, GameMore (new) | changes requested, applied (r7); awaiting his look | see Export above | applied: the personal-use flag set and Download open; a player's game settings with Download only; the in-game More page without Download (#2664) | r7 |
 | ExportSdWriting, ExportSdWritten | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Write to SD card: writing, done (#2668) | handheld |
 | ExportDeck, ExportDeckDone | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Steam Deck: live device, installer guide (#2683) | handheld |
 | ImportDrop, Sync, ImportUnknown, ImportNothing | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Import from a card: drop, preview counts, unknown device, nothing new (#2667) | handheld |
 | SavesFromDevice | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Saves: copy from device (#2670) | handheld |
+| PlayerScoreQR, PlayerScoreQR640 (new) | changes requested, applied (r7); awaiting his look | "there's no QR" | applied: the Mini shows the claim QR after a high score (#2671) | r7 |
 | ScoreClaim, ScoreClaimed | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Score claim by QR: claim, claimed (#2671) | handheld |
 | ScoresFlagged | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Owner review: flagged scores (#2672) | handheld |

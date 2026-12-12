@@ -68,7 +68,7 @@ it('identifies the MinUI zip and launch instruction in the install guide', () =>
 });
 
 it('keeps Credits a placeholder in the More preview', () => {
-  const root = preview('ExportMore.dc.html');
+  const root = preview('GameMore.dc.html');
   expect(Array.from(root.querySelectorAll('button:disabled'), (button) => button.textContent.trim())).toContain(
     'Credits',
   );
@@ -104,4 +104,39 @@ it.each([
   const root = preview(board + '.dc.html');
   const action = Array.from(root.querySelectorAll('.btn')).find((element) => element.textContent.trim() === label);
   expect(action?.matches('button:disabled')).toBe(true);
+});
+
+// Kevin 2026-12-12: every export starts from the game's settings cog on the games list, never inside the game.
+it('opens Download from the game settings sheet and not from the in-game More page', () => {
+  const settings = preview('ExportMore.dc.html');
+  const download = Array.from(settings.querySelectorAll('a.u')).find((a) => a.querySelector('.t')?.textContent === 'Download');
+  expect(download?.getAttribute('href')).toBe('ExportDevice.dc.html');
+  const more = preview('GameMore.dc.html');
+  expect(more.textContent).not.toContain('Download');
+});
+
+it('shows a player only the Download row in game settings', () => {
+  const root = preview('ExportMorePlayer.dc.html');
+  expect(Array.from(root.querySelectorAll('a.u .t'), (t) => t.textContent)).toEqual(['Download']);
+});
+
+// A rights conflict must still let the player download for personal use, once they flag it.
+it('locks Download until the personal-use flag is set on a rights conflict', () => {
+  const blocked = preview('Export.dc.html', { step: 'blocked' });
+  expect(blocked.querySelector('input[aria-label="Personal use only"]')?.hasAttribute('checked')).toBe(false);
+  const locked = Array.from(blocked.querySelectorAll('.btn')).find((b) => b.textContent.includes('Download'));
+  expect(locked?.matches('button:disabled')).toBe(true);
+  const personal = preview('Export.dc.html', { step: 'personal' });
+  expect(personal.querySelector('input[aria-label="Personal use only"]')?.hasAttribute('checked')).toBe(true);
+  const go = Array.from(personal.querySelectorAll('a.btn')).find((b) => b.textContent.includes('Download'));
+  expect(go?.getAttribute('href')).toBe('ExportDone.dc.html');
+});
+
+it('says nearby play runs over Wi-Fi', () => {
+  expect(preview('Player.dc.html', { view: 'nearby' }).textContent).toContain('Wi-Fi');
+});
+
+it('shows the claim QR on the handheld after a high score', () => {
+  const root = preview('Player.dc.html', { view: 'score' });
+  expect(root.querySelector('svg.qr[aria-label="Claim code"] path')).not.toBeNull();
 });

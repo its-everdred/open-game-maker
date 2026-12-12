@@ -45,7 +45,7 @@
 <div class="rs-main">
 
 <sc-if value="{{isEditor}}" hint-placeholder-val="{{ true }}">
-<div class="rs-col {{paneCls}}">
+<div class="rs-col rows {{paneCls}}">
 <div class="rs-tot"><span class="cap">This game, this period</span><span class="rs-v"><img src="/_blob/081de52b6e7af3a709fb912b010f809d" alt="Minerals">{{edGame.minTxt}}</span><span class="rs-v"><img src="/_blob/3a9e82c641d9e02de22c0de76adb8bde" alt="Gas">{{edGame.gasTxt}}</span></div>
 <div class="sec"><div class="cap">Working now <span class="cnt">{{edGame.activeN}}</span></div>
 <sc-for list="{{edGame.active}}" as="t" hint-placeholder-count="3">
@@ -53,7 +53,7 @@
 </sc-for>
 </div>
 </div>
-<div class="rs-col {{paneCls}}">
+<div class="rs-col rows {{paneCls}}">
 <button class="rs-more" aria-expanded="{{prevOpen}}" onClick="{{togglePrev}}"><span class="grow">Previous work</span><span class="cnt">{{edGame.prevN}}</span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
 <sc-if value="{{prevOpen}}" hint-placeholder-val="{{ false }}">
 <sc-for list="{{edGame.prev}}" as="t" hint-placeholder-count="4">
@@ -65,7 +65,7 @@
 
 <sc-if value="{{isGames}}" hint-placeholder-val="{{ false }}">
 <sc-if value="{{showList}}" hint-placeholder-val="{{ true }}">
-<div class="rs-col {{paneCls}}">
+<div class="rs-col rows {{paneCls}}">
 <div class="cap" style="padding:0 6px">This period by game</div>
 <sc-for list="{{games}}" as="g" hint-placeholder-count="4">
 <button class="row wk pic game {{g.onCls}}" onClick="{{g.pick}}"><img class="wk-img" src="{{g.img}}" alt=""><div class="grow wk-t"><div class="t">{{g.name}}</div><div class="s">{{g.sub}}</div><div class="rs-share"><b style="{{g.shareStyle}}"></b></div></div><div class="rs-vals"><span class="rs-v"><img src="/_blob/081de52b6e7af3a709fb912b010f809d" alt="Minerals">{{g.minTxt}}</span><span class="rs-v"><img src="/_blob/3a9e82c641d9e02de22c0de76adb8bde" alt="Gas">{{g.gasTxt}}</span></div></button>
@@ -73,7 +73,7 @@
 </div>
 </sc-if>
 <sc-if value="{{showDetail}}" hint-placeholder-val="{{ false }}">
-<div class="rs-col {{paneCls}}">
+<div class="rs-col rows {{paneCls}}">
 <div class="rs-crumb">
 <sc-if value="{{isPhone}}" hint-placeholder-val="{{ true }}"><button class="orb sm" onClick="{{closeDetail}}" aria-label="All games"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button></sc-if>
 <span class="h3">{{selGame.name}}</span><span class="rs-v"><img src="/_blob/081de52b6e7af3a709fb912b010f809d" alt="Minerals">{{selGame.minTxt}}</span><span class="rs-v"><img src="/_blob/3a9e82c641d9e02de22c0de76adb8bde" alt="Gas">{{selGame.gasTxt}}</span>
@@ -96,7 +96,7 @@
 
 <sc-if value="{{isAdmin}}" hint-placeholder-val="{{ false }}">
 <sc-if value="{{showList}}" hint-placeholder-val="{{ true }}">
-<div class="rs-col {{paneCls}}">
+<div class="rs-col rows {{paneCls}}">
 <div class="seg" role="group" aria-label="Breakdown">
 <button aria-pressed="{{tabPlayers}}" onClick="{{showPlayers}}">Players</button>
 <button aria-pressed="{{tabAssets}}" onClick="{{showAssets}}">Assets</button>
@@ -134,7 +134,7 @@
 </div>
 </sc-if>
 <sc-if value="{{showDetail}}" hint-placeholder-val="{{ false }}">
-<div class="rs-col {{paneCls}}">
+<div class="rs-col rows {{paneCls}}">
 <sc-if value="{{tabSources}}" hint-placeholder-val="{{ false }}">
 <div class="rs-src">
 <div class="cap" style="padding:0 6px">Gas</div>

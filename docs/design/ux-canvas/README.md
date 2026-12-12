@@ -3,9 +3,9 @@
 This is an export of the Claude Design canvas "OGM app: full UX":
 https://claude.ai/artifact/2ekq1AipAUJgJveNDJxRRr
 
-- Re-exported 2026-12-12 from version 1797068688-cfe1 (earlier exports: 1797016371-0661, 1797031595-de98,
-  1797047536-afb5, 1797062506-120d, 1797064806-1ffe, 1797066771-e729).
-- 16 pages and 270 artboards. Paths are as in the artifact (`project/…`, `_blob/<id>`), and `project/canvas.json`
+- Re-exported 2026-12-12 from version 1797091876-5469 (earlier exports: 1797016371-0661, 1797031595-de98,
+  1797047536-afb5, 1797062506-120d, 1797064806-1ffe, 1797066771-e729, 1797068688-cfe1).
+- 16 pages and 276 artboards. Paths are as in the artifact (`project/…`, `_blob/<id>`), and `project/canvas.json`
   holds the layout, notes and page order.
 
 Other files in this folder:
@@ -71,9 +71,47 @@ Copy them in to see those images and hear those tracks.
 - **Open choices** (9): BannerA, BannerB, BannerC, ChatA, ChatB, StartA, StartB, PicksTabs, PanelDrawer
 - **Coverage** (1): Coverage
 - **System** (6): Tokens, Components, CatKit, ChatComposer, Themes, ThemeOptions
-- **Handheld** (45, new): ExportMore, ExportDevice, ExportChecking, Export, ExportBlocked, ExportIncompatible, ExportDone, ExportDeviceLandscape, ExportCheckLandscape, ExportDoneLandscape, ExportCheckDesktop, ExportDoneDesktop, Player, PlayerSettings, PlayerMatch, PlayerOnline, PlayerNearby, PlayerWaiting, PlayerName, PlayerLibrary640, PlayerSettings640, PlayerMatch640, PlayerOnline640, PlayerNearby640, PlayerWaiting640, PlayerName640, Cursor, CursorDrag, CursorPad, CursorPortrait, SettingsControls, SettingsControlsHide, GameControls, ExportSdWriting, ExportSdWritten, ExportDeck, ExportDeckDone, ImportDrop, Sync, ImportUnknown, ImportNothing, SavesFromDevice, ScoreClaim, ScoreClaimed, ScoresFlagged
+- **Handheld** (51): ExportMore, ExportDevice, ExportChecking, Export, ExportBlocked, ExportIncompatible, ExportDone, ExportDeviceLandscape, ExportCheckLandscape, ExportDoneLandscape, ExportCheckDesktop, ExportDoneDesktop, Player, PlayerSettings, PlayerMatch, PlayerOnline, PlayerNearby, PlayerWaiting, PlayerName, PlayerLibrary640, PlayerSettings640, PlayerMatch640, PlayerOnline640, PlayerNearby640, PlayerWaiting640, PlayerName640, Cursor, CursorDrag, CursorPad, CursorPortrait, SettingsControls, SettingsControlsHide, GameControls, ExportSdWriting, ExportSdWritten, ExportDeck, ExportDeckDone, ImportDrop, Sync, ImportUnknown, ImportNothing, SavesFromDevice, ScoreClaim, ScoreClaimed, ScoresFlagged, ExportPersonal, ExportMorePlayer, GameMore, PlayerScoreQR, PlayerScoreQR640, CursorPC
 
-## Changes in 1797068688-cfe1 (this export)
+## Changes in 1797091876-5469 (this export)
+
+Kevin's review notes of 2026-12-12 on the handheld and held screens. Every changed artboard waits for his look (see
+`signoff.md`):
+
+1. **No light grey cards** ("remove that light gray card style from UI library and canvas and in app completely. darker
+   and more transparent"): `glass.css` adds `--card-fill-strong` (rgba(14,13,20,.58)). Every grey `rgba(57,54,67,…)`
+   fill (buttons, pills, tags, switches, controls, the agent chat bubble) now uses `--card-fill-hi` or
+   `--card-fill-strong`, in `glass.css`, `chat.css`, `asset-browser.css`, `resources.css` and the artboards that set it
+   inline (Access, AccessLandscape, Activity, Editor, EditorDesktop, Games, GamesLandscape, GamesOpen, GamesOpenPlayer,
+   Users, UsersInvite, UsersLandscape, UserType, VoiceLiveFull). The handheld focus state is the aqua ring on a dark
+   row, not a light grey card.
+2. **Card lists** ("always use card lists when listing in UI vs individual cards with rounded corners and gaps for
+   each"): `glass.css` joins rows that follow each other into one card with divided rows: automatically in a `.sec`, and
+   with `.rows` or `.list` on any other column (`--lgap` is that column's gap). The segmented `.grp` lists (AccessEntry,
+   Settings, SettingsControls, Versions, ExternalGames, GameControls) lost their 2 px gaps. Applied in Activity (list,
+   build order), Resources, Saves, NgSummary, CatKit, CatAllowlist, NgAdjustDesktop, PauseLandscape, the install
+   guides in Export, and every Player list. Grids of tiles (menus, device pickers, sprites) are unchanged.
+3. **Player library** (#2657, "use lists cards for games list and logos instead of text"): one list with game logos in
+   the rows (Blobs VS Blocks, Goblin Cellar, Dusk Helm, RestoreBound) and Settings / Sync scores as one two-part list.
+4. **Play nearby** (#2691): the list is headed "Wi-Fi · Home-5G" and the Play nearby chip uses the Wi-Fi icon.
+5. **Export** (#2664, "all the game export menus should be from the root game select settings cog"): Download moved
+   to the game's settings sheet (AccessEntry, and ExportMore, now "Game settings"), and players get a cog with
+   Download only (GamesOpenPlayer, ExportMorePlayer). The in-game More page has no Download (GameMore; GameControls
+   goes back to it). A rights conflict shows a "Personal use only" flag; Download stays locked until it is set
+   (ExportBlocked, ExportPersonal). Closing and Done go back to the games list.
+6. **PC controls** (#2701): CursorPC, 1440×900: WASD walk, mouse look, left click attack, right click block, no
+   on-screen controls and no virtual cursor (`Cursor` gains `layout="desktop"` and `mode="pc"`).
+7. **Score claim QR** (#2671, "there's no QR"): PlayerScoreQR and PlayerScoreQR640, the Mini after a high score with
+   the QR a phone scans to claim it (it encodes `https://weaver.makeopen.games/claim/K7QX2M`).
+8. **Logo step** (#2590): NgLogo, NgLogoLandscape and NgLogoDesktop are a logo chat: the generated logo on a
+   transparent (checkerboard) ground, marked AI-generated; a message with fonts liked and disliked from the catalogue
+   (the Aa button opens NgFontsPicked); the generated options in the reply; the shared composer.
+
+Six artboards are new and `canvas.json` gained their frames and new titles. The repository's local corrections to
+`Export.dc.html` and `Saves.dc.html` are now on the canvas too. Player uses the Goblin Cellar logo
+(`_blob/cf800d79…`, over 1 MB, kept in `assets-local`). The same 17 logo alt texts read "Open Game Maker".
+
+## Changes in 1797068688-cfe1
 
 The handheld design pass adds a new **Handheld** page with 45 artboards. The Executor designed them on 2026-12-12, and
 Kevin has not looked at them yet (see `signoff.md`):
