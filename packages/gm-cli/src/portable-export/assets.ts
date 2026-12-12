@@ -2,7 +2,13 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { assetManifestSchema, cachePlanSchema, type Tier } from '@ogm/contracts/assets';
+import {
+  assetManifestSchema,
+  cachePlanSchema,
+  type AssetManifest,
+  type CachePlan,
+  type Tier,
+} from '@ogm/contracts/assets';
 
 import { assertNoSymlinks } from '../commands/build/assets/files.js';
 
@@ -22,7 +28,11 @@ export function localAssetReferences(source: string, files: ReadonlyMap<string, 
   return local;
 }
 
-export async function readPortableAssets(cwd: string, tier: Tier, locked: ReadonlySet<string>) {
+export async function readPortableAssets(
+  cwd: string,
+  tier: Tier,
+  locked: ReadonlySet<string>,
+): Promise<{ names: Map<string, string>; files: Map<string, Buffer>; manifest: AssetManifest; plan: CachePlan }> {
   const root = join(cwd, 'public/assets');
   const read = async (path: string): Promise<unknown> => {
     await assertNoSymlinks(cwd, path);
