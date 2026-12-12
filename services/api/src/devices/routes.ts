@@ -42,7 +42,11 @@ const limits = new WeakMap<AppDeps, { claim: Limiter; mint: Limiter }>();
 const pairBodyLimit = bodyLimit({
   maxSize: MAX_PAIR_CLAIM_TOKEN_LENGTH + 8 * 1024,
 });
-const syncBodyLimit = bodyLimit({ maxSize: 2 * 1024 * 1024 });
+const syncBodyLimit = bodyLimit({
+  maxSize: 2 * 1024 * 1024,
+  onError: (c) => c.json({ error: 'payload_too_large' }, 413),
+});
+const profileBodyLimit = bodyLimit({ maxSize: 1024, onError: (c) => c.json({ error: 'payload_too_large' }, 413) });
 const ClaimBodySchema = PairClaimRequestSchema.extend({
   publicKey: z.unknown(),
 });
@@ -135,7 +139,7 @@ export default new Hono<ApiBindings>()
     c.header('cache-control', 'no-store');
     return getState(c, currentDevice(c).device);
   })
-  .patch('/me/devices/:deviceId/profiles/:profileId', bodyLimit({ maxSize: 1024 }), (c) => {
+  .patch('/me/devices/:deviceId/profiles/:profileId', profileBodyLimit, (c) => {
     c.header('cache-control', 'no-store');
     return patchProfile(c);
   })

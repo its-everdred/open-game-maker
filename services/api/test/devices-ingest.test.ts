@@ -1,7 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 
 import { chainHash } from '@gm/device-sync/device';
-import { DeviceSyncResponseSchema, type SyncHeader } from '@ogm/contracts/scores';
+import { DeviceSyncResponseSchema, parseDeviceRecord, type SyncHeader } from '@ogm/contracts/scores';
 import { schema } from '@ogm/db';
 import { asc } from 'drizzle-orm';
 import { expect, it } from 'vitest';
@@ -113,6 +113,19 @@ it('remembers superseded saves and picks the newest eligible signed save for a s
   ]);
   expect(ingest([old]).results).toEqual([{ id: old.id, status: 'duplicate' }]);
   expect(deps.db.select().from(schema.deviceRecordReceipts).all()).toHaveLength(2);
+});
+
+it('rejects a nonfinite nested save value while completing the other input records', () => {
+  const { deps, ingest, save, score } = fixture();
+  const invalid = { ...save(2, 0), data: { nested: [Number.POSITIVE_INFINITY] } };
+  const first = score(1);
+  expect(parseDeviceRecord(invalid).status).toBe('invalid');
+  expect(ingest([invalid, first]).results).toMatchObject([
+    { id: invalid.id, status: 'rejected', reason: 'invalid' },
+    { id: first.id, status: 'accepted' },
+  ]);
+  expect(deps.db.select().from(schema.saveRevisions).all()).toEqual([]);
+  expect(deps.db.select().from(schema.deviceRecordReceipts).all()).toMatchObject([{ clientSeq: 1 }]);
 });
 
 it('keeps score flags, denies unplayable and untested records, and rejects a save reusing a score sequence', () => {

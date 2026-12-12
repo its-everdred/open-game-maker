@@ -5,10 +5,12 @@ import { canonicalize, chainHash, pendingRecords, syncOnce, type HttpFn } from '
 import { DeviceStateResponseSchema, DeviceSyncResponseSchema } from '@ogm/contracts/scores';
 import { schema } from '@ogm/db';
 import { asc } from 'drizzle-orm';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { revokeDevice } from '../src/devices/store.js';
+import * as artifacts from '../src/exports/artifact.js';
 import { deviceSyncFixture, other, otherGame, owner, syncAt } from './device-sync-fixture.js';
+import { fixtureId, makeLibraryFixture } from './devices-library-fixture.js';
 import { asUser, makeApp } from './helpers.js';
 import { ids } from './release-fixtures.js';
 
@@ -58,7 +60,9 @@ it('authorizes only live paired devices, bounds the upload and state request, an
     body,
     duplex: 'half',
   } as RequestInit);
-  expect((await app.request(streamed)).status).toBe(413);
+  const oversized = await app.request(streamed);
+  expect(oversized.status).toBe(413);
+  expect(await oversized.json()).toEqual({ error: 'payload_too_large' });
   expect(revokeDevice(deps.db, owner.userId, device.id)).toBe(true);
   expect((await post([])).status).toBe(401);
   expect((await state([])).status).toBe(401);
@@ -125,6 +129,46 @@ it('refreshes authorized save heads and clean household/profile bests, and prese
     games: [{ saves: [] }],
   });
   expect((await patch(asUser(owner.userId), owner.userId)).status).toBe(200);
+});
+
+it('returns only the requested current library download and skips an older compatible archive', async () => {
+  const rights = vi.spyOn(artifacts, 'checkExportRights').mockResolvedValue([]);
+  try {
+    const { app, deps, game, build, pair } = await makeLibraryFixture();
+    const requested = game(1);
+    const untouched = game(2);
+    const current = await build(requested, 11, { sequence: 1 });
+    await build(untouched, 21, { sequence: 1 });
+    const device = pair([requested.gameId, untouched.gameId]);
+    const headers = { authorization: `Bearer ${device.deviceToken}` };
+    const read = () => app.request(`${root}/devices/me/state?games=${requested.gameId}`, { headers });
+    const first = DeviceStateResponseSchema.parse(await (await read()).json());
+    const path = `${root}/devices/me/files/games/${requested.gameId}/${current.buildId}`;
+    expect(first.games).toMatchObject([
+      {
+        gameId: requested.gameId,
+        latestReleaseId: fixtureId('rel', 11),
+        updateUrl: `${deps.config.publicOrigin}${path}`,
+      },
+    ]);
+    expect(rights).toHaveBeenCalledTimes(1);
+    const file = await app.request(path, { method: 'HEAD', headers });
+    expect(file.status).toBe(200);
+    expect(file.headers.get('etag')).toBe(`"${current.sha256}"`);
+
+    await build(requested, 12, { sequence: 2, packed: false });
+    const later = DeviceStateResponseSchema.parse(await (await read()).json());
+    expect(later.games).toMatchObject([
+      {
+        gameId: requested.gameId,
+        latestReleaseId: fixtureId('rel', 12),
+        updateUrl: null,
+      },
+    ]);
+    expect(rights).toHaveBeenCalledTimes(2);
+  } finally {
+    rights.mockRestore();
+  }
 });
 
 it('replays the actual client against Hono after the middle of 1,500 committed scores loses its response', async () => {
