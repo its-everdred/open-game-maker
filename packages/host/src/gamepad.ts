@@ -90,6 +90,8 @@ export class GamepadPoller {
     )
       return;
     this.releasePrevious();
+    // A remap keeps the held directions blocked individually, including after edit mode.
+    for (const blocked of this.blocked.values()) blocked.delete('dpad');
     this.actions = actions;
     this.mapping = nextMapping;
   }
@@ -103,7 +105,7 @@ export class GamepadPoller {
         const kind = this.actions[action];
         if (!binding || !kind) continue;
         if (binding === 'dpad') this.blockDpadDirections(playerIndex, previous.heldDpad);
-        if (this.active(value)) this.blockBinding(playerIndex, binding, kind);
+        else if (this.active(value)) this.blockBinding(playerIndex, binding, kind);
       }
       if (this.mode === 'play') {
         const frame: ActionFrame = {
