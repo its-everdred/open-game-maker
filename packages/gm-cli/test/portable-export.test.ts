@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { portableBundleSchema } from '@ogm/contracts';
@@ -44,6 +44,17 @@ describe('gm export --profile', () => {
     expect(result.code).toBe(1);
     expect(result.out.join('\n')).toContain(markerId);
     expect(result.out.join('\n')).toContain(markerPack);
+    await expect(access(out)).rejects.toThrow();
+  });
+
+  it('refuses a symbolic link in place of the snapshotted lock', async () => {
+    const { cwd } = await portableFixture({ rom: true });
+    const out = join(cwd, 'bundle');
+    await rename(join(cwd, 'assets.lock.json'), join(cwd, 'other-lock.json'));
+    await symlink('other-lock.json', join(cwd, 'assets.lock.json'));
+    const result = await gm(['export', '--profile', 'mini', '--out', out, '--json'], { cwd });
+    expect(result.code).toBe(1);
+    expect(result.out.join('\n')).toContain('path contains a symbolic link: assets.lock.json');
     await expect(access(out)).rejects.toThrow();
   });
 

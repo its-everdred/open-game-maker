@@ -150,6 +150,9 @@ export async function exportPortable(
   let stage: string | undefined;
   try {
     const source = await privateGameSource(cwd, temporary);
+    for (const input of ['gm.manifest.json', 'assets.lock.json', 'code-credits.json']) {
+      await assertNoSymlinks(source, join(source, input));
+    }
     const game = gameManifestSchema.parse(await readJson(join(source, 'gm.manifest.json')));
     const portable = game.portable;
     if (!portable?.targets.includes(profile)) throw new Error(`${game.id} does not declare the ${profile} target`);
