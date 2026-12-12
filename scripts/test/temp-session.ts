@@ -1,8 +1,10 @@
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { TestProject } from 'vitest/node';
+
+import { removeTestTempDir } from './temp-directories.js';
 
 declare module 'vitest' {
   export interface ProvidedContext {
@@ -17,7 +19,7 @@ export default function setup(project: TestProject): void {
   const controlRoot = tmpdir();
   // Keep paths short enough for Unix-domain socket fixtures under the session root.
   const root = mkdtempSync(join(controlRoot, 't-'));
-  const cleanup = () => rmSync(root, { recursive: true, force: true });
+  const cleanup = () => removeTestTempDir(root);
   try {
     project.provide('testTempRoot', root);
     project.provide('testTempControlRoot', controlRoot);

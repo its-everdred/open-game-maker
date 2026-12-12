@@ -40,8 +40,11 @@ function runInPrivateTemp(args: string[], timeout: number) {
   }
 }
 
-it('leaves no publish temporary directories after the publish test files run', () => {
-  const run = runInPrivateTemp(['test/assets-export.test.ts', 'test/publish-sandbox.test.ts'], 480_000);
+it('leaves no temporary directories after the publish and blocklist test files run', () => {
+  const run = runInPrivateTemp(
+    ['test/assets-export.test.ts', 'test/publish-sandbox.test.ts', 'test/blocklist.test.ts'],
+    480_000,
+  );
   expect(run.error).toBeUndefined();
   expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0);
   expect(run.unrelatedSurvived).toBe(true);
@@ -63,6 +66,22 @@ it('cleans up after failures, skips, and a failing nested teardown', () => {
   expect(run.unrelatedSurvived).toBe(true);
   expect(run.leftovers).toEqual([]);
 }, 130_000);
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'cleans up read-only directories after a timeout without following symlinks',
+  () => {
+    const run = runInPrivateTemp(['--config', 'test/temp-readonly-probe.config.ts'], 120_000);
+    const output = stripVTControlCharacters(`${run.stdout}\n${run.stderr}`);
+    expect(run.error).toBeUndefined();
+    expect(run.status, output).toBe(1);
+    expect(output).toContain('Test timed out');
+    expect(output).toMatch(/Tests\s+1 failed \| 1 passed/);
+    expect(output).not.toContain('Failed to clean temporary test directories');
+    expect(run.unrelatedSurvived).toBe(true);
+    expect(run.leftovers).toEqual([]);
+  },
+  130_000,
+);
 
 it.skipIf(process.platform === 'win32')(
   'cleans up after a failure, skip, and timed-out test with a late write',
