@@ -1,6 +1,10 @@
 import type { GameManifest } from '@ogm/contracts/game';
 import { HOST_BUTTONS, MAX_PLAYERS, type ActionFrame, type ActionValue, type HostBinding } from '@ogm/contracts/input';
 
+import type { StandardPad } from './input-profile.js';
+
+export type { StandardPad } from './input-profile.js';
+
 export {
   HOST_BUTTONS,
   hostBindingSchema,
@@ -23,7 +27,7 @@ type FrameCallback = (frame: ActionFrame) => void;
 type SnapshotCallback = (snapshot: PadSnapshot) => void;
 
 export interface GamepadPollerOptions {
-  getGamepads?: () => readonly (Gamepad | null)[];
+  getGamepads?: () => readonly (StandardPad | null)[];
   raf?: (callback: FrameRequestCallback) => number;
   cancelRaf?: (handle: number) => void;
   now?: () => number;
@@ -65,7 +69,7 @@ export class GamepadPoller {
     number,
     { actions: Record<string, ActionValue>; sentAt: number; heldDpad: DpadDirection[] }
   >();
-  private readonly getGamepads: () => readonly (Gamepad | null)[];
+  private readonly getGamepads: () => readonly (StandardPad | null)[];
   private readonly raf: (callback: FrameRequestCallback) => number;
   private readonly cancelRaf: (handle: number) => void;
   private readonly now: () => number;
@@ -225,7 +229,7 @@ export class GamepadPoller {
     }
   }
 
-  private mapActions(pad: Gamepad, playerIndex: number): Record<string, ActionValue> {
+  private mapActions(pad: StandardPad, playerIndex: number): Record<string, ActionValue> {
     const values: Record<string, ActionValue> = Object.create(null) as Record<string, ActionValue>;
     this.releaseInactiveBindings(pad, playerIndex);
     const blocked = this.blocked.get(playerIndex);
@@ -240,7 +244,7 @@ export class GamepadPoller {
     return values;
   }
 
-  private releaseInactiveBindings(pad: Gamepad, playerIndex: number): void {
+  private releaseInactiveBindings(pad: StandardPad, playerIndex: number): void {
     const blocked = this.blocked.get(playerIndex);
     for (const [binding, kinds] of blocked ?? []) {
       const previousActive = [...kinds].some((kind) => this.bindingActive(pad, binding, kind));
@@ -263,16 +267,16 @@ export class GamepadPoller {
     for (const direction of held) this.blockBinding(playerIndex, direction, 'button');
   }
 
-  private heldDpadDirections(pad: Gamepad): DpadDirection[] {
+  private heldDpadDirections(pad: StandardPad): DpadDirection[] {
     return DPAD_DIRECTIONS.filter((direction) => this.dpadDirectionActive(pad, direction));
   }
 
-  private dpadDirectionActive(pad: Gamepad, direction: DpadDirection): boolean {
+  private dpadDirectionActive(pad: StandardPad, direction: DpadDirection): boolean {
     const button = pad.buttons[DPAD_BUTTONS[direction]];
     return button !== undefined && (button.pressed || button.value !== 0);
   }
 
-  private bindingActive(pad: Gamepad, binding: HostBinding, kind: ActionKinds[string]): boolean {
+  private bindingActive(pad: StandardPad, binding: HostBinding, kind: ActionKinds[string]): boolean {
     if (binding === 'dpad') return DPAD_DIRECTIONS.some((direction) => this.dpadDirectionActive(pad, direction));
     if (Object.hasOwn(DPAD_BUTTONS, binding)) return this.dpadDirectionActive(pad, binding as DpadDirection);
     return this.active(this.readBinding(pad, binding, kind));
@@ -287,7 +291,7 @@ export class GamepadPoller {
   }
 
   private readBinding(
-    pad: Gamepad,
+    pad: StandardPad,
     binding: HostBinding,
     kind: ActionKinds[string],
     blocked?: ReadonlyMap<HostBinding, unknown>,
@@ -310,7 +314,7 @@ export class GamepadPoller {
     return kind === 'axis' ? (button?.value ?? 0) : (button?.pressed ?? false);
   }
 
-  private snapshot(pad: Gamepad, playerIndex: number): PadSnapshot {
+  private snapshot(pad: StandardPad, playerIndex: number): PadSnapshot {
     return {
       playerIndex,
       deviceIndex: pad.index,
@@ -320,7 +324,7 @@ export class GamepadPoller {
     };
   }
 
-  private anyButtonPressed(pad: Gamepad): boolean {
+  private anyButtonPressed(pad: StandardPad): boolean {
     return pad.buttons.some((button) => button.pressed || button.value > 0.5);
   }
 
