@@ -9,6 +9,8 @@ interface BrowserHost {
   errors: unknown[];
   loads: string[];
   system: string[];
+  readonly padsLost: number;
+  readonly touchFrames: number;
   forge(): void;
 }
 
@@ -23,6 +25,8 @@ const relays: unknown[] = [];
 const errors: unknown[] = [];
 const loads: string[] = [];
 const system: string[] = [];
+let padsLost = 0;
+let touchFrames = 0;
 const query = new URLSearchParams(location.search);
 const template = query.get('template');
 const game =
@@ -52,6 +56,7 @@ const frame = createGameFrame({
   ...(template === 'secure-draft' ? { draftGrant: 'draft-token' } : {}),
   build: game.build,
   mode: game.mode,
+  onPadsLost: () => padsLost++,
   playerIndex: 0,
   inputProfile: profileById(query.get('profile') ?? ''),
   onSystemButton: (button) => system.push(button),
@@ -67,6 +72,19 @@ const frame = createGameFrame({
   onLoad: (event) => loads.push(event.t),
 });
 
+const send = frame.bridge.send.bind(frame.bridge);
+frame.bridge.send = (type, payload) => {
+  if (
+    type === 'input.frame' &&
+    payload &&
+    typeof payload === 'object' &&
+    'source' in payload &&
+    payload.source === 'touch'
+  )
+    touchFrames++;
+  return send(type, payload);
+};
+
 window.__host = {
   frame,
   ready,
@@ -74,6 +92,12 @@ window.__host = {
   errors,
   loads,
   system,
+  get padsLost() {
+    return padsLost;
+  },
+  get touchFrames() {
+    return touchFrames;
+  },
   forge: () => {
     const iframe = document.createElement('iframe');
     iframe.hidden = true;

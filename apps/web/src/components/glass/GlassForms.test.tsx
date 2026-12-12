@@ -23,6 +23,25 @@ it('reports segmented choices and respects disabled options', () => {
   expect(change).toHaveBeenCalledExactlyOnceWith('small');
 }, 30_000);
 
+it('handles shell confirm once, including when the browser supplies no default button activation', () => {
+  const change = vi.fn();
+  render(
+    <GlassSegmented
+      label="On-screen controls"
+      value="auto"
+      options={[
+        { value: 'auto', label: 'Auto' },
+        { value: 'hide', label: 'Hide' },
+      ]}
+      onValueChange={change}
+    />,
+  );
+  const hide = screen.getByRole('button', { name: 'Hide' });
+  expect(fireEvent.keyDown(hide, { key: 'Enter', cancelable: true })).toBe(false);
+  fireEvent.keyDown(hide, { key: 'Enter', repeat: true });
+  expect(change).toHaveBeenCalledExactlyOnceWith('hide');
+});
+
 it('supports labeled multiline entry', () => {
   render(
     <GlassField id="notes" label="Notes">

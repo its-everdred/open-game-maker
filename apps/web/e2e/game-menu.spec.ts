@@ -4,7 +4,10 @@ import { installAuthRoutes } from './fixtures/auth-routes';
 import { installGameApi } from './support/mock-game-api';
 
 type GameHook = { bridgeState: string };
-type FixtureHook = { messages: Array<{ t: string }>; send(type: string, payload: object): void };
+type FixtureHook = {
+  messages: Array<{ t: string; payload?: { onScreenControls?: string } }>;
+  send(type: string, payload: object): void;
+};
 
 // eslint-disable-next-line no-restricted-properties
 const bridgePort = process.env.OGM_WEB_BRIDGE_PORT ?? '10001';
@@ -143,6 +146,47 @@ async function openGame(page: Page, query: string) {
 function gameState(page: Page): Promise<GameHook | undefined> {
   return page.evaluate(() => (window as Window & { __ogmHost?: { game?: GameHook } }).__ogmHost?.game);
 }
+
+test('on-screen controls persist from device Settings to the game and return to Auto in play', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'the test sets the phone viewport itself');
+  test.setTimeout(120_000);
+  await page.setViewportSize(viewports[0]!);
+  await installAuthRoutes(page, { signedIn: true });
+  await installGameApi(page);
+  const mode = (name: 'Auto' | 'Hide') =>
+    page.getByRole('group', { name: 'On-screen controls' }).getByRole('button', { name });
+
+  await page.goto('/settings?test');
+  await expect(mode('Auto')).toHaveAttribute('aria-pressed', 'true');
+  await mode('Hide').press('Enter');
+  await expect(mode('Hide')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Left', exact: true })).toBeDisabled();
+  await page.reload();
+  await expect(mode('Hide')).toHaveAttribute('aria-pressed', 'true');
+
+  await openGame(page, 'test');
+  const game = page.frames().find((candidate) => candidate.url().startsWith(`${bridgeOrigin}/d/`));
+  if (!game) throw new Error('game frame missing');
+  const settings = () =>
+    game.evaluate(() => {
+      const messages = (window as Window & { __fixture: FixtureHook }).__fixture.messages;
+      const latest = messages.findLast(({ t }) => t === 'settings');
+      return { seen: Boolean(latest), mode: latest?.payload?.onScreenControls ?? null };
+    });
+  await expect.poll(settings).toEqual({ seen: true, mode: 'hide' });
+
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: 'Controls', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Controls' });
+  await expect(mode('Hide')).toHaveAttribute('aria-pressed', 'true');
+  await mode('Auto').click();
+  await expect.poll(settings).toEqual({ seen: true, mode: null });
+  await dialog.getByRole('button', { name: 'Close', exact: true }).press('Enter');
+  await expect(dialog).toBeHidden();
+});
 
 for (const viewport of viewports) {
   test(`edit menu lists reviews, opens the game tools and keeps Energy in More in ${viewport.name}`, async ({

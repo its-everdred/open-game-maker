@@ -523,12 +523,16 @@ export type Viewport = {
   /** Space covered by the host's visible on-screen controls, when the host reports it. */
   controlsInset?: Insets;
 };
+export type OnScreenControlsMode = 'auto' | 'show' | 'hide';
+
 export type PlayerSettings = {
   mute: boolean;
   volume: number;
   musicVolume?: number;
   haptics?: boolean;
   touchSide?: 'left' | 'right';
+  /** The host chooses visibility from the device and input when absent or set to Auto. */
+  onScreenControls?: OnScreenControlsMode;
   textScale: number;
   reduceMotion: boolean;
   /** No full-screen flashes (photosensitivity); the SDK feel module reads it. */

@@ -146,8 +146,8 @@ export function GlassStatus({ tone, className, ...props }: StatusProps) {
   return <span {...props} className={classes('ogm-glass-status', `ogm-status-${tone}`, className)} />;
 }
 
-export function GlassRow({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...props} className={classes('ogm-glass-row', className)} />;
+export function GlassRow({ className, surface, ...props }: HTMLAttributes<HTMLDivElement> & { surface?: 'card' }) {
+  return <div {...props} data-surface={surface} className={classes('ogm-glass-row', className)} />;
 }
 
 type SwitchProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'role' | 'aria-checked' | 'onChange'> & {

@@ -13,13 +13,13 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Tag | `.tag` | 28 px outline chip: visibility (Published, Private), version, Estimate. |
 | Count | `.cnt` | 20 px chip after a section label. |
 | Section label | `.cap` | 11 px caps, muted, .09em. |
-| Row | `.row` | 56 px min, radius 18, glass .5. Work rows stack title + % (blue, or orange when waiting on you), 8 px bar, status pill + last step. Review rows are orange-tinted with a 60–72 px thumb and an orange Review pill. Grouped rows (`.grp`) join with 2 px gaps and outer radius 18. |
+| Row | `.row`, `GlassRow` | 56 px min, radius 18, glass .5. `surface="card"` uses the signed Handheld canvas card fill for grouped controller settings. Work rows stack title + % (blue, or orange when waiting on you), 8 px bar, status pill + last step. Review rows are orange-tinted with a 60–72 px thumb and an orange Review pill. Grouped rows (`.grp`) join with 2 px gaps and outer radius 18. |
 | Progress bar | `.bar` (`.thin` 6 px) | Track `rgba(15,14,22,.6)`; fill blue (working), orange (waiting), green (done), mineral or gas gradient for resources. |
 | Field | `.field`, `.input` | 52 px, radius 16, dark glass, caps label above. |
 | Switch | `.switch[role=switch]` | 52×32, gloss knob; on = green. |
 | Select | `GlassSelect` | Field-sized dark glass with the shared rim and a chevron; for more than four fixed choices (core #2422). |
 | Checkbox | `GlassCheckbox` | 24 px rounded square, ticked = chat blue with a dark tick; for items saved later (a live setting is a Switch; core #2422). |
-| Segmented | `.seg` | Pill track; selected = ink with gloss and dark text. Used for mode (Play/Edit), scope, role, text size, admin tabs. |
+| Segmented | `.seg`, `GlassSegmented` | Pill track, with an ink fill, gloss and dark text on the selected option. `dimDisabledGroup` dims the entire track when the group is disabled. Used for Play/Edit, scope, role, text size, controller settings and admin tabs. |
 | Slider | `.slider` | 8 px track, green fill, 26 px gloss knob, speaker icon. |
 | Host Back | `.orb` | Orb top left over a game, ← icon, `aria-label` Back (or the game's label). On every game screen but the title and live play (core #2180); a game cannot leave a player without it on a menu. |
 | Leave game | `.orb`, PauseMenu artboards | In every game menu, sign-out icon, `aria-label` Leave game, no visible label. Goes to the games list; in an online match it leaves the room first. |

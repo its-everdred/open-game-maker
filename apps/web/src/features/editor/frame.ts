@@ -330,6 +330,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       build: options.build ?? 'draft',
       ...(options.params === undefined ? {} : { params: options.params }),
       mode: options.mode,
+      onPadsLost: () => {
+        if (!disposed) options.onPauseRequest?.();
+      },
       ...(options.replay ? { replay: options.replay } : {}),
       gateEntryAudio: options.gateEntryAudio,
       ...(options.startupRestore ? { startupHold: true } : {}),

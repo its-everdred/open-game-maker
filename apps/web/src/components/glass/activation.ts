@@ -1,4 +1,12 @@
-import type { ButtonHTMLAttributes, MouseEventHandler } from 'react';
+import type { ButtonHTMLAttributes, KeyboardEvent, MouseEventHandler } from 'react';
+
+/** The shell consumes Enter for spatial navigation, including injected gamepad confirm. */
+export function glassEnterActivation(event: KeyboardEvent<HTMLButtonElement>): void {
+  if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!event.repeat) event.currentTarget.click();
+}
 
 /** ARIA-disabled controls stay focusable but must not activate or bubble a click. */
 export function glassActivation(

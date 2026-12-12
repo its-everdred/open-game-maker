@@ -5,6 +5,16 @@ import { loadSettings, saveSettings } from './settings';
 beforeEach(() => localStorage.clear());
 
 describe('player settings', () => {
+  it('stores visibility overrides and treats Auto or unsupported persisted values as absence', () => {
+    expect(loadSettings().onScreenControls).toBeUndefined();
+    saveSettings({ ...loadSettings(), onScreenControls: 'show' });
+    expect(loadSettings().onScreenControls).toBe('show');
+    saveSettings({ ...loadSettings(), onScreenControls: 'auto' });
+    expect(loadSettings()).not.toHaveProperty('onScreenControls');
+    localStorage.setItem('ogm.settings', JSON.stringify({ onScreenControls: 1 }));
+    expect(loadSettings()).not.toHaveProperty('onScreenControls');
+  });
+
   it('defaults haptics on and persists the opt-out', () => {
     localStorage.clear();
     expect(loadSettings().haptics).toBe(true);

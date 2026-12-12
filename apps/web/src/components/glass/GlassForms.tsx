@@ -7,6 +7,7 @@ import {
   type TextareaHTMLAttributes,
 } from 'react';
 import { GlassOrb } from './Glass';
+import { glassEnterActivation } from './activation';
 import './glass.css';
 import './glass-slider.css';
 
@@ -17,15 +18,23 @@ export function GlassSegmented({
   options,
   onValueChange,
   disabled = false,
+  dimDisabledGroup = false,
 }: {
   label: string;
   value: string;
   options: readonly Segment[];
   onValueChange(value: string): void;
   disabled?: boolean;
+  dimDisabledGroup?: boolean;
 }) {
   return (
-    <div className="ogm-glass-segmented" role="group" aria-label={label}>
+    <div
+      className="ogm-glass-segmented"
+      role="group"
+      aria-label={label}
+      aria-disabled={disabled || undefined}
+      data-dim-disabled-group={dimDisabledGroup && disabled ? true : undefined}
+    >
       {options.map((option) => (
         <button
           key={option.value}
@@ -33,6 +42,7 @@ export function GlassSegmented({
           disabled={disabled || option.disabled}
           aria-label={option.ariaLabel}
           aria-pressed={option.value === value}
+          onKeyDown={glassEnterActivation}
           onClick={() => onValueChange(option.value)}
         >
           {option.label}

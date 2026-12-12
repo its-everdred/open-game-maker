@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,7 +13,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function openControls() {
+function openControls(withBindings = true, onResume = vi.fn(), resumeDisabled = false) {
   const stop = () => vi.fn(() => vi.fn());
   const frame = {
     onEvent: stop(),
@@ -33,8 +33,9 @@ function openControls() {
         saveContext={{ branch: 'main', buildId: 'build_01BX5ZZKBKACTAV9WEVGEMMVRZ' }}
         saves={false}
         actions={actions}
-        controlBindings={defaults}
-        onResume={vi.fn()}
+        controlBindings={withBindings ? defaults : undefined}
+        onResume={onResume}
+        resumeDisabled={resumeDisabled}
       />
     </MemoryRouter>,
   );
@@ -42,6 +43,36 @@ function openControls() {
   fireEvent.click(screen.getByText('Controls'));
   return frame;
 }
+
+it('lets a player close the Controls sheet with keyboard confirm', () => {
+  const onResume = vi.fn();
+  openControls(false, onResume);
+  const sheet = screen.getByRole('dialog', { name: 'Controls' });
+  expect(sheet).toHaveClass('is-full-height');
+  fireEvent.keyDown(within(sheet).getByRole('button', { name: 'Close' }), { key: 'Enter' });
+  expect(onResume).toHaveBeenCalledOnce();
+});
+
+it('returns to the pause view when Controls closes without permission to resume', () => {
+  const onResume = vi.fn();
+  openControls(false, onResume, true);
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Controls' })).getByRole('button', { name: 'Close' }));
+  expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+  expect(onResume).not.toHaveBeenCalled();
+});
+
+it('sends and clears the visibility override from a game with no keyboard bindings', async () => {
+  const frame = openControls(false);
+  const modes = within(screen.getByRole('group', { name: 'On-screen controls' }));
+  expect(screen.getByText('Controls are set by this game.')).toBeVisible();
+  expect(modes.getByRole('button', { name: 'Auto', pressed: true })).toBeInTheDocument();
+  fireEvent.click(modes.getByRole('button', { name: 'Hide' }));
+  await waitFor(() =>
+    expect(frame.setSettings).toHaveBeenLastCalledWith(expect.objectContaining({ onScreenControls: 'hide' })),
+  );
+  fireEvent.click(modes.getByRole('button', { name: 'Auto' }));
+  await waitFor(() => expect(frame.setSettings.mock.lastCall?.[0]).not.toHaveProperty('onScreenControls'));
+});
 
 describe('mapping actions the game gives no key', () => {
   it('lists every key-drivable action once, with a bound stick completed', () => {

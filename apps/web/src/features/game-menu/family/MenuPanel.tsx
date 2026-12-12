@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 
 import { GlassOrb, GlassSheet } from '../../../components/glass';
+import { glassEnterActivation } from '../../../components/glass/activation';
 import { Icon } from '../../../components/Icon';
 import './menu-family.css';
 
@@ -12,9 +13,11 @@ export function MenuPanel({
   label,
   title,
   onBack,
+  onClose,
   backRef,
   className,
   wide,
+  fullHeight,
   bare,
   children,
   ...props
@@ -22,9 +25,11 @@ export function MenuPanel({
   label: string;
   title: string;
   onBack?(): void;
+  onClose?(): void;
   backRef?: Ref<HTMLButtonElement>;
   className?: string;
   wide?: boolean;
+  fullHeight?: boolean;
   /** The child draws its own head (the bug composer). */
   bare?: boolean;
   children: ReactNode;
@@ -52,7 +57,7 @@ export function MenuPanel({
     <GlassSheet
       {...props}
       ref={panel}
-      className={`mf mf-panel${wide ? ' is-wide' : ''}${className ? ` ${className}` : ''}`}
+      className={`mf mf-panel${wide ? ' is-wide' : ''}${fullHeight ? ' is-full-height' : ''}${className ? ` ${className}` : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={label}
@@ -60,8 +65,8 @@ export function MenuPanel({
       data-studio-menu-boundary
       style={
         {
-          '--mf-top': top === undefined ? undefined : `${top}px`,
-          height: sub ? rootHeight : undefined,
+          '--mf-top': fullHeight || top === undefined ? undefined : `${top}px`,
+          height: sub && !fullHeight ? rootHeight : undefined,
         } as React.CSSProperties
       }
     >
@@ -71,11 +76,28 @@ export function MenuPanel({
         <>
           <div className={`mf-head${onBack ? ' is-sub' : ''}`}>
             {onBack ? (
-              <GlassOrb ref={backRef} size="sm" aria-label="Back" onClick={onBack}>
+              <GlassOrb
+                ref={backRef}
+                size="sm"
+                aria-label="Back"
+                onClick={onBack}
+                onKeyDown={fullHeight ? glassEnterActivation : undefined}
+              >
                 <Icon name="caretLeft" />
               </GlassOrb>
             ) : null}
             <h2>{title}</h2>
+            {onClose ? (
+              <GlassOrb
+                className="mf-head-close"
+                size="sm"
+                aria-label="Close"
+                onClick={onClose}
+                onKeyDown={glassEnterActivation}
+              >
+                <Icon name="close" />
+              </GlassOrb>
+            ) : null}
           </div>
           <div className="mf-body">{children}</div>
         </>

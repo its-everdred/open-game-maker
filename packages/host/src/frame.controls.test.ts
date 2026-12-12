@@ -11,8 +11,11 @@ afterEach(() => {
 });
 
 /** A phone-sized frame whose game declares a stick and three buttons, as Dusk Helm's does. */
-function phoneFrame(options: Pick<GameFrameOptions, 'inputProfile' | 'onSystemButton'> = {}) {
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+function phoneFrame(
+  options: Partial<Pick<GameFrameOptions, 'inputProfile' | 'onSystemButton' | 'mode' | 'onPadsLost'>> = {},
+  coarse = true,
+) {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: coarse && query.includes('pointer: coarse') }));
   const container = document.createElement('div');
   document.body.append(container);
   const on = vi.spyOn(HostBridge.prototype, 'on');
@@ -47,6 +50,59 @@ function phoneFrame(options: Pick<GameFrameOptions, 'inputProfile' | 'onSystemBu
 const manifest = {
   inputs: { actions: { move: 'stick', attack: 'button', use: 'button', cast: 'button', block: 'button' } },
 };
+
+it('applies iframe touch and keyboard while sending explicit visibility settings to the game', () => {
+  const { frame, game } = phoneFrame();
+  try {
+    game('ready', { protocol: 1, manifest, marks: [], firstFrameSignal: true });
+    game('load.frame', {});
+    const send = vi.spyOn(frame.bridge, 'send').mockReturnValue(true);
+    expect(frame.overlay.visible).toBe(true);
+    game('input.modality', { kind: 'keys' });
+    expect(frame.overlay.visible).toBe(false);
+    game('input.modality', { kind: 'touch' });
+    expect(frame.overlay.visible).toBe(true);
+    const settings = { mute: false, volume: 1, textScale: 1, reduceMotion: false };
+    frame.setSettings({ ...settings, onScreenControls: 'hide' });
+    expect(send).toHaveBeenLastCalledWith('settings', expect.objectContaining({ onScreenControls: 'hide' }));
+    expect(frame.overlay.visible).toBe(false);
+    frame.setSettings(settings);
+    expect(frame.overlay.visible).toBe(true);
+  } finally {
+    frame.dispose();
+  }
+});
+
+it.each(['play', 'edit'] as const)('uses the claimed Deck facts on the last pad loss in %s mode', (mode) => {
+  const deck = {
+    index: 0,
+    id: 'Steam Deck (STANDARD GAMEPAD Vendor: 28de Product: 1205)',
+    connected: true,
+    axes: [0, 0, 0, 0],
+    buttons: [{ pressed: true, touched: true, value: 1 }],
+  };
+  const other = { ...deck, index: 1, id: 'Injected generic pad' };
+  let pads = [deck, other];
+  vi.stubGlobal('navigator', { getGamepads: () => pads });
+  const onPadsLost = vi.fn();
+  const { frame, game } = phoneFrame({ mode, onPadsLost }, false);
+  try {
+    game('ready', { protocol: 1, manifest, marks: [], firstFrameSignal: true });
+    game('load.frame', {});
+    frame.gamepads.poll(0);
+    expect(frame.overlay.visible).toBe(false);
+    pads = [deck];
+    frame.gamepads.poll(16);
+    expect(onPadsLost).not.toHaveBeenCalled();
+    pads = [];
+    frame.gamepads.poll(32);
+    frame.gamepads.poll(48);
+    expect(onPadsLost).toHaveBeenCalledTimes(mode === 'play' ? 1 : 0);
+    expect(frame.overlay.visible).toBe(mode === 'play');
+  } finally {
+    frame.dispose();
+  }
+});
 
 it('tracks the claimed controller profile and resets the binding profile after disconnect', () => {
   const deck = {
@@ -433,6 +489,8 @@ it('forgets held D-pad pointers when another input hides the overlay', () => {
   press('right', 1);
   frame.overlay.noteKeyboardInput();
   vi.advanceTimersByTime(2001);
+  expect(layer.hidden).toBe(true);
+  frame.overlay.noteTouchInput();
   press('left', 2);
   expect(send).toHaveBeenLastCalledWith('input.frame', expect.objectContaining({ actions: { move: { x: -1, y: 0 } } }));
   frame.dispose();
