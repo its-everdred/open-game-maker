@@ -185,3 +185,17 @@ it('reads PNGs in opaque game frames from the document origin with anonymous COR
     redirect: 'error',
   });
 });
+
+it('encodes bundle PNG file names containing spaces and punctuation', async () => {
+  const { realm, bitmap, fetch } = setupRealm('https://game.test', 'https://game.test/bundle/');
+
+  await expect(realm.loadImage('./ sprite art/player #1.PNG')).resolves.toBe(bitmap);
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(new URL('https://game.test/bundle/%20sprite%20art/player%20%231.PNG'), {
+    mode: 'same-origin',
+    redirect: 'error',
+  });
+  for (const path of ['../sprite.png', '/sprite.png', 'sprites\\player.png', 'sprite.png\n']) {
+    await expect(realm.loadImage(path)).rejects.toThrow('loadImage requires a bundle-relative PNG path');
+  }
+  expect(fetch).toHaveBeenCalledOnce();
+});
