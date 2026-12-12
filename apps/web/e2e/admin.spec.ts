@@ -208,8 +208,9 @@ test('keeps the menu orb clear of the admin title on a phone', async ({ page }, 
   await expect(page.getByText('Door Family')).toHaveCount(0);
   await expect(menu).toHaveClass(/ogm-glass-orb/);
 
+  await expectAlignedHeader(page, 'Admin');
   const titleBox = await title.boundingBox();
-  for (const fixed of [menu, count, page.locator('.studio-logo')]) {
+  for (const fixed of [menu, count]) {
     const box = await fixed.boundingBox();
     if (!titleBox || !box) throw new Error('header element not laid out');
     const overlaps =
@@ -219,6 +220,13 @@ test('keeps the menu orb clear of the admin title on a phone', async ({ page }, 
       titleBox.y < box.y + box.height;
     expect(overlaps, `${await fixed.evaluate((element) => element.className)} covers the Admin title`).toBe(false);
   }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(title).toBeVisible();
+  await expect(page.locator('.studio-logo')).toBeVisible();
+  await expect(menu).toHaveCSS('width', '50px');
+  await page.goto('/settings');
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+  await expect(page.locator('.studio-logo')).toBeVisible();
 });
 
 test('keeps primary admin actions at least 64 pixels tall', async ({ page }) => {
@@ -231,14 +239,32 @@ test('keeps primary admin actions at least 64 pixels tall', async ({ page }) => 
   expect(box?.height).toBeGreaterThanOrEqual(64);
 });
 
+test('keeps the Users title readable and Invite reachable on a narrow phone with larger text', async ({ page }) => {
+  await installAuthRoutes(page, { signedIn: true });
+  await installAdminRoutes(page);
+  await page.addInitScript(() => localStorage.setItem('ogm.settings', JSON.stringify({ textScale: 1.4 })));
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/admin/users');
+
+  await expectAlignedHeader(page, 'Admin');
+  const title = page.getByRole('heading', { level: 1, name: 'Admin' });
+  await expect(title).toHaveCSS('font-size', '36.4px');
+  expect(await title.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  await page.getByRole('button', { name: 'Invite user' }).click();
+  await expectAlignedHeader(page, 'Invite');
+  await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible();
+});
+
 test('walks Settings, Admin and Users across portrait and landscape', async ({ page }) => {
   await installAuthRoutes(page, { signedIn: true });
   const requests = await installAdminRoutes(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/settings');
 
-  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue(ownerName);
+  await expectAlignedHeader(page, 'Settings');
+  const displayName = page.getByRole('textbox', { name: 'Name' });
+  await expect(displayName).toHaveValue(ownerName);
+  await expectFlatInput(displayName);
   const left = page.getByRole('group', { name: 'Touch buttons side' }).getByRole('button', { name: 'Left' });
   await left.click();
   await page.reload();
@@ -247,15 +273,28 @@ test('walks Settings, Admin and Users across portrait and landscape', async ({ p
   await expect(viewAs.getByRole('button', { name: 'Admin' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Back', exact: true }).press('Enter');
   await expect(page).toHaveURL(/\/all$/);
+  await expect(page.locator('.studio-logo')).toBeVisible();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('link', { name: 'Admin', exact: true }).click();
+  await expectAlignedHeader(page, 'Admin');
   await expect(page.getByRole('heading', { name: 'Game oversight' })).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: game.title })).toBeVisible();
   await page.getByRole('link', { name: 'Users', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/users$/);
+  await expectAlignedHeader(page, 'Admin');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Invite user' }).click();
+  await expect(page).toHaveURL(/\/admin\/users$/);
+  await expectAlignedHeader(page, 'Invite');
+  await expect(page.getByRole('textbox', { name: 'Email' })).toBeFocused();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expectAlignedHeader(page, 'Admin');
 
-  const member = page.getByRole('button').filter({ hasText: memberName });
+  const list = page.getByRole('group', { name: 'Users and invitations' });
+  const member = list.getByRole('button', { name: new RegExp(memberName) });
+  await expect(list.getByRole('button', { name: new RegExp(ownerName) })).toBeVisible();
   await expect(member).toContainText('Editor');
+  await expect(member).toHaveCSS('border-radius', '0px');
   const type = page.getByRole('dialog', { name: memberName });
   await member.focus();
   await page.keyboard.press('Enter');
@@ -265,29 +304,48 @@ test('walks Settings, Admin and Users across portrait and landscape', async ({ p
   await expect(member).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(type.getByRole('button', { name: 'Editor' })).toHaveAttribute('aria-pressed', 'true');
+  const remove = type.getByRole('button', { name: 'Remove user' });
+  const done = type.getByRole('button', { name: 'Done' });
+  const [removeBox, doneBox, toggleBox] = await Promise.all([
+    remove.boundingBox(),
+    done.boundingBox(),
+    type.getByRole('group', { name: 'Type' }).boundingBox(),
+  ]);
+  if (!removeBox || !doneBox || !toggleBox) throw new Error('Role controls must be laid out');
+  expect(removeBox.x).toBeLessThan(doneBox.x);
+  expect(Math.abs(removeBox.y - doneBox.y)).toBeLessThanOrEqual(1);
+  expect(removeBox.y).toBeGreaterThanOrEqual(toggleBox.y + toggleBox.height);
+  expect(toggleBox.width).toBeGreaterThanOrEqual(doneBox.x + doneBox.width - removeBox.x - 1);
   await type.getByRole('button', { name: 'Player' }).click();
-  await type.getByRole('button', { name: 'Done' }).click();
+  await done.click();
   await expect(type).toBeHidden();
   await expect(member).toContainText('Player');
   expect(requests.userRoleChanges).toEqual([{ email: player.email, role: 'player' }]);
 
   await page.getByRole('button', { name: 'Invite user' }).click();
-  await expect(page.getByRole('heading', { name: 'Invite', exact: true })).toBeVisible();
+  await expectAlignedHeader(page, 'Invite');
   const inviteEmail = 'tester@example.com';
   const email = page.getByRole('textbox', { name: 'Email' });
+  await expectFlatInput(email);
   const editor = page.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'Editor' });
   await email.fill(inviteEmail);
   await editor.click();
 
   // A draft started in portrait belongs in the same inline form when the phone rotates.
   await page.setViewportSize({ width: 844, height: 390 });
+  await expectAlignedHeader(page, 'Admin');
   await expect(member).toBeVisible();
   await expect(email).toHaveCount(1);
   await expect(email).toHaveValue(inviteEmail);
   await expect(editor).toHaveAttribute('aria-pressed', 'true');
-  const [userBox, emailBox] = await Promise.all([member.boundingBox(), email.boundingBox()]);
-  if (!userBox || !emailBox) throw new Error('Both the user list and invite form must be on screen');
+  const [userBox, emailBox, tabsBox] = await Promise.all([
+    member.boundingBox(),
+    email.boundingBox(),
+    page.getByRole('group', { name: 'Admin sections' }).boundingBox(),
+  ]);
+  if (!userBox || !emailBox || !tabsBox) throw new Error('The tabs, user list and invite form must be on screen');
   expect(emailBox.x).toBeGreaterThan(userBox.x + userBox.width);
+  expect(Math.min(userBox.y, emailBox.y)).toBeGreaterThan(tabsBox.y + tabsBox.height);
 
   await member.click();
   await expect(type.getByRole('button', { name: 'Player' })).toBeFocused();
@@ -301,7 +359,7 @@ test('walks Settings, Admin and Users across portrait and landscape', async ({ p
 
   await page.setViewportSize({ width: 844, height: 390 });
   await page.getByRole('button', { name: 'Send invite' }).click();
-  await expect(page.getByRole('button').filter({ hasText: inviteEmail })).toContainText('Invited · Editor');
+  await expect(list.getByRole('button', { name: new RegExp(inviteEmail) })).toContainText('Invited · Editor');
   expect(requests.userInvites).toEqual([{ email: inviteEmail, role: 'maker' }]);
   await expect(email).toHaveValue('');
 
@@ -313,9 +371,45 @@ test('walks Settings, Admin and Users across portrait and landscape', async ({ p
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(email).toBeHidden();
   await expect(page.getByRole('button', { name: 'Invite user' })).toBeVisible();
+  await member.click();
+  await remove.click();
+  const confirmRemoval = page.getByRole('alertdialog', { name: 'Remove user?' });
+  await expect(confirmRemoval).toContainText(player.email);
+  expect(requests.userRemovals).toEqual([]);
+  await confirmRemoval.getByRole('button', { name: 'Confirm' }).click();
+  await expect(member).toHaveCount(0);
+  expect(requests.userRemovals).toEqual([player.email]);
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page).toHaveURL(/\/admin$/);
 });
+
+async function expectAlignedHeader(page: Page, title: string) {
+  const heading = page.getByRole('heading', { level: 1, name: title, exact: true });
+  const back = page.getByRole('button', { name: 'Back', exact: true });
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  await expect(heading).toBeVisible();
+  await expect(back).toBeVisible();
+  await expect(menu).toBeVisible();
+  await expect(menu).toHaveCSS('width', '44px');
+  await expect(page.locator('.studio-logo')).toBeHidden();
+  const [headingBox, backBox, menuBox, viewportWidth] = await Promise.all([
+    heading.boundingBox(),
+    back.boundingBox(),
+    menu.boundingBox(),
+    page.evaluate(() => document.documentElement.clientWidth),
+  ]);
+  if (!headingBox || !backBox || !menuBox) throw new Error('Header controls must be laid out');
+  const menuY = menuBox.y + menuBox.height / 2;
+  expect(Math.abs(backBox.y + backBox.height / 2 - menuY)).toBeLessThanOrEqual(1);
+  expect(Math.abs(headingBox.y + headingBox.height / 2 - menuY)).toBeLessThanOrEqual(1);
+  expect(Math.abs(headingBox.x + headingBox.width / 2 - viewportWidth / 2)).toBeLessThanOrEqual(1);
+}
+
+async function expectFlatInput(input: Locator) {
+  await expect(input).toHaveCSS('border-top-width', '0px');
+  await expect(input).toHaveCSS('box-shadow', 'none');
+  await expect(input).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+}
 
 async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintainer' | 'none' = 'admin') {
   const requests = {
@@ -328,11 +422,12 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
     releaseFlag: undefined as undefined | (() => void),
     settingsPatches: [] as unknown[],
     userInvites: [] as { email: string; role: AllowListRole }[],
+    userRemovals: [] as string[],
     userRoleChanges: [] as { email: string; role: AllowListRole }[],
   };
   let currentGame = { ...game };
   let currentSettings = { ...settings, slots: { ...settings.slots } };
-  const allowedUsers: AdminAllowedUser[] = [
+  let allowedUsers: AdminAllowedUser[] = [
     {
       email: owner.email,
       name: ownerName,
@@ -398,6 +493,11 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
       if (!user) return json(route, { error: 'user_not_found' }, 404);
       user.role = payload.role;
       return json(route, { user });
+    }
+    if (path === `/api/v1/admin/users/${encodeURIComponent(player.email)}` && request.method() === 'DELETE') {
+      requests.userRemovals.push(player.email);
+      allowedUsers = allowedUsers.filter((user) => user.email !== player.email);
+      return route.fulfill({ status: 204, body: '' });
     }
     if (path === '/api/v1/admin/invites' && request.method() === 'GET') {
       return json(route, { invitations });

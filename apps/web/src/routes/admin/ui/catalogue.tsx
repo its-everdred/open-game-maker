@@ -87,11 +87,13 @@ function SwitchDemo() {
   );
 }
 
-function SegmentedDemo({ label }: { label: string }) {
+function SegmentedDemo({ label, tone, block }: { label: string; tone?: 'info'; block?: boolean }) {
   const [value, setValue] = useState('a');
   return (
     <GlassSegmented
       label={label}
+      tone={tone}
+      block={block}
       value={value}
       onValueChange={setValue}
       options={[
@@ -221,6 +223,9 @@ export const COLLECTIONS: Collection[] = [
                 Glassy
               </GlassButton>
               <GlassButton tone="ghost">Ghost</GlassButton>
+              <GlassButton tone="ghost" accent="danger">
+                Remove user
+              </GlassButton>
               <GlassButton shape="card">Card</GlassButton>
             </Row>
             <Row>
@@ -407,22 +412,28 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-menu',
         name: 'GlassMenu + GlassMenuItem',
         status: 'preferred',
-        rule: 'Menus of actions (game menu, studio menu). Each item is a row button.',
+        rule: 'Each action is a row button. Use layout="list" for flat rows inside a single list card.',
         importLine: lib('GlassMenu', 'GlassMenuItem'),
         exports: ['GlassMenu', 'GlassMenuItem'],
         material: 'glass',
         demo: () => (
-          <GlassMenu label="Game" className="ui-demo-menu">
-            <GlassMenuItem>
-              <Icon name="settings" /> Settings
-            </GlassMenuItem>
-            <GlassMenuItem>
-              <Icon name="versions" /> Versions
-            </GlassMenuItem>
-            <GlassMenuItem>
-              <Icon name="signOut" /> Leave game
-            </GlassMenuItem>
-          </GlassMenu>
+          <div className="ui-demo-stack">
+            <GlassMenu label="Game" className="ui-demo-menu">
+              <GlassMenuItem>
+                <Icon name="settings" /> Settings
+              </GlassMenuItem>
+              <GlassMenuItem>
+                <Icon name="versions" /> Versions
+              </GlassMenuItem>
+              <GlassMenuItem>
+                <Icon name="signOut" /> Leave game
+              </GlassMenuItem>
+            </GlassMenu>
+            <GlassMenu label="Users" layout="list">
+              <GlassMenuItem>Alexis</GlassMenuItem>
+              <GlassMenuItem>Kim</GlassMenuItem>
+            </GlassMenu>
+          </div>
         ),
       },
     ],
@@ -444,6 +455,22 @@ export const COLLECTIONS: Collection[] = [
           <GlassField id="ui-demo-name" label="Name">
             <GlassInput id="ui-demo-name" placeholder="Your name" />
           </GlassField>
+        ),
+      },
+      {
+        id: 'glass-input-flat',
+        name: 'GlassInput (flat)',
+        status: 'use',
+        rule: 'A borderless field with a dark fill for use inside a glass card.',
+        importLine: lib('GlassField', 'GlassInput'),
+        exports: ['GlassField', 'GlassInput'],
+        material: 'flat',
+        demo: () => (
+          <GlassPane>
+            <GlassField id="ui-demo-email" label="Email">
+              <GlassInput id="ui-demo-email" type="email" variant="flat" placeholder="name@example.com" />
+            </GlassField>
+          </GlassPane>
         ),
       },
       {
@@ -486,11 +513,16 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-segmented',
         name: 'GlassSegmented',
         status: 'preferred',
-        rule: 'Two to four fixed choices, all visible.',
+        rule: 'Two to four fixed choices, all visible. tone="info" uses the blue selection for User Type.',
         importLine: lib('GlassSegmented'),
         exports: ['GlassSegmented'],
         material: 'glass',
-        demo: () => <SegmentedDemo label="Speed" />,
+        demo: () => (
+          <div className="ui-demo-stack">
+            <SegmentedDemo label="Speed" />
+            <SegmentedDemo label="Blue selection" tone="info" block />
+          </div>
+        ),
       },
       {
         id: 'glass-switch',

@@ -1,7 +1,9 @@
 import { AdminError } from './AdminError';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
+import { useNavigate } from 'react-router';
 
+import { StudioPageHeader } from '../../app/StudioChrome';
 import { adminKeys, adminRequest, invalidateAdmin, useAllowedUsers, useAdminMe } from './api';
 import { ConfirmDialog } from './ConfirmDialog';
 import { GlassUsers } from './GlassUsers';
@@ -27,6 +29,7 @@ function lastSignIn(user: AdminAllowedUser): string {
 }
 
 export function Users() {
+  const navigate = useNavigate();
   const me = useAdminMe();
   const users = useAllowedUsers();
   const [pending, setPending] = useState<Pending | null>(null);
@@ -52,8 +55,18 @@ export function Users() {
     mutationFn: (user: AdminAllowedUser) =>
       adminRequest(`/admin/users/${encodeURIComponent(user.email)}/invite`, { method: 'POST', json: {} }),
   });
-  if (users.isPending || me.isPending) return <p className="admin-state">Loading users…</p>;
-  if (users.isError || me.isError) return <AdminError errors={[users.error, me.error]} />;
+  if (users.isPending || me.isPending || users.isError || me.isError) {
+    return (
+      <>
+        <StudioPageHeader title="Admin" onBack={() => navigate('/admin')} />
+        {users.isPending || me.isPending ? (
+          <p className="admin-state">Loading users…</p>
+        ) : (
+          <AdminError errors={[users.error, me.error]} />
+        )}
+      </>
+    );
+  }
   return (
     <>
       <GlassUsers

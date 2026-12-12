@@ -64,7 +64,12 @@ another owner's game.
 **2026-12-11 (#2583).** The full UX export records the production Settings and Admin oversight screens as the
 reference. Instance invites start on `/admin/users`: the phone portrait view opens the invite form from its header,
 and the short landscape view shows that same form beside the users list. Rotating preserves the email and type.
-The app shell keeps its logo and Menu above the Users header so Back and Invite user stay reachable.
+
+**2026-12-11 (#2583, creator look).** Settings, Admin, Users and Invite use the same unbranded phone header, with Back and
+the 44 px Menu orb on either side of the centred title. The approved Settings and Admin oversight desktop layouts keep
+their desktop headers. Admin and Users can open the same invite form. Users and invited accounts share one list card
+in portrait and landscape. The account name and invite email use flat fields inside their glass cards. The User Type
+sheet uses a full-width type selector with Remove user at the lower left and Done at the lower right.
 
 ## Layout rules for screens without their own landscape or desktop artboard
 

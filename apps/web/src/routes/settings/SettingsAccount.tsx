@@ -81,6 +81,7 @@ function NameField({ initialName }: { initialName: string }) {
         }}
       >
         <GlassInput
+          variant="flat"
           aria-label="Name"
           autoComplete="name"
           required

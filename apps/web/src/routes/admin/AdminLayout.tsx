@@ -1,7 +1,10 @@
 import { AdminError, FreshSignIn } from './AdminError';
 import { useEffect, useState } from 'react';
-import { Navigate, NavLink, Outlet, useLocation } from 'react-router';
+import { matchPath, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 
+import { StudioPageHeader, useApprovedDesktopLayout } from '../../app/StudioChrome';
+import { Icon } from '../../components/Icon';
+import { GlassOrb } from '../../components/glass/Glass';
 import { useAdminMe } from './api';
 import { requireAdmin } from './guard';
 import { registerAdminTestApi } from './test-state';
@@ -21,7 +24,9 @@ const links = [
 
 export function AdminLayout() {
   const me = useAdminMe();
-  const location = useLocation();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const desktop = useApprovedDesktopLayout();
   const [needsSignIn, setNeedsSignIn] = useState(false);
 
   useEffect(registerAdminTestApi, []);
@@ -31,28 +36,63 @@ export function AdminLayout() {
     return () => window.removeEventListener('ogm:fresh-sign-in-required', onFreshSignIn);
   }, []);
 
-  if (needsSignIn) return <FreshSignIn />;
-  if (me.isPending) return <p className="admin-state">Loading admin…</p>;
-  if (me.isError) return <AdminError errors={[me.error]} />;
+  const oversight = Boolean(matchPath('/admin', pathname));
+  const approvedDesktop = desktop && oversight;
+  const backPath = oversight ? '/all' : '/admin';
+  if (needsSignIn || me.isPending || me.isError) {
+    return (
+      <>
+        <StudioPageHeader title="Admin" onBack={() => navigate(backPath)} />
+        {needsSignIn ? (
+          <FreshSignIn />
+        ) : me.isPending ? (
+          <p className="admin-state">Loading admin…</p>
+        ) : (
+          <AdminError errors={[me.error]} />
+        )}
+      </>
+    );
+  }
   if (requireAdmin(me.data) === 'redirect') return <Navigate replace to="/all" />;
   /* Users and the UI library catalogue lay out their own full-width page. */
-  if (['/admin/users', '/admin/ui'].includes(location.pathname.replace(/\/$/, ''))) return <Outlet />;
+  if (matchPath('/admin/users', pathname) || matchPath('/admin/ui', pathname)) return <Outlet />;
 
   return (
-    <div className="admin-shell">
-      <header className="admin-head">
-        <h1>Admin</h1>
-      </header>
-      <nav aria-label="Admin sections" className="admin-nav">
-        {links.map(([to, label]) => (
-          <NavLink key={to} end={to === '.'} to={to}>
-            {label}
-          </NavLink>
-        ))}
-      </nav>
-      <div className="admin-content">
-        <Outlet />
+    <>
+      {!approvedDesktop && (
+        <StudioPageHeader
+          title="Admin"
+          onBack={() => navigate(backPath)}
+          action={
+            oversight && (
+              <GlassOrb
+                size="sm"
+                aria-label="Invite user"
+                onClick={() => navigate('/admin/users', { state: { openInvite: true } })}
+              >
+                <Icon name="plus" />
+              </GlassOrb>
+            )
+          }
+        />
+      )}
+      <div className={approvedDesktop ? 'admin-shell admin-shell-desktop' : 'admin-shell'}>
+        {approvedDesktop && (
+          <header className="admin-head">
+            <h1>Admin</h1>
+          </header>
+        )}
+        <nav aria-label="Admin sections" className="admin-nav">
+          {links.map(([to, label]) => (
+            <NavLink key={to} end={to === '.'} to={to}>
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="admin-content">
+          <Outlet />
+        </div>
       </div>
-    </div>
+    </>
   );
 }

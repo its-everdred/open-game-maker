@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
-import { GlassButton, GlassInput, GlassOrb, GlassSheet } from '../../components/glass/Glass';
-import { GlassMenuItem } from '../../components/glass/GlassChrome';
+import { StudioPageHeader } from '../../app/StudioChrome';
+import { GlassButton, GlassInput, GlassOrb, GlassPane, GlassSheet } from '../../components/glass/Glass';
+import { GlassMenu, GlassMenuItem } from '../../components/glass/GlassChrome';
 import { GlassSegmented } from '../../components/glass/GlassForms';
 import type { AdminAllowedUser, AllowListRole } from './types';
-import kit from '../glass-kit.module.css';
 import '../games/game-access.css';
 import './glass-users.css';
 
@@ -29,6 +29,10 @@ function subscribeLandscape(onChange: () => void) {
 }
 function landscapeSnapshot() {
   return window.matchMedia?.(landscapeQuery).matches ?? false;
+}
+
+function focusInviteEmail(form: HTMLFormElement | null) {
+  form?.querySelector<HTMLInputElement>('input[type="email"]')?.focus();
 }
 
 function MailIcon() {
@@ -70,12 +74,21 @@ export function GlassUsers({
   onResend(user: AdminAllowedUser): void;
 }) {
   const navigate = useNavigate();
+  const { pathname, search, hash, state } = useLocation();
+  const inviteRequested = (state as { openInvite?: unknown } | null)?.openInvite === true;
   const landscape = useSyncExternalStore(subscribeLandscape, landscapeSnapshot, () => false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [selected, setSelected] = useState<AdminAllowedUser | null>(null);
-  const inviting = inviteOpen && !landscape && !selected;
+  const inviting = (inviteOpen || inviteRequested) && !landscape && !selected;
   const back = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
+  const inviteForm = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!inviteRequested) return;
+    setInviteOpen(true);
+    focusInviteEmail(inviteForm.current);
+    void navigate({ pathname, search, hash }, { replace: true, state: null, preventScrollReset: true });
+  }, [inviteRequested, navigate, pathname, search, hash]);
   useEffect(() => {
     if (!selected) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -104,11 +117,40 @@ export function GlassUsers({
     userSheetGeneration.current += 1;
     setSelected(null);
   };
-  const segment = (role: AllowListRole, setRole: (value: AllowListRole) => void, isSelf = false) => (
+  const renderUser = (user: AdminAllowedUser, joined: boolean) => (
+    <GlassMenuItem className="glass-users-row" key={user.email} onClick={() => openUser(user)}>
+      <span className="game-access-avatar" aria-hidden="true">
+        {joined ? name(user).charAt(0).toUpperCase() : <MailIcon />}
+      </span>
+      <span className="game-access-name">
+        <span>{name(user)}</span>
+        <small>
+          {!joined ? 'Invited · ' : ''}
+          {label(user.role)}
+        </small>
+      </span>
+      <svg
+        viewBox="0 0 24 24"
+        width="18"
+        height="18"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M9 5l7 7-7 7" />
+      </svg>
+    </GlassMenuItem>
+  );
+  const segment = (role: AllowListRole, setRole: (value: AllowListRole) => void, editing?: AdminAllowedUser) => (
     <GlassSegmented
       label="Type"
       value={role}
-      disabled={busy || isSelf}
+      disabled={busy || editing?.email === currentEmail}
+      tone={editing ? 'info' : undefined}
+      block={editing !== undefined}
       options={roles.map((value) => ({ value, label: label(value) }))}
       onValueChange={(value) => setRole(value as AllowListRole)}
     />
@@ -126,161 +168,112 @@ export function GlassUsers({
     </nav>
   );
   return (
-    <div className={`${kit.g} game-access glass-users`} data-landscape={landscape || undefined}>
-      <div className={`${kit.glows} game-access-glows`} aria-hidden="true">
+    <div className="game-access glass-users" data-landscape={landscape || undefined}>
+      <div className="game-access-glows" aria-hidden="true">
         <i />
         <i />
         <i />
         <i />
       </div>
-      <div className={`${kit.top} game-access-top`}>
-        <GlassOrb
-          ref={back}
-          size="sm"
-          onClick={() => (inviting ? closeInvite() : navigate('/admin'))}
-          aria-label="Back"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            width="18"
-            height="18"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
-        </GlassOrb>
-        <h1 className={kit.h1}>{inviting ? 'Invite' : 'Admin'}</h1>
-        {landscape && tabs}
-        {!inviting && !landscape && (
-          <GlassOrb size="sm" aria-label="Invite user" onClick={() => setInviteOpen(true)}>
-            <svg
-              viewBox="0 0 24 24"
-              width="18"
-              height="18"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+      <StudioPageHeader
+        title={inviting ? 'Invite' : 'Admin'}
+        onBack={() => (inviting ? closeInvite() : navigate('/admin'))}
+        backRef={back}
+        action={
+          !inviting ? (
+            <GlassOrb
+              size="sm"
+              aria-label="Invite user"
+              onClick={() => {
+                setInviteOpen(true);
+                if (landscape) focusInviteEmail(inviteForm.current);
+              }}
             >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-          </GlassOrb>
-        )}
-      </div>
-      {!inviting && (
-        <div className="game-access-body">
-          {!landscape && tabs}
-          {[
-            ['Users', active],
-            ['Invited', invited],
-          ].map(([heading, group]) => {
-            const rows = group as AdminAllowedUser[];
-            if (!rows.length) return null;
-            return (
-              <section key={heading as string}>
-                <div className={`${kit.cap} game-access-caption`}>
-                  {heading as string} <span className={kit.cnt}>{rows.length}</span>
-                </div>
-                <div className="game-access-card">
-                  {rows.map((user) => (
-                    <GlassMenuItem className="glass-users-row" key={user.email} onClick={() => openUser(user)}>
-                      <span className="game-access-avatar">
-                        {hasJoined(user) ? (
-                          name(user).charAt(0).toUpperCase()
-                        ) : (
-                          <svg
-                            viewBox="0 0 24 24"
-                            width="20"
-                            height="20"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                          >
-                            <rect x="3" y="5" width="18" height="14" rx="2" />
-                            <path d="M3 7l9 6 9-6" />
-                          </svg>
-                        )}
-                      </span>
-                      <span className="game-access-name">
-                        <span>{name(user)}</span>
-                        <small>
-                          {!hasJoined(user) ? 'Invited · ' : ''}
-                          {label(user.role)}
-                        </small>
-                      </span>
-                      <span aria-hidden="true">
-                        <svg
-                          viewBox="0 0 24 24"
-                          width="18"
-                          height="18"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M9 5l7 7-7 7" />
-                        </svg>
-                      </span>
-                    </GlassMenuItem>
-                  ))}
-                </div>
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </GlassOrb>
+          ) : undefined
+        }
+      />
+      <div className="glass-users-layout">
+        {!inviting && tabs}
+        {!inviting && (
+          <div className="glass-users-directory">
+            {users.length > 0 && (
+              <section>
+                {active.length > 0 && (
+                  <div className="game-access-caption glass-users-active-heading">
+                    Users <span>{active.length}</span>
+                  </div>
+                )}
+                <GlassMenu layout="list" label="Users and invitations">
+                  {active.map((user) => renderUser(user, true))}
+                  {invited.length > 0 && (
+                    <div className="game-access-caption glass-users-invited-heading">
+                      Invited <span>{invited.length}</span>
+                    </div>
+                  )}
+                  {invited.map((user) => renderUser(user, false))}
+                </GlassMenu>
               </section>
-            );
-          })}
-          {error && !landscape && !selected && <p role="alert">{error}</p>}
-        </div>
-      )}
-      <form
-        className="glass-users-form"
-        hidden={!inviting && !landscape}
-        onSubmit={(event) => {
-          event.preventDefault();
-          const generation = inviteGeneration.current;
-          void onInvite(email.trim(), inviteRole)
-            .then(() => {
-              if (generation !== inviteGeneration.current) return;
-              setEmail('');
-              setInviteRole('player');
-              setInviteOpen(false);
-            })
-            .catch(() => {});
-        }}
-      >
-        {landscape && <div className="game-access-caption">Invite</div>}
-        <div className="game-access-card">
-          <label className="glass-users-input">
-            <MailIcon />
-            <GlassInput
-              type="email"
-              placeholder="Email"
-              aria-label="Email"
-              required
-              disabled={busy}
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-          </label>
-          <div className="glass-users-segment-wrap">{segment(inviteRole, setInviteRole)}</div>
-        </div>
-        {error && !selected && <p role="alert">{error}</p>}
-        <GlassButton tone="go" block className="glass-users-primary" type="submit" disabled={busy}>
-          Send invite
-        </GlassButton>
-      </form>
+            )}
+            {error && !landscape && !selected && <p role="alert">{error}</p>}
+          </div>
+        )}
+        <form
+          ref={inviteForm}
+          className="glass-users-form"
+          hidden={!inviting && !landscape}
+          onSubmit={(event) => {
+            event.preventDefault();
+            const generation = inviteGeneration.current;
+            void onInvite(email.trim(), inviteRole)
+              .then(() => {
+                if (generation !== inviteGeneration.current) return;
+                setEmail('');
+                setInviteRole('player');
+                setInviteOpen(false);
+              })
+              .catch(() => {});
+          }}
+        >
+          {landscape && <div className="game-access-caption">Invite</div>}
+          <GlassPane>
+            <label className="glass-users-input">
+              <MailIcon />
+              <GlassInput
+                variant="flat"
+                type="email"
+                placeholder="Email"
+                aria-label="Email"
+                required
+                disabled={busy}
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </label>
+            <div className="glass-users-segment-wrap">{segment(inviteRole, setInviteRole)}</div>
+          </GlassPane>
+          {error && !selected && <p role="alert">{error}</p>}
+          <GlassButton tone="go" block className="glass-users-primary" type="submit" disabled={busy}>
+            Send invite
+          </GlassButton>
+        </form>
+      </div>
       {selected && (
         <>
-          <div className="glass-users-scrim" onClick={closeUser} />
+          <div className="ogm-glass-scrim glass-users-scrim" aria-hidden="true" onClick={closeUser} />
           <GlassSheet
             ref={sheet}
             className="glass-users-sheet"
@@ -315,45 +308,48 @@ export function GlassUsers({
               }
             }}
           >
-            <span className="game-access-avatar glass-users-large">{name(selected).charAt(0).toUpperCase()}</span>
+            <span className="game-access-avatar glass-users-large" aria-hidden="true">
+              {name(selected).charAt(0).toUpperCase()}
+            </span>
             <h2>{name(selected)}</h2>
-            {selected.role === 'qa' ? <p>QA</p> : segment(editRole, setEditRole, selected.email === currentEmail)}
+            {selected.role === 'qa' ? <p>QA</p> : segment(editRole, setEditRole, selected)}
             {error && <p role="alert">{error}</p>}
-            <GlassButton
-              tone="go"
-              block
-              className="glass-users-primary"
-              disabled={busy}
-              onClick={() => {
-                const generation = userSheetGeneration.current;
-                if (selected.role === 'qa') return closeUser();
-                void onChange(selected, editRole)
-                  .then(() => {
-                    if (generation === userSheetGeneration.current) closeUser();
-                  })
-                  .catch(() => {});
-              }}
-            >
-              Done
-            </GlassButton>
             {!hasJoined(selected) && (
               <GlassButton tone="ghost" block disabled={busy} onClick={() => onResend(selected)}>
                 Resend invite
               </GlassButton>
             )}
-            {selected.email !== currentEmail && (
+            <div className="glass-users-sheet-actions">
+              {selected.email !== currentEmail && (
+                <GlassButton
+                  tone="ghost"
+                  accent="danger"
+                  disabled={busy}
+                  onClick={() => {
+                    onRemove(selected);
+                    closeUser();
+                  }}
+                >
+                  Remove user
+                </GlassButton>
+              )}
               <GlassButton
-                tone="ghost"
-                block
+                tone="info"
+                className="glass-users-done"
                 disabled={busy}
                 onClick={() => {
-                  onRemove(selected);
-                  closeUser();
+                  const generation = userSheetGeneration.current;
+                  if (selected.role === 'qa') return closeUser();
+                  void onChange(selected, editRole)
+                    .then(() => {
+                      if (generation === userSheetGeneration.current) closeUser();
+                    })
+                    .catch(() => {});
                 }}
               >
-                Remove user
+                Done
               </GlassButton>
-            )}
+            </div>
           </GlassSheet>
         </>
       )}

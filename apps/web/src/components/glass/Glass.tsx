@@ -52,7 +52,7 @@ export function GlassButton({
         block && 'ogm-block',
         embedded && 'ogm-embedded',
         shape === 'card' && 'ogm-shape-card',
-        tone === 'glassy' && accent && `ogm-accent-${accent}`,
+        (tone === 'glassy' || (tone === 'ghost' && accent === 'danger')) && accent && `ogm-accent-${accent}`,
         pressed !== undefined && 'ogm-toggle',
         className,
       )}
@@ -170,8 +170,10 @@ export function GlassSwitch({ checked, onCheckedChange, className, type = 'butto
   );
 }
 
-export function GlassInput({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={classes('ogm-glass-input', className)} />;
+type GlassInputProps = InputHTMLAttributes<HTMLInputElement> & { variant?: 'glass' | 'flat' };
+
+export function GlassInput({ variant = 'glass', className, ...props }: GlassInputProps) {
+  return <input {...props} className={classes('ogm-glass-input', variant === 'flat' && 'ogm-input-flat', className)} />;
 }
 
 export function GlassTextarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {

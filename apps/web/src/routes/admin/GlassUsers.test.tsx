@@ -113,6 +113,6 @@ it('builds the users page from the UI library (core #2423)', () => {
   const dialog = screen.getByRole('dialog', { name: 'Alexis' });
   expect(dialog).toHaveClass('ogm-glass-sheet');
   expect(within(dialog).getByRole('group', { name: 'Type' })).toHaveClass('ogm-glass-segmented');
-  expect(within(dialog).getByRole('button', { name: 'Done' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+  expect(within(dialog).getByRole('button', { name: 'Done' })).toHaveClass('ogm-glass-button', 'ogm-tone-info');
   expect(within(dialog).getByRole('button', { name: 'Remove user' })).toHaveClass('ogm-glass-button');
 });

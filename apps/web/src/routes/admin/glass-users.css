@@ -1,20 +1,22 @@
 .glass-users {
-  --users-shell-offset: 0px;
-  --users-left: max(14px, var(--safe-l));
-  --users-right: max(14px, var(--safe-r));
+  display: flex;
+  flex-direction: column;
 }
-/* The real app keeps its fixed logo and menu above the artboard's local header. */
-.app-chrome .glass-users {
-  --users-shell-offset: calc(var(--safe-t) + 64px);
-}
-.glass-users .game-access-top {
-  inset: calc(var(--users-shell-offset) + 16px) var(--users-right) auto var(--users-left);
-}
-.glass-users .game-access-top h1 {
+.glass-users-layout {
+  position: relative;
   flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 20px max(14px, var(--safe-r)) max(24px, var(--safe-b)) max(14px, var(--safe-l));
 }
-.glass-users .game-access-body {
-  inset: calc(var(--users-shell-offset) + 76px) var(--users-right) var(--safe-b) var(--users-left);
+.glass-users-directory {
+  min-height: 0;
+  overflow: auto;
+}
+.glass-users-invited-heading {
+  padding: 10px 14px 0;
 }
 .glass-users-row .game-access-name > span {
   display: block;
@@ -27,14 +29,14 @@
     sans-serif;
 }
 .glass-users-form:not([hidden]) {
-  position: absolute;
-  inset: calc(var(--users-shell-offset) + 76px) var(--users-right) max(24px, var(--safe-b)) var(--users-left);
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
   overflow: auto;
 }
-.glass-users-form > .game-access-card {
+.glass-users-form > .ogm-glass-pane {
   flex-shrink: 0;
 }
 .glass-users-input {
@@ -54,23 +56,25 @@
 .glass-users-form > .glass-users-primary {
   margin-top: auto;
 }
-.glass-users-scrim {
-  position: absolute;
-  inset: 0;
+.ogm-glass-scrim.glass-users-scrim {
   z-index: 6;
-  background: var(--access-art-39);
-  backdrop-filter: blur(5px);
 }
 /* The sheet is a GlassSheet; this places it at the bottom and lays out its content. */
 .glass-users .glass-users-sheet {
   top: auto;
+  right: max(10px, var(--safe-r));
+  bottom: max(10px, var(--safe-b));
+  left: max(10px, var(--safe-l));
   z-index: 7;
+  max-height: calc(100% - 20px - var(--safe-t) - var(--safe-b));
   padding: 24px 16px 16px;
   align-items: center;
   gap: 16px;
 }
 .glass-users-sheet h2 {
   margin: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
   font:
     600 24px/1.15 Fredoka,
     Nunito,
@@ -81,31 +85,29 @@
   height: 64px;
   font-size: 28px;
 }
-.glass-users[data-landscape] .game-access-top {
-  top: calc(var(--users-shell-offset) + 12px);
+.glass-users-sheet-actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
-.glass-users[data-landscape] .game-access-top h1 {
-  flex: none;
+.glass-users-done {
+  grid-column: 2;
 }
-.glass-users[data-landscape] .game-access-body {
-  top: calc(var(--users-shell-offset) + 64px);
-  right: auto;
-  bottom: max(10px, var(--safe-b));
-  width: calc(50% - var(--users-left) - 8px);
+.glass-users[data-landscape] .glass-users-layout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto minmax(0, 1fr);
+  padding-bottom: max(10px, var(--safe-b));
 }
 .glass-users[data-landscape] .glass-users-tabs {
-  flex: 1 1 420px;
-  min-width: 0;
-  max-width: 420px;
-  margin-inline-start: 12px;
-  overflow-x: auto;
+  grid-column: 1 / -1;
+  width: calc((100% - 16px) / 2);
 }
-.glass-users[data-landscape] .game-access-body .game-access-caption {
+.glass-users[data-landscape] .glass-users-active-heading {
   display: none;
 }
 .glass-users[data-landscape] .glass-users-form {
-  inset: calc(var(--users-shell-offset) + 64px) var(--users-right) max(10px, var(--safe-b)) auto;
-  width: calc(50% - var(--users-right) - 8px);
   gap: 12px;
 }
 .glass-users-form .game-access-caption {
@@ -117,6 +119,4 @@
 .glass-users[data-landscape] .glass-users-sheet {
   left: 25%;
   right: 25%;
-  max-height: calc(100% - 20px);
-  overflow: auto;
 }
