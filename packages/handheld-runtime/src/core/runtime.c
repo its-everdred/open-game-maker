@@ -7,6 +7,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "mix.h"
 #include "runtime.h"
 
 #define DEFAULT_MEM_KB 65536u
@@ -210,6 +211,9 @@ ogm_rt_t *ogm_rt_new(const ogm_opts_t *opts) {
       JS_UNDEFINED;
   rt->bundle_fd = -1;
   rt->epoch_ms = epoch_ms;
+  rt->audio_hz = opts->audio_hz;
+  rt->audio_sink = opts->audio_sink;
+  rt->audio_user = opts->audio_user;
   rt->mem_kb = mem_kb;
   rt->real_time = opts->real_time;
   rt->measuring_work = true;
@@ -252,6 +256,9 @@ ogm_rt_t *ogm_rt_new(const ogm_opts_t *opts) {
     JS_FreeValue(rt->ctx, error);
     return startup_failure(rt, status, opts->startup_status);
   }
+  ogm_rt_add_module(rt, ogm_bind_audio);
+  if (rt->binding_status != OGM_OK)
+    return startup_failure(rt, rt->binding_status, opts->startup_status);
   if (opts->startup_status)
     *opts->startup_status = OGM_OK;
   return rt;
@@ -439,6 +446,7 @@ void ogm_rt_free(ogm_rt_t *rt) {
     close(rt->bundle_fd);
   free(rt->bundle_dir);
   free(rt->hooks);
+  ogm_mix_destroy(rt->mix);
   ogm_fb_free(&rt->fb);
   free(rt);
 }

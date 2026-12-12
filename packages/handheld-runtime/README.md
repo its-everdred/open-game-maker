@@ -42,6 +42,13 @@ OGMR v1 replays hold standard-gamepad button masks until the next record. Each t
 - `--game <dir>` resolves the entry and logical size from `portable.json` or `ogmpak.json`, with `game.js` as the default entry. With `--host <host.js> --game <dir>`, the host loads the game from the bundle-relative `ogm.entry`. With a positional bundle path, the runtime evaluates the host first and then the bundle.
 - `--ticks <N>` defaults to 600. Use `--ticks 0` to run until the bundle calls `ogm.exit(code)`.
 - `--dump <tick>:<path>` can be repeated. Use `.png` or `.ppm` and zero-based tick indices.
+- `--audio-dump <file.wav>` records the tick-aligned 22,050 Hz stereo mix as 16-bit PCM. `--rss` adds Linux resident memory in KiB to each performance line.
 - `--state-json` prints the final state and its fingerprint. `--trace <file>` writes one fingerprint per tick, including its calculation in the tick's work units. `--stats-json <file>` writes the run summary. `--quiet` suppresses per-window performance lines.
 - `--seed <u32>` defaults to 1. `OGM_EPOCH_MS` overrides the virtual Date epoch. `--real-time` uses the host clock and QuickJS's default random generator.
 - `OGM_MEM_KB` sets the JavaScript heap cap in KiB. An uncaught out-of-memory error exits with status 3.
+
+## Audio
+
+The runtime exposes `ogm.audio`. Games that use the SDK's `createAudio()` select it automatically. Mini bundles use
+MP3 assets, with mono 22.05 kHz recommended for export. Decoded sound effects share a 4 MiB PCM budget across
+eight simultaneous voices. Music decodes as it plays, with a second stream during crossfades.

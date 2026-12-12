@@ -49,3 +49,18 @@ add_test(
     COMMAND ogmrt-core-api "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/core-api.js"
 )
 set_tests_properties(core-api PROPERTIES TIMEOUT 120)
+
+add_executable(ogmrt-wavcmp c/wavcmp.c)
+target_compile_options(ogmrt-wavcmp PRIVATE -Wall -Wextra -Werror)
+add_executable(ogmrt-mix-test c/mix_test.c)
+target_compile_options(ogmrt-mix-test PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(ogmrt-mix-test PRIVATE ogmaudio)
+
+add_test(NAME audio-mixer COMMAND ogmrt-mix-test "${CMAKE_CURRENT_SOURCE_DIR}/audio/tone-10s.mp3")
+set_tests_properties(audio-mixer PROPERTIES TIMEOUT 120)
+ogm_test(audio-api run_audio)
+ogm_test(audio-loop run_audio)
+ogm_test(audio-mix run_audio "-DWAVCMP=$<TARGET_FILE:ogmrt-wavcmp>")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING AND NOT OGM_SANITIZE)
+  ogm_test(audio-rss run_audio)
+endif()
