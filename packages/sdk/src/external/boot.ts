@@ -1,12 +1,6 @@
-import {
-  MAX_PLAYERS,
-  type GameInstance,
-  type GameManifest,
-  type HostApi,
-  type PlayerSettings,
-  type Viewport,
-} from '@ogm/contracts';
+import type { GameInstance, GameManifest, HostApi, PlayerSettings, Viewport } from '@ogm/contracts';
 import type { GameToHost } from '@ogm/contracts/bridge';
+import { MAX_PLAYERS } from '@ogm/contracts/input';
 import { z } from 'zod';
 
 import { boot } from '../core/boot.js';
