@@ -77,7 +77,8 @@ caches; omit them when the recipe does not need them. Copies are discarded after
 Select narrow directories containing only trusted tools or caches, never a home directory or credentials. Commands
 must resolve to the staged toolchain or system binaries accessible in the sandbox.
 
-Forking uses the signed-in GitHub account, creates or reuses its fork under the requested owner, checks the fork's
+Forking uses the signed-in GitHub account and an invocation-scoped GitHub CLI credential helper for HTTPS Git transport,
+creates or reuses its fork under the requested owner, checks the fork's
 parent and clones it into a new path outside any existing Git repository. Pass `--name` to create or reuse a fork
 whose repository name differs from the upstream name. The upstream revision must be reachable
 from an advertised branch or tag of both the original upstream and the fork. GitHub API requests explicitly use
@@ -86,7 +87,8 @@ or other original-source changes before building. The record retains the fork's 
 local commit used for the build. Push the chosen branch before registering or publishing it.
 
 The build refuses a dirty checkout, ignored local files or directories outside the output, a changed origin, mismatched
-tracked evidence and an existing artifact path. Submodules are not supported: use a self-contained source tree. Install
+tracked evidence and an existing artifact path. Submodules and checkout filters, including Git LFS, are not supported:
+use a self-contained source tree. Install
 and build commands run sequentially in a private checkout of the selected commit, with a limited environment and the
 original checkout blocked from the sandbox. Generated dependencies stay in that temporary checkout; only the verified
 artifact is copied back. The sandbox must start for each step or the build fails. Their process group is stopped before
@@ -107,9 +109,11 @@ by Git. Export `gm games import-status --checkout <new-checkout> --json` to the 
 when the record must survive a fresh clone. It contains the recipe, upstream revision, initial and built fork heads,
 adapter and license evidence, capability claims, latest attempt and artifact digest, and the last successful build.
 For a built record, the command reports `freshness: current` only while the source commit, working tree, ignored inputs,
-origin and artifact still match; otherwise it reports `stale`. `sha256-tree-v1` traverses directories depth-first, sorting each
-directory's entries by name in JavaScript code-unit order. It hashes each regular file as its UTF-8 path length, `:`,
-path, `:`, byte length, `:`, and raw bytes; a single file uses `.` as its relative path. Empty directories are omitted.
+origin and artifact still match; otherwise it reports `stale`. `sha256-tree-v2` traverses directories depth-first, sorting
+each directory's entries by name in JavaScript code-unit order. A directory contributes `d:`, its UTF-8 path length,
+`:`, its path, `:`, its decimal execute-permission mask, and `:`. A file contributes `f:`, its path length, `:`, its
+path, `:`, its byte length, `:`, its decimal execute-permission mask, `:`, and its raw bytes. The root uses `.` as its
+relative path. Older `sha256-tree-v1` records remain readable but are stale until rebuilt.
 The digest identifies the output, but does not establish a reproducible build: use a fresh isolated checkout and compare
 independent builds when reproducibility is required.
 

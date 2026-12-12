@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  rmdirSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -71,7 +72,7 @@ process.exit(result.status ?? 1);
   const options = { sandboxBinary: join(bin, 'codex') };
   mkdirSync(upstream);
   git(upstream, 'init', '-q', '-b', 'main');
-  writeFileSync(join(upstream, '.gitignore'), 'dist/\nnode_modules/\n');
+  writeFileSync(join(upstream, '.gitignore'), 'dist/\n');
   writeFileSync(join(upstream, 'LICENSE'), 'fixture license\n');
   const adapterLock = JSON.stringify({ name: 'fixture-adapter', version: '1.0.0', revision: 'a'.repeat(40) });
   writeFileSync(join(upstream, 'adapter.lock'), adapterLock);
@@ -180,7 +181,7 @@ describe('external game import', () => {
       status: 'built',
       sourceRevision: f.revision,
       adapter: { revision: 'a'.repeat(40) },
-      artifact: { path: 'dist', algorithm: 'sha256-tree-v1', sha256: digest('10:result.txt:5:built') },
+      artifact: { path: 'dist', algorithm: 'sha256-tree-v2', sha256: digest('d:1:.:73:f:10:result.txt:5:0:built') },
       capabilities: [{ name: 'pause', status: 'unknown' }],
     });
     expect(readImportStatus(f.destination)).toEqual(built);
@@ -260,6 +261,20 @@ describe('external game import', () => {
     const recipe = { ...f.recipe, upstream: { ...f.recipe.upstream, revision } };
     await forkImport(recipe, 'maker', f.destination, f);
     await expect(buildImport(f.destination, f.env, f.options)).rejects.toThrow('submodules are not supported');
+  });
+
+  it('refuses checkout filters before host-side checkout', async () => {
+    const f = fixture();
+    const marker = join(f.root, 'filter-ran');
+    writeFileSync(join(f.upstream, '.gitattributes'), '*.txt filter=fixture\n');
+    git(f.upstream, 'add', '.gitattributes');
+    git(f.upstream, 'commit', '-qm', 'Add checkout filter');
+    const revision = git(f.upstream, 'rev-parse', 'HEAD');
+    git(f.upstream, 'push', '--quiet', f.bare, 'HEAD:main');
+    writeFileSync(join(f.root, '.gitconfig'), `[filter "fixture"]\n smudge = touch ${marker}; cat\n required = true\n`);
+    const recipe = { ...f.recipe, upstream: { ...f.recipe.upstream, revision } };
+    await expect(forkImport(recipe, 'maker', f.destination, f)).rejects.toThrow('checkout filters are not supported');
+    expect(existsSync(marker)).toBe(false);
   });
 
   it('rejects unsafe paths before a fork can be requested', () => {
@@ -413,13 +428,25 @@ esac
 it('passes GitHub credentials to git fetch without exposing them to the build', async () => {
   const f = fixture();
   writeFileSync(
+    join(f.bin, 'gh'),
+    `#!/bin/sh\nif [ "$1 $2 $3" = 'auth git-credential get' ]; then\n  printf 'username=x-access-token\\npassword=%s\\n' "$GH_TOKEN"\nelse exit 1; fi\n`,
+  );
+  chmodSync(join(f.bin, 'gh'), 0o755);
+  writeFileSync(
     join(f.bin, 'git'),
     `#!${process.execPath}
 const {spawnSync} = require('node:child_process');
 const args = process.argv.slice(2);
 if (args[0] === '-C' && args[1] === ${JSON.stringify(f.root)} && args.includes('--show-toplevel')) process.exit(128);
 if (args.includes('fetch')) {
-  if (process.env.GH_TOKEN !== 'fixture-github-token' || process.env.GH_CONFIG_DIR !== ${JSON.stringify(f.root)}) process.exit(93);
+  if (process.env.GH_TOKEN !== 'fixture-github-token' || process.env.GH_CONFIG_DIR !== ${JSON.stringify(f.root)} ||
+      process.env.XDG_CONFIG_HOME !== ${JSON.stringify(f.root)}) process.exit(93);
+  const config = [];
+  for (let i=0; i<args.length; i++) if (args[i] === '-c' && args[i+1]?.startsWith('credential.')) config.push('-c',args[++i]);
+  const auth = spawnSync('/usr/bin/git', [...config,'credential','fill'], {
+    input: 'protocol=https\\nhost=github.com\\n\\n', encoding: 'utf8', env: process.env
+  });
+  if (auth.status !== 0 || !auth.stdout.includes('password=fixture-github-token')) process.exit(92);
   const remote = args.indexOf('origin') >= 0 ? args.indexOf('origin') : args.indexOf('upstream');
   args[remote] = ${JSON.stringify(f.bare)};
 }
@@ -428,10 +455,20 @@ process.exit(result.status ?? 1);
 `,
   );
   chmodSync(join(f.bin, 'git'), 0o755);
-  const env = { ...f.env, GH_TOKEN: 'fixture-github-token', GH_CONFIG_DIR: f.root };
+  const env = { ...f.env, GH_TOKEN: 'fixture-github-token', GH_CONFIG_DIR: f.root, XDG_CONFIG_HOME: f.root };
   await forkImport(f.recipe, 'maker', f.destination, { env, createFork: f.createFork, cloneFork: f.cloneFork });
   expect((await buildImport(f.destination, env, f.options)).status).toBe('built');
   expect(readFileSync(join(f.destination, 'dist', 'result.txt'), 'utf8')).toBe('built');
+});
+
+it('checks Git URL rewrites from the same XDG configuration used for transport', async () => {
+  const f = fixture();
+  const xdg = join(f.root, 'xdg');
+  mkdirSync(join(xdg, 'git'), { recursive: true });
+  writeFileSync(join(xdg, 'git', 'config'), '[url "https://other.example/"]\n insteadOf = https://github.com/\n');
+  await expect(
+    forkImport(f.recipe, 'maker', f.destination, { ...f, env: { ...f.env, XDG_CONFIG_HOME: xdg } }),
+  ).rejects.toThrow('fork origin verification failed');
 });
 
 it('rejects artifact symlinks instead of hashing files outside the checkout', () => {
@@ -451,6 +488,42 @@ it('rejects artifact files and directories without content', () => {
   expect(() => artifactDigest(root, 'dist')).toThrow('no content');
   writeFileSync(join(root, 'dist', 'output'), 'built');
   expect(artifactDigest(root, 'dist')).toMatch(/^[a-f0-9]{64}$/);
+});
+
+it('marks an executable artifact stale when its execute permission changes', async () => {
+  const f = fixture();
+  await forkImport(f.recipe, 'maker', f.destination, f);
+  await buildImport(f.destination, f.env, f.options);
+  const artifact = join(f.destination, 'dist', 'result.txt');
+  chmodSync(artifact, 0o755);
+  expect(inspectImportStatus(f.destination, f.env).freshness).toBe('stale');
+});
+
+it('keeps older artifact identities readable but requires a rebuild', async () => {
+  const f = fixture();
+  await forkImport(f.recipe, 'maker', f.destination, f);
+  const built = await buildImport(f.destination, f.env, f.options);
+  const legacy = {
+    ...built,
+    artifact: { ...built.artifact!, algorithm: 'sha256-tree-v1', sha256: digest('10:result.txt:5:built') },
+  };
+  writeFileSync(join(f.destination, '.git', 'ogm-import.json'), JSON.stringify(legacy));
+  expect(readImportStatus(f.destination).artifact?.algorithm).toBe('sha256-tree-v1');
+  expect(inspectImportStatus(f.destination, f.env).freshness).toBe('stale');
+});
+
+it('marks an artifact stale when an empty output directory is removed', async () => {
+  const f = fixture();
+  const code =
+    "const fs=require('fs'); fs.mkdirSync('dist'); fs.mkdirSync('dist/empty'); fs.writeFileSync('dist/result.txt','built')";
+  const recipe = {
+    ...f.recipe,
+    build: { ...f.recipe.build, build: [{ command: process.execPath, args: ['-e', code] }] },
+  };
+  await forkImport(recipe, 'maker', f.destination, f);
+  await buildImport(f.destination, f.env, f.options);
+  rmdirSync(join(f.destination, 'dist', 'empty'));
+  expect(inspectImportStatus(f.destination, f.env).freshness).toBe('stale');
 });
 
 it('refuses a revision that exists on the fork but not upstream', async () => {
@@ -502,6 +575,41 @@ it('rejects an adapter identity that differs from its tracked evidence', async (
   const recipe = { ...f.recipe, adapter: { ...f.recipe.adapter, name: 'other-adapter', version: '2.0.0' } };
   await forkImport(recipe, 'maker', f.destination, f);
   await expect(buildImport(f.destination, f.env, f.options)).rejects.toThrow('adapter evidence does not match');
+});
+
+it('verifies adapter evidence against the captured source revision', async () => {
+  const f = fixture();
+  const adapterRevision = 'b'.repeat(40);
+  const differentAdapter = JSON.stringify({ name: 'fixture-adapter', version: '1.0.0', revision: adapterRevision });
+  writeFileSync(join(f.upstream, 'adapter.lock'), differentAdapter);
+  git(f.upstream, 'commit', '-qam', 'Change adapter');
+  const otherRevision = git(f.upstream, 'rev-parse', 'HEAD');
+  git(f.upstream, 'push', '--quiet', f.bare, 'HEAD:main');
+  const recipe = {
+    ...f.recipe,
+    adapter: {
+      ...f.recipe.adapter,
+      revision: adapterRevision,
+      evidence: { path: 'adapter.lock', sha256: digest(differentAdapter) },
+    },
+  };
+  await forkImport(recipe, 'maker', f.destination, f);
+  writeFileSync(
+    join(f.bin, 'git'),
+    `#!${process.execPath}
+const {spawnSync} = require('node:child_process');
+const args = process.argv.slice(2);
+if (args.includes('ls-tree') && args.includes(':(literal)adapter.lock'))
+  spawnSync('/usr/bin/git', ['-C', ${JSON.stringify(f.destination)}, 'checkout', '--quiet', '--detach', ${JSON.stringify(otherRevision)}]);
+const result = spawnSync('/usr/bin/git', args, {stdio: 'inherit'});
+if (args.includes('show') && args.some((arg)=>arg.endsWith(':adapter.lock')))
+  spawnSync('/usr/bin/git', ['-C', ${JSON.stringify(f.destination)}, 'checkout', '--quiet', '--detach', ${JSON.stringify(f.revision)}]);
+process.exit(result.status ?? 1);
+`,
+  );
+  chmodSync(join(f.bin, 'git'), 0o755);
+  await expect(buildImport(f.destination, f.env, f.options)).rejects.toThrow('adapter evidence does not match');
+  expect(git(f.destination, 'rev-parse', 'HEAD')).toBe(f.revision);
 });
 
 it('marks the saved build stale when its artifact or source changes', async () => {
@@ -681,7 +789,7 @@ process.exit(result.status ?? 1);
     { cwd: f.root, env },
   );
   expect(built.code, built.err.join('\n')).toBe(0);
-  expect(JSON.parse(built.out.join('\n')).artifact.sha256).toBe(digest('10:result.txt:5:built'));
+  expect(JSON.parse(built.out.join('\n')).artifact.sha256).toBe(digest('d:1:.:73:f:10:result.txt:5:0:built'));
 });
 
 it('refuses tracked source changes and unrelated untracked files produced by the build', async () => {

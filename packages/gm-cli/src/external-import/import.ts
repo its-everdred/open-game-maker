@@ -2,6 +2,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   existsSync,
+  copyFileSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -18,6 +20,7 @@ import { z } from 'zod';
 
 import { CommandError, UsageError } from '../command.js';
 import { artifactDigest, copyArtifact } from './artifact.js';
+import { rejectCheckoutFilters } from './checkout-filters.js';
 import { expandIgnoredInputs } from './ignored-inputs.js';
 import { runRecipeStep } from './process.js';
 import { createImportSandbox, type SandboxOptions } from './sandbox.js';
@@ -37,7 +40,7 @@ type BuildOptions = Partial<SandboxOptions> & { stepTimeoutMs?: number };
 
 const artifactSchema = z.strictObject({
   path: z.string(),
-  algorithm: z.literal('sha256-tree-v1'),
+  algorithm: z.enum(['sha256-tree-v1', 'sha256-tree-v2']),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
 });
 const statusSchema = recipeSchema.extend({
@@ -74,20 +77,41 @@ function childEnvironment(env: Environment): Environment {
 // Only trusted Git transport processes need GitHub credentials; recipe steps never receive them.
 function gitTransportEnvironment(env: Environment): Environment {
   const child = childEnvironment(env);
-  for (const name of ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_CONFIG_DIR']) {
+  for (const name of ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_CONFIG_DIR', 'XDG_CONFIG_HOME']) {
     if (env[name] !== undefined) child[name] = env[name];
   }
   return child;
 }
 
+function isolatedGitEnvironment(env: Environment): Environment {
+  return {
+    ...childEnvironment(env),
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_LFS_SKIP_SMUDGE: '1',
+  };
+}
+
+const githubCredentialHelper = [
+  '-c',
+  'credential.helper=',
+  '-c',
+  'credential.https://github.com.helper=!gh auth git-credential',
+];
+
 function git(checkout: string, args: string[], env: Environment, trim = true): string {
-  const output = execFileSync('git', ['-C', checkout, '-c', 'core.hooksPath=/dev/null', ...args], {
-    env: args[0] === 'fetch' ? gitTransportEnvironment(env) : childEnvironment(env),
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore'],
-    maxBuffer: 10 * 1024 * 1024,
-    timeout: 5 * 60_000,
-  });
+  const transport = args[0] === 'fetch' || args[0] === 'remote';
+  const output = execFileSync(
+    'git',
+    ['-C', checkout, '-c', 'core.hooksPath=/dev/null', ...(args[0] === 'fetch' ? githubCredentialHelper : []), ...args],
+    {
+      env: transport ? gitTransportEnvironment(env) : isolatedGitEnvironment(env),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 10 * 1024 * 1024,
+      timeout: 5 * 60_000,
+    },
+  );
   return trim ? output.trim() : output;
 }
 
@@ -191,6 +215,7 @@ export function inspectImportStatus(
       !sourceChanged(checkout, status.build.artifact, env) &&
       !hasSubmodules(checkout, env) &&
       ignoredInputs(checkout, status.build.artifact, env).length === 0 &&
+      status.artifact.algorithm === 'sha256-tree-v2' &&
       artifactDigest(checkout, status.build.artifact) === status.artifact.sha256;
     return { ...status, freshness: current ? 'current' : 'stale' };
   } catch {
@@ -350,6 +375,7 @@ export async function forkImport(
           [
             '-c',
             'core.hooksPath=/dev/null',
+            ...githubCredentialHelper,
             'clone',
             '--no-checkout',
             `https://github.com/${repository}.git`,
@@ -447,6 +473,7 @@ export async function forkImport(
       );
       if (!upstreamRefs || !forkRefs) throw new Error('revision is not on an advertised upstream and fork ref');
       verificationStage = 'checkout';
+      rejectCheckoutFilters(checkout, recipe.upstream.revision, isolatedGitEnvironment(env));
       if (!pending || readdirSync(checkout).every((entry) => entry === '.git'))
         git(checkout, ['checkout', '--detach', recipe.upstream.revision], env);
       const status: ImportStatus = {
@@ -456,7 +483,7 @@ export async function forkImport(
       };
       writeStatus(checkout, status);
       return status;
-    } catch {
+    } catch (error) {
       const failure = `${verificationStage} verification failed`;
       try {
         const status = readImportStatus(checkout);
@@ -464,6 +491,7 @@ export async function forkImport(
       } catch {
         // A failure before the pending record exists leaves the checkout for the operator to inspect.
       }
+      if (error instanceof CommandError) throw error;
       throw new CommandError(`${failure}; inspect the checkout before retrying`);
     }
   } finally {
@@ -471,16 +499,27 @@ export async function forkImport(
   }
 }
 
-function verifyEvidence(checkout: string, path: string, expected: string, env: Environment, label: string): Buffer {
+function verifyEvidence(
+  checkout: string,
+  revision: string,
+  path: string,
+  expected: string,
+  env: Environment,
+  label: string,
+): Buffer {
   try {
-    const tree = git(checkout, ['ls-tree', '-z', 'HEAD', '--', `:(literal)${path}`], env, false);
+    const tree = git(checkout, ['ls-tree', '-z', revision, '--', `:(literal)${path}`], env, false);
     const entry = /^100(644|755) blob [a-f0-9]{40}\t([^\0]*)\0$/u.exec(tree);
     if (!entry || entry[2] !== path) throw new Error('not a regular tracked file');
-    const content = execFileSync('git', ['-C', checkout, '-c', 'core.hooksPath=/dev/null', 'show', `HEAD:${path}`], {
-      env: childEnvironment(env),
-      stdio: ['ignore', 'pipe', 'ignore'],
-      maxBuffer: 10 * 1024 * 1024,
-    });
+    const content = execFileSync(
+      'git',
+      ['-C', checkout, '-c', 'core.hooksPath=/dev/null', 'show', `${revision}:${path}`],
+      {
+        env: isolatedGitEnvironment(env),
+        stdio: ['ignore', 'pipe', 'ignore'],
+        maxBuffer: 10 * 1024 * 1024,
+      },
+    );
     if (createHash('sha256').update(content).digest('hex') !== expected) throw new Error('digest mismatch');
     return content;
   } catch {
@@ -513,6 +552,7 @@ export async function buildImport(
         throw new CommandError('checkout origin no longer matches the recorded fork');
       const sourceRevision = git(checkout, ['rev-parse', 'HEAD'], env);
       git(checkout, ['merge-base', '--is-ancestor', previous.upstream.revision, sourceRevision], env);
+      rejectCheckoutFilters(checkout, sourceRevision, isolatedGitEnvironment(env));
       if (git(checkout, ['status', '--porcelain', '--untracked-files=all'], env))
         throw new CommandError('checkout has uncommitted or untracked files');
       if (hasSubmodules(checkout, env))
@@ -521,6 +561,7 @@ export async function buildImport(
         throw new CommandError('checkout has ignored files; inspect and remove them before building');
       const adapterEvidence = verifyEvidence(
         checkout,
+        sourceRevision,
         previous.adapter.evidence.path,
         previous.adapter.evidence.sha256,
         env,
@@ -538,7 +579,7 @@ export async function buildImport(
         throw new CommandError('adapter evidence does not match the pinned adapter name, version and revision');
       }
       for (const license of previous.licenses)
-        verifyEvidence(checkout, license.path, license.sha256, env, 'license evidence');
+        verifyEvidence(checkout, sourceRevision, license.path, license.sha256, env, 'license evidence');
       if (existsSync(join(checkout, previous.build.artifact)))
         throw new CommandError('artifact path already exists; remove the old output before building');
       if (!options.sandboxBinary) throw new CommandError('an installed native sandbox binary is required');
@@ -549,11 +590,18 @@ export async function buildImport(
           'git',
           ['-c', 'core.hooksPath=/dev/null', 'clone', '--quiet', '--no-hardlinks', '--no-checkout', checkout, snapshot],
           {
-            env: childEnvironment(env),
+            env: isolatedGitEnvironment(env),
             stdio: 'ignore',
             timeout: 5 * 60_000,
           },
         );
+        const localExclude = join(checkout, '.git', 'info', 'exclude');
+        if (existsSync(localExclude)) {
+          const stat = lstatSync(localExclude);
+          if (!stat.isFile() || stat.isSymbolicLink())
+            throw new CommandError('local Git excludes must be a regular file');
+          copyFileSync(localExclude, join(snapshot, '.git', 'info', 'exclude'));
+        }
         git(snapshot, ['checkout', '--detach', sourceRevision], env);
         const sandbox = createImportSandbox(snapshot, env, {
           sandboxBinary: options.sandboxBinary,
@@ -610,7 +658,7 @@ export async function buildImport(
           status: 'built',
           fork: { ...building.fork, head: sourceRevision },
           sourceRevision,
-          artifact: { path: previous.build.artifact, algorithm: 'sha256-tree-v1', sha256 },
+          artifact: { path: previous.build.artifact, algorithm: 'sha256-tree-v2', sha256 },
         };
         writeStatus(checkout, built);
         return built;

@@ -18,17 +18,20 @@ export function artifactDigest(checkout: string, artifact: string): string {
   const visit = (absolute: string, relative: string) => {
     const stat = lstatSync(absolute);
     if (stat.isSymbolicLink()) throw new CommandError('artifact contains a symlink');
+    const name = Buffer.from(relative || '.', 'utf8');
     if (stat.isDirectory()) {
+      hash.update(`d:${name.length}:`);
+      hash.update(name);
+      hash.update(`:${stat.mode & 0o111}:`);
       for (const name of readdirSync(absolute).sort())
         visit(join(absolute, name), relative ? `${relative}/${name}` : name);
       return;
     }
     if (!stat.isFile()) throw new CommandError('artifact contains a non-file entry');
     files += 1;
-    const name = Buffer.from(relative || '.', 'utf8');
-    hash.update(`${name.length}:`);
+    hash.update(`f:${name.length}:`);
     hash.update(name);
-    hash.update(`:${stat.size}:`);
+    hash.update(`:${stat.size}:${stat.mode & 0o111}:`);
     const fd = openSync(absolute, 'r');
     try {
       let read: number;

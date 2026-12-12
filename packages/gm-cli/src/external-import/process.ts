@@ -31,12 +31,15 @@ export async function runRecipeStep(
     let failedToStart = false;
     let interrupted: NodeJS.Signals | undefined;
     let hardStop: NodeJS.Timeout | undefined;
+    const stopGroup = () => {
+      if (child.pid && signalGroup(child.pid, 'SIGTERM') && !hardStop) {
+        hardStop = setTimeout(() => signalGroup(child.pid!, 'SIGKILL'), GRACE_MS);
+      }
+    };
     const interrupt = (signal: NodeJS.Signals) => {
       if (interrupted) return;
       interrupted = signal;
-      if (child.pid && signalGroup(child.pid, 'SIGTERM')) {
-        hardStop = setTimeout(() => signalGroup(child.pid!, 'SIGKILL'), GRACE_MS);
-      }
+      stopGroup();
     };
     const onSigint = () => interrupt('SIGINT');
     const onSigterm = () => interrupt('SIGTERM');
@@ -44,9 +47,7 @@ export async function runRecipeStep(
     process.on('SIGTERM', onSigterm);
     const deadline = setTimeout(() => {
       timedOut = true;
-      if (child.pid && signalGroup(child.pid, 'SIGTERM')) {
-        hardStop = setTimeout(() => signalGroup(child.pid!, 'SIGKILL'), GRACE_MS);
-      }
+      stopGroup();
     }, timeout);
     child.once('error', () => {
       failedToStart = true;
