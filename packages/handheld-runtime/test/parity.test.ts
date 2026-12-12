@@ -75,6 +75,23 @@ esac`;
     expect(mismatch.stderr).toContain('seeded-random: seed-2-state.jsonl differs from x86');
   });
 
+  it('rejects an additional state record even when the first matches x86', () => {
+    const report = `
+printf '%s\\n' 'summary ticks=1 boot_work_units=0 work_units=0 max_wu_per60=0 heap_peak_kb=0'
+printf '%s\\n' 'state {"tick":1,"state":0,"fingerprint":"${'a'.repeat(64)}"}'`;
+    const script = join(testDir, 'run_scenario.cmake');
+    const x86 = join(scratch, 'x86');
+    const arm = join(scratch, 'arm');
+    const args = ['-DTICKS=1', '-DEXPECTED_STATE=0'];
+    const baseline = runCase(script, 'timers', runtime('x86-runtime', report), x86, undefined, args);
+    expect(baseline.status, baseline.stderr).toBe(0);
+
+    const extraRecord = `printf '%s\\n' 'state {"tick":1,"state":1,"fingerprint":"${'b'.repeat(64)}"}'`;
+    const mismatch = runCase(script, 'timers', runtime('arm-runtime', `${report}\n${extraRecord}`), arm, x86, args);
+    expect(mismatch.status).toBe(1);
+    expect(mismatch.stderr).toContain('Expected exactly one state line');
+  });
+
   it('checks state-only work totals and windows while allowing architecture-specific heap usage', () => {
     const report = (work: number, firstWindow: number, secondWindow: number, heap: number) => `
 printf '%s\\n' 'perf t=60 work_units=${firstWindow} heap_kb=${heap}'
