@@ -67,9 +67,11 @@ After an SDK subset change, regenerate the checked-in header with
 ## Miyoo Mini and Mini Flip
 
 Stage an SD-card tree from the pinned `armhf-miyoo` build and a directory
-containing the Player's `host.js` and `player.js` bundles.
+containing the Player's `host.js` and `player.js` bundles. Build the bundled
+curl first so Wi-Fi sync works on firmware that ships without curl.
 
 ```sh
+./scripts/build-curl.sh
 ./scripts/stage-miyoo.sh --version 0.3.0 --ogmrt build/arm/ogmrt \
   --js /path/to/player-js --out build/card --pak --zip
 ```
@@ -77,8 +79,11 @@ containing the Player's `host.js` and `player.js` bundles.
 Copy the staged `App` and `OGM` directories to the card root, or extract the
 ZIP there. `App/OGM/launch.sh` reads the installed version from
 `OGM/runtime/current`. The versioned tree holds the executable, the firmware
-launcher, JS bundles, and the Miyoo profile. `--pak` and `--zip` write
-archives next to the staged card directory.
+launcher, JS bundles, the Miyoo profile, and the updater with curl and the
+Mozilla CA bundle. Staging reads curl from `out/bin/curl` by default or from
+the path passed with `--curl`. `--pak` and `--zip` write archives next to the
+staged card directory. Run `./scripts/refresh-cacert.sh` to refresh the
+bundled CA certificates for a new Player release.
 
 On the device, the launcher defaults to `OGM_PRESENTER=fbdev`, leaves the
 firmware's video mode in place, and opens `/dev/input/event0` without grabbing
@@ -104,3 +109,29 @@ OGM_PRESENTER=sdl2 LD_LIBRARY_PATH=/path/to/armhf/sdl2 \
 The second test uses the SDL dummy video driver and requires a compatible ARM
 SDL2 shared library. Both commands compare the runtime's frame to the same
 checked-in golden.
+
+### Wi-Fi updates
+
+The Player can claim a personal export's `OGM/pair.json` once Wi-Fi is up.
+It stores the device credential in `OGM/data/credential.json`. Downloads run
+alongside the library through a request-file daemon. Each verified game or
+runtime pak stays staged until the next launch or a press of **Update all**.
+The launcher keeps the previous runtime and rolls back after two failed trial
+starts. The filesystem API reserves pairing, boot, and update files for the
+Player.
+
+The Player bundle calls `applyStagedOnStart()` before drawing the library,
+polls the network client on its tick, and calls `markHealthy()` two seconds
+after the first library frame. An install result with `restart: true` asks the
+bundle to exit with code 75.
+
+```sh
+sh test/update/rollback.sh
+sh test/update/flow.sh build/x86/ogmrt
+sh test/update/flow.sh build/arm/ogmrt /path/to/qemu-arm-static "$OGM_MIYOO_SYSROOT" out/bin/curl
+sh test/update/docker-smoke.sh build/arm/ogmrt /path/to/qemu-arm-static out/bin/curl
+```
+
+The flow uses a loopback fake API, the headless Player fixture, and the real
+launcher and pak tools. The Docker smoke uses the same flow in an armv7
+container with a 128 MiB limit.

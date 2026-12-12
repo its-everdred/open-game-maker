@@ -4,6 +4,7 @@
 #include "cli_game.h"
 #include "cli_present.h"
 #include "input.h"
+#include "pak.h"
 #include "replay.h"
 #include "runtime.h"
 
@@ -380,6 +381,8 @@ static int run_game(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
 }
 
 int main(int argc, char **argv) {
+  if (argc > 1 && !strcmp(argv[1], "--tool"))
+    return ogm_tool(argc, argv);
   cli_t cli = {
       .ticks = 600,
       .screen_w = 640,

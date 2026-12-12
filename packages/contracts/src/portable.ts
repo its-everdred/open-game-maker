@@ -43,7 +43,7 @@ export function resolveHostButton(button: string): HostButton | undefined {
   return hostButtonAliases.get(button) ?? hostButtonSchema.safeParse(button).data;
 }
 
-const portablePadButtonSchema = hostButtonSchema.extract([
+export const portablePadButtonSchema = hostButtonSchema.extract([
   'south',
   'east',
   'west',
@@ -194,12 +194,12 @@ export const PROFILES: Readonly<Record<Profile, PortableProfile>> = {
 
 export const textEntryKindSchema = z.enum(['initials', 'name', 'code']);
 const capabilitiesSchema = z.array(capabilitySchema);
-const renderSchema = z.strictObject({
+export const portableRenderSchema = z.strictObject({
   api: portableRenderApiSchema,
   logical: screenSizeSchema.optional(),
   fit: z.enum(['responsive', 'fixed', 'integer']),
 });
-const optionalRender = renderSchema.optional();
+const optionalRender = portableRenderSchema.optional();
 const perProfileRender = {
   web: optionalRender,
   mini: optionalRender,
@@ -208,19 +208,34 @@ const perProfileRender = {
   deck: optionalRender,
 } satisfies Record<Profile, typeof optionalRender>;
 
-/** Portable game standard §3.2. Target reachability and budget enforcement live in the portable checks. */
-export const portableManifestSchema = z.strictObject({
+const portableGameFields = z.strictObject({
   standard: z.literal(1),
   targets: z.array(profileSchema).min(1),
   requires: capabilitiesSchema,
   entries: z
     .partialRecord(profileSchema, z.strictObject({ entry: z.string().min(1), requires: capabilitiesSchema }))
     .optional(),
-  render: z.strictObject({ default: renderSchema, ...perProfileRender }),
+  render: z.strictObject({ default: portableRenderSchema, ...perProfileRender }),
   sim: z.array(z.string().min(1)).optional(),
   pad: z.record(z.string().min(1).max(32), portablePadButtonSchema).optional(),
   budgets: z.partialRecord(profileSchema, portableBudgetsSchema).optional(),
   text: z.array(textEntryKindSchema).optional(),
   offlineModes: z.array(z.string().min(1)).optional(),
 });
+
+/** Source path to a cart under the game root, using names the portable pack can carry. */
+export const portableRomSchema = z.strictObject({
+  system: z.literal('gba'),
+  file: z
+    .string()
+    .max(240)
+    .regex(/^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.gba$/u),
+  sram: z.literal('srm'),
+});
+
+/** Portable game standard §§3.2 and 6. Existing OGM entries may omit `kind`. */
+export const portableManifestSchema = z.discriminatedUnion('kind', [
+  portableGameFields.extend({ kind: z.literal('ogm').optional() }),
+  portableGameFields.extend({ kind: z.literal('rom'), rom: portableRomSchema }),
+]);
 export type PortableManifest = z.infer<typeof portableManifestSchema>;

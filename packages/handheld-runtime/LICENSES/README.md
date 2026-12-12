@@ -8,3 +8,5 @@ The Player package ships the files in this directory.
 | stb_image 2.34  | [MIT or public domain](stb.txt)        | `1da9ade1e66195252114f5da497f244704a6c58d` |
 | stb_image_write | [MIT or public domain](stb.txt)        | `1da9ade1e66195252114f5da497f244704a6c58d` |
 | Brad Conte SHA-256 | [Public domain](sha256.txt)            | `cfbde48414baacf51fc7c74f275190881f037d32` |
+| curl 8.24.0 | [curl license](curl.txt) | `curl-8_24_0` |
+| Mbed TLS 3.6.8 | [Apache 2.0](mbedtls.txt) | `mbedtls-3.6.8` |

@@ -30,7 +30,8 @@ static JSValueConst argument(int argc, JSValueConst *argv, int index) {
 }
 
 static path_status resolve(JSContext *ctx, const char *operation,
-                           JSValueConst value, bool create, ogm_fs_path *path) {
+                           JSValueConst value, bool write, bool create,
+                           ogm_fs_path *path) {
   if (!JS_IsString(value)) {
     JS_ThrowTypeError(ctx, "ogm.fs.%s requires a path string", operation);
     return PATH_ERROR;
@@ -43,7 +44,7 @@ static path_status resolve(JSContext *ctx, const char *operation,
   if (memchr(raw, '\0', length))
     errno = ELOOP;
   else
-    result = ogm_fs_resolve(raw, create, path);
+    result = ogm_fs_resolve(raw, write, create, path);
   int error = errno;
   JS_FreeCString(ctx, raw);
   errno = error;
@@ -83,7 +84,7 @@ static JSValue read_file(JSContext *ctx, JSValueConst self, int argc,
 
   ogm_fs_path path;
   path_status resolved =
-      resolve(ctx, operation, argument(argc, argv, 0), false, &path);
+      resolve(ctx, operation, argument(argc, argv, 0), false, false, &path);
   if (resolved != PATH_OK)
     return resolved == PATH_MISSING ? JS_NULL : JS_EXCEPTION;
 
@@ -137,7 +138,7 @@ static JSValue stat_entry(JSContext *ctx, JSValueConst self, int argc,
   (void)self;
   ogm_fs_path path;
   path_status resolved =
-      resolve(ctx, "stat", argument(argc, argv, 0), false, &path);
+      resolve(ctx, "stat", argument(argc, argv, 0), false, false, &path);
   if (resolved != PATH_OK)
     return resolved == PATH_MISSING ? JS_NULL : JS_EXCEPTION;
   struct stat info;
@@ -176,7 +177,7 @@ static JSValue list_entries(JSContext *ctx, JSValueConst self, int argc,
   (void)self;
   ogm_fs_path path;
   path_status resolved =
-      resolve(ctx, "list", argument(argc, argv, 0), false, &path);
+      resolve(ctx, "list", argument(argc, argv, 0), false, false, &path);
   if (resolved != PATH_OK)
     return resolved == PATH_MISSING ? JS_NewArray(ctx) : JS_EXCEPTION;
 
@@ -213,7 +214,7 @@ static JSValue free_bytes(JSContext *ctx, JSValueConst self, int argc,
   (void)self;
   ogm_fs_path path;
   path_status resolved =
-      resolve(ctx, "free", argument(argc, argv, 0), false, &path);
+      resolve(ctx, "free", argument(argc, argv, 0), false, false, &path);
   if (resolved != PATH_OK)
     return resolved == PATH_MISSING ? fs_error(ctx, "free") : JS_EXCEPTION;
   struct stat info;
@@ -258,7 +259,7 @@ static JSValue change_dir_entry(JSContext *ctx, JSValueConst self, int argc,
     return JS_EXCEPTION;
   ogm_fs_path path;
   path_status resolved =
-      resolve(ctx, operation, argument(argc, argv, 0), !remove, &path);
+      resolve(ctx, operation, argument(argc, argv, 0), true, !remove, &path);
   if (resolved != PATH_OK) {
     if (resolved == PATH_MISSING)
       return remove ? JS_UNDEFINED : fs_error(ctx, operation);
@@ -274,10 +275,10 @@ static JSValue rename_entry(JSContext *ctx, JSValueConst self, int argc,
   (void)self;
   ogm_fs_path from, to;
   path_status resolved =
-      resolve(ctx, "rename", argument(argc, argv, 0), false, &from);
+      resolve(ctx, "rename", argument(argc, argv, 0), true, false, &from);
   if (resolved != PATH_OK)
     return resolved == PATH_MISSING ? fs_error(ctx, "rename") : JS_EXCEPTION;
-  resolved = resolve(ctx, "rename", argument(argc, argv, 1), false, &to);
+  resolved = resolve(ctx, "rename", argument(argc, argv, 1), true, false, &to);
   if (resolved != PATH_OK) {
     ogm_fs_path_close(&from);
     return resolved == PATH_MISSING ? fs_error(ctx, "rename") : JS_EXCEPTION;
@@ -350,7 +351,7 @@ static JSValue write_file(JSContext *ctx, JSValueConst self, int argc,
   }
   ogm_fs_path path;
   path_status resolved =
-      resolve(ctx, operation, argument(argc, argv, 0), false, &path);
+      resolve(ctx, operation, argument(argc, argv, 0), true, false, &path);
   JSValue result = JS_EXCEPTION;
   if (resolved == PATH_OK) {
     int status =
@@ -369,7 +370,7 @@ static JSValue hash_file(JSContext *ctx, JSValueConst self, int argc,
   (void)self;
   ogm_fs_path path;
   path_status resolved =
-      resolve(ctx, "sha256", argument(argc, argv, 0), false, &path);
+      resolve(ctx, "sha256", argument(argc, argv, 0), false, false, &path);
   if (resolved != PATH_OK)
     return resolved == PATH_MISSING ? fs_error(ctx, "sha256") : JS_EXCEPTION;
   struct stat info;

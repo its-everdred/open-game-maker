@@ -10,6 +10,7 @@ export const exportTargetSchema = z.enum(EXPORT_TARGETS);
 const nativeIndex = z.string().regex(/^(?:0|[1-9]\d{0,3})$/u);
 const axisNameSchema = z.enum(['leftX', 'leftY', 'rightX', 'rightY', 'l2', 'r2']);
 const faceLabel = z.string().min(1).max(4);
+const systemShortcutButton = hostButtonSchema.exclude(['start']);
 
 export const inputSourceSchema = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -63,8 +64,8 @@ export const inputProfileSchema = z
     /** Start always pauses under standard S4. Home opens the host system menu. */
     system: z.strictObject({
       pause: z.literal('start'),
-      home: hostButtonSchema.optional(),
-      back: hostButtonSchema.optional(),
+      home: systemShortcutButton.optional(),
+      back: systemShortcutButton.optional(),
     }),
     screen: z.strictObject({ w: z.number().int().min(1).max(8192), h: z.number().int().min(1).max(8192) }).optional(),
   })
@@ -111,9 +112,6 @@ export const inputProfileSchema = z
       if (button !== undefined && !buttons.has(button)) {
         ctx.addIssue({ code: 'custom', path, message: `${button} is not in controls.buttons` });
       }
-    }
-    if (profile.system.home === 'start') {
-      ctx.addIssue({ code: 'custom', path: ['system', 'home'], message: 'start is the pause button' });
     }
   });
 export type InputProfile = z.infer<typeof inputProfileSchema>;

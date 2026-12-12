@@ -53,8 +53,10 @@ target_include_directories(ogmcore PUBLIC src/core src/gfx PRIVATE src/bind src/
 target_include_directories(ogmcore SYSTEM PRIVATE vendor/stb)
 target_link_libraries(ogmcore PUBLIC qjs_vendor)
 
-add_executable(ogmrt src/core/main.c src/core/cli_present.c ${presenter_sources})
-target_include_directories(ogmrt PRIVATE src/present src/input src/audio_out)
+add_executable(ogmrt src/core/main.c src/core/cli_present.c ${presenter_sources}
+    src/tools/pak.c src/tools/pak_manifest.c)
+target_include_directories(ogmrt PRIVATE src/present src/input src/audio_out src/bind
+    src/tools vendor/sha256)
 target_compile_options(ogmrt PRIVATE -Wall -Wextra -Werror -O2 -ffp-contract=off)
 target_link_libraries(ogmrt PRIVATE ogmcore ${CMAKE_DL_LIBS})
 
