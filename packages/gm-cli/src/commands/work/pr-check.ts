@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
+import { gameUiPrCheck } from '../../game-ui-pr-check.js';
 import {
   docsOnly,
   latestReviewerNote,
@@ -11,7 +12,7 @@ import {
 } from '../../related-work-check.js';
 import { matchesWorkTicket, pullFiles, workRead as invoke } from '../../work-io.js';
 
-type Issue = { number: number; labels: { name: string }[] };
+type Issue = { number: number; labels: { name: string }[]; body?: string | null };
 type Pull = { number: number; state: string; body: string | null; head: { ref: string } };
 
 const refs = (body: string) =>
@@ -62,11 +63,25 @@ export const command: GmCommand = {
             .split('\n')
             .filter(Boolean)
             .map((line) => JSON.parse(line) as T);
-        const issues = await Promise.all(
-          ticketIds.map(
-            async (id) => JSON.parse(await invoke(ctx, 'gh', ['api', `repos/{owner}/{repo}/issues/${id}`])) as Issue,
-          ),
-        );
+        let issues: Issue[];
+        try {
+          issues = await Promise.all(
+            ticketIds.map(
+              async (id) => JSON.parse(await invoke(ctx, 'gh', ['api', `repos/{owner}/{repo}/issues/${id}`])) as Issue,
+            ),
+          );
+        } catch (error) {
+          if (changed.some((file) => /^games\/[^/]+\/(?:src\/|index\.html$)/.test(file)))
+            problems.push('Could not read linked ticket labels to check game UI work');
+          throw error;
+        }
+        try {
+          const ui = await gameUiPrCheck(ctx, flags.base, changed, issues, body);
+          problems.push(...ui.problems);
+          warnings.push(...ui.warnings);
+        } catch (error) {
+          problems.push(`Could not check game UI library: ${error instanceof Error ? error.message : String(error)}`);
+        }
         for (const id of ticketIds) {
           const comments = lines<{ body: string; author_association: string; created_at: string }>(
             await invoke(ctx, 'gh', [

@@ -37,6 +37,12 @@ Games declare the editor panels and controls they support; the editor shows the 
 
 App screens use `apps/web/src/components/glass` and the shared tokens. The catalogue at `/admin/ui` is available to admins and maintainers; it shows components, imports and variants. Add missing variants to the library and catalogue instead of styling screen-specific controls. `node apps/web/tools/ui-lint.mjs` checks new app, site and host overlay UI against the library rules.
 
+## Game UI library
+
+A game can declare its gallery, component source paths and component names in `games/<slug>/design/ui-library.json`. `gm context` shows the declaration to UI, design and visual workers. For a `role:ui` ticket that changes game source, `gm work pr-check` checks each changed game with a declared library: the PR must touch the gallery or a library file, or use a declared source or component. It rejects newly added raw hex colours in UI-named source, CSS and HTML outside the library. Legacy colours are not checked.
+
+Add `## UI review` to the PR with an `Impeccable:` line summarizing the critique. If the ticket claims an approved design, include `Design: games/<slug>/design/<path>` pointing to its existing approved export. The check reports games without a library as unchecked, so existing games remain buildable while their libraries are added. It recognizes relative imports and declared component class names; aliases, generated markup and other usage need human review. Check UI code outside the recognized UI paths by hand too.
+
 ## Gates
 
 `gm check`, `gm test` and `gm run` are the definition of done. `gm shot` captures evidence; `gm perf` checks frame and resource budgets.
