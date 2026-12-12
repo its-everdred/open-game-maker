@@ -55,8 +55,16 @@ test('published scores survive a reload and an offline submit syncs on reconnect
     try {
       const page = await context.newPage();
       const accountId = api.userId;
-      await installAuthRoutes(page, { signedIn: true });
-      await page.route('**/api/v1/me', (route) => route.continue());
+      const apiOrigin = api.origin;
+      await context.route(`${webOrigin}/api/**`, async (route) => {
+        const url = new URL(route.request().url());
+        await route.fulfill({
+          response: await route.fetch({
+            url: `${apiOrigin}${url.pathname}${url.search}`,
+            headers: { ...route.request().headers(), 'x-test-user': accountId },
+          }),
+        });
+      });
       await page.route('**/auth/get-session*', (route) =>
         route.fulfill({
           json: {
@@ -67,7 +75,6 @@ test('published scores survive a reload and an offline submit syncs on reconnect
       );
       await page.route('**/api/v1/artifacts/grant', (route) => route.fulfill({ json: { grant: 'g'.repeat(43) } }));
       const gamesOrigin = host.origin;
-      const apiOrigin = api.origin;
       await context.route(
         (url) => url.hostname === '127.0.0.1' && url.origin !== webOrigin && url.origin !== apiOrigin,
         async (route) => {
@@ -82,6 +89,7 @@ test('published scores survive a reload and an offline submit syncs on reconnect
       const submit = frame.getByRole('button', { name: 'Submit score' });
       const status = frame.getByLabel('Submission status');
       const best = frame.getByLabel('Personal best');
+      const resume = page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Resume' });
       await test.step('store a score and reload it during game mount', async () => {
         await expect(submit).toBeEnabled({ timeout: 60_000 });
         await input.fill('300');
@@ -91,6 +99,7 @@ test('published scores survive a reload and an offline submit syncs on reconnect
         await expect(best).toHaveText('300', { timeout: 30_000 });
       });
       await test.step('queue an offline score and drain it on reconnect', async () => {
+        await resume.click();
         await submit.click({ trial: true });
         await context.setOffline(true);
         await input.fill('500');
@@ -105,6 +114,7 @@ test('published scores survive a reload and an offline submit syncs on reconnect
       await test.step('keep a test run out of the published scoreboard', async () => {
         await page.goto(`${playUrl}?test=1`, { waitUntil: 'domcontentloaded' });
         await expect(submit).toBeEnabled({ timeout: 30_000 });
+        await resume.click();
         await input.fill('800');
         await submit.click();
         await expect(status).toHaveText('test');
