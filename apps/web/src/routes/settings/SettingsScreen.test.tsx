@@ -8,6 +8,7 @@ import { SettingsScreen } from './SettingsScreen';
 vi.mock('./SettingsAccount', () => ({ SettingsAccount: () => null }));
 vi.mock('./SettingsResources', () => ({ SettingsResources: () => null }));
 vi.mock('./SettingsActivity', () => ({ SettingsActivity: () => null }));
+vi.mock('./SettingsDevices', () => ({ SettingsDevicesRow: () => null }));
 
 afterEach(() => {
   cleanup();
