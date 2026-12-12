@@ -69,6 +69,39 @@ describe('boot', () => {
     bridge.onMessage = undefined;
   });
 
+  it('refuses a threaded runtime before mounting the game when the frame is not isolated', async () => {
+    const fixture = createCounterGame();
+    const mount = vi.spyOn(fixture.module, 'mount');
+    fixture.module.manifest = { ...fixture.module.manifest, wasmRuntime: { family: 'emscripten', threads: true } };
+    const pending = boot(fixture.module, { hostOrigin: 'https://app.test', headless: true });
+    const rejection = expect(pending).rejects.toThrow();
+    await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
+    bridge.onMessage!(hello());
+    await rejection;
+    expect(mount).not.toHaveBeenCalled();
+    expect(bridge.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        t: 'error',
+        payload: expect.objectContaining({ code: 'runtime-unsupported' }),
+      }),
+    );
+    expect(bridge.close).toHaveBeenCalledOnce();
+  });
+
+  it('closes the bridge even if reporting an unsupported runtime fails', async () => {
+    const fixture = createCounterGame();
+    fixture.module.manifest = { ...fixture.module.manifest, wasmRuntime: { family: 'wasm', threads: true } };
+    bridge.send.mockImplementation(() => {
+      throw new Error('transport closed');
+    });
+    const pending = boot(fixture.module, { hostOrigin: 'https://app.test', headless: true });
+    const rejection = expect(pending).rejects.toThrow('transport closed');
+    await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
+    bridge.onMessage!(hello());
+    await rejection;
+    expect(bridge.close).toHaveBeenCalledOnce();
+  });
+
   it('keeps report bitmaps pinned across lifecycle resume until encoding completes', async () => {
     let now = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => now);
