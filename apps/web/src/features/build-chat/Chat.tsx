@@ -280,6 +280,7 @@ export function Chat({
             jobId={streamId ?? `edit-${target.gameId}-${target.branchId}`}
             voiceTarget={voiceTarget}
             postText={postChatText}
+            estimateGameId={canPost ? undefined : target.gameId}
             startJob={canPost ? undefined : (text) => admit(text, 'now')}
             wasAdmissionReused={() => admissionReused.current}
             onOptimistic={addMessage}

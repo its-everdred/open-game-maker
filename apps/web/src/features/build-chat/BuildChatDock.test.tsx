@@ -14,7 +14,9 @@ import { buildChatJob } from './test-fixtures';
 
 const jobState = vi.hoisted(() => ({ jobs: [] as unknown[] }));
 const api = vi.hoisted(() => vi.fn());
+const estimateApi = vi.hoisted(() => vi.fn());
 const chatListeners = vi.hoisted(() => new Map<string, (message: Record<string, unknown>, sequence: number) => void>());
+const draftText = 'Make the torches flicker like real flames';
 
 vi.mock('./jobs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./jobs')>()),
@@ -25,7 +27,7 @@ vi.mock('./jobs', async (importOriginal) => ({
 
 vi.mock('../../lib/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/api/client')>()),
-  api,
+  api: (path: string, ...args: unknown[]) => (path === '/budget/estimate' ? estimateApi : api)(path, ...args),
 }));
 
 vi.mock('./stream', async (importOriginal) => {
@@ -45,12 +47,14 @@ beforeEach(() => {
   useDock.getState().reset();
   localStorage.clear();
   api.mockReset();
+  estimateApi.mockReset().mockResolvedValue(undefined);
   jobState.jobs = [];
   chatListeners.clear();
 });
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -168,6 +172,270 @@ describe('BuildChatDock', () => {
     );
   });
 
+  it('shows the daily allowance estimate beside Send without sending the draft text', async () => {
+    estimateApi.mockResolvedValue(editEstimate([2, 4], 60, false));
+    const composer = openEditDraft();
+    enterDraft(composer, draftText);
+
+    await waitFor(() =>
+      expect(estimateApi).toHaveBeenCalledWith(
+        '/budget/estimate',
+        expect.objectContaining({ method: 'POST', json: { gameId: 'g_1', summary: 'Game edit', complexity: 2 } }),
+      ),
+    );
+    const chip = await waitFor(() => {
+      const estimate = allowanceChip(composer, '2–4%');
+      expect(estimate).toHaveTextContent('2–4%');
+      return estimate;
+    });
+    const send = composer.shadowRoot!.querySelector('[part="send"]');
+    expect(send?.previousElementSibling).toContainElement(chip);
+    expect(chip).toHaveTextContent('daily');
+    expect(chip?.querySelector('img')).toBeNull();
+    expect(composer.shadowRoot!.querySelector('[role="status"]')).toBeEmptyDOMElement();
+    expect(api).not.toHaveBeenCalledWith('/jobs', expect.anything());
+  });
+
+  it('warns before sending an edit whose estimate is over the daily allowance', async () => {
+    estimateApi.mockResolvedValue(editEstimate([8, 12], 8, true));
+    api.mockResolvedValue({ jobId: 'j_new', state: 'admitted' });
+    const composer = openEditDraft();
+    const status = composer.shadowRoot!.querySelector('[role="status"]');
+    expect(status).toBeEmptyDOMElement();
+    enterDraft(composer, draftText);
+
+    await waitFor(() => {
+      const chip = allowanceChip(composer, '12%');
+      expect(chip).toHaveTextContent('12%');
+      expect(chip).toHaveClass('over');
+      expect(status).toHaveTextContent('Over daily allowance. Estimated 12%, 8% left');
+    });
+    expect(api).not.toHaveBeenCalledWith('/jobs', expect.anything());
+    await clickSend(composer);
+    expectEditAdmission(draftText);
+  });
+
+  it('states the overage when the estimate and balance round to the same percentage', async () => {
+    estimateApi.mockResolvedValue(editEstimate([30, 40], 40, true));
+    const composer = openEditDraft();
+    enterDraft(composer, draftText);
+
+    await waitFor(() => {
+      expect(allowanceChip(composer, '40%')).toHaveClass('over');
+      expect(composer.shadowRoot!.querySelector('[role="status"]')).toHaveTextContent(
+        'Over daily allowance. Estimated 40%, 40% left',
+      );
+    });
+  });
+
+  it.each([
+    {
+      rangePercent: [0, 0],
+      rangeUnits: [0.2, 0.3],
+      remainingPercent: 0,
+      cost: 'under 1%',
+      unit: 'of your daily build allowance',
+    },
+    { rangePercent: [0, 0], rangeUnits: [0, 0], remainingPercent: 20, cost: 'under 0.1', unit: 'budget units' },
+    { rangePercent: null, rangeUnits: [0, 0], remainingPercent: 40, cost: 'under 0.1', unit: 'budget units' },
+    { rangePercent: [50, 50], rangeUnits: [0.1, 0.1], remainingPercent: 67, cost: '0.1', unit: 'budget units' },
+  ])(
+    'shows a meaningful overage when rounding distorts the cost ($cost, $remainingPercent% left)',
+    async (scenario) => {
+      const { rangePercent, rangeUnits, remainingPercent, cost, unit } = scenario;
+      estimateApi.mockResolvedValue({
+        ...editEstimate([0, 0], remainingPercent, true),
+        rangeUnits,
+        allowance: { rangePercent, remainingPercent, overBalance: true },
+      });
+      const composer = openEditDraft();
+      enterDraft(composer, draftText);
+
+      await waitFor(() => {
+        const chip = composer.shadowRoot!.querySelector(`[aria-label="Estimated cost ${cost} ${unit}"]`);
+        expect(chip).toHaveClass('over');
+        const quote = unit === 'budget units' ? `${cost} ${unit}` : cost;
+        expect(composer.shadowRoot!.querySelector('[role="status"]')).toHaveTextContent(
+          `Over daily allowance. Estimated ${quote}, ${remainingPercent}% left`,
+        );
+      });
+    },
+  );
+
+  it.each([
+    { rangeUnits: [15, 40], overBalance: false, cost: '15–40', warning: '' },
+    { rangeUnits: [0, 0], overBalance: false, cost: 'under 0.1', warning: '' },
+    {
+      rangeUnits: [15, 40],
+      overBalance: true,
+      cost: '40',
+      warning: 'Over daily allowance. Estimated 40 budget units, 0 left',
+    },
+    {
+      rangeUnits: [0, 0],
+      overBalance: true,
+      cost: 'under 0.1',
+      warning: 'Over daily allowance. Estimated under 0.1 budget units, 0 left',
+    },
+  ])('labels absolute budget estimates in units ($cost)', async ({ rangeUnits, overBalance, cost, warning }) => {
+    estimateApi.mockResolvedValue({
+      ...editEstimate([15, 40], 0, overBalance),
+      rangeUnits,
+      allowance: { rangePercent: null, remainingPercent: 0, overBalance },
+    });
+    const composer = openEditDraft();
+    enterDraft(composer, draftText);
+
+    await waitFor(() => {
+      const chip = composer.shadowRoot!.querySelector(`[aria-label="Estimated cost ${cost} budget units"]`);
+      expect(chip).toHaveTextContent(`${cost} units`);
+      expect(chip?.querySelector('img')).toBeNull();
+      const status = composer.shadowRoot!.querySelector('[role="status"]');
+      if (warning) expect(status).toHaveTextContent(warning);
+      else expect(status).toBeEmptyDOMElement();
+    });
+  });
+
+  it('sends an edit normally when its estimate request fails', async () => {
+    estimateApi.mockRejectedValue(new TypeError('network down'));
+    api.mockResolvedValue({ jobId: 'j_new', state: 'admitted' });
+    const composer = openEditDraft();
+    enterDraft(composer, draftText);
+
+    await waitFor(() => expect(estimateApi).toHaveBeenCalledWith('/budget/estimate', expect.anything()));
+    expect(composer.shadowRoot!.querySelector('[role="img"]')).toBeNull();
+    expect(composer.shadowRoot!.querySelector('[role="status"]')).toBeEmptyDOMElement();
+    await clickSend(composer);
+    expectEditAdmission(draftText);
+  });
+
+  it('requests the estimate and sends without waiting when Send is pressed immediately', async () => {
+    estimateApi.mockReturnValue(new Promise(() => undefined));
+    api.mockResolvedValue({ jobId: 'j_new', state: 'admitted' });
+    const composer = openEditDraft();
+    enterDraft(composer, draftText);
+
+    await clickSend(composer);
+
+    expect(estimateApi).toHaveBeenCalledOnce();
+    expect(estimateApi.mock.invocationCallOrder[0]).toBeLessThan(api.mock.invocationCallOrder[0]!);
+    expectEditAdmission(draftText);
+  });
+
+  it('keeps the current estimate when a cleared draft receives a late response', async () => {
+    let resolveFirst: (result: ReturnType<typeof editEstimate>) => void = () => undefined;
+    estimateApi
+      .mockReturnValueOnce(new Promise((resolve) => (resolveFirst = resolve)))
+      .mockResolvedValueOnce(editEstimate([2, 4], 60, false));
+    const composer = openEditDraft();
+    enterDraft(composer, 'Add a torch');
+    await waitFor(() => expect(estimateApi).toHaveBeenCalledWith('/budget/estimate', expect.anything()));
+
+    enterDraft(composer, '');
+    enterDraft(composer, draftText);
+    await waitFor(() => expect(allowanceChip(composer, '2–4%')).toBeInTheDocument());
+    await act(async () => resolveFirst(editEstimate([8, 12], 8, true)));
+
+    expect(allowanceChip(composer, '2–4%')).toBeInTheDocument();
+    expect(composer.shadowRoot!.querySelector('[role="status"]')).toBeEmptyDOMElement();
+  });
+
+  it('refreshes an older estimate when the creator returns to the draft', async () => {
+    const started = performance.now();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(started);
+    estimateApi
+      .mockResolvedValueOnce(editEstimate([2, 4], 60, false))
+      .mockResolvedValueOnce(editEstimate([2, 5], 4, true));
+    const composer = openEditDraft();
+    enterDraft(composer, draftText);
+    await waitFor(() => expect(allowanceChip(composer, '2–4%')).toBeInTheDocument());
+
+    enterDraft(composer, `${draftText} at night`);
+    expect(estimateApi).toHaveBeenCalledOnce();
+    expect(allowanceChip(composer, '2–4%')).toBeInTheDocument();
+
+    now.mockReturnValue(started + 30_001);
+    fireEvent.focus(composer.shadowRoot!.querySelector('textarea')!);
+    await waitFor(() =>
+      expect(composer.shadowRoot!.querySelector('[role="status"]')).toHaveTextContent(
+        'Over daily allowance. Estimated 5%, 4% left',
+      ),
+    );
+    expect(allowanceChip(composer, '5%')).toBeInTheDocument();
+  });
+
+  it('refreshes the balance for an idle draft and stops refreshing when the draft is cleared', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    estimateApi
+      .mockResolvedValueOnce(editEstimate([8, 12], 8, true))
+      .mockResolvedValueOnce(editEstimate([8, 12], 100, false));
+    const composer = openEditDraft();
+    const status = composer.shadowRoot!.querySelector('[role="status"]');
+    await act(async () => enterDraft(composer, draftText));
+    expect(allowanceChip(composer, '12%')).toBeInTheDocument();
+
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(estimateApi).toHaveBeenCalledTimes(2);
+    expect(allowanceChip(composer, '8–12%')).toBeInTheDocument();
+    expect(status).toBeEmptyDOMElement();
+
+    enterDraft(composer, '');
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(estimateApi).toHaveBeenCalledTimes(2);
+  });
+
+  it('removes an expired warning while its replacement is pending', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    estimateApi.mockResolvedValueOnce(editEstimate([8, 12], 8, true)).mockReturnValueOnce(new Promise(() => undefined));
+    const composer = openEditDraft();
+    const status = composer.shadowRoot!.querySelector('[role="status"]');
+    await act(async () => enterDraft(composer, draftText));
+    expect(status).toHaveTextContent(/8% left/);
+
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(estimateApi).toHaveBeenCalledTimes(2);
+    expect(composer.shadowRoot!.querySelector('.glass-composer-cost')).toBeNull();
+    expect(status).toBeEmptyDOMElement();
+    expect(composer.shadowRoot!.querySelector('[part="send"]')).toBeEnabled();
+  });
+
+  it('pauses estimates while the workspace is inert and refreshes when it returns', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    estimateApi.mockResolvedValue(editEstimate([2, 4], 60, false));
+    const composer = openEditDraft();
+    const workspace = composer.closest('.build-chat-dock')!;
+    await act(async () => enterDraft(composer, draftText));
+    expect(composer.shadowRoot!.querySelector('.glass-composer-cost')).toBeInTheDocument();
+
+    await act(async () => workspace.setAttribute('inert', ''));
+    expect(composer.shadowRoot!.querySelector('.glass-composer-cost')).toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(estimateApi).toHaveBeenCalledOnce();
+
+    await act(async () => workspace.removeAttribute('inert'));
+    expect(estimateApi).toHaveBeenCalledTimes(2);
+    expect(composer.shadowRoot!.querySelector('.glass-composer-cost')).toBeInTheDocument();
+  });
+
+  it('refreshes the estimate when the creator returns to a hidden tab', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const hidden = vi.spyOn(document, 'hidden', 'get');
+    estimateApi.mockResolvedValue(editEstimate([2, 4], 60, false));
+    const composer = openEditDraft();
+    await act(async () => enterDraft(composer, draftText));
+    expect(allowanceChip(composer, '2–4%')).toBeInTheDocument();
+
+    hidden.mockReturnValue(true);
+    fireEvent(document, new Event('visibilitychange'));
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(estimateApi).toHaveBeenCalledOnce();
+
+    hidden.mockReturnValue(false);
+    await act(async () => fireEvent(document, new Event('visibilitychange')));
+    expect(estimateApi).toHaveBeenCalledTimes(2);
+    expect(allowanceChip(composer, '2–4%')).toBeInTheDocument();
+  });
+
   it('keeps the opening message when the admitted job appears before its stream', async () => {
     api.mockResolvedValue({ jobId: 'j_new', state: 'admitted' });
     renderDock();
@@ -186,10 +454,13 @@ describe('BuildChatDock', () => {
     renderDock();
 
     act(() => useDock.getState().startEdit({ gameId: 'g_1', branchId: 'main', title: 'Goblin Cellar' }));
-    await send('Hi');
+    const composer = document.querySelector<ComposerElement>('aiur-composer')!;
+    enterDraft(composer, 'Hi');
+    await clickSend(composer);
 
     await waitFor(() => expect(api).toHaveBeenCalledWith(`/jobs/${running.id}/chat`, expect.anything()));
     expect(api).not.toHaveBeenCalledWith('/jobs', expect.anything());
+    expect(estimateApi).not.toHaveBeenCalled();
   });
 
   it('starts an edit job from the chat of a finished build', async () => {
@@ -475,6 +746,50 @@ function renderDock() {
         <BuildChatDock />
       </MemoryRouter>
     </QueryClientProvider>,
+  );
+}
+
+function editEstimate(rangePercent: [number, number], remainingPercent: number, overBalance: boolean) {
+  return {
+    sizeClass: 'small',
+    confidence: 'low',
+    fits: !overBalance,
+    rangeUnits: rangePercent,
+    allowance: { rangePercent, remainingPercent, overBalance },
+  };
+}
+
+function openEditDraft() {
+  renderDock();
+  act(() => useDock.getState().startEdit({ gameId: 'g_1', branchId: 'main', title: 'Goblin Cellar' }));
+  const composer = document.querySelector('aiur-composer') as ComposerElement | null;
+  if (!composer) throw new Error('Aiur composer is not available');
+  return composer;
+}
+
+function enterDraft(composer: ComposerElement, text: string) {
+  fireEvent.input(composer.shadowRoot!.querySelector('textarea')!, { target: { value: text } });
+}
+
+function allowanceChip(composer: ComposerElement, cost: string) {
+  return composer.shadowRoot!.querySelector<HTMLElement>(
+    `[role="img"][aria-label="Estimated cost ${cost} of your daily build allowance"]`,
+  );
+}
+
+async function clickSend(composer: ComposerElement) {
+  const sendButton = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="send"]')!;
+  expect(sendButton).toBeEnabled();
+  await act(async () => fireEvent.click(sendButton));
+}
+
+function expectEditAdmission(text: string) {
+  expect(api).toHaveBeenCalledWith(
+    '/jobs',
+    expect.objectContaining({
+      method: 'POST',
+      json: expect.objectContaining({ plan: expect.objectContaining({ summary: text }) }),
+    }),
   );
 }
 

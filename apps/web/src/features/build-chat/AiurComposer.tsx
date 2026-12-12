@@ -12,6 +12,7 @@ import { MAX_CHAT_ATTACHMENTS } from '@ogm/contracts/browser';
 import { defineComposer, type AiurComposer as ComposerElement, type ComposerErrorDetail } from '@aiur/conversation';
 import { attachmentType, isLargeTextPaste, uploadChatAttachment, type UploadAttachment } from './attachments';
 import type { Composer } from './Composer';
+import { EditComposerEstimate } from './EditComposerEstimate';
 import { codedError, describeComposerError, reportComposerError } from './composer-errors';
 import { connectDictation, probeVoice, voiceProbeFailure, voiceReconnectToken, type VoiceAvailability } from './voice';
 import type { StreamedChatMessage } from './stream';
@@ -32,6 +33,7 @@ type Props = Pick<ComponentProps<typeof Composer>, 'jobId' | 'voiceTarget' | 'po
   placeholder?: string;
   initialDraft?: string;
   attachmentsEnabled?: boolean;
+  estimateGameId?: string;
   /** The voice conversation's target is on its way: the switch to voice shows now and says so until it lands. */
   voicePending?: boolean;
 };
@@ -64,6 +66,7 @@ export function AiurComposer({
   placeholder = 'Message',
   initialDraft = '',
   attachmentsEnabled = true,
+  estimateGameId,
   voicePending = false,
 }: Props) {
   const ref = useRef<ComposerElement>(null);
@@ -643,6 +646,14 @@ export function AiurComposer({
           </section>
         )}
         {createElement('aiur-composer', { ref, placeholder })}
+        {estimateGameId && (
+          <EditComposerEstimate
+            key={`${estimateGameId}:${reading}`}
+            composerRef={ref}
+            gameId={estimateGameId}
+            reading={reading}
+          />
+        )}
         {readAloud && <ReadAloudToggle />}
         {error && <p role="alert">{error}</p>}
       </div>
