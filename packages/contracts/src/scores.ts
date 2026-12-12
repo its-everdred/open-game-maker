@@ -56,7 +56,7 @@ const recordedRun = z
 export const ScoreEntryInputSchema = z.object({
   value: nonnegativeInt,
   player: z.string().min(1).max(12).optional(),
-  run: z.object(runFields).optional(),
+  run: recordedRun.optional(),
 });
 export type ScoreEntryInput = z.infer<typeof ScoreEntryInputSchema>;
 
@@ -260,7 +260,6 @@ export const WebScoreSubmitSchema = z.strictObject({
   id: StableIdSchema.regex(/^web_/u),
   board: boardKey,
   ...ScoreEntryInputSchema.shape,
-  run: recordedRun.optional(),
   buildId: artifactId,
   releaseId: artifactId.optional(),
 });

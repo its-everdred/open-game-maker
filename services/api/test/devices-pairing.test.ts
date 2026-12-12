@@ -87,7 +87,8 @@ async function fixture() {
     deps,
     app,
     mint: (games = gameIds) => post('/devices/pair-tokens', { gameIds: games }, asUser(owner.userId)),
-    claim: (body: PairClaimRequest, ip = '192.0.2.12') => post('/devices/pair/claim', body, { 'x-forwarded-for': ip }),
+    claim: (body: PairClaimRequest, ip = '192.0.2.12', headers: Record<string, string> = {}) =>
+      post('/devices/pair/claim', body, { ...headers, 'x-forwarded-for': ip }),
     me: (token: string) => app.request('/api/v1/devices/me', { headers: { authorization: `Bearer ${token}` } }),
   };
 }
@@ -249,6 +250,21 @@ describe('one-use device pairing routes', () => {
     });
   });
 
+  it('allows the owner to retry removal without changing when the device was revoked', async () => {
+    const { app, deps, claim } = await fixture();
+    clock(time);
+    const { claimToken } = mintClaimToken(deps, { userId: owner.userId, gameIds });
+    await claimed(await claim({ claimToken, ...device }));
+    const remove = (userId: string) =>
+      app.request(`/api/v1/me/devices/${device.deviceId}`, { method: 'DELETE', headers: asUser(userId) });
+
+    expect((await remove(owner.userId)).status).toBe(204);
+    vi.setSystemTime(time + 60_000);
+    await expectError(await remove(other.userId), 404, 'device_not_found');
+    expect((await remove(owner.userId)).status).toBe(204);
+    expect(findDevice(deps.db, device.deviceId)?.revokedAt).toBe(stamp);
+  });
+
   it('clears profile account mappings only when a revoked device changes owners', async () => {
     const { app, deps, claim } = await fixture();
     clock(time);
@@ -323,10 +339,11 @@ describe('one-use device pairing routes', () => {
   it('rate limits claim attempts per client before verifying bearer data', async () => {
     const { claim } = await fixture();
     const request = { claimToken: 'invalid-test-claim', ...device };
+    const proxyHeaders = { 'x-nf-client-connection-ip': '198.51.100.10' };
     for (let index = 0; index < 10; index += 1) {
-      await expectError(await claim(request), 401, 'claim_token_invalid');
+      await expectError(await claim(request, '192.0.2.12', proxyHeaders), 401, 'claim_token_invalid');
     }
-    await expectError(await claim(request), 429, 'rate_limited');
-    await expectError(await claim(request, '192.0.2.13'), 401, 'claim_token_invalid');
+    await expectError(await claim(request, '192.0.2.12', proxyHeaders), 429, 'rate_limited');
+    await expectError(await claim(request, '192.0.2.13', proxyHeaders), 401, 'claim_token_invalid');
   });
 });

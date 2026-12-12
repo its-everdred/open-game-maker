@@ -12,6 +12,7 @@ import {
   SDK_PROTOCOL,
 } from '../src/bridge.js';
 import { InputFrameSchema, PhaseSchema } from '../src/room.js';
+import { WebScoreSubmitSchema } from '../src/scores.js';
 import { loadJson } from './helpers.js';
 import { emittedValidator } from './json-schema.js';
 
@@ -96,11 +97,20 @@ describe('bridge contract', () => {
       v: 1,
       id: 'm1',
       t: 'score.submit',
-      payload: { requestId: 'r1', board: 'high', value: 48_200, run: { durationMs: 312_000, futureField: true } },
+      payload: { requestId: 'r1', board: 'high', value: 48_200, run: { durationMs: 312_000, difficulty: 'expert' } },
     };
     expect(gameToHostSchema.parse(submit)).toEqual(submit);
     expect(hostToGameSchema.safeParse(submit).success).toBe(false);
     expect(bridgeJson(submit)).toBe(true);
+  });
+
+  it('uses the same run metadata rules for bridge and web score submissions', () => {
+    const entry = { board: 'high', value: 48_200, run: { durationMs: 312_000, bonus: true } };
+    const submit = { v: 1, id: 'm1', t: 'score.submit', payload: { requestId: 'r1', ...entry } };
+    const webSubmit = { id: 'web_01JF0000000000000000000000', buildId: 'build-1', ...entry };
+    expect(issuePaths(WebScoreSubmitSchema, webSubmit)).toEqual(['run']);
+    expect(issuePaths(gameToHostSchema, submit)).toEqual(['payload.run']);
+    expect(bridgeJson(submit)).toBe(false);
   });
 
   it('accepts household score queries from the game', () => {

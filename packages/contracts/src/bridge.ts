@@ -490,7 +490,6 @@ export const gameToHostSchema = z
         requestId: messageId,
         board: scoreboardKey,
         ...ScoreEntryInputSchema.shape,
-        run: ScoreEntryInputSchema.shape.run.unwrap().loose().optional(),
       }),
     ),
     envelope(
