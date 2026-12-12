@@ -20,7 +20,9 @@ import {
   GlassStepDots,
   GlassSummaryRow,
   GlassSwitch,
+  GlassTimelineSpan,
   GlassWantButtons,
+  GlassWorkCard,
 } from '../../../components/glass';
 import type { Collection, Entry } from './catalogue';
 
@@ -478,6 +480,25 @@ export const EDITOR_COLLECTION: Collection = {
   ],
 };
 
+export const WORK_CARD_ENTRY = entry(
+  'glass-work-card',
+  ['GlassWorkCard'],
+  'Show a ticket or game with its screenshot fading into the card when one is available.',
+  'glass',
+  () => (
+    <div className="ui-demo-stack">
+      <GlassWorkCard
+        variant="activity"
+        title="Combat feel pass"
+        detail="Tuning hit-stop"
+        image={sampleAssets.demons}
+        progress={72}
+      />
+      <GlassWorkCard variant="timeline" title="Village lighting" image={sampleAssets.village} />
+    </div>
+  ),
+);
+
 export const CHAT_STEP_ENTRY = entry(
   'glass-chat-step',
   ['GlassChatStep'],
@@ -497,4 +518,17 @@ export const EMPTY_STATE_ENTRY = entry(
   'Show an empty view and its next action when available.',
   'glass',
   () => <EmptyDemo />,
+);
+
+export const TIMELINE_SPAN_ENTRY = entry(
+  'timeline-span',
+  ['GlassTimelineSpan'],
+  'Show progress and dependency state within a scheduled interval.',
+  'flat',
+  () => (
+    <>
+      <GlassTimelineSpan start={14} width={62} progress={55} tone="work" />
+      <GlassTimelineSpan start={46} width={42} blocked />
+    </>
+  ),
 );

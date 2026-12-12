@@ -56,3 +56,5 @@ export {
   GlassEditorPick,
   GlassEditorPicks,
 } from './GlassDevPanel';
+export { GlassWorkCard } from './GlassWorkCard';
+export { GlassTimelineSpan } from './GlassTimelineSpan';

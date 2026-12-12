@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react';
 import { glassActivation } from './activation';
 import './glass.css';
+import './glass-review.css';
 
 const classes = (...items: (string | undefined | false)[]) => items.filter(Boolean).join(' ');
 type Accent = 'go' | 'create' | 'warn' | 'info' | 'danger' | 'live';
@@ -69,6 +70,7 @@ type ChoiceProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'a
   'aria-label': string;
   letter: string;
   selected: boolean;
+  presentation?: 'review';
   children: ReactNode;
 };
 
@@ -76,6 +78,7 @@ export function GlassChoice({
   letter,
   selected,
   children,
+  presentation,
   className,
   type = 'button',
   onClick,
@@ -88,7 +91,7 @@ export function GlassChoice({
       type={type}
       aria-pressed={selected}
       onClick={glassActivation(props['aria-disabled'], onClick)}
-      className={classes('ogm-glass-choice', className)}
+      className={classes('ogm-glass-choice', presentation === 'review' && 'ogm-choice-review', className)}
     >
       {children}
       <span className="ogm-choice-letter" aria-hidden="true">

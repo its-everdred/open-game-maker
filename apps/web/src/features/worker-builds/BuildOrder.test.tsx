@@ -95,12 +95,18 @@ it('drops a selected feature when it is no longer in the refreshed list', async 
   );
   expect(screen.getByRole('combobox', { name: 'Build order' }).parentElement).toHaveClass('ogm-glass-select');
   fireEvent.change(screen.getByRole('combobox', { name: 'Build order' }), { target: { value: 'trees' } });
-  await waitFor(() => expect(api).toHaveBeenLastCalledWith('/games/game/build-order/trees'), { timeout: 30_000 });
+  await waitFor(
+    () => expect(api).toHaveBeenLastCalledWith('/games/game/build-order/trees', { signal: expect.any(AbortSignal) }),
+    { timeout: 30_000 },
+  );
   client.removeQueries({ queryKey: ['build-order', 'owner', 'game', 'roads'] });
   await act(async () => {
     client.setQueryData(['build-order-features', 'owner', 'game'], { features: ['roads', 'rivers'] });
   });
-  await waitFor(() => expect(api).toHaveBeenLastCalledWith('/games/game/build-order/roads'), { timeout: 30_000 });
+  await waitFor(
+    () => expect(api).toHaveBeenLastCalledWith('/games/game/build-order/roads', { signal: expect.any(AbortSignal) }),
+    { timeout: 30_000 },
+  );
 }, 45_000);
 
 it('opens desktop ticket details before chat', async () => {

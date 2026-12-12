@@ -28,14 +28,13 @@ Canvas: https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM. Each link opens that 
 | Agent conversation | [AgentChat](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-AgentChat) | Monday | build-chat, EditConversation | #1450, #1427 |
 | Two-way voice | [VoiceLive](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-VoiceLive) | Monday | build-chat/voice | #1413, #1425 |
 | Report a bug | [BugReport](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-BugReport) | Monday | BugComposer, bug-report | #1334, #1450, #1408 |
-| Review question | [Review](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Review) | existing | `/game/:id/review/:cmd`, commands-inbox | #1426, #1415 |
-| Activity list | [Activity](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Activity) | Monday | worker-builds BuildTracker, `GlassEmptyState` | #1451, #2537 |
+| Review question | [Review](../ux-canvas/project/Review.dc.html) | existing | `/:slug/review/:number`, shared picture choices and note field, commands-inbox for rich reviews | #2584 |
+| Activity list, board and timeline | [Activity](../ux-canvas/project/Activity.dc.html), [BuildOrder](../ux-canvas/project/BuildOrder.dc.html), [BuildOrderDesktop](../ux-canvas/project/BuildOrderDesktop.dc.html) | existing | `/all/activity`, `GlassWorkCard` and `GlassTimelineSpan` | #2584 |
 | Ticket conversation | [TicketChat](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-TicketChat) | Monday | TicketConversation, `GlassChatStep` | #1451, #1417, #2537 |
 | Workflow progress: one request's stages, review gates and parallel lanes (pass 2, awaiting review) | [WorkflowProgress](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-WorkflowProgress) | future | none (aiur workflow state; worker-builds BuildTracker shows one bar) | #1663; with #2159 |
 | Visual updates with capture time (pass 2, awaiting review) | [VisualUpdates](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-VisualUpdates) | future | none | #1663 |
 | Chat with an embedded review (pass 2, awaiting review) | [ChatReviews](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-ChatReviews) | future | TicketConversation, review sheet | #1663; #1426 |
 | Tasks scopes: this chat, one game, all games by section (pass 2, awaiting review) | [TasksScopeChat](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-TasksScopeChat), [TasksScopeGame](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-TasksScopeGame), [TasksScopeAll](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-TasksScopeAll) | future | NeedsYou (one list today) | #1663; #1426, #2191 |
-| Build order (phone) | [BuildOrder](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-BuildOrder) | Monday | features/aiur/embed | #1452 |
 | Settings | [Settings](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Settings) | existing | `/settings` | #1421 |
 | Minerals + Gas | [Resources](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Resources) | Monday | `/settings/energy` EnergyScreen | #1421, #1429, #1414 |
 | Limit reached | [LimitReached](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-LimitReached) | Monday | `LimitReachedSheet` (edit chat, ticket chat, New Game, bug report) | #1404, #1429, #2255 |
@@ -54,7 +53,6 @@ Canvas: https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM. Each link opens that 
 | Home desktop / landscape | [HomeDesktop](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-HomeDesktop), [HomeLandscape](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-HomeLandscape) | existing | `/all` | #1419 |
 | Editor desktop / landscape | [EditorDesktop](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-EditorDesktop), [EditorLandscape](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-EditorLandscape) | existing + Monday chat | EditWorkspace | #1420, #1450 |
 | Pause landscape | [PauseLandscape](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PauseLandscape) | existing | game-menu/family | #1420, #2155 |
-| Build order desktop | [BuildOrderDesktop](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-BuildOrderDesktop) | Monday | aiur build-order (aiur `docs/build-order/`) | #1452 |
 
 Instance users have a Player, Editor, or Admin type. An owner sets Hide, Play, or Edit for each user on each game;
 Player users cannot receive Edit access. Editor type permits creating games but does not itself grant access to
@@ -63,7 +61,7 @@ another owner's game.
 ## Layout rules for screens without their own landscape or desktop artboard
 
 - Phone landscape (≤540 px tall): two columns; list or detail left, media or chat right; top bar 60 px; orbs 40 px.
-- Tablet and desktop: content max 1280 px; sheets become centred 560 px panes; chats become a 420 px right panel beside the live view; the build order shows lanes × phases with a detail panel.
+- Tablet and desktop: content max 1280 px; sheets become centred 560 px panes; chats become a 420 px right panel beside the live view; Activity’s Timeline groups scheduled tickets by phase and opens a 420 px ticket detail panel.
 
 ## Gaps found in the audit
 

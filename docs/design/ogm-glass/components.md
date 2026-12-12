@@ -14,6 +14,8 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Count | `.cnt` | 20 px chip after a section label. |
 | Section label | `.cap` | 11 px caps, muted, .09em. |
 | Row | `.row` | 56 px min, radius 18, glass .5. Work rows stack title + % (blue, or orange when waiting on you), 8 px bar, status pill + last step. Review rows are orange-tinted with a 60–72 px thumb and an orange Review pill. Grouped rows (`.grp`) join with 2 px gaps and outer radius 18. |
+| Work card | `GlassWorkCard`, `.wk` | Activity list and board rows use the shared glossy rim. An available screenshot fades from the left beneath the title. Timeline rows use a compact title cell with the same image treatment. |
+| Timeline span | `GlassTimelineSpan`, `.gt` | A scheduled interval with progress, a selected outline on wide screens, and a hatched blocked state. The chart provides the time axis and the row’s accessible label. Related tickets use compact Glass rows. |
 | Progress bar | `.bar` (`.thin` 6 px) | Track `rgba(15,14,22,.6)`; fill blue (working), orange (waiting), green (done), mineral or gas gradient for resources. |
 | Field | `.field`, `.input` | 52 px, radius 16, dark glass, caps label above. |
 | Switch | `.switch[role=switch]` | 52×32, gloss knob; on = green. |
@@ -30,9 +32,9 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Chat | `.thread`, `.msg.a/.me/.sys`, `.step` | Content is flat (core #2422, Kevin's iOS Messages reference): agent bubbles solid grey, mine solid blue with no gloss, system centred muted. Use shape or icon to distinguish states; media uses object-fit cover. A message that did not send (`GlassChatMessage failed`) keeps its text, outlined in danger with no fill. |
 | Composer | `.composer` | Glass pill: attach, text, dictate and live voice. Chat controls share one blue accent; embedded buttons have no border or shadow. |
 | Live voice | VoiceLive artboard | Blurred game, blue breathing orb with waveform, my words muted above the agent's reply, three orbs: mute, end and show chat. |
-| Choice card | `.choice`, `.pick` | Full-width media with a lettered orb (A, B…); selected = orange ring and glow. Every option has media. |
+| Choice card | `GlassChoice` | Full-width media with a lettered orb (A, B…); selected = orange ring and glow. `presentation="review"` applies the 236 px full-bleed crop and glossy letter from Review. |
 | Picture choice | `GlassPictureChoice` | A Command option: media (16:10) over a Fredoka 15 label and an optional orange caps line (Builder's pick); near-clear fill, 1 px `glass.edge` rim, radius 12; pressed = orange rim and glow; read-only while the builder has not asked yet (core #2478). |
-| Note field | `GlassNoteField` | A review note: textarea plus its Re-review checkbox and dictate button in one radius-20 box, field fill, 1 px `glass.edge` rim; the caps label above the text is optional (core #2478). |
+| Note field | `GlassNoteField` | A review note: textarea plus its Re-review checkbox and dictate button in one radius-20 box, field fill, 1 px `glass.edge` rim; the caps label above the text is optional (core #2478). `presentation="review"` applies the compact composer with a radius-28 pane and glossy rim from Review. |
 | Option tile | `.opt` | New Game tiles: 92 px, icon in the option's hue, near-clear fill; selected fills 14% of the hue, edge ends in the hue, hue glow. |
 | Game cover | `.cover` | Fixed aspect (16:9 spotlight and desktop, 4:3 phone grid), bottom shade, Fredoka name, badges top left (Coming soon purple, Private tag). |
 | Asset tile | `AssetTile` | Catalogue image, name, pack and licence. Its image loads lazily and releases an in-flight request when the tile or image changes. |

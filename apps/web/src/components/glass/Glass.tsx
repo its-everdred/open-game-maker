@@ -21,6 +21,7 @@ type ButtonProps = ComponentPropsWithRef<'button'> & {
   block?: boolean;
   embedded?: boolean;
   accent?: 'go' | 'create' | 'warn' | 'info' | 'danger' | 'live';
+  textStyle?: 'body';
   /** card: a pressable card (radius lg, content laid out by the screen) instead of a pill. */
   shape?: 'pill' | 'card';
   /** An on/off toggle: sets aria-pressed, and the on state is solid. */
@@ -32,6 +33,7 @@ export function GlassButton({
   block,
   embedded,
   accent,
+  textStyle,
   shape = 'pill',
   pressed,
   className,
@@ -51,6 +53,7 @@ export function GlassButton({
         `ogm-size-${size}`,
         block && 'ogm-block',
         embedded && 'ogm-embedded',
+        textStyle === 'body' && 'ogm-button-body-text',
         shape === 'card' && 'ogm-shape-card',
         tone === 'glassy' && accent && `ogm-accent-${accent}`,
         pressed !== undefined && 'ogm-toggle',
@@ -146,8 +149,8 @@ export function GlassStatus({ tone, className, ...props }: StatusProps) {
   return <span {...props} className={classes('ogm-glass-status', `ogm-status-${tone}`, className)} />;
 }
 
-export function GlassRow({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...props} className={classes('ogm-glass-row', className)} />;
+export function GlassRow({ className, size, ...props }: HTMLAttributes<HTMLDivElement> & { size?: 'sm' }) {
+  return <div {...props} className={classes('ogm-glass-row', size === 'sm' && 'ogm-row-sm', className)} />;
 }
 
 type SwitchProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'role' | 'aria-checked' | 'onChange'> & {
@@ -182,11 +185,19 @@ type ProgressProps = Omit<HTMLAttributes<HTMLDivElement>, 'children'> & {
   value: number;
   label: string;
   tone?: 'work' | 'you' | 'done' | 'minerals' | 'gas';
+  as?: 'div' | 'span';
 };
-export function GlassProgress({ value, label, tone = 'work', className, ...props }: ProgressProps) {
+export function GlassProgress({
+  value,
+  label,
+  tone = 'work',
+  as: Element = 'div',
+  className,
+  ...props
+}: ProgressProps) {
   const percent = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
   return (
-    <div
+    <Element
       {...props}
       role="progressbar"
       aria-label={label}
@@ -196,6 +207,6 @@ export function GlassProgress({ value, label, tone = 'work', className, ...props
       className={classes('ogm-glass-progress', `ogm-progress-${tone}`, className)}
     >
       <span style={{ width: `${percent}%` }} />
-    </div>
+    </Element>
   );
 }

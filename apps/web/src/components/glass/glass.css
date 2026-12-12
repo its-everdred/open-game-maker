@@ -95,6 +95,9 @@
   font: var(--ogm-component-button-font-lg);
   padding: 0 32px;
 }
+.ogm-glass-button.ogm-button-body-text {
+  font: var(--ogm-component-button-body-font);
+}
 .ogm-glass-button.ogm-shape-card {
   border-radius: var(--ogm-radius-lg);
   text-align: start;
@@ -335,6 +338,14 @@
   background: var(--ogm-component-row-fill);
   text-align: left;
 }
+.ogm-glass-row.ogm-row-sm {
+  min-height: 44px;
+  gap: 8px;
+  padding-block: 4px;
+  background: var(--ogm-glass-gloss), var(--ogm-component-row-fill);
+  font: 600 calc(15px * var(--ogm-text-scale, 1)) / 1.2 var(--ogm-font-display);
+}
+
 .ogm-glass-input {
   width: 100%;
   height: var(--ogm-pill-md);
@@ -413,6 +424,18 @@ textarea.ogm-glass-input {
   background: var(--ogm-component-tag-fill);
   font: var(--ogm-component-tag-font);
 }
+.ogm-glass-tag.ogm-tag-sm {
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding-inline: 6px;
+  border: 0;
+  border-radius: var(--ogm-radius-pill);
+  color: var(--ogm-ink-ink);
+  background: var(--ogm-component-row-fill);
+  font: 800 calc(12px * var(--ogm-text-scale, 1)) / 1 var(--ogm-font-body);
+}
+
 .ogm-glass-menu-item {
   cursor: pointer;
   font: var(--ogm-component-menu-font);
@@ -1116,7 +1139,10 @@ div.ogm-choice-picture {
 }
 .ogm-glass-button:not(.ogm-embedded, .ogm-tone-ghost)::after,
 .ogm-glass-orb::after,
-.ogm-glass-select::after {
+.ogm-glass-select::after,
+.ogm-work-card-illustrated::after,
+.ogm-work-card-activity::after,
+.ogm-work-card-build-order::after {
   position: absolute;
   inset: calc(-1 * var(--ogm-component-rim-width));
   content: '';

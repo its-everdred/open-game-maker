@@ -19,3 +19,7 @@ The Reviews list shows how long each item has been waiting. To dismiss a round, 
 3. **Build:** the finished piece, on every screen size.
 
 You can approve or ask for changes at each step. While you decide, the agents keep building their best guess, so nothing stalls.
+
+## Activity
+
+Switch between List, Board and Timeline. Open a card for its conversation, or see build order in Timeline.

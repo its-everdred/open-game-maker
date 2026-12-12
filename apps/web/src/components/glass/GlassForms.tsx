@@ -8,7 +8,9 @@ import {
 } from 'react';
 import { GlassOrb } from './Glass';
 import './glass.css';
+import './glass-review.css';
 import './glass-slider.css';
+import './glass-segmented.css';
 
 type Segment = { value: string; label: ReactNode; ariaLabel?: string; disabled?: boolean };
 export function GlassSegmented({
@@ -17,15 +19,17 @@ export function GlassSegmented({
   options,
   onValueChange,
   disabled = false,
+  appearance,
 }: {
   label: string;
   value: string;
   options: readonly Segment[];
   onValueChange(value: string): void;
   disabled?: boolean;
+  appearance?: 'icons' | 'compact';
 }) {
   return (
-    <div className="ogm-glass-segmented" role="group" aria-label={label}>
+    <div className="ogm-glass-segmented" data-appearance={appearance} role="group" aria-label={label}>
       {options.map((option) => (
         <button
           key={option.value}
@@ -161,14 +165,26 @@ type NoteFieldProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'childre
   label: string;
   /** Show the label above the text; otherwise it is the textarea's accessible name only. */
   labelVisible?: boolean;
+  presentation?: 'review';
   /** Controls beside the text inside the same box, such as a Re-review checkbox or a dictate button. */
   children?: ReactNode;
 };
 /** A note textarea and its companion controls in one rounded glass box. */
-export function GlassNoteField({ label, labelVisible = false, children, className, ...props }: NoteFieldProps) {
+export function GlassNoteField({
+  label,
+  labelVisible = false,
+  presentation,
+  children,
+  className,
+  ...props
+}: NoteFieldProps) {
   const input = <textarea {...props} className="ogm-note-input" aria-label={labelVisible ? undefined : label} />;
   return (
-    <div className={['ogm-glass-note-field', className].filter(Boolean).join(' ')}>
+    <div
+      className={['ogm-glass-note-field', presentation === 'review' && 'ogm-note-review', className]
+        .filter(Boolean)
+        .join(' ')}
+    >
       {labelVisible ? (
         <label className="ogm-note-text">
           <span className="ogm-note-label">{label}</span>
