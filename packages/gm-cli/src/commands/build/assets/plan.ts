@@ -3,12 +3,12 @@ import { extname, dirname } from 'node:path';
 import { collectionParts } from '@ogm/asset-cards/lock-entry';
 import type { AssetsLock, CacheEntryKind, Tier } from '@ogm/contracts';
 
+import { MODEL_EXTENSIONS } from '../../../packs/identify.js';
 import { entrySource, resolveEntry, type Locations } from '../../../resolve.js';
 import { inspectGltf } from './gltf.js';
 import { slugFromId } from './files.js';
 import type { BuildFailure, BuildItem, BuildJob } from './types.js';
 
-const MODEL = new Set(['.glb']);
 const IMAGE = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
 const AUDIO = new Set(['.wav', '.mp3', '.ogg', '.flac', '.m4a', '.aac']);
 const FONT = new Set(['.ttf', '.otf', '.woff', '.woff2']);
@@ -75,7 +75,7 @@ export async function planBuild(
 
   for (const entry of lock.assets) {
     const extension = extname(entry.path).toLowerCase();
-    if (MODEL.has(extension) && modelTiers.length === 0) continue;
+    if (modelTiers.length === 0 && MODEL_EXTENSIONS.has(extension.slice(1))) continue;
     const resolution = await resolveEntry(entry, locations);
     if (!resolution.ok) {
       failures.push({ id: entry.id, message: `${resolution.detail}. Try: ${resolution.fix}` });
@@ -84,7 +84,7 @@ export async function planBuild(
     const source = resolution.primary;
     const meta = entry.meta;
     const item: BuildItem = { entry, source, ...(meta === undefined ? {} : { meta }) };
-    if (MODEL.has(extension)) {
+    if (extension === '.glb') {
       try {
         const inspected = await inspectGltf(source, cacheDir);
         modelItems.push({ ...item, facts: inspected.facts, sourceHash: inspected.sourceHash });
