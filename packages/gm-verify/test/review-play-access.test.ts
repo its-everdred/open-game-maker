@@ -1,10 +1,12 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, expect, it, vi } from 'vitest';
+import type { Page } from 'playwright';
 
 const launchWebkit = vi.hoisted(() => vi.fn());
 vi.mock('../src/browser.js', () => ({ launchWebkit }));
 vi.mock('../src/browser-scope.js', () => ({ pageExceededMemory: async () => false }));
 import { checkReviewPlay } from '../src/review-play.js';
+import { watchReviewAccess } from '../src/review-play-access.js';
 
 const origin = 'https://app.example.test';
 const url = `${origin}/g/game/play?build=b1`;
@@ -17,10 +19,13 @@ function setup(
     denialGame?: string;
     denialMethod?: string;
     playAvailable?: boolean;
+    denialDuringTap?: boolean;
     frame?: boolean;
   } = {},
 ) {
-  const tap = vi.fn(async () => {});
+  const tap = vi.fn(async () => {
+    if (options.denialDuringTap) throw new Error('timeout waiting for Play to become enabled');
+  });
   const page = Object.assign(new EventEmitter(), {
     goto: vi.fn(async () => {
       if (options.denial) {
@@ -91,6 +96,25 @@ it('distinguishes expired sessions and sessions without the QA role', async () =
   expect(ungranted.context.newPage).not.toHaveBeenCalled();
 });
 
+it('checks live-session expiry without requiring that account to have the QA role', async () => {
+  const { context } = setup({ status: 401, role: 'none' });
+  expect(await checkReviewPlay(url, 'live.json', undefined, { requireSession: true })).toMatchObject({
+    verdict: 'fail',
+    failure: 'session_expired',
+  });
+  expect(context.newPage).not.toHaveBeenCalled();
+});
+
+it('accepts an already-authorized live session without claiming it is a QA account', async () => {
+  vi.useFakeTimers();
+  setup({ role: 'none' });
+  const pending = checkReviewPlay(url, 'live.json', undefined, { requireSession: true });
+  await vi.advanceTimersByTimeAsync(61_000);
+  const result = await pending;
+  expect(result).toMatchObject({ verdict: 'pass', sessionVerified: true });
+  expect(result.sessionRole).toBeUndefined();
+});
+
 it('checks an authorized QA session on the exact URL in iPhone WebKit for a full minute', async () => {
   vi.useFakeTimers();
   const { page, get, tap } = setup();
@@ -120,6 +144,24 @@ it('does not pass if the QA session expires during the observation', async () =>
   expect(await pending).toMatchObject({ verdict: 'fail', failure: 'session_expired' });
 });
 
+it('reports session expiry during startup instead of a missing frame', async () => {
+  vi.useFakeTimers();
+  const { get } = setup({ frame: false });
+  get.mockResolvedValueOnce({
+    status: () => 200,
+    ok: () => true,
+    json: async () => ({ user: { id: 'qa-user' }, platformRole: 'qa' }),
+  });
+  get.mockResolvedValueOnce({
+    status: () => 401,
+    ok: () => false,
+    json: async () => ({ user: { id: 'qa-user' }, platformRole: 'qa' }),
+  });
+  const pending = checkReviewPlay(url, 'qa.json', undefined, { requireQa: true });
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect(await pending).toMatchObject({ verdict: 'fail', failure: 'session_expired' });
+});
+
 it('reports a missing storage-state file without exposing its path', async () => {
   setup();
   const browser = await launchWebkit();
@@ -136,6 +178,43 @@ it('reports a coming-soon API denial instead of a missing Play button or boot fa
     failure: 'coming_soon',
   });
   expect(tap).not.toHaveBeenCalled();
+});
+
+it('reports a denial when a visible but disabled Play control times out on tap', async () => {
+  setup({ denial: 'coming_soon', playAvailable: true, denialDuringTap: true });
+  expect(await checkReviewPlay(url, undefined, 'session=redacted')).toMatchObject({
+    verdict: 'fail',
+    failure: 'coming_soon',
+  });
+});
+
+it('matches live-resolve and the resolved game ID to the selected live link', async () => {
+  const page = new EventEmitter();
+  const access = watchReviewAccess(page as unknown as Page, `${origin}/live/restorebound/42`, true);
+  const response = (path: string, status: number, body: unknown) => ({
+    url: () => `${origin}/api/v1/games/${path}`,
+    request: () => ({ method: () => 'GET' }),
+    status: () => status,
+    json: async () => body,
+  });
+  page.emit('response', response('live-resolve/restorebound/42', 200, { game: { id: 'g-actual' } }));
+  page.emit('response', response('other/live/42', 403, { error: 'forbidden' }));
+  page.emit('response', response('g-actual/live/42', 403, { error: 'coming_soon' }));
+  expect((await access.failure())?.failure).toBe('coming_soon');
+  access.dispose();
+});
+
+it('matches a denial from the exact live-resolve request', async () => {
+  const page = new EventEmitter();
+  const access = watchReviewAccess(page as unknown as Page, `${origin}/live/restorebound/42`, true);
+  page.emit('response', {
+    url: () => `${origin}/api/v1/games/live-resolve/restorebound/42`,
+    request: () => ({ method: () => 'GET' }),
+    status: () => 403,
+    json: async () => ({ error: 'forbidden' }),
+  });
+  expect((await access.failure())?.failure).toBe('access_denied');
+  access.dispose();
 });
 
 it('reports the coming-soon denial on a slug play link before any game frame loads', async () => {

@@ -47,3 +47,12 @@ it('requires the QA role when requested by the review relay', async () => {
   });
   expect(JSON.parse(out.mock.calls[0]![0])).toMatchObject({ failure: 'qa_role_required' });
 });
+
+it('requires a signed-in session for live review links', async () => {
+  const out = vi.fn();
+  checkReviewPlay.mockResolvedValue({ verdict: 'fail', failure: 'session_expired', reason: 'expired' });
+  const ctx = { json: true, out, fields: null, config: {} } as unknown as GmContext;
+  const live = 'https://app.example.test/live/game/42';
+  expect(await command.run(ctx, [live], { 'storage-state': 'live.json', 'require-session': true })).not.toBe(0);
+  expect(checkReviewPlay).toHaveBeenCalledWith(live, 'live.json', undefined, { requireSession: true });
+});

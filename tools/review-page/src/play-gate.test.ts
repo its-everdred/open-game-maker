@@ -11,6 +11,7 @@ const pass = {
   browser: 'webkit',
   verdict: 'pass',
   sessionRole: 'qa',
+  sessionVerified: true,
   durationMs: 60_000,
   viewport: { width: 390, height: 844, deviceScaleFactor: 3, hasTouch: true },
 };
@@ -65,8 +66,43 @@ it('retains a failed checker report without enabling Play', () => {
 
 it('requires a live generation before enabling a live review', () => {
   const liveUrl = 'https://app.example.test/live/game/42?scenario=one';
+  const liveConfig = { ...config, liveStorageState: '/private/live.json' };
   exec.mockReturnValue(JSON.stringify({ ...pass, url: liveUrl }));
-  expect(checkedPlay(liveUrl, config)).toBe(false);
-  exec.mockReturnValue(JSON.stringify({ ...pass, url: liveUrl, generation: '00000000-0000-0000-0000-000000000000' }));
-  expect(checkedPlay(liveUrl, config)).toBe(true);
+  expect(checkedPlay(liveUrl, liveConfig)).toBe(false);
+  exec.mockReturnValue(
+    JSON.stringify({
+      ...pass,
+      sessionRole: undefined,
+      url: liveUrl,
+      generation: '00000000-0000-0000-0000-000000000000',
+    }),
+  );
+  expect(checkedPlay(liveUrl, liveConfig)).toBe(true);
+  expect(exec).toHaveBeenLastCalledWith(
+    config.command,
+    ['qa', 'review-play', liveUrl, '--json', '--require-session', '--storage-state', liveConfig.liveStorageState],
+    expect.any(Object),
+  );
+});
+
+it('does not enable a live link without verified session evidence', () => {
+  const liveUrl = 'https://app.example.test/live/game/42?scenario=one';
+  const liveConfig = { ...config, liveStorageState: '/private/live.json' };
+  exec.mockReturnValue(
+    JSON.stringify({
+      ...pass,
+      sessionVerified: false,
+      url: liveUrl,
+      generation: '00000000-0000-0000-0000-000000000000',
+    }),
+  );
+  expect(checkedPlay(liveUrl, liveConfig)).toBe(false);
+});
+
+it('does not use the QA session as an unauthorized substitute for the live-review session', () => {
+  const liveUrl = 'https://app.example.test/live/game/42?scenario=one';
+  const record = vi.fn();
+  expect(checkedPlay(liveUrl, config, record)).toBe(false);
+  expect(record).toHaveBeenCalledWith(expect.objectContaining({ verdict: 'fail', failure: 'session_missing' }));
+  expect(exec).not.toHaveBeenCalled();
 });

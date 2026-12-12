@@ -8,17 +8,19 @@ export type ReviewPlayFailure =
   | 'coming_soon'
   | 'access_denied'
   | 'play_missing'
+  | 'play_unavailable'
   | 'frame_missing'
   | 'first_frame_missing';
 
 const messages: Record<ReviewPlayFailure, string> = {
-  session_missing: 'review QA session is missing',
+  session_missing: 'review session is missing',
   session_expired: 'review session is missing or expired',
   session_unavailable: 'could not verify the review session',
   qa_role_required: 'review session does not have the QA platform role',
   coming_soon: 'game access denied: coming_soon',
   access_denied: 'game access denied',
   play_missing: 'Play button was not found',
+  play_unavailable: 'Play button was not usable',
   frame_missing: 'game frame was not found',
   first_frame_missing: 'game did not report its first frame',
 };
@@ -30,7 +32,7 @@ export class ReviewPlayError extends Error {
 }
 
 /** Verify the account without persisting or reporting its identity or session. */
-export async function requireReviewQa(context: BrowserContext, url: string): Promise<string> {
+export async function requireReviewSession(context: BrowserContext, url: string, requireQa: boolean): Promise<string> {
   let response;
   try {
     response = await context.request.get(new URL('/api/v1/me', url).href, { timeout: 10_000, maxRedirects: 0 });
@@ -44,7 +46,8 @@ export async function requireReviewQa(context: BrowserContext, url: string): Pro
     throw new ReviewPlayError('session_unavailable');
   if (!('id' in body.user) || typeof body.user.id !== 'string' || !body.user.id)
     throw new ReviewPlayError('session_unavailable');
-  if (!('platformRole' in body) || body.platformRole !== 'qa') throw new ReviewPlayError('qa_role_required');
+  if (requireQa && (!('platformRole' in body) || body.platformRole !== 'qa'))
+    throw new ReviewPlayError('qa_role_required');
   return body.user.id;
 }
 
@@ -54,29 +57,51 @@ export function watchReviewAccess(page: Page, url: string, hasSession: boolean) 
   const parts = target.pathname.split('/').filter(Boolean);
   const ref = ['g', 'play', 'live'].includes(parts[0] ?? '') ? parts[1] : parts[1] === 'play' ? parts[0] : undefined;
   const pending: Promise<void>[] = [];
-  const failures = new Set<ReviewPlayFailure>();
+  const refs = new Set(ref ? [ref] : []);
+  const failures: { ref: string; failure: ReviewPlayFailure }[] = [];
   const onResponse = (response: Response) => {
     const request = new URL(response.url());
     if (request.origin !== target.origin || !ref || response.request().method() !== 'GET') return;
     const path = request.pathname.split('/').filter(Boolean);
     if (path[0] !== 'api' || path[1] !== 'v1' || path[2] !== 'games') return;
-    const resolve = path[3] === 'resolve' && path[4] === ref && path.length === 5;
+    const resolve =
+      (path[3] === 'resolve' && path[4] === ref && path.length === 5) ||
+      (parts[0] === 'live' &&
+        path[3] === 'live-resolve' &&
+        path[4] === ref &&
+        path[5] === parts[2] &&
+        path.length === 6);
     const game =
-      path[3] === ref &&
-      (path.length === 4 || ['live', 'published', 'builds', 'previews', 'branches'].includes(path[4] ?? ''));
+      !!path[3] &&
+      (path.length === 4 ||
+        (path[4] === 'live' && (parts[0] !== 'live' || path[5] === parts[2])) ||
+        ['published', 'builds', 'previews', 'branches'].includes(path[4] ?? ''));
+    if (resolve && response.status() === 200) {
+      pending.push(
+        response
+          .json()
+          .then((body: { game?: { id?: unknown } }) => {
+            if (typeof body.game?.id === 'string') refs.add(encodeURIComponent(body.game.id));
+          })
+          .catch(() => {}),
+      );
+    }
     if ((!resolve && !game) || (response.status() !== 401 && response.status() !== 403)) return;
+    const failureRef = resolve ? ref : path[3]!;
     pending.push(
       (async () => {
         if (response.status() === 401) {
-          failures.add(hasSession ? 'session_expired' : 'session_missing');
+          failures.push({ ref: failureRef, failure: hasSession ? 'session_expired' : 'session_missing' });
           return;
         }
         const body: unknown = await response.json().catch(() => null);
-        failures.add(
-          body && typeof body === 'object' && 'error' in body && body.error === 'coming_soon'
-            ? 'coming_soon'
-            : 'access_denied',
-        );
+        failures.push({
+          ref: failureRef,
+          failure:
+            body && typeof body === 'object' && 'error' in body && body.error === 'coming_soon'
+              ? 'coming_soon'
+              : 'access_denied',
+        });
       })(),
     );
   };
@@ -85,7 +110,7 @@ export function watchReviewAccess(page: Page, url: string, hasSession: boolean) 
     async failure(): Promise<ReviewPlayError | undefined> {
       await Promise.all(pending);
       const failure = (['coming_soon', 'session_expired', 'session_missing', 'access_denied'] as const).find((item) =>
-        failures.has(item),
+        failures.some((entry) => refs.has(entry.ref) && entry.failure === item),
       );
       return failure ? new ReviewPlayError(failure) : undefined;
     },
