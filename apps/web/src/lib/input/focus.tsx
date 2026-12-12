@@ -68,7 +68,8 @@ export function useInitialFocus(id: string): void {
 }
 
 function cycleZone(dir: 'prev' | 'next'): void {
-  const zones = [...document.querySelectorAll<HTMLElement>('[data-focus-zone]')].filter(
+  const scope = document.activeElement?.closest('[aria-modal="true"]') ?? document;
+  const zones = [...scope.querySelectorAll<HTMLElement>('[data-focus-zone]')].filter(
     (zone) => !zone.closest('[hidden], [inert]') && (!zone.dataset.domNavigation || domControls(zone).length > 0),
   );
   if (zones.length === 0) return;

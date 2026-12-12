@@ -77,7 +77,7 @@ test('runs the cross-origin editor transaction, undo, and mode flow', async ({ p
   expect(await gameState(page)).toMatchObject({ headRev: before.headRev, selection: before.selection });
 
   await selectSkeleton(page);
-  await page.getByLabel('Editor canvas').click({ force: true, position: { x: 180, y: 120 } });
+  await page.getByLabel('Editor canvas').click({ position: { x: 180, y: 120 } });
   await expect.poll(() => api.transactions.length).toBe(1);
   expect(api.transactions[0]?.baseRev).toBe(4);
   await expect.poll(() => gameState(page).then((state) => state?.saved)).toBe('saved');
@@ -123,12 +123,12 @@ test('replays one conflict and becomes read-only on lease loss', async ({ page }
 
   await selectSkeleton(page);
   const canvas = page.getByLabel('Editor canvas');
-  await canvas.click({ force: true, position: { x: 160, y: 100 } });
+  await canvas.click({ position: { x: 160, y: 100 } });
   await expect.poll(() => api.attempts.length).toBe(2);
   expect(api.attempts.map(({ baseRev }) => baseRev)).toEqual([4, 9]);
 
   api.script('lease-lost');
-  await canvas.click({ force: true, position: { x: 220, y: 140 } });
+  await canvas.click({ position: { x: 220, y: 140 } });
   await expect.poll(() => api.attempts.length).toBe(3);
   await expect.poll(() => gameState(page).then((state) => state?.readOnly)).toBe(true);
 });
@@ -139,13 +139,13 @@ test('keeps the tray on screen to place a second piece', async ({ page }, testIn
   const api = await installGameApi(page);
   await openReadyEditor(page, api);
   const canvas = page.getByLabel('Editor canvas');
-  await canvas.click({ force: true, position: { x: 180, y: 120 } });
+  await canvas.click({ position: { x: 180, y: 120 } });
   await expect.poll(() => api.transactions.length).toBe(1);
   const tray = (await page.locator('.editor-palette').boundingBox())!;
   expect(tray.y).toBeGreaterThanOrEqual(0);
   expect(tray.y + tray.height).toBeLessThanOrEqual(page.viewportSize()!.height);
   await page.getByRole('button', { name: 'Skeleton' }).click();
-  await canvas.click({ force: true, position: { x: 220, y: 160 } });
+  await canvas.click({ position: { x: 220, y: 160 } });
   await expect.poll(() => api.transactions.length).toBe(2);
 });
 
@@ -201,7 +201,7 @@ async function openReadyEditor(page: Page, api: GameApiFixture): Promise<void> {
 }
 
 async function selectSkeleton(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Skeleton' }).click({ force: true });
+  await page.getByRole('button', { name: 'Skeleton' }).click();
   await expect(toolRail(page).getByRole('button', { name: 'Place', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',

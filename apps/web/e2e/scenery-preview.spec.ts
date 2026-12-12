@@ -42,9 +42,9 @@ test('opens a no-build diorama and requests a locked item', async ({ page }, tes
   await page.goto('/g/game?mode=edit&test');
   await page.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Place', exact: true }).click();
   await expect(page.locator('.game-frame canvas')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Trees', exact: true }).locator('.scenery-thumbnail img')).toBeVisible({
-    timeout: 30_000,
-  });
+  const trees = page.getByRole('button', { name: 'Trees', exact: true });
+  await trees.click();
+  await expect(trees.locator('.scenery-thumbnail img')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'tree', exact: true }).locator('.scenery-thumbnail img')).toBeVisible({
     timeout: 30_000,
   });

@@ -100,14 +100,16 @@
   overflow-y: auto;
 }
 
+/* Keep the legacy tray beside the tool rail and clear of the chat orb's column. */
 .edit-workspace-editor {
   position: absolute;
   z-index: 3;
-  top: var(--edit-rail-top);
+  bottom: calc(var(--safe-b) + 12px);
   left: var(--edit-panel-left);
-  max-width: calc(100% - var(--edit-panel-left) - var(--safe-r) - 10px);
-  max-height: calc(100% - var(--edit-rail-top) - var(--safe-b));
+  width: min(480px, calc(100% - var(--edit-panel-left) - var(--safe-r) - 74px));
+  max-height: calc(100% - var(--edit-rail-top) - var(--safe-b) - 12px);
   overflow: auto;
+  pointer-events: none;
 }
 
 .edit-workspace .scene-strip-layer > .scene-strip {
@@ -216,17 +218,34 @@ body:has(.edit-workspace:not(.is-playing)) > .dev-panel-host .dev-panel-picks {
   overflow-y: auto;
 }
 
+/* The tray owns the positioning for its children, which need to contribute to its scroll area. */
 .edit-workspace-editor .editor-chrome {
+  position: static;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 8px;
-  max-width: min(70vw, 480px);
 }
 
-.edit-workspace-editor .editor-rail,
-.edit-workspace-editor .editor-palette,
-.edit-workspace-editor .editor-inspector-stack {
+.game-screen.is-editing .edit-workspace-editor :is(.editor-rail, .editor-palette, .editor-inspector-stack) {
+  position: static;
+  width: auto;
+  min-width: 0;
   max-width: 100%;
   max-height: 35vh;
   overflow: auto;
+}
+
+.game-screen.is-editing .edit-workspace-editor .editor-chrome > .editor-rail {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.game-screen.is-editing .edit-workspace-editor .editor-chrome > .editor-rail > button {
+  flex: none;
+  min-width: max-content;
+}
+
+.edit-workspace-editor :is(.editor-inspector, .editor-tools, .editor-hint) {
+  position: static;
 }

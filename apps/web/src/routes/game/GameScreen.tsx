@@ -316,6 +316,11 @@ export function GameScreen({
   roomIdRef.current = roomId;
   const [canvasOptions, setCanvasOptions] = useState<{ prefab?: string; snap: SnapPrefs }>();
   const [panelMapOpen, setPanelMapOpen] = useState(false);
+  const [scenesForGame, setScenesForGame] = useState<string>();
+  const reportSceneAvailability = useCallback(
+    (available: boolean) => setScenesForGame(available ? gameId : undefined),
+    [gameId],
+  );
   const [editorPanelTool, setEditorPanelTool] = useState<string>();
   const openScenes = (open: boolean) => {
     setPanelMapOpen(open);
@@ -1070,14 +1075,19 @@ export function GameScreen({
     (nextMode: 'play' | 'edit') => {
       if (room.snapshot?.role === 'peer') return;
       if (nextMode === 'edit' && !canEdit) return;
+      if (nextMode === 'play' && editorWritePending(sessionStore?.getState().saved)) return;
       if (room.snapshot?.role === 'host') {
         room.session?.send({ t: 'phase', to: nextMode === 'play' ? 'playing' : 'editing' });
       }
       setMode(nextMode);
     },
-    [canEdit, room.session, room.snapshot?.role, setMode],
+    [canEdit, room.session, room.snapshot?.role, sessionStore, setMode],
   );
   const leaveRoom = useCallback(async () => {
+    if (editorWritePending(sessionStore?.getState().saved)) {
+      pushToast('Wait for your changes to finish saving.');
+      return;
+    }
     try {
       await room.session?.leave();
     } catch {
@@ -1087,7 +1097,7 @@ export function GameScreen({
       frameRef.current?.dispose();
       void navigate('/all');
     }
-  }, [navigate, room.session]);
+  }, [navigate, room.session, sessionStore]);
   const ownsGame = Boolean(canCreate && session && game.data && game.data.ownerId === session.user?.id);
   const signedIn = session?.user?.id !== undefined;
   /** Keeps this moment of play as a named snapshot (#2330) and returns its link; rejects when it cannot. */
@@ -1258,6 +1268,7 @@ export function GameScreen({
         : [],
     [frameState.bridgeState, game.data?.title, keepMoment, roomId, signedIn],
   );
+  const savingEditorChanges = editorWritePending(sessionView?.saved);
   const playMenuControls = useMemo(
     () =>
       mode === 'play' || frameState.manifest?.capabilities.includes('scenery')
@@ -1269,7 +1280,7 @@ export function GameScreen({
                       id: 'play',
                       label: 'Play',
                       icon: 'play',
-                      disabled: room.snapshot?.role === 'peer',
+                      disabled: room.snapshot?.role === 'peer' || savingEditorChanges,
                       onSelect: (): void => {
                         if (editorPlaying) void requestMode('play');
                         else setEditorPlaying(true);
@@ -1328,7 +1339,7 @@ export function GameScreen({
                 id: 'play',
                 label: 'Play',
                 icon: 'play',
-                disabled: room.snapshot?.role === 'peer',
+                disabled: room.snapshot?.role === 'peer' || savingEditorChanges,
                 onSelect: (): void => {
                   if (editorPlaying) void requestMode('play');
                   else setEditorPlaying(true);
@@ -1376,11 +1387,11 @@ export function GameScreen({
       requestMode,
       readBugLog,
       room.snapshot?.role,
+      savingEditorChanges,
       preferenceAction,
       snapshotAction,
     ],
   );
-  const savingEditorChanges = sessionView?.saved === 'saving' || sessionView?.saved === 'retrying';
   const menuControls = useMemo(
     () => ({
       ...playMenuControls,
@@ -1390,10 +1401,7 @@ export function GameScreen({
               mode,
               modeDisabled: room.snapshot?.role === 'peer' || savingEditorChanges,
               title: game.data?.title,
-              onModeChange: (next: 'play' | 'edit') => {
-                const saved = sessionStore?.getState().saved;
-                if (saved !== 'saving' && saved !== 'retrying') void requestMode(next);
-              },
+              onModeChange: requestMode,
               onBack: () => void leaveRoom(),
             }
           : undefined,
@@ -1407,7 +1415,6 @@ export function GameScreen({
       requestMode,
       room.snapshot?.role,
       savingEditorChanges,
-      sessionStore,
     ],
   );
   useGameMenuControls(holdingList ? undefined : menuControls);
@@ -1502,19 +1509,21 @@ export function GameScreen({
     roomId !== undefined &&
     room.snapshot?.status !== 'connected' &&
     (room.snapshot?.matchPause !== undefined || awayHold.current);
-  const scenesAvailable = frameState.editorPanels?.map?.visible !== false;
+  const scenesVisible = frameState.editorPanels?.map?.visible !== false;
   const mapPanelAvailable =
     !!frameState.manifest?.editorPanels?.some((panel) => panel.id === 'map') &&
     !!(activePreview ? previewDesign.data?.doc : shippedDesign.data?.doc);
   const gameStage = (
     <div className="game-stage-area" data-edit-frame={mode === 'edit' ? '' : undefined}>
-      {mode === 'edit' && scenesAvailable && (
+      {mode === 'edit' && scenesVisible && (
         <SceneStrip
+          key={gameId}
           gameId={gameId}
           build={runningBuildId}
           scenarios={frameState.manifest?.scenarios}
           panelOpen={panelMapOpen}
           onOpenChange={openScenes}
+          onAvailabilityChange={reportSceneAvailability}
           hideToggle={mapPanelAvailable}
           compactToggle
         />
@@ -1921,7 +1930,6 @@ export function GameScreen({
         style={{ display: 'contents', visibility: isGameRoute ? 'visible' : 'hidden' }}
         inert={!isGameRoute}
       >
-        {mode === 'edit' ? (
         {mode === 'edit' && <EditorSaveStatus saved={savedLabel(editStartup ?? sessionView?.saved)} />}
         <GameEditWorkspace
           editing={mode === 'edit'}
@@ -1951,7 +1959,7 @@ export function GameScreen({
                       }
                     : undefined
                 }
-                onScenes={scenesAvailable ? () => openScenes(!panelMapOpen) : undefined}
+                onScenes={scenesVisible && scenesForGame === gameId ? () => openScenes(!panelMapOpen) : undefined}
                 onUndo={sessionStore ? () => void sessionStore.getState().undo() : undefined}
               />
             </FocusZone>
@@ -2022,6 +2030,10 @@ function describeRequestedEntity(entity: Entity | undefined, fallbackId?: string
     prefab: entity?.prefab,
     sceneryItemId: entity?.props.sceneryItemId,
   });
+}
+
+function editorWritePending(saved: EditorSessionState['saved'] | undefined): boolean {
+  return saved === 'saving' || saved === 'retrying';
 }
 
 function savedLabel(saved: EditorSessionState['saved'] | undefined): string {

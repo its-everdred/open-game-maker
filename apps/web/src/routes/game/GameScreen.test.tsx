@@ -755,6 +755,9 @@ describe('GameScreen', () => {
   it('shapes the edit preview like the window, with no orientation buttons', async () => {
     const { container } = renderGame('/g/game?mode=edit');
     await waitFor(() => expect(container.querySelector('.edit-workspace-chat aiur-composer')).not.toBeNull());
+    expect(
+      within(screen.getByRole('toolbar', { name: 'Tools' })).getByRole('button', { name: 'Scenes' }),
+    ).toBeDisabled();
     expect(container.querySelector('.game-stage-area')?.hasAttribute('data-edit-frame')).toBe(true);
     expect(screen.queryByRole('group', { name: 'Game orientation' })).toBeNull();
     expect(screen.queryByRole('button', { name: /(Wide|Vertical) game/ })).toBeNull();
@@ -1815,6 +1818,12 @@ describe('GameScreen', () => {
     );
     expect(play).toBeDisabled();
     fireEvent.click(play);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to games' }));
+    const menuButton = screen.getByRole('button', { name: 'Menu' });
+    fireEvent.click(menuButton);
+    const menu = within(screen.getByRole('group', { name: 'Menu' }));
+    expect(menu.getByRole('button', { name: 'Play' })).toBeDisabled();
+    fireEvent.click(menuButton);
     expect(screen.getByTestId('location-search')).toHaveTextContent('mode=edit');
     expect(editorApi.releaseLease).not.toHaveBeenCalled();
     await act(async () => finishSave({ ok: true, rev: 5 }));

@@ -3,7 +3,7 @@ import { expect, test, type Frame, type Page } from '@playwright/test';
 import { emptyScene } from '@ogm/design-log';
 
 import { installAuthRoutes } from './fixtures/auth-routes';
-import { installGameApi } from './support/mock-game-api';
+import { buildId, installGameApi } from './support/mock-game-api';
 import { bridgeOrigin } from './support/visibility';
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -88,14 +88,24 @@ test('the lighting panel hides while the map maker covers the game', async ({ pa
   await page.setViewportSize({ width: 390, height: 844 });
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
-  const game = await openEditor(page, '&scene=goblin-cave', () =>
-    page.route('**/api/v1/games/game/editor/scenes/goblin-cave', async (route) => {
+  const game = await openEditor(page, '&scene=goblin-cave', async () => {
+    await page.route(`${bridgeOrigin}/d/**/manifest.json`, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), editorPanels: [{ id: 'arena', controls: [] }] },
+      });
+    });
+    await page.route(`**/api/v1/games/game/builds/${buildId}/design`, (route) =>
+      route.fulfill({ json: { rev: 4, buildId, doc: { schemaVersion: 1, globals: {}, entities: {} } } }),
+    );
+    await page.route('**/api/v1/games/game/editor/scenes/goblin-cave', async (route) => {
       await held;
       await route.fulfill({
         json: { rev: 1, doc: emptyScene('game', 'goblin-cave', 'smallscaleint'), author: 'agent', sprites: {} },
       });
-    }),
-  );
+    });
+  });
   await game.evaluate((doc) => fixture().send('hd2d.scene', { doc, biome: 'forest', weather: 'clear' }), forest);
   await expect(page.getByRole('button', { name: 'Lighting' })).toBeVisible();
 
