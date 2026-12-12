@@ -33,12 +33,16 @@ export function portableScaffold(gameId: string): TemplateFile[] {
   const sourceFiles = ['public', 'qa', 'scripts', 'src', 'tests'].flatMap((dir) =>
     listFiles(join(TEMPLATES, folder, dir)).map((path) => `${dir}/${path}`),
   );
+  const identity: Record<string, Record<string, string>> = {
+    'gm.manifest.json': { id: gameId },
+    'package.json': { name: `@game/${gameId.toLowerCase()}` },
+  };
   return [...rootFiles, ...sourceFiles].map((path) => {
     const content = readTemplate(join(folder, path));
-    if (path !== 'gm.manifest.json') return { path, content };
-    const manifest = JSON.parse(content) as { id: string };
-    manifest.id = gameId;
-    return { path, content: `${JSON.stringify(manifest, null, 2)}\n` };
+    const fields = identity[path];
+    if (!fields) return { path, content };
+    const updated = { ...(JSON.parse(content) as Record<string, unknown>), ...fields };
+    return { path, content: `${JSON.stringify(updated, null, 2)}\n` };
   });
 }
 

@@ -37,8 +37,11 @@ describe('renderRepoTemplate', () => {
     for (const profile of ['web', 'mini', 'deck']) expect(files.has(`qa/journeys/profile-${profile}.json`)).toBe(true);
     expect([...files.values()].some((content) => content.includes('@gm/pack-'))).toBe(false);
     expect(JSON.parse(files.get('package.json')!)).toMatchObject({
+      name: '@game/g_01j',
       scripts: { 'test:profiles': expect.any(String), 'test:mini-export': expect.any(String) },
     });
+    const second = renderRepoTemplate('game-portable-2d@1', { ...ctx, gameId: 'g_01K' }, emptyRoot());
+    expect(JSON.parse(second.files.find(({ path }) => path === 'package.json')!.content).name).toBe('@game/g_01k');
   });
 
   it('renders a small game without copied skills, even when installed dependencies exist', () => {
