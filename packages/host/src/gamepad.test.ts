@@ -228,6 +228,52 @@ describe('GamepadPoller', () => {
     expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { navigate: { x: 0, y: -1 } } }));
   });
 
+  it('accepts a fresh horizontal axis while the unused vertical axis stays deflected', () => {
+    let current = pad(0, [1], [0.8, 0.8, 0, 0]);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
+    poller.setMapping({ horizontal: 'leftStick', jump: 'a' }, { horizontal: 'axis', jump: 'button' });
+    poller.onFrame(frames);
+    poller.poll();
+    poller.setMode('edit');
+    current = pad(0, [0], [0, 0.8, 0, 0]);
+    poller.poll(20);
+    poller.setMode('play');
+    current = pad(0, [1], [0.8, 0.8, 0, 0]);
+    poller.poll(30);
+
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { horizontal: 0.8, jump: true } }));
+  });
+
+  it('keeps a trigger blocked when its action changes from a button to an axis', () => {
+    const withTrigger = (jump: number, pressed: boolean, value: number): Gamepad => {
+      const gamepad = pad(0, [jump]);
+      const buttons = [...gamepad.buttons];
+      buttons[6] = { pressed, touched: true, value };
+      return { ...gamepad, buttons };
+    };
+    let current = withTrigger(1, true, 1);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
+    poller.setMapping({ shoot: 'lt', jump: 'a' }, { shoot: 'button', jump: 'button' });
+    poller.onFrame(frames);
+    poller.poll();
+    poller.setMode('edit');
+    current = withTrigger(0, true, 1);
+    poller.poll(20);
+    poller.setMode('play');
+    poller.setMapping({ throttle: 'lt', jump: 'a' }, { throttle: 'axis', jump: 'button' });
+    current = withTrigger(1, false, 0.4);
+    poller.poll(30);
+
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { throttle: 0, jump: true } }));
+    current = withTrigger(1, false, 0);
+    poller.poll(40);
+    current = withTrigger(1, false, 0.4);
+    poller.poll(50);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { throttle: 0.4, jump: true } }));
+  });
+
   it('waits for controls first pressed in edit mode to be released before play', () => {
     let current = pad(0, [1]);
     const frames = vi.fn();
