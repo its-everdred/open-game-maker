@@ -135,7 +135,7 @@ describe('Activity', () => {
       </MemoryRouter>,
     );
     const list = screen.getByRole('button', { name: 'List' });
-    const game = screen.getByRole('combobox', { name: 'Game', exact: true });
+    const game = screen.getByRole('combobox', { name: /^Game$/ });
     expect(game).toHaveValue('own');
     act(() => {
       fireEvent.click(list);
