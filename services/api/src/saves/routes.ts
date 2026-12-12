@@ -17,7 +17,7 @@ import {
   SaveNotFound,
   StaleRevision,
   getSaveRevision,
-  listCompatibleRevisions,
+  listSaveRevisionSummaries,
   listSaveSlots,
   putSaveRevision,
   type SaveSlotId,
@@ -125,12 +125,21 @@ const saves = new Hono<ApiBindings>();
 saves.get('/', (c) => {
   const { principal, gameId } = playableGame(c);
   const query = parseQuery(c, listQuery);
-  const slots = listSaveSlots(c.get('deps').sqlite, principal.userId, gameId).map(({ headSchema, ...slot }) => {
+  const { sqlite } = c.get('deps');
+  const slots = listSaveSlots(sqlite, principal.userId, gameId).map(({ headSchema, ...slot }) => {
     const schema = query.schema ?? headSchema;
+    const revisions = listSaveRevisionSummaries(sqlite, principal.userId, gameId, slot.slotId);
     return {
       ...slot,
       status: deriveSaveStatus(headSchema, schema, query.migratesFrom),
-      olderCompatible: listCompatibleRevisions(c.get('deps').sqlite, principal.userId, gameId, slot.slotId, schema),
+      // The SDK consumes the revision numbers from this existing field.
+      olderCompatible: revisions.filter((revision) => revision.saveSchemaVersion <= schema).map((row) => row.revision),
+      earlierRevisions: revisions.flatMap(({ saveSchemaVersion, ...revision }) => {
+        const status = deriveSaveStatus(saveSchemaVersion, schema, query.migratesFrom);
+        return revision.revision < slot.headRevision && (status === 'ok' || status === 'needs_migration')
+          ? [{ ...revision, status }]
+          : [];
+      }),
     };
   });
   return c.json({ slots });

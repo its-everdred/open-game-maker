@@ -46,6 +46,24 @@ it('keeps focus inside when controls appear after an initially empty dialog', ()
   expect(screen.getByRole('button', { name: 'First' })).toHaveFocus();
 }, 30_000);
 
+it('prevents a blank inline scrim press from moving focus outside the dialog', () => {
+  const close = vi.fn();
+  render(
+    <GlassDialog title="Saves" inline onClose={close}>
+      <button>Back</button>
+    </GlassDialog>,
+  );
+  const dialog = screen.getByRole('dialog', { name: 'Saves' });
+  const back = screen.getByRole('button', { name: 'Back' });
+  const press = () => new Event('pointerdown', { bubbles: true, cancelable: true });
+
+  expect(fireEvent(dialog.parentElement!, press())).toBe(false);
+  expect(fireEvent(back, press())).toBe(true);
+  expect(back).toHaveFocus();
+  fireEvent.keyDown(back, { key: 'Escape' });
+  expect(close).toHaveBeenCalledOnce();
+});
+
 it('adds a layout class and can be an alert dialog', () => {
   render(
     <GlassDialog

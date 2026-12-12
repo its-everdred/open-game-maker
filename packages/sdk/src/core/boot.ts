@@ -1,7 +1,7 @@
 import { SDK_PROTOCOL, hostToGameSchema, type Envelope, type HostToGame } from '@ogm/contracts/bridge';
 import type { GameInstance, GameManifest, GameModule, PlayerSettings, SaveData, Viewport } from '@ogm/contracts/game';
 import type { ActionFrame } from '@ogm/contracts/input';
-import { openGameBridge } from '@ogm/iframe-bridge';
+import { BridgeError, openGameBridge } from '@ogm/iframe-bridge';
 
 import { EventRing } from './events.js';
 import { installFaultRelay } from './faults.js';
@@ -626,14 +626,25 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           send('report.captured', { screenshot: reportScreenshot?.() }, envelope.id);
           return;
         case 'save.capture': {
-          /* A named snapshot (#2330): this moment, whether or not the game keeps player saves or runs a scenario. */
+          /* Capture this moment for a save slot or named snapshot. */
           if (active.instance.canSaveNow?.() === false) {
             send('error', { code: 'save_unavailable', message: 'the game cannot save at this moment' }, envelope.id);
             return;
           }
-          const save = structuredClone(active.instance.serialize());
-          const thumbnail = save.thumbnail ?? reportScreenshot?.();
-          send('save.captured', { save: thumbnail ? { ...save, thumbnail } : save }, envelope.id);
+          const { thumbnail: suppliedThumbnail, ...save } = structuredClone(active.instance.serialize());
+          const thumbnail = suppliedThumbnail ?? reportScreenshot?.();
+          let captured = thumbnail ? { ...save, thumbnail } : save;
+          try {
+            send('save.captured', { save: captured }, envelope.id);
+          } catch (error) {
+            // The bridge rejects an oversized envelope before sending it. Retry without the optional image.
+            if (!thumbnail || !(error instanceof BridgeError) || error.code !== 'too_large') throw error;
+            captured = save;
+            send('save.captured', { save: captured }, envelope.id);
+          }
+          if (active.mode === 'play' && module.manifest.saves && module.manifest.manualSaveSlots) {
+            saveMachineState.current?.rememberSafe(captured);
+          }
           return;
         }
         case 'save.restore': {

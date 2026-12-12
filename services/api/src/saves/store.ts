@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 
 import { SaveSlotSchema } from '@ogm/contracts';
-import type { SaveRevision, SaveSlot } from '@ogm/contracts';
+import type { SaveRevision, SaveRevisionSummary, SaveSlot } from '@ogm/contracts';
 import type { Sqlite } from '@ogm/db';
 
 import { assertPlayLease } from './lease.js';
@@ -55,6 +55,7 @@ export type StoredSaveSlot = {
   headRevision: number;
   headSchema: number;
   savedAt: string;
+  buildId: string;
   thumbnail?: string;
 };
 
@@ -230,11 +231,12 @@ export function listSaveSlots(sqlite: Sqlite, userId: string, gameId: string): S
         head_revision: number;
         head_schema: number;
         saved_at: string;
+        build_id: string;
         payload: Buffer;
       }
     >(
       `SELECT s.user_id, s.game_id, s.slot_id, s.kind, s.label, s.head_revision,
-              r.save_schema_version AS head_schema, r.created_at AS saved_at, r.payload
+              r.save_schema_version AS head_schema, r.created_at AS saved_at, r.build_id, r.payload
        FROM save_slots s
        JOIN save_revisions r ON r.user_id = s.user_id AND r.game_id = s.game_id
          AND r.slot_id = s.slot_id AND r.revision = s.head_revision
@@ -251,25 +253,29 @@ export function listSaveSlots(sqlite: Sqlite, userId: string, gameId: string): S
       headRevision: row.head_revision,
       headSchema: row.head_schema,
       savedAt: row.saved_at,
+      buildId: row.build_id,
       thumbnail: saveThumbnail(row.payload),
     }));
 }
 
-export function listCompatibleRevisions(
+type StoredSaveRevisionSummary = Pick<SaveRevisionSummary, 'revision' | 'buildId' | 'savedAt'> & {
+  saveSchemaVersion: number;
+};
+
+export function listSaveRevisionSummaries(
   sqlite: Sqlite,
   userId: string,
   gameId: string,
   slotId: SaveSlotId,
-  schema: number,
-): number[] {
+): StoredSaveRevisionSummary[] {
   return sqlite
-    .prepare<[string, string, SaveSlotId, number], { revision: number }>(
-      `SELECT revision FROM save_revisions
-       WHERE user_id = ? AND game_id = ? AND slot_id = ? AND save_schema_version <= ?
+    .prepare<[string, string, SaveSlotId], StoredSaveRevisionSummary>(
+      `SELECT revision, build_id AS buildId, created_at AS savedAt, save_schema_version AS saveSchemaVersion
+       FROM save_revisions
+       WHERE user_id = ? AND game_id = ? AND slot_id = ?
        ORDER BY revision DESC`,
     )
-    .all(userId, gameId, slotId, schema)
-    .map(({ revision }) => revision);
+    .all(userId, gameId, slotId);
 }
 
 export function countSavesAboveSchema(sqlite: Sqlite, gameId: string, schema: number): number {

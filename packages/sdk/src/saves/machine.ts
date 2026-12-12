@@ -11,6 +11,7 @@ export interface SaveMachine<S> {
   checkpoint(): void;
   hidden(): void;
   interval(): void;
+  rememberSafe(save: SaveData<S>): void;
   restored(save: SaveData<S>): void;
   migrated(save: SaveData<S>): void;
   savedCloud(): void;
@@ -35,6 +36,9 @@ export function createSaveMachine<S>(options: {
   let disposed = false;
   let lastSafe = structuredClone(options.instance.serialize());
 
+  const rememberSafe = (save: SaveData<S>) => {
+    lastSafe = structuredClone(save);
+  };
   const transition = (state: SaveState) => {
     currentState = state;
     options.onState?.(state);
@@ -54,10 +58,10 @@ export function createSaveMachine<S>(options: {
           // Leave room for the bridge envelope and do not make a previously valid large save too big.
           if (new TextEncoder().encode(JSON.stringify(pictured)).byteLength < 200_000) save = pictured;
         }
-        lastSafe = structuredClone(save);
+        rememberSafe(save);
       }
     } else {
-      lastSafe = structuredClone(save);
+      rememberSafe(save);
     }
     transition('pending_local');
     options.send('save.write', { ...structuredClone(save), reason });
@@ -87,8 +91,9 @@ export function createSaveMachine<S>(options: {
     checkpoint: () => write('checkpoint'),
     hidden: () => write('hidden'),
     interval: () => write('interval'),
+    rememberSafe,
     restored: (save) => {
-      lastSafe = structuredClone(save);
+      rememberSafe(save);
       dirty = false;
     },
     migrated: (save) => write('migration', save),

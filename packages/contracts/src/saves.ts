@@ -2,6 +2,16 @@ import { z } from 'zod';
 
 import { IsoTimeSchema, RevisionSchema, Sha256Schema, StableIdSchema } from './design-log.js';
 
+const saveStatusSchema = z.enum(['ok', 'needs_migration', 'unsupported_old', 'incompatible_after_rollback']);
+
+const saveRevisionSummarySchema = z.looseObject({
+  revision: RevisionSchema,
+  buildId: StableIdSchema,
+  savedAt: IsoTimeSchema,
+  status: saveStatusSchema,
+});
+export type SaveRevisionSummary = z.infer<typeof saveRevisionSummarySchema>;
+
 export const SaveSlotSchema = z.looseObject({
   userId: StableIdSchema,
   gameId: StableIdSchema,
@@ -10,12 +20,14 @@ export const SaveSlotSchema = z.looseObject({
   label: z.string().optional(),
   headRevision: RevisionSchema,
   savedAt: IsoTimeSchema.optional(),
+  buildId: StableIdSchema.optional(),
+  earlierRevisions: z.array(saveRevisionSummarySchema).optional(),
   thumbnail: z
     .string()
     .max(32768)
     .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/u)
     .optional(),
-  status: z.enum(['ok', 'needs_migration', 'unsupported_old', 'incompatible_after_rollback']),
+  status: saveStatusSchema,
 });
 export type SaveSlot = z.infer<typeof SaveSlotSchema>;
 
