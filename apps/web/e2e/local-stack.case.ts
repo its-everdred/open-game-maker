@@ -10,6 +10,7 @@ import { build as bundle } from 'esbuild';
 
 import { startLocalApi } from '../../../services/api/test/system/local-api';
 import { localProvisioner } from '../../../services/api/test/system/local-provisioner';
+import { registerScoreFixture, scoreFixtureBuild } from '../../../services/api/test/system/score-game';
 import { startLocalGamesHost } from '../../../services/games-host/test/system/local-host';
 import { installAuthRoutes } from './fixtures/auth-routes';
 import { createLocalInstance } from './support/local-instance';
@@ -17,21 +18,14 @@ import { createLocalInstance } from './support/local-instance';
 const webOrigin = 'http://127.0.0.1:43179';
 
 test('published scores survive a reload and an offline submit syncs on reconnect', async ({ browser }) => {
-  const { schema } = await import('@ogm/db');
   const root = mkdtempSync(join(tmpdir(), 'ogm-scores-system-'));
   let api: Awaited<ReturnType<typeof startLocalApi>> | undefined;
   let host: Awaited<ReturnType<typeof startLocalGamesHost>> | undefined;
   let web: ChildProcess | undefined;
   try {
     api = await startLocalApi(root);
-    const { db, sqlite, config } = api.deps;
-    config.artifactReleaseGate = true;
-    const gameId = 'g_scores_system';
-    const branchId = 'b_scores_system';
-    const buildId = 'build_scores_system';
-    const releaseId = 'rel_scores_system';
-    const snapshotId = 'snap_scores_system';
-    const createdAt = new Date().toISOString();
+    const { config } = api.deps;
+    const { gameId, buildId } = scoreFixtureBuild;
     const doc = { schemaVersion: 1, globals: {}, entities: {} };
     const artifactPath = join(config.gamesRoot, gameId, buildId);
     const fixture = new URL('./fixtures/score-game/', import.meta.url);
@@ -47,65 +41,7 @@ test('published scores survive a reload and an offline submit syncs on reconnect
       define: { __GM_BUILD__: JSON.stringify('published') },
       outfile: join(artifactPath, 'game.js'),
     });
-    db.insert(schema.games)
-      .values({
-        id: gameId,
-        title: 'Score Fixture',
-        ownerId: api.userId,
-        slug: 'score-fixture',
-        visibility: 'listed',
-        repoVisibility: 'private',
-        releaseState: 'released',
-        createdAt,
-      })
-      .run();
-    const { ensureMainBranch } = await import('../../../services/api/src/design/store');
-    ensureMainBranch(sqlite, gameId, { id: branchId });
-    db.insert(schema.builds)
-      .values({
-        id: buildId,
-        gameId,
-        branchId,
-        gitSha: 'a'.repeat(40),
-        sdkVersion: '1.0.0',
-        saveSchemaVersion: 0,
-        achievementCatalogHash: 'b'.repeat(64),
-        status: 'tested',
-        artifact: 'present',
-        artifactPath,
-        createdAt,
-      })
-      .run();
-    sqlite.prepare('UPDATE branches SET latest_build_id = ? WHERE id = ?').run(buildId, branchId);
-    db.insert(schema.overrideSnapshots)
-      .values({
-        id: snapshotId,
-        gameId,
-        branchId,
-        buildId,
-        headRev: 0,
-        sha256: 'a'.repeat(64),
-        entriesJson: '[]',
-        entityOpsJson: '[]',
-        createdAt,
-      })
-      .run();
-    db.insert(schema.releases)
-      .values({
-        id: releaseId,
-        gameId,
-        seq: 1,
-        version: '1.0.0',
-        buildId,
-        snapshotId,
-        gitTag: 'fixture/v1.0.0',
-        kind: 'publish',
-        changelogJson: '{}',
-        publishedBy: api.userId,
-        publishedAt: createdAt,
-      })
-      .run();
-    sqlite.prepare('UPDATE games SET published_release_id = ? WHERE id = ?').run(releaseId, gameId);
+    const storedScores = registerScoreFixture(api.deps, api.userId, artifactPath);
 
     host = await startLocalGamesHost(config.gamesRoot, webOrigin);
     web = await startWeb(api.origin);
@@ -155,18 +91,9 @@ test('published scores survive a reload and an offline submit syncs on reconnect
       await input.fill('500');
       await submit.click();
       await expect(status).toHaveText('pending');
-      expect(db.select().from(schema.gameScores).all()).toHaveLength(1);
+      expect(storedScores()).toEqual([300]);
       await context.setOffline(false);
-      await expect
-        .poll(() =>
-          db
-            .select()
-            .from(schema.gameScores)
-            .all()
-            .map(({ value }) => value)
-            .sort(),
-        )
-        .toEqual([300, 500]);
+      await expect.poll(storedScores).toEqual([300, 500]);
       await page.reload({ waitUntil: 'domcontentloaded' });
       await expect(best).toHaveText('500', { timeout: 30_000 });
 
@@ -175,7 +102,7 @@ test('published scores survive a reload and an offline submit syncs on reconnect
       await input.fill('800');
       await submit.click();
       await expect(status).toHaveText('test');
-      expect(db.select().from(schema.gameScores).all()).toHaveLength(2);
+      expect(storedScores()).toEqual([300, 500]);
     } finally {
       await context.close();
     }
