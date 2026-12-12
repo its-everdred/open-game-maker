@@ -729,7 +729,7 @@ export const COLLECTIONS: Collection[] = [
               <GlassComposerCost cost="2–4%" />
               <GlassComposerCost cost="12%" over />
             </Row>
-            <GlassComposerCost variant="warning" cost="12%" left="8%" />
+            <GlassComposerCost variant="warning" quote={{ cost: '12%', left: '8%' }} />
           </div>
         ),
       },

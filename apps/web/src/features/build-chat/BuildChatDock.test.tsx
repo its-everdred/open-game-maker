@@ -54,6 +54,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -171,7 +172,7 @@ describe('BuildChatDock', () => {
     );
   });
 
-  it('shows the Minerals estimate beside Send before starting an edit', async () => {
+  it('shows the Minerals estimate beside Send without sending the draft text', async () => {
     estimateApi.mockResolvedValue(editEstimate([2, 4], 60, false));
     const composer = openEditDraft();
     enterDraft(composer, draftText);
@@ -179,7 +180,7 @@ describe('BuildChatDock', () => {
     await waitFor(() =>
       expect(estimateApi).toHaveBeenCalledWith(
         '/budget/estimate',
-        expect.objectContaining({ method: 'POST', json: { gameId: 'g_1', summary: draftText, complexity: 2 } }),
+        expect.objectContaining({ method: 'POST', json: { gameId: 'g_1', summary: 'Game edit', complexity: 2 } }),
       ),
     );
     const chip = await waitFor(() => {
@@ -189,7 +190,7 @@ describe('BuildChatDock', () => {
     });
     const send = composer.shadowRoot!.querySelector('[part="send"]');
     expect(send?.previousElementSibling).toContainElement(chip);
-    expect(composer.shadowRoot!.querySelector('[role="status"]')).toBeNull();
+    expect(composer.shadowRoot!.querySelector('[role="status"]')).toBeEmptyDOMElement();
     expect(api).not.toHaveBeenCalledWith('/jobs', expect.anything());
   });
 
@@ -197,13 +198,15 @@ describe('BuildChatDock', () => {
     estimateApi.mockResolvedValue(editEstimate([8, 12], 8, true));
     api.mockResolvedValue({ jobId: 'j_new', state: 'admitted' });
     const composer = openEditDraft();
+    const status = composer.shadowRoot!.querySelector('[role="status"]');
+    expect(status).toBeEmptyDOMElement();
     enterDraft(composer, draftText);
 
     await waitFor(() => {
       const chip = mineralsChip(composer, '12%');
       expect(chip).toHaveTextContent('12%');
       expect(chip).toHaveClass('over');
-      expect(composer.shadowRoot!.querySelector('[role="status"]')).toHaveTextContent('Needs about 12%, 8% left');
+      expect(status).toHaveTextContent('Needs about 12%, 8% left');
     });
     expect(api).not.toHaveBeenCalledWith('/jobs', expect.anything());
     await clickSend(composer);
@@ -217,7 +220,8 @@ describe('BuildChatDock', () => {
     enterDraft(composer, draftText);
 
     await waitFor(() => expect(estimateApi).toHaveBeenCalledWith('/budget/estimate', expect.anything()));
-    expect(composer.shadowRoot!.querySelector('[role="img"], [role="status"]')).toBeNull();
+    expect(composer.shadowRoot!.querySelector('[role="img"]')).toBeNull();
+    expect(composer.shadowRoot!.querySelector('[role="status"]')).toBeEmptyDOMElement();
     await clickSend(composer);
     expectEditAdmission(draftText);
   });
@@ -250,12 +254,12 @@ describe('BuildChatDock', () => {
     await act(async () => resolveFirst(editEstimate([8, 12], 8, true)));
 
     expect(mineralsChip(composer, '2–4%')).toBeInTheDocument();
-    expect(composer.shadowRoot!.querySelector('[role="status"]')).toBeNull();
+    expect(composer.shadowRoot!.querySelector('[role="status"]')).toBeEmptyDOMElement();
   });
 
   it('refreshes an older estimate when the creator returns to the draft', async () => {
-    const started = Date.now();
-    const now = vi.spyOn(Date, 'now').mockReturnValue(started);
+    const started = performance.now();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(started);
     estimateApi
       .mockResolvedValueOnce(editEstimate([2, 4], 60, false))
       .mockResolvedValueOnce(editEstimate([2, 5], 4, true));
@@ -273,6 +277,45 @@ describe('BuildChatDock', () => {
       expect(composer.shadowRoot!.querySelector('[role="status"]')).toHaveTextContent('Needs about 5%, 4% left'),
     );
     expect(mineralsChip(composer, '5%')).toBeInTheDocument();
+  });
+
+  it('refreshes the balance for an idle draft and stops refreshing when the draft is cleared', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    estimateApi
+      .mockResolvedValueOnce(editEstimate([8, 12], 8, true))
+      .mockResolvedValueOnce(editEstimate([8, 12], 100, false));
+    const composer = openEditDraft();
+    const status = composer.shadowRoot!.querySelector('[role="status"]');
+    await act(async () => enterDraft(composer, draftText));
+    expect(mineralsChip(composer, '12%')).toBeInTheDocument();
+
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(estimateApi).toHaveBeenCalledTimes(2);
+    expect(mineralsChip(composer, '8–12%')).toBeInTheDocument();
+    expect(status).toBeEmptyDOMElement();
+
+    enterDraft(composer, '');
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(estimateApi).toHaveBeenCalledTimes(2);
+  });
+
+  it('refreshes the estimate when the creator returns to a hidden tab', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const hidden = vi.spyOn(document, 'hidden', 'get');
+    estimateApi.mockResolvedValue(editEstimate([2, 4], 60, false));
+    const composer = openEditDraft();
+    await act(async () => enterDraft(composer, draftText));
+    expect(mineralsChip(composer, '2–4%')).toBeInTheDocument();
+
+    hidden.mockReturnValue(true);
+    fireEvent(document, new Event('visibilitychange'));
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(estimateApi).toHaveBeenCalledOnce();
+
+    hidden.mockReturnValue(false);
+    await act(async () => fireEvent(document, new Event('visibilitychange')));
+    expect(estimateApi).toHaveBeenCalledTimes(2);
+    expect(mineralsChip(composer, '2–4%')).toBeInTheDocument();
   });
 
   it('keeps the opening message when the admitted job appears before its stream', async () => {
@@ -297,6 +340,7 @@ describe('BuildChatDock', () => {
 
     await waitFor(() => expect(api).toHaveBeenCalledWith(`/jobs/${running.id}/chat`, expect.anything()));
     expect(api).not.toHaveBeenCalledWith('/jobs', expect.anything());
+    expect(estimateApi).not.toHaveBeenCalled();
   });
 
   it('starts an edit job from the chat of a finished build', async () => {

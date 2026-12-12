@@ -1,14 +1,20 @@
 import './glass-composer-cost.css';
 
-type Props = { cost: string } & ({ variant?: 'chip'; over?: boolean } | { variant: 'warning'; left: string });
+type Props =
+  { variant?: 'chip'; cost: string; over?: boolean } | { variant: 'warning'; quote?: { cost: string; left: string } };
 
 export function GlassComposerCost(props: Props) {
   const icon = <img src="/resources/minerals.svg" alt="" />;
   if (props.variant === 'warning') {
+    const { quote } = props;
     return (
-      <div className="glass-composer-cost-warning" role="status">
-        {icon}
-        Needs about {props.cost}, {props.left} left
+      <div className={quote ? 'glass-composer-cost-warning' : undefined} role="status">
+        {quote && (
+          <>
+            {icon}
+            Needs about {quote.cost}, {quote.left} left
+          </>
+        )}
       </div>
     );
   }

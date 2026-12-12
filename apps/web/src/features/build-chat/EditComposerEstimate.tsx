@@ -56,39 +56,51 @@ export function EditComposerEstimate({
     send.before(chip);
     setMounts({ chip, warning });
 
-    let draftRequest: { controller: AbortController; at: number } | undefined;
+    let draftRequest: { controller?: AbortController; at: number } | undefined;
+    let refreshTimer: number | undefined;
+    let inputWidth: number | undefined;
 
     const syncDraft = () => {
-      const text =
-        composer.hasAttribute('data-recording') || composer.hasAttribute('data-voice-live')
-          ? ''
-          : composer.value.trim();
-      if (!text) {
+      const hasVisibleDraft =
+        composer.value.trim() !== '' &&
+        !composer.hasAttribute('data-recording') &&
+        !composer.hasAttribute('data-voice-live') &&
+        !document.hidden &&
+        composer.checkVisibility?.() !== false;
+      if (!hasVisibleDraft) {
         if (!draftRequest) return;
-        draftRequest.controller.abort();
+        window.clearTimeout(refreshTimer);
+        draftRequest.controller?.abort();
         draftRequest = undefined;
         setQuote(undefined);
         return;
       }
-      // Draft text does not affect the edit's fixed size. Refresh as the creator returns to an old draft.
-      const at = Date.now();
+      const at = performance.now();
       if (draftRequest && at - draftRequest.at < ESTIMATE_MAX_AGE_MS) return;
-      draftRequest?.controller.abort();
-      const request = new AbortController();
-      draftRequest = { controller: request, at };
-      setQuote(undefined);
+      if (draftRequest?.controller) {
+        draftRequest.controller.abort();
+        setQuote(undefined);
+      }
+      const controller = new AbortController();
+      draftRequest = { controller, at };
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(syncDraft, ESTIMATE_MAX_AGE_MS);
+      // Use the edit's fixed complexity without sending the unsent instruction.
       void api<unknown>('/budget/estimate', {
         method: 'POST',
-        json: { gameId, summary: text.slice(0, 2000), complexity: EDIT_JOB_COMPLEXITY },
-        signal: request.signal,
+        json: { gameId, summary: 'Game edit', complexity: EDIT_JOB_COMPLEXITY },
+        signal: controller.signal,
       })
         .then((response) => {
-          if (request.signal.aborted) return;
+          if (controller.signal.aborted) return;
           const result = MemberEstimate.safeParse(response);
-          if (result.success) setQuote(estimateQuote(result.data));
+          setQuote(result.success ? estimateQuote(result.data) : undefined);
         })
         .catch(() => {
-          // An unavailable estimate is advisory. The composer still submits normally.
+          if (!controller.signal.aborted) setQuote(undefined);
+        })
+        .finally(() => {
+          if (draftRequest?.controller === controller) draftRequest = { at };
         });
     };
 
@@ -96,14 +108,15 @@ export function EditComposerEstimate({
     observer.observe(composer, { attributes: true, attributeFilter: ['data-recording', 'data-voice-live'] });
     // Successful sends clear the vendor's value programmatically before re-enabling its send control.
     observer.observe(send, { attributes: true, attributeFilter: ['disabled'] });
-    let inputWidth: number | undefined;
     const resize =
       typeof ResizeObserver === 'undefined'
         ? undefined
         : new ResizeObserver(([entry]) => {
             const width = entry?.contentRect.width;
             if (width === undefined || inputWidth === width) return;
+            const visibilityChanged = width === 0 || !inputWidth;
             inputWidth = width;
+            if (visibilityChanged) syncDraft();
             // The vendor resizes on text changes. A quote can also change the width available to the draft.
             input.style.height = 'auto';
             if (input.scrollHeight) input.style.height = `${input.scrollHeight}px`;
@@ -111,15 +124,18 @@ export function EditComposerEstimate({
     resize?.observe(input);
     input.addEventListener('input', syncDraft);
     input.addEventListener('focus', syncDraft);
+    document.addEventListener('visibilitychange', syncDraft);
     window.addEventListener('focus', syncDraft);
     composer.addEventListener('aiur-send', syncDraft);
     syncDraft();
     return () => {
-      draftRequest?.controller.abort();
+      window.clearTimeout(refreshTimer);
+      draftRequest?.controller?.abort();
       observer.disconnect();
       resize?.disconnect();
       input.removeEventListener('input', syncDraft);
       input.removeEventListener('focus', syncDraft);
+      document.removeEventListener('visibilitychange', syncDraft);
       window.removeEventListener('focus', syncDraft);
       composer.removeEventListener('aiur-send', syncDraft);
       style.remove();
@@ -128,12 +144,17 @@ export function EditComposerEstimate({
     };
   }, [composerRef, gameId, reading]);
 
-  if (!quote || !mounts) return null;
+  if (!mounts) return null;
   return (
     <>
-      {createPortal(<GlassComposerCost cost={quote.cost} over={quote.left !== undefined} />, mounts.chip)}
-      {quote.left !== undefined &&
-        createPortal(<GlassComposerCost variant="warning" cost={quote.cost} left={quote.left} />, mounts.warning)}
+      {quote && createPortal(<GlassComposerCost cost={quote.cost} over={quote.left !== undefined} />, mounts.chip)}
+      {createPortal(
+        <GlassComposerCost
+          variant="warning"
+          quote={quote?.left === undefined ? undefined : { cost: quote.cost, left: quote.left }}
+        />,
+        mounts.warning,
+      )}
     </>
   );
 }
