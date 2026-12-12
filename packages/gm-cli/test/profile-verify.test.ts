@@ -7,6 +7,12 @@ import { expect, it } from 'vitest';
 import { profileManifest } from '../../gm-verify/test/profile-fixture.js';
 import { gm, tempDir } from './helpers.js';
 
+it('shows the runnable Deck command in CLI help', async () => {
+  const result = await gm(['help', 'verify', 'profile']);
+  expect(result.code).toBe(0);
+  expect(result.out).toContain('example: gm verify profile deck --game blobs');
+});
+
 it('finds a game by slug and reports Mini WebGL incompatibility before requiring a game build', async () => {
   const cwd = tempDir('gm-profile-cli-');
   execFileSync('git', ['init', '--quiet'], { cwd });

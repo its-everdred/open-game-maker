@@ -23,7 +23,7 @@ export const command: GmCommand = {
   name: 'verify profile',
   summary: 'play a local portable build with its device profile and record the offline journey and budgets',
   usage: '<profile> [--game <slug>] [--dist <directory>] [--out <directory>] [--json]',
-  example: 'gm verify profile deck --game blobs',
+  example: 'verify profile deck --game blobs',
   flags: {
     game: { type: 'string', help: 'game slug or path (default current game)' },
     dist: { type: 'string', help: 'built game directory (default <game>/dist)' },
