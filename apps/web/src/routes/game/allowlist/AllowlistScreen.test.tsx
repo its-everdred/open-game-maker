@@ -91,6 +91,28 @@ it('opens Add links in All assets and stages IDs on the game branch before openi
   expect(screen.getByText('Editor')).toBeVisible();
 });
 
+it('queues a selection vote until Send updates the game and attaches it to chat', async () => {
+  visit('/g/game/assets?v=preview');
+  fireEvent.click(await screen.findByRole('button', { name: 'Knight, Allowed' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Dislike the selection' }));
+  const persisted = [
+    '/api/v1/games/game/assets/allowlist/dislikes',
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ ids: ['knight'], note: 'Thumbs down', source: 'Game assets' }),
+    }),
+  ];
+  expect(fetch).not.toHaveBeenCalledWith(...persisted);
+  expect(calls.stage).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Review Knight, thumbs down' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Send 1 review to the agent' }));
+  expect(await screen.findByText('Editor')).toBeVisible();
+  expect(fetch).toHaveBeenCalledWith(...persisted);
+  expect(calls.stage).toHaveBeenCalledWith('edit:game:preview', [
+    expect.objectContaining({ id: 'knight', review: 'avoid' }),
+  ]);
+});
+
 it('does not open an edit draft when the route is read-only', async () => {
   visit('/g/game/assets', true);
   fireEvent.click(await screen.findByRole('button', { name: 'Knight, Allowed' }));

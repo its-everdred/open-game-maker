@@ -562,6 +562,8 @@ export function AssetBrowser({
           }
         : undefined;
   const canRate = !!allowlistPath && allowlist.isSuccess && !readOnly && !rating.isPending && !sendingReviews;
+  const canReviewSelection = localReviewEnabled && (surface === 'newgame' || !!game);
+  const hasSelectionVotes = (onSoundRate && !soundReviewsLocked) || canRate || (canReviewSelection && !game);
   const siblingOptions = siblings.data?.categories.map(({ id, label }) => ({
     id,
     label,
@@ -572,6 +574,19 @@ export function AssetBrowser({
     onSoundRate?.(items, kind);
     const rated = new Set(items.map(({ id }) => id));
     choose(selectedRef.current.filter(({ id }) => !rated.has(id)));
+  };
+  const rateSelection = (items: readonly AssetBrowserItem[], vote: AssetBrowserVote) => {
+    if (onSoundRate && !soundReviewsLocked) {
+      rateSound(items, vote);
+      return;
+    }
+    if (!canReviewSelection) {
+      rating.mutate({ action: vote === 'want' ? 'allow' : 'dislike', items });
+      return;
+    }
+    if (!applyLocalReview(items, vote)) return;
+    choose([]);
+    setNotice(`${items.length} thumbs ${vote === 'want' ? 'up' : 'down'}`);
   };
   const openAsset = onOpenAsset
     ? (item: AssetBrowserItem) => {
@@ -713,7 +728,7 @@ export function AssetBrowser({
               readOnly: soundReviewsLocked,
               onApply: (kind, note) => onSoundRate(items, kind, note),
             })
-          : localReviewEnabled && (surface === 'newgame' || !!game)
+          : canReviewSelection
             ? (items) => ({
                 ...describeLocalReview(items, `${items.length} selected`),
                 onDoneUnchanged: () => {
@@ -740,20 +755,8 @@ export function AssetBrowser({
         albumRequest.current?.abort();
         choose([]);
       }}
-      onAllow={
-        canRate
-          ? (items) => rating.mutate({ action: 'allow', items })
-          : onSoundRate && !soundReviewsLocked
-            ? (items) => rateSound(items, 'want')
-            : undefined
-      }
-      onDislike={
-        canRate
-          ? (items) => rating.mutate({ action: 'dislike', items })
-          : onSoundRate && !soundReviewsLocked
-            ? (items) => rateSound(items, 'avoid')
-            : undefined
-      }
+      onAllow={hasSelectionVotes ? (items) => rateSelection(items, 'want') : undefined}
+      onDislike={hasSelectionVotes ? (items) => rateSelection(items, 'avoid') : undefined}
       onAttach={
         onAttach &&
         ((items) => {
