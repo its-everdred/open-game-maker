@@ -38,6 +38,12 @@ these things:
 
 Small runtime differences from the canvas are possible.
 
+Run the handoff and preview navigation checks from the repository root:
+
+```sh
+pnpm exec vitest run --root docs/design/ux-canvas --maxWorkers=2 export.test.mjs
+```
+
 ## Files kept out of git (over 1 MB)
 
 These files are on the host, at the same paths under `~/games/open-game-maker-2000/assets-local/design/ux-canvas/`:
@@ -82,7 +88,9 @@ The held-screens design pass. The Executor designed these screens on 2026-12-12,
 - **New Game logo** (#2590): NgLogo, NgLogoLandscape, NgLogoDesktop.
 - **Resources** (#2539): Resources changed.
 - No handheld design pass was live in this version. No new `_blob/` file is referenced. The same 17 logo alt texts read
-  "Open Game Maker"; every other file matches the canvas's sha256.
+  "Open Game Maker". The repository previews for `Saves.dc.html`, `Admin.dc.html` and `AdminImport.dc.html` link only to
+  the available Slot 1, Kim and Dusk Helm invitation details. The Rat King import shows a disabled Open game action until
+  a matching detail preview exists. The other canvas files match the canvas's sha256.
 
 ## Changes since 1797062506-120d
 
