@@ -100,7 +100,7 @@ Preview the Edit page's rail, panel and menu rows at `/admin/ui#editor`. [Full U
 | Artboard | Screen |
 |---|---|
 | EditorPicks | Map opens a bottom sheet or right drawer with asset search, Type/Set/Tags filters, thumbnails, Undo and Save map. The scene picker reopens saved maps by name. |
-| Visuals | Compare the saved and current picture with the split handle. Lighting and finish controls preview live. Revert restores the saved values and Save as default writes the new ones. Open More › Lighting for focus, weather and advanced controls. |
+| Visuals | Compare the saved and current picture with the split handle. Lighting and finish controls preview live. Revert restores the saved values and Save as default writes the new ones. Open More › Detailed lighting for focus, weather and advanced controls. |
 | Arena, ArenaLandscape | Arena shows the controls and spawn options the game declares. Landscape places the spawn palette over the game beside the control drawer. |
 | EditMenu | Needs you opens Tasks and outstanding reviews. Work shows live game activity. The destination grid opens Activity, Versions, Settings, Admin, Games and Resources according to the signed-in user's access. |
 | CatEditorAnim, CatEditorMusic | The existing editor asset picker provides the compact animation and music previews. It uses the selected game slot and its allowlisted assets. |

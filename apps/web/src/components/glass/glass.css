@@ -767,9 +767,7 @@ textarea.ogm-glass-input {
   --ogm-slider-color: var(--ogm-role-create);
 }
 .ogm-glass-slider:is(.ogm-slider-go, .ogm-slider-create)::-webkit-slider-runnable-track {
-  background:
-    linear-gradient(var(--ogm-slider-color), var(--ogm-slider-color)) left / var(--ogm-slider-fill) 100% no-repeat,
-    var(--ogm-component-slider-track);
+  background: var(--ogm-component-slider-filled-track);
 }
 .ogm-glass-slider:is(.ogm-slider-go, .ogm-slider-create)::-moz-range-progress {
   height: var(--ogm-component-slider-track-height);

@@ -8,6 +8,9 @@
   --ogm-ink-muted: #c4beb0;
   --ogm-ink-rule: rgba(242, 234, 214, 0.14);
   --ogm-ink-dark: #1d1b16;
+  --ogm-editor-tint-warm: #ffb36b;
+  --ogm-editor-tint-cool: #7fb3ff;
+  --ogm-editor-tint-night: #5a4f9c;
   --ogm-role-go: #94d742;
   --ogm-role-create: #ffbf32;
   --ogm-role-needs-you: #ff9133;
@@ -70,6 +73,11 @@
   --ogm-component-pane-shadow: 0 18px 44px rgba(0, 0, 0, 0.32);
   --ogm-component-row-fill: rgba(57, 54, 67, 0.5);
   --ogm-component-row-edge: rgba(242, 234, 214, 0.08);
+  --ogm-component-edit-menu-review-fill: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ogm-role-needs-you) 16%, transparent),
+    color-mix(in srgb, var(--ogm-role-needs-you) 6%, transparent)
+  );
   --ogm-component-field-fill: rgba(15, 14, 22, 0.45);
   --ogm-component-placeholder: rgba(242, 234, 214, 0.45);
   --ogm-component-switch-fill: rgba(57, 54, 67, 0.8);
@@ -265,4 +273,7 @@
     var(--ogm-role-go) 0 var(--ogm-slider-fill),
     var(--ogm-component-progress-track) var(--ogm-slider-fill) 100%
   );
+  --ogm-component-slider-filled-track:
+    linear-gradient(var(--ogm-slider-color), var(--ogm-slider-color)) left / var(--ogm-slider-fill) 100% no-repeat,
+    var(--ogm-component-slider-track);
 }

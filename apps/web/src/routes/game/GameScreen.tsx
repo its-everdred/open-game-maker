@@ -351,15 +351,12 @@ export function GameScreen({
   const linkedSnapshot = otherBuild ? linkedDesign.data : undefined;
   /* The build the frame runs: saves, away state, extras and thumbnails belong to it, not to the branch head. */
   const runningBuildId = linkedSnapshot?.buildId ?? activeSnapshot?.buildId;
+  const hasDeclaredEditorPanels = !!frameState.manifest?.editorPanels?.length;
   const shippedDesign = useQuery({
     queryKey: ['build-design', gameId, runningBuildId],
     queryFn: () => getBuildDesign(gameId, runningBuildId!),
     enabled:
-      mode === 'edit' &&
-      !!frameState.manifest?.editorPanels?.length &&
-      gameId !== '' &&
-      !!runningBuildId &&
-      runningBuildId !== NO_BUILD_ID,
+      mode === 'edit' && hasDeclaredEditorPanels && gameId !== '' && !!runningBuildId && runningBuildId !== NO_BUILD_ID,
     retry: false,
   });
   const previews = useQuery({
@@ -989,15 +986,14 @@ export function GameScreen({
     gameId,
     branch,
     sessionView?.headRev,
-    mode === 'edit' &&
-      !!frameState.manifest?.editorPanels?.length &&
-      !!sessionView &&
-      !sessionView.ephemeral &&
-      !sessionView.readOnly,
+    mode === 'edit' && hasDeclaredEditorPanels && !!sessionView && !sessionView.ephemeral && !sessionView.readOnly,
   );
   const baselineReady =
     !!sessionView &&
-    (sessionView.ephemeral || sessionView.readOnly || propertyBaseline.data?.rev === sessionView.headRev);
+    (!hasDeclaredEditorPanels ||
+      sessionView.ephemeral ||
+      sessionView.readOnly ||
+      propertyBaseline.data?.rev === sessionView.headRev);
 
   const testState: GameTestState = {
     bridgeState: frameState.bridgeState,
@@ -1451,7 +1447,12 @@ export function GameScreen({
     roomId !== undefined &&
     room.snapshot?.status !== 'connected' &&
     (room.snapshot?.matchPause !== undefined || awayHold.current);
-  const editorDefaults = activePreview ? previewDesign.data?.doc : shippedDesign.data?.doc;
+  // Runtime lighting carries its own saved look. Only manifest-declared controls need the build defaults.
+  const editorDefaults = activePreview
+    ? previewDesign.data?.doc
+    : hasDeclaredEditorPanels
+      ? shippedDesign.data?.doc
+      : (linkedSnapshot ?? activeSnapshot)?.doc;
   const lighting =
     frameState.hd2d?.doc && frameController?.applyHd2d
       ? {
@@ -1715,7 +1716,7 @@ export function GameScreen({
     !!frameState.manifest?.palette?.categories.length ||
     !!frameState.manifest?.tools?.length ||
     !!declaredControls?.length ||
-    !!frameState.manifest?.editorPanels?.length;
+    hasDeclaredEditorPanels;
   const editorChrome =
     mode === 'edit' &&
     hasEditor &&
@@ -1885,9 +1886,7 @@ export function GameScreen({
         panelMapOpen={map.choosing || map.open}
         onPanelMap={map.open ? map.close : map.toggleScenes}
         onPanelMapClose={map.close}
-        panelChat={
-          !!editorChrome && (!!frameState.manifest?.editorPanels?.length || lightingInRail) && !!editorDefaults
-        }
+        panelChat={!!editorChrome && (hasDeclaredEditorPanels || lightingInRail) && !!editorDefaults}
         game={gameStage}
         conversation={{
           gameId,

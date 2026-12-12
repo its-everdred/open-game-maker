@@ -86,11 +86,7 @@
 .ogm-edit-menu-review {
   padding: 8px;
   border-color: color-mix(in srgb, var(--ogm-role-needs-you) 55%, transparent);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ogm-role-needs-you) 16%, transparent),
-    color-mix(in srgb, var(--ogm-role-needs-you) 6%, transparent)
-  );
+  background: var(--ogm-component-edit-menu-review-fill);
 }
 
 .ogm-edit-menu-review-media {

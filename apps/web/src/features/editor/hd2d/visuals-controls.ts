@@ -1,3 +1,4 @@
+import { color, component } from '../../../../../../docs/design/ogm-glass/tokens.json';
 import { NEW_SHAFTS, sameDoc, type Hd2dDoc } from './controls';
 
 export const HD2D_PRESETS = [
@@ -13,10 +14,11 @@ export const PIXEL_FINISHES = [
 ] as const;
 
 export const TINTS = [
-  { value: '#ffffff', label: 'None', color: 'var(--ogm-ink-ink)' },
-  { value: '#ffb36b', label: 'Warm', color: '#ffb36b' },
-  { value: '#7fb3ff', label: 'Cool', color: '#7fb3ff' },
-  { value: '#5a4f9c', label: 'Night', color: '#5a4f9c' },
+  // Neutral game lighting is white; the ungraded swatch is the canvas ink colour.
+  { value: component.white, label: 'None', color: 'var(--ogm-ink-ink)' },
+  { value: color['editor-tint'].warm.$value, label: 'Warm', color: 'var(--ogm-editor-tint-warm)' },
+  { value: color['editor-tint'].cool.$value, label: 'Cool', color: 'var(--ogm-editor-tint-cool)' },
+  { value: color['editor-tint'].night.$value, label: 'Night', color: 'var(--ogm-editor-tint-night)' },
 ] as const;
 
 export function hd2dPreset(doc: Hd2dDoc) {
