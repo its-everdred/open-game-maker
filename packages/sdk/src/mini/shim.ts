@@ -1,5 +1,5 @@
 import { createBitmapText, type BitmapFontDefinition } from './bitmap-font.js';
-import { guardSurface, maxImageEdge, maxSaveDepth, unavailable } from './subset.js';
+import { blockedGlobals, guardSurface, maxImageEdge, maxSaveDepth, unavailable } from './subset.js';
 
 export type { BitmapFontDefinition } from './bitmap-font.js';
 
@@ -179,41 +179,8 @@ export interface MiniRealm {
 
 const installed = new WeakSet<Document>();
 const blockedGlobalFamilies = /^(?:WebGL|CSS|StyleSheet|FontFace|HTML.*Element$|SVG.*Element$|.*Canvas)/;
-const blockedGlobals = new Set([
-  'WebAssembly',
-  'getComputedStyle',
-  'Path2D',
-  'ImageData',
-  'Image',
-  'createImageBitmap',
-  'Audio',
-  'Document',
-  'XMLDocument',
-  'DocumentFragment',
-  'DocumentType',
-  'Element',
-  'Node',
-  'Text',
-  'Comment',
-  'Option',
-  'Range',
-  'Selection',
-  'DOMParser',
-  'DOMImplementation',
-  'XMLSerializer',
-  'XMLHttpRequest',
-  'fetch',
-  'WebSocket',
-  'WebTransport',
-  'EventSource',
-  'RTCPeerConnection',
-  'Worker',
-  'SharedWorker',
-  'localStorage',
-  'sessionStorage',
-  'indexedDB',
-  'caches',
-]);
+// Native fetch reads bundle files. Browser fetch performs network requests.
+const blockedBrowserGlobals = new Set([...blockedGlobals, 'fetch']);
 const bridgeDocument = new Set(['referrer', 'hidden', 'visibilityState', 'addEventListener', 'removeEventListener']);
 
 function blockProperty(target: object, property: string, api: string): void {
@@ -239,7 +206,7 @@ function guardDocument(document: Document): void {
 
 function guardWindow(view: Window & typeof globalThis): void {
   for (const key of Object.getOwnPropertyNames(view)) {
-    if (blockedGlobals.has(key) || blockedGlobalFamilies.test(key)) blockProperty(view, key, key);
+    if (blockedBrowserGlobals.has(key) || blockedGlobalFamilies.test(key)) blockProperty(view, key, key);
   }
   const { timeOrigin } = view.performance;
   const now = view.performance.now.bind(view.performance);

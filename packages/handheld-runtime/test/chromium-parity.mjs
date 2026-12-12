@@ -11,7 +11,7 @@ import { PNG } from 'pngjs';
 const tests = fileURLToPath(new URL('.', import.meta.url));
 const fixtures = join(tests, 'conformance');
 const runtime = join(tests, '../build/x86/ogmrt');
-const matrix = JSON.parse(await readFile(join(tests, 'expected/conformance.json'), 'utf8'));
+const matrix = JSON.parse(await readFile(join(fixtures, 'matrix.json'), 'utf8'));
 const origin = 'https://ogm-conformance.test';
 const width = 320;
 const height = 240;
@@ -126,6 +126,8 @@ async function drawInShim({ source, ticks, width, height }) {
   const timers = new Map();
   const frames = new Map();
   const realSetTimeout = globalThis.setTimeout;
+  const realNow = Date.now;
+  const deadline = realNow() + 25_000;
   const rejections = [];
   globalThis.addEventListener('unhandledrejection', (event) => rejections.push(event.reason));
   const schedule = (callback, delay, args, repeat) => {
@@ -145,8 +147,39 @@ async function drawInShim({ source, ticks, width, height }) {
   };
   globalThis.cancelAnimationFrame = (id) => frames.delete(Number(id));
 
-  globalThis.ogm = MiniShim.installMiniRealm(canvas);
-  await globalThis.eval(source);
+  const mini = MiniShim.installMiniRealm(canvas);
+  let pendingImages = 0;
+  globalThis.ogm = Object.freeze({
+    ...mini,
+    async loadImage(path) {
+      pendingImages++;
+      try {
+        return await mini.loadImage(path);
+      } finally {
+        pendingImages--;
+      }
+    },
+  });
+
+  async function checkpoint() {
+    // The native image loader settles within the same tick. Let the browser's
+    // async fetch and decode finish before advancing the virtual clock.
+    do {
+      await new Promise((resolve) => realSetTimeout(resolve, 0));
+      if (pendingImages && realNow() >= deadline) throw new Error('Timed out waiting for Mini image loads');
+    } while (pendingImages);
+    // Toggle events share the DOM task source with unhandledrejection.
+    await new Promise((resolve) => {
+      taskMarker.addEventListener('toggle', resolve, { once: true });
+      taskMarker.open = !taskMarker.open;
+    });
+    if (rejections.length) throw new AggregateError(rejections, rejections.map(String).join('\n'));
+  }
+
+  // Entry promises can await a virtual frame or timer. The native runtime
+  // starts ticking after draining pending jobs without awaiting that promise.
+  globalThis.eval(source);
+  await checkpoint();
   for (let tick = 0; tick < ticks; tick++) {
     now = (tick * 1000) / 60;
     firingTimers = true;
@@ -164,16 +197,7 @@ async function drawInShim({ source, ticks, width, height }) {
       if (callback) callback(now);
     }
     if (typeof globalThis.tick === 'function') globalThis.tick(tick);
-    await new Promise((resolve) => realSetTimeout(resolve, 0));
-    // Toggle events share the DOM task source with unhandledrejection. By now
-    // the microtask checkpoint has queued rejection reports ahead of this marker.
-    await new Promise((resolve) => {
-      taskMarker.addEventListener('toggle', resolve, { once: true });
-      taskMarker.open = !taskMarker.open;
-    });
-    if (rejections.length) {
-      throw new AggregateError(rejections, rejections.map(String).join('\n'));
-    }
+    await checkpoint();
   }
 
   output.fillStyle = '#000';

@@ -1,6 +1,6 @@
 include("${CMAKE_CURRENT_LIST_DIR}/common.cmake")
 
-file(READ "${CMAKE_CURRENT_LIST_DIR}/expected/conformance.json" matrix)
+file(READ "${CMAKE_CURRENT_LIST_DIR}/conformance/matrix.json" matrix)
 string(JSON ticks GET "${matrix}" "${PAGE}" ticks)
 string(JSON expected GET "${matrix}" "${PAGE}" ppm)
 math(EXPR final_tick "${ticks} - 1")
