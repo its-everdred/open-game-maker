@@ -199,7 +199,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-button',
         name: 'GlassButton',
         status: 'preferred',
-        rule: 'Every button with words. tone="glass" by default; a tone (go, create, danger) only for the one main action. A toggle takes pressed (on is solid).',
+        rule: 'Use role colour and glow for a primary action and glass for secondary actions. A toggle takes pressed (on is solid).',
         importLine: lib('GlassButton'),
         exports: ['GlassButton'],
         material: 'glass',
@@ -207,7 +207,9 @@ export const COLLECTIONS: Collection[] = [
           <>
             <Row>
               <GlassButton>Edit</GlassButton>
-              <GlassButton tone="go">Play</GlassButton>
+              <GlassButton tone="go" glow>
+                Play
+              </GlassButton>
               <GlassButton tone="create">Create</GlassButton>
               <GlassButton tone="danger">Delete</GlassButton>
             </Row>
@@ -217,7 +219,7 @@ export const COLLECTIONS: Collection[] = [
               <GlassButton disabled>Disabled</GlassButton>
             </Row>
             <Row>
-              <GlassButton tone="glassy" accent="info">
+              <GlassButton tone="glassy" accent="info" glow>
                 Glassy
               </GlassButton>
               <GlassButton tone="ghost">Ghost</GlassButton>

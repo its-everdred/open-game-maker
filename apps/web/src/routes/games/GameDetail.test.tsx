@@ -184,7 +184,7 @@ describe('game detail', () => {
     expect(container.querySelector('.game-logo')).toBeNull();
   });
 
-  it('shows a published game its description, one tag row, version and plays, and worded buttons', () => {
+  it('shows a published game description, tags, version and plays alongside icon-only actions', () => {
     detail(blobs);
     expect(screen.getByText('Match colour blobs and drop blocks in a forest duel.')).toBeVisible();
     const tags = screen.getByRole('list', { name: 'Tags' });
@@ -196,8 +196,11 @@ describe('game detail', () => {
     expect(plays.closest('.games-title-row')).toContainElement(screen.getByRole('heading', { name: 'Blobs' }));
     expect(plays.querySelector('svg')).not.toBeNull();
     expect(plays).toHaveClass('ogm-glass-tag');
-    expect(screen.getByRole('button', { name: 'Play Blobs' })).toHaveTextContent('Play');
-    expect(screen.getByRole('button', { name: 'Edit Blobs' })).toHaveTextContent('Edit');
+    for (const name of ['Play Blobs', 'Edit Blobs']) {
+      const action = screen.getByRole('button', { name });
+      expect(action.textContent).toBe('');
+      expect(action.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    }
   });
 
   it('orders player tags first and uses the group icon for multiplayer', () => {
