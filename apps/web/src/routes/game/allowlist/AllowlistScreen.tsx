@@ -66,9 +66,7 @@ async function catalogue(
   editorKind?: 'animation' | 'music' | 'sfx',
   editorRig?: string,
 ): Promise<CatalogResult> {
-  const params = new URLSearchParams({ q: query, kind, limit: '100' });
-  // Editor compatibility needs clip and rig metadata omitted from the compact tile response.
-  if (!editorKind) params.set('view', 'tile');
+  const params = new URLSearchParams({ q: query, kind, limit: '100', view: 'tile' });
   if (includeRigModels) params.append('kind', 'model');
   if (editorKind) params.set('editorKind', editorKind);
   if (editorRig) params.set('editorRig', editorRig);

@@ -41,6 +41,19 @@ function tileAsset(asset: CatalogAsset) {
   };
 }
 
+/** Editor grids need only enough extra metadata to validate the server-filtered candidates. */
+function editorTileAsset(asset: CatalogAsset) {
+  const tile = tileAsset(asset);
+  return {
+    ...tile,
+    ...(asset.unindexed ? { unindexed: true } : {}),
+    ...(asset.rigId ? { rigId: asset.rigId } : {}),
+    ...(asset.targetRigId ? { targetRigId: asset.targetRigId } : {}),
+    ...(asset.clips.length ? { clips: asset.clips.slice(0, 1) } : {}),
+    previews: { ...tile.previews, ...(asset.previews.source ? { source: asset.previews.source } : {}) },
+  };
+}
+
 export function catalogAssetRoutes(
   index: () => Promise<CatalogIndex | undefined>,
   waveforms?: ReturnType<typeof waveformCache>,
@@ -153,7 +166,7 @@ export function catalogAssetRoutes(
             ...(editorKind ? { editorFilterApplied: true } : {}),
           });
         const body = JSON.stringify({
-          assets: page.assets.map(tileAsset),
+          assets: page.assets.map((asset) => (editorKind ? editorTileAsset(asset) : tileAsset(asset))),
           facets: { license: page.facets.license },
           nextCursor: page.nextCursor,
           ...(editorKind ? { editorFilterApplied: true } : {}),

@@ -192,7 +192,7 @@ export function GameScreen({
         (!me.isError && me.attested === false) ||
         game.isPending ||
         (!game.isError && !game.isFetchedAfterMount)));
-  const accessFailed = (wantsEdit || isScopeRoute) && (game.isError || me.isError || account.isError);
+  const accessFailed = (wantsEdit || !isGameRoute) && (game.isError || me.isError || account.isError);
   /* A room peer follows the host into a read-only edit view, so it needs no edit access; set once the room is known. */
   const [roomPeer, setRoomPeer] = useState(false);
   const mode: 'play' | 'edit' = canCreate && wantsEdit && (canEdit || roomPeer) ? 'edit' : 'play';
@@ -1895,13 +1895,10 @@ export function GameScreen({
         />
       </div>
       {/* The map maker edits the scene document, not the running build: a game that failed to load waits behind it. */}
-      {playFailed && !(isScopeRoute && verified && !me.isError && !account.isError) ? (
-        <div
-          className="screen-error"
-          role="alert"
-          inert={!isGameRoute && !isScopeRoute && !accessFailed}
-          hidden={!isGameRoute && !isScopeRoute && !accessFailed}
-        >
+      {playFailed &&
+      (isGameRoute || isScopeRoute || accessFailed) &&
+      !(isScopeRoute && verified && !me.isError && !account.isError) ? (
+        <div className="screen-error" role="alert">
           <GlassButton
             tone="go"
             onClick={() => {

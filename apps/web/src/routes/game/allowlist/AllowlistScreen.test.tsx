@@ -541,7 +541,7 @@ it('shows only playable animations compatible with the returning editor slot', a
   expect(new URL(search, 'http://local.test').searchParams.getAll('kind')).toEqual(['animation', 'model']);
   expect(new URL(search, 'http://local.test').searchParams.get('editorKind')).toBe('animation');
   expect(new URL(search, 'http://local.test').searchParams.get('editorRig')).toBe('rig:hero');
-  expect(new URL(search, 'http://local.test').searchParams.has('view')).toBe(false);
+  expect(new URL(search, 'http://local.test').searchParams.get('view')).toBe('tile');
   const searchCall = fetcher.mock.calls.find(([url]) => String(url) === search);
   expect(searchCall?.[1]?.signal).toBeInstanceOf(AbortSignal);
   const types = screen.getByRole('combobox', { name: 'Type' });

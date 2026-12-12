@@ -412,6 +412,19 @@ describe('GameScreen', () => {
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeVisible();
     expect(screen.queryByTestId('catalogue-child')).toBeNull();
   });
+  it('offers retry when account verification fails on the versions page', async () => {
+    session.meError = true;
+    renderGame('/g/game/versions');
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeVisible();
+    expect(screen.queryByText('Versions')).toBeNull();
+  });
+  it('does not render a game error over an accessible child page', async () => {
+    editorApi.getDesignSnapshot.mockRejectedValue(new Error('offline'));
+    const { container } = renderGame('/g/game/versions');
+    expect(await screen.findByText('Versions')).toBeVisible();
+    await waitFor(() => expect(editorApi.getDesignSnapshot).toHaveBeenCalled());
+    await waitFor(() => expect(container.querySelector('.screen-error')).toBeNull());
+  });
   it('does not reuse another account’s cached edit access', async () => {
     session.userId = 'other';
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
