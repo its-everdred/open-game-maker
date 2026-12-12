@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 
@@ -8,17 +8,29 @@ import {
   PairClaimRequestSchema,
   PairTokenRequestSchema,
 } from '@ogm/contracts/devices';
-import { authorize, type Actor } from '@ogm/policy';
+import { playerVersionSchema } from '@ogm/contracts/handheld';
+import { exportTargetSchema } from '@ogm/contracts/input-profile';
 
 import { actorFromPrincipal } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
-import { parseBody } from '../app/validate.js';
+import { parseBody, parseQuery } from '../app/validate.js';
 import { clientIp, createRateLimiter } from '../auth/rate-limit.js';
-import { findVisibleGame, getGameAccess, hasGameGrant } from '../games/games.js';
+import { installedPlayer } from '../exports/store.js';
+import { fileResponse, libraryCacheControl, matchesIfNoneMatch } from './download.js';
+import { buildLibrary, libraryETag, libraryPak, targetForKind } from './library.js';
 import { claimDevice, mintClaimToken } from './pairing.js';
-import { deviceDisplayName, deviceResolver, devicesForUser, findDevice, renameDevice, revokeDevice } from './store.js';
+import {
+  deviceDisplayName,
+  deviceResolver,
+  devicesForUser,
+  findDevice,
+  findPlayableGame,
+  renameDevice,
+  reportDeviceRuntime,
+  revokeDevice,
+} from './store.js';
 
 export const prefix = '/api/v1';
 
@@ -26,28 +38,24 @@ type Limiter = ReturnType<typeof createRateLimiter>;
 const limits = new WeakMap<AppDeps, { claim: Limiter; mint: Limiter }>();
 const pairBodyLimit = bodyLimit({ maxSize: MAX_PAIR_CLAIM_TOKEN_LENGTH + 8 * 1024 });
 const ClaimBodySchema = PairClaimRequestSchema.extend({ publicKey: z.unknown() });
+const libraryQuery = z.strictObject({
+  target: exportTargetSchema.optional(),
+  runtime: PairClaimRequestSchema.shape.runtime.optional(),
+});
 
 export function setup(deps: AppDeps): void {
   limits.set(deps, { claim: createRateLimiter(10), mint: createRateLimiter(30) });
   deps.registry.principalResolvers.push(deviceResolver(deps));
 }
 
-function requirePlayableGame(deps: AppDeps, actor: Actor, gameId: string): void {
-  const forbidden = new HttpError(403, 'forbidden', undefined, { gameId });
-  try {
-    const game = findVisibleGame(deps.db, gameId, actor);
-    const permission = authorize(actor, 'game.play', {
-      ownerId: game.ownerId,
-      visibility: game.visibility,
-      releaseState: game.releaseState,
-      granted: hasGameGrant(deps.db, game.id, actor.userId),
-      gameAccess: getGameAccess(deps.db, game.id, actor.userId),
-    });
-    if (!permission.ok) throw forbidden;
-  } catch (error) {
-    if (error instanceof HttpError && (error.status === 403 || error.status === 404)) throw forbidden;
-    throw error;
+function currentDevice(c: Context<ApiBindings>) {
+  const principal = requirePrincipal(c, ['device']);
+  const deps = c.get('deps');
+  const device = findDevice(deps.db, principal.deviceId);
+  if (!device || device.userId !== principal.userId || device.revokedAt !== null) {
+    throw new HttpError(401, 'unauthenticated');
   }
+  return { deps, device };
 }
 
 export default new Hono<ApiBindings>()
@@ -58,7 +66,9 @@ export default new Hono<ApiBindings>()
     if (!limits.get(deps)!.mint(principal.userId)) throw new HttpError(429, 'rate_limited');
     const request = await parseBody(c, PairTokenRequestSchema);
     const actor = actorFromPrincipal(principal);
-    for (const gameId of new Set(request.gameIds)) requirePlayableGame(deps, actor, gameId);
+    for (const gameId of new Set(request.gameIds)) {
+      if (!findPlayableGame(deps.db, actor, gameId)) throw new HttpError(403, 'forbidden', undefined, { gameId });
+    }
     const { claimToken, expiresAt } = mintClaimToken(deps, { userId: principal.userId, ...request });
     return c.json({ claimToken, expiresAt });
   })
@@ -89,16 +99,41 @@ export default new Hono<ApiBindings>()
   })
   .get('/devices/me', (c) => {
     c.header('cache-control', 'no-store');
-    const principal = requirePrincipal(c, ['device']);
-    const { db } = c.get('deps');
-    const device = findDevice(db, principal.deviceId);
-    if (!device || device.userId !== principal.userId || device.revokedAt !== null) {
-      throw new HttpError(401, 'unauthenticated');
-    }
+    const { deps, device } = currentDevice(c);
     return c.json({
       deviceId: device.id,
       name: device.name,
       userId: device.userId,
-      displayName: deviceDisplayName(db, device.userId),
+      displayName: deviceDisplayName(deps.db, device.userId),
+    });
+  })
+  .get('/devices/me/library', async (c) => {
+    const { deps, device } = currentDevice(c);
+    const { target, runtime } = parseQuery(c, libraryQuery);
+    if (target !== undefined && target !== targetForKind(device.kind)) throw new HttpError(422, 'target_mismatch');
+    if (runtime !== undefined) reportDeviceRuntime(deps.db, device, runtime);
+    const library = await buildLibrary(deps, device);
+    const etag = libraryETag(library);
+    c.header('Cache-Control', libraryCacheControl);
+    c.header('ETag', etag);
+    if (matchesIfNoneMatch(c.req.raw, etag)) return c.body(null, 304);
+    return c.json(library);
+  })
+  .get('/devices/me/files/games/:gameId/:buildId', async (c) => {
+    const { deps, device } = currentDevice(c);
+    const pak = await libraryPak(deps, device, c.req.param('gameId'), c.req.param('buildId'));
+    if (!pak) throw new HttpError(404, 'not_in_library');
+    return fileResponse(c.req.raw, pak);
+  })
+  .get('/devices/me/files/runtime/:version', async (c) => {
+    const { deps, device } = currentDevice(c);
+    const version = playerVersionSchema.safeParse(c.req.param('version'));
+    if (targetForKind(device.kind) !== 'miyoo-mini' || !version.success) throw new HttpError(404, 'not_in_library');
+    const player = await installedPlayer(deps.config.gamesRoot, version.data);
+    if (!player) throw new HttpError(404, 'not_in_library');
+    return fileResponse(c.req.raw, {
+      path: player.archive,
+      bytes: player.release.sizeBytes,
+      sha256: player.release.sha256,
     });
   });
