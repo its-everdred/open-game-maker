@@ -25,6 +25,10 @@ export function setMenuControlInputs(next: GameManifest['inputs']): void {
   setMenuControlLayout('gameplay');
 }
 
+export function hasMenuControlInputs(): boolean {
+  return inputs !== undefined;
+}
+
 export function setMenuControlLayout(layout: ControlsLayout): void {
   layoutName = layout;
   const sets = inputs?.controls;

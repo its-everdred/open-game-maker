@@ -16,6 +16,7 @@ export function createCanvasRenderer(
   const context = root.getContext('2d');
   if (!context) throw new TypeError('createMenu requires a 2D canvas');
   const { width, height } = root;
+  const font = context.font;
   const rows = items.map((item) => ({ item, label: item.label, disabled: item.disabled }));
   const positions = new Map(items.map((item, index) => [item, index]));
   const selectable = rows.filter((row) => !row.disabled).map(({ item }) => item);
@@ -41,6 +42,7 @@ export function createCanvasRenderer(
         context.fillRect(left, top + titleHeight + row * ROW_STEP, width - 2 * left, ROW_HEIGHT);
       }
       context.fillStyle = '#ffffff';
+      if (font) context.font = font;
       context.textAlign = 'center';
       context.textBaseline = 'middle';
       if (title) context.fillText(title, x, top + Math.floor(TITLE_HEIGHT / 2));

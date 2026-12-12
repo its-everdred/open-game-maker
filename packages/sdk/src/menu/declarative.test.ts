@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MiniCanvas, MiniContext } from '../mini/index.js';
 import { guardSurface } from '../mini/subset.js';
-import { deliverMenuFrame, setMenuControlInputs, setMenuControlLayout } from './host-frames.js';
+import { deliverMenuFrame, setMenuActionKinds, setMenuControlInputs, setMenuControlLayout } from './host-frames.js';
 import { createMenu, type MenuItem } from './index.js';
 
 function miniCanvas() {
@@ -189,6 +189,7 @@ describe('declarative menus', () => {
   });
 
   it('keeps a browser pad press from activating the Canvas menu it opened', () => {
+    setMenuActionKinds({ menuMove: 'stick', accept: 'button', attack: 'button', cancel: 'button' });
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     const buttons = Array.from({ length: 16 }, () => ({ pressed: false, touched: false, value: 0 }));
@@ -223,6 +224,59 @@ describe('declarative menus', () => {
     buttons[0]!.pressed = true;
     vi.advanceTimersByTime(20);
     expect(onSelect).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses mapped host input on Canvas after a direct pad press opens it from DOM', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const buttons = Array.from({ length: 16 }, () => ({ pressed: false, touched: false, value: 0 }));
+    const pad = { index: 3, connected: true, buttons, axes: [0, 0] } as unknown as Gamepad;
+    vi.stubGlobal('navigator', { getGamepads: () => [pad] });
+    const { root: canvas } = miniCanvas();
+    const onSelect = vi.fn();
+    const root = document.createElement('div');
+    const button = document.createElement('button');
+    root.append(button);
+    document.body.append(root);
+    menus.push(createMenu({ root }));
+    const openCanvas = vi.fn(() => {
+      const menu = open({ root: canvas, items: [{ label: 'Confirm', onSelect }] });
+      onSelect.mockImplementation(() => menu.dispose());
+    });
+    button.addEventListener('click', openCanvas);
+
+    buttons[0]!.pressed = true;
+    vi.advanceTimersByTime(20);
+    expect(openCanvas).toHaveBeenCalledOnce();
+    frame(confirm);
+    expect(onSelect).not.toHaveBeenCalled();
+    buttons[0]!.pressed = false;
+    vi.advanceTimersByTime(20);
+    frame();
+
+    buttons[2]!.pressed = true;
+    vi.advanceTimersByTime(20);
+    onSelect.mockImplementationOnce(() => undefined);
+    frame(confirm);
+    expect(onSelect).toHaveBeenCalledOnce();
+    buttons[2]!.pressed = false;
+    vi.advanceTimersByTime(20);
+    frame();
+
+    buttons[0]!.pressed = true;
+    vi.advanceTimersByTime(20);
+    frame(confirm, false);
+    frame(confirm);
+    expect(onSelect).toHaveBeenCalledOnce();
+
+    buttons[0]!.pressed = false;
+    vi.advanceTimersByTime(20);
+    frame();
+    buttons[0]!.pressed = true;
+    frame(confirm);
+    expect(onSelect).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(20);
+    expect(openCanvas).toHaveBeenCalledOnce();
   });
 
   it('uses host input again after the last covered DOM menu is disposed', () => {
@@ -264,6 +318,42 @@ describe('declarative menus', () => {
     menu.focus(play);
     press(confirm);
     expect(play.onSelect).toHaveBeenCalledOnce();
+  });
+
+  it('repaints a resumed Mini menu with the font selected when it opened', () => {
+    noDom();
+    const { root, context } = miniCanvas();
+    const fonts: string[] = [];
+    let savedFont = context.font;
+    context.save.mockImplementation(() => {
+      savedFont = context.font;
+    });
+    context.restore.mockImplementation(() => {
+      context.font = savedFont;
+    });
+    context.fillText.mockImplementation(() => {
+      fonts.push(context.font);
+    });
+
+    open({ root, items: [{ label: 'Play', onSelect: vi.fn() }] });
+    context.font = '16px test';
+    const dialog = open({ root, items: [{ label: 'OK', onSelect: vi.fn() }], onBack: () => dialog.dispose() });
+    press(back);
+
+    expect(fonts).toEqual(['8px test', '16px test', '8px test']);
+    expect(context.font).toBe('16px test');
+  });
+
+  it('rejects duplicate item references before rendering on either backend', () => {
+    const dom = document.createElement('div');
+    const { root, context } = miniCanvas();
+    const item = { label: 'Play', onSelect: vi.fn() };
+    const items = [item, item];
+
+    expect(() => open({ root: dom, items })).toThrow(/unique item/);
+    expect(() => open({ root, items })).toThrow(/unique item/);
+    expect(dom.childElementCount).toBe(0);
+    expect(context.fillRect).not.toHaveBeenCalled();
   });
 
   it('restores focus across stacked Mini screens and waits for a fresh press when input was held', () => {
