@@ -1,8 +1,7 @@
-import type { HostApi, ScoreboardDef, ScoreEntryInput, ScoreRow, ScoreSubmitResult } from '@ogm/contracts';
+import type { HostApi, ScoreboardDef, ScoreEntryInput, ScoreRow, ScoreScope, ScoreSubmitResult } from '@ogm/contracts';
 
-export type { ScoreboardDef, ScoreEntryInput, ScoreRow, ScoreSubmitResult } from '@ogm/contracts';
+export type { ScoreboardDef, ScoreEntryInput, ScoreRow, ScoreScope, ScoreSubmitResult } from '@ogm/contracts';
 
-type ScoreScope = 'mine' | 'device' | 'household';
 type TopOptions = { limit?: number; scope?: ScoreScope };
 
 export interface ScoresApi {
@@ -19,7 +18,7 @@ export function createScores(
   let sequence = 0;
 
   function boardDefinition(board: string): ScoreboardDef | undefined {
-    if (board.length < 1 || board.length > 64) throw new RangeError('scoreboard key must have 1 to 64 characters');
+    if (!/^[a-z][a-z0-9_-]{0,63}$/u.test(board)) throw new RangeError('invalid scoreboard key');
     const definition = options.boards?.find((candidate) => candidate.key === board);
     if (options.boards && !definition) throw new Error(`unknown scoreboard: ${board}`);
     return definition;

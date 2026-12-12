@@ -193,6 +193,7 @@ export class SdkHostApi implements HostApi {
       const requestId = `s${++this.scoreSequence}`;
       const reply = await this.requestScore('score.submit', { ...entry, requestId, board });
       if (reply?.ok && reply.submit) return reply.submit;
+      if (reply && !reply.ok) throw new Error(reply.error ?? 'Score submission failed');
       return { id: requestId, status: 'pending', personalBest: false };
     },
     best: async (board, scope) => {

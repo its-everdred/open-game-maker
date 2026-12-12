@@ -1,4 +1,4 @@
-import type { WebScoreSubmit } from '@ogm/contracts/browser';
+import type { WebScoreSubmit } from '@ogm/contracts';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
 export type PendingScore = {
