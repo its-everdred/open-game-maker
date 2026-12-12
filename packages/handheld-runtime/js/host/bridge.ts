@@ -4,7 +4,13 @@ import { BRIDGE_MAX_BYTES, SDK_PROTOCOL } from '@ogm/contracts/bridge-limits';
 import { attachPort } from '../../../iframe-bridge/src/port.js';
 import type { Bridge } from '../../../iframe-bridge/src/types.js';
 import type { MiniRealm } from './realm.js';
-import { validateNativeHello, validateNativeMessage, type NativeIncoming } from './validate.js';
+import {
+  ignoreNativeNetworkMessage,
+  nativeIncomingKinds,
+  validateNativeHello,
+  validateNativeMessage,
+  type NativeIncoming,
+} from './validate.js';
 
 export const MINI_CAPABILITIES = [
   'host.pause',
@@ -45,8 +51,10 @@ export function createPlayerBridge(options: {
       if (!validateNativeHello(raw)) return;
       const { port1, port2 } = options.realm.channel();
       port = attachPort(port1 as unknown as MessagePort, {
-        validate: validateNativeMessage,
-        onMessage: (message) => options.onMessage(message as NativeIncoming),
+        validate: (value) => validateNativeMessage(value) ?? ignoreNativeNetworkMessage(value),
+        onMessage: (message) => {
+          if (nativeIncomingKinds.includes(message.t)) options.onMessage(message as NativeIncoming);
+        },
         now: options.now,
       });
       options.realm.hello(

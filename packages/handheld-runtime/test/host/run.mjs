@@ -36,6 +36,7 @@ async function fixture(name, source) {
   ]);
   await Promise.all([
     writeFile(join(game, 'game.js'), source),
+    writeFile(join(game, 'fixture-worker.mjs'), await readFile(at('./fixture-worker.mjs'), 'utf8')),
     writeFile(join(game, 'game.json'), JSON.stringify({ v: 1, gameId, buildId: 'build-mini-fixture' })),
     writeFile(
       join(game, 'portable.json'),
@@ -55,7 +56,7 @@ async function nativeRun(tree, input, extra = []) {
   }
   const result = command(
     native,
-    [...args, '--host', hostBundle, '--game', tree.game, '--ticks', '100', '--state-json', '--quiet'],
+    [...args, '--host', hostBundle, '--game', tree.game, '--worker-sync', '--ticks', '100', '--state-json', '--quiet'],
     {
       ...process.env,
       OGM_ROOT: tree.card,
@@ -70,15 +71,24 @@ async function nativeRun(tree, input, extra = []) {
 }
 
 async function chromiumRun(source) {
-  const bundle = await build({
-    entryPoints: [at('../../../sdk/src/mini/shim.ts')],
-    bundle: true,
-    format: 'iife',
-    globalName: 'MiniShim',
-    write: false,
-  });
+  const bundleShim = (filename, globalName) =>
+    build({
+      entryPoints: [at(filename)],
+      bundle: true,
+      format: 'iife',
+      globalName,
+      write: false,
+    });
+  const [bundle, worker, workerFixture] = await Promise.all([
+    bundleShim('../../../sdk/src/mini/shim.ts', 'MiniShim'),
+    bundleShim('../../js/host/worker.ts', 'MiniWorker'),
+    readFile(at('./fixture-worker.mjs'), 'utf8'),
+  ]);
   const angle = process.env.GM_VERIFY_SOFTWARE_GL === '1' ? 'swiftshader' : 'gl-egl';
-  const browser = await chromium.launch({ args: [`--use-angle=${angle}`, '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const browser = await chromium.launch({
+    executablePath: process.env.OGM_PLAYER_CHROMIUM,
+    args: [`--use-angle=${angle}`, '--enable-gpu', '--ignore-gpu-blocklist'],
+  });
   try {
     const page = await browser.newPage({ viewport: { width: 320, height: 240 } });
     const errors = [];
@@ -119,12 +129,16 @@ async function chromiumRun(source) {
       const path = new URL(route.request().url()).pathname;
       if (path === '/shim.js')
         return route.fulfill({ contentType: 'text/javascript', body: bundle.outputFiles[0].text });
+      if (path === '/worker-shim.js')
+        return route.fulfill({ contentType: 'text/javascript', body: worker.outputFiles[0].text });
+      if (path === '/fixture-worker.mjs') return route.fulfill({ contentType: 'text/javascript', body: workerFixture });
       if (path === '/game.js') return route.fulfill({ contentType: 'text/javascript', body: source });
       if (path !== '/') return route.fulfill({ status: 404 });
       return route.fulfill({
         contentType: 'text/html',
         body: `<!doctype html><canvas width="320" height="240"></canvas>
-        <script src="/shim.js"></script><script>
+        <script src="/shim.js"></script><script src="/worker-shim.js"></script><script>
+          Object.defineProperty(globalThis, '__ogmMiniWorker', { value: MiniWorker.createBrowserWorker(location.origin + '/') });
           const mini = MiniShim.installMiniRealm(document.querySelector('canvas'));
           Object.assign(globalThis, { canvas: mini.canvas, loadImage: mini.loadImage, registerBitmapFont: mini.registerBitmapFont });
         </script><script src="/game.js"></script>`,
@@ -135,9 +149,13 @@ async function chromiumRun(source) {
     await page.evaluate(() => globalThis.sendFixtureInput());
     const frame = page.frames().find((candidate) => candidate.url().startsWith(game));
     assert.ok(frame);
-    await frame.waitForFunction(() => JSON.parse(globalThis.render_game_to_text()).state.counter === 1);
+    await frame.waitForFunction(() => {
+      const state = JSON.parse(globalThis.render_game_to_text()).state;
+      return state.counter === 1 && state.workerAnswer === 42;
+    });
     assert.deepEqual(errors, []);
-    return frame.evaluate(() => JSON.parse(globalThis.render_game_to_text()).state);
+    const snapshot = await frame.evaluate(() => globalThis.render_game_to_text());
+    return JSON.parse(snapshot).state;
   } finally {
     await browser.close();
   }
@@ -156,16 +174,61 @@ try {
   });
   const sdk = await fixture('sdk', compiled.outputFiles[0].text);
   const saved = await nativeRun(sdk, '30 29 1\n34 29 0\n60 116 1\n61 116 0\n');
-  const expected = { counter: 1, settings: 0.37, viewport: 320, restored: 0, capabilities, nativeHidden: true };
+  const expected = {
+    counter: 1,
+    settings: 0.37,
+    viewport: 320,
+    restored: 0,
+    capabilities,
+    nativeHidden: true,
+    workerAnswer: 42,
+  };
   assert.deepEqual(saved.state, expected, saved.stderr);
   const elapsed = Number(saved.stderr.match(/suspend: flushed in (\d+) ms/)?.[1]);
   assert.ok(elapsed < 250, saved.stderr);
   const restored = await nativeRun(sdk);
   assert.deepEqual(restored.state, { ...expected, restored: 1 }, restored.stderr);
+  const poweredDuringBoot = await nativeRun(
+    sdk,
+    '0 116 1\n1 116 0\n35 116 1\n36 116 0\n45 57 1\n46 57 0\n55 29 1\n59 29 0\n',
+  );
+  assert.deepEqual(poweredDuringBoot.state, { ...expected, counter: 2, restored: 1 }, poweredDuringBoot.stderr);
   const stats = JSON.parse(await readFile(join(sdk.card, 'data', 'last-session.json'), 'utf8'));
-  assert.ok(stats.fps > 0 && stats.peakHeapBytes > 0);
+  assert.ok(stats.fpsAvg > 0 && stats.fpsMin1s > 0 && stats.peakHeapBytes > 0);
   if (!process.argv.includes('--native-only'))
     assert.deepEqual(await chromiumRun(compiled.outputFiles[0].text), saved.state);
+
+  const replay = await fixture('replay', compiled.outputFiles[0].text);
+  const recordPath = join(replay.directory, 'input.json');
+  const snapshot = { counter: 8, entities: {}, players: [] };
+  await writeFile(
+    recordPath,
+    JSON.stringify({
+      version: 1,
+      meta: {
+        game: 'counter',
+        buildId: 'build-mini-fixture',
+        seed: 8,
+        mode: 'solo',
+        device: { w: 320, h: 240, dpr: 1 },
+        replayable: true,
+      },
+      keyframes: [{ tick: 0, state: snapshot, fingerprint: '0'.repeat(64) }],
+      inputs: [true, false].map((go, index) => ({
+        tick: index + 1,
+        frame: { playerIndex: 0, tick: index + 1, source: 'gamepad', actions: { go } },
+      })),
+      events: [],
+    }),
+  );
+  const trace = join(replay.directory, 'trace.jsonl');
+  const firstReplay = await nativeRun(replay, null, ['--replay', recordPath, '--trace', trace]);
+  assert.deepEqual(firstReplay.state, { ...snapshot, counter: 9 }, firstReplay.stderr);
+  const firstTrace = await readFile(trace, 'utf8');
+  const secondReplay = await nativeRun(replay, null, ['--replay', recordPath, '--trace', trace]);
+  assert.deepEqual(secondReplay.state, firstReplay.state);
+  assert.equal(await readFile(trace, 'utf8'), firstTrace);
+  assert.equal(firstTrace.trim().split('\n').length, 100);
 
   const wire = await fixture('wire', await readFile(at('./wire-fixture.js'), 'utf8'));
   const input = '22 1 1\n23 1 0\n75 57 1\n76 57 0\n';

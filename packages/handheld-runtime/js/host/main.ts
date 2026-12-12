@@ -1,11 +1,12 @@
 import { SaveTooLarge } from '@gm/device-sync/device';
-import type { SaveData } from '@ogm/contracts/game';
+import type { GmTestHooks, SaveData } from '@ogm/contracts/game';
 
 import { createPlayerBridge, type PlayerBridge } from './bridge.js';
 import { createMiniInput } from './input.js';
 import { createMiniLifecycle } from './lifecycle.js';
 import { captureNative } from './native.js';
 import { installRealm, type MiniRealm } from './realm.js';
+import { createNativeReplay } from './replay.js';
 import { openPlayerSession, type PlayerSession } from './session.js';
 import { overlayCommands, pauseItems } from './ui.js';
 import type { NativeIncoming } from './validate.js';
@@ -17,6 +18,9 @@ let session: PlayerSession | undefined;
 let bridge: PlayerBridge | undefined;
 let realm: MiniRealm | undefined;
 let manifest: Extract<NativeIncoming, { t: 'ready' }>['payload']['manifest'] | undefined;
+let startupComplete = false;
+let replay: ReturnType<typeof createNativeReplay> | undefined;
+let replayReadyDeadline = 0;
 let currentLayout = 'gameplay';
 let restoreId: string | undefined;
 let restoreDeadline = 0;
@@ -31,11 +35,15 @@ let statisticsWritten = false;
 let lastFrame = clock();
 let activeMs = 0;
 let sampleTicks = 0;
+let windowMs = 0;
+let windowTicks = 0;
+let fpsMin1s = Infinity;
 
 function paint() {
   const mode = lifecycle.mode();
   const surface = starting && mode === 'playing' ? 'loading' : mode;
-  native.core?.paintOverlay(overlayCommands(w, h, surface, selected, notice, manifest !== undefined));
+  const confirm = session?.settings.confirmButton === 'south' ? 'south' : 'east';
+  native.core?.paintOverlay(overlayCommands(w, h, surface, selected, notice, manifest !== undefined, confirm));
 }
 
 function showNotice(message: string) {
@@ -61,14 +69,20 @@ function crash(error: unknown) {
 }
 
 function saveError(error: unknown) {
-  showNotice(error instanceof SaveTooLarge ? 'Save too large' : 'Could not save');
+  showNotice(error instanceof SaveTooLarge ? `Save too large (${Math.ceil(error.bytes / 1024)} KB)` : 'Could not save');
   recordFault(error);
 }
 
 function finish() {
   if (statisticsWritten || !session) return;
   try {
-    session.finish(Math.round((sampleTicks * 1000) / Math.max(1, activeMs)), native.core?.peakHeapBytes() ?? 0);
+    const fpsAvg = Math.round((sampleTicks * 1000) / Math.max(1, activeMs));
+    session.finish({
+      ticks: sampleTicks,
+      fpsAvg,
+      fpsMin1s: Number.isFinite(fpsMin1s) ? fpsMin1s : fpsAvg,
+      peakHeapBytes: native.core?.peakHeapBytes() ?? 0,
+    });
     statisticsWritten = true;
   } catch {
     console.error('Mini Player could not write session statistics');
@@ -119,9 +133,10 @@ function pausePlay() {
 
 const lifecycle = createMiniLifecycle({
   now: clock,
-  send: (type) => bridge?.send(type, {}),
+  send: (type) => (type === 'lifecycle.resume' && !startupComplete ? undefined : bridge?.send(type, {})),
   freeze(frozen) {
     realm?.tasks.setPaused(frozen);
+    realm?.setHidden(lifecycle.mode() === 'sleeping');
     input.setMenu(frozen);
   },
   setTargetFps: (fps) => native.core?.setTargetFps(fps),
@@ -139,15 +154,16 @@ function bindControls() {
 
 function completeReady(): void {
   restoreId = undefined;
-  bridge?.send('lifecycle.resume', {});
-  input.setReady(true);
+  startupComplete = true;
+  if (lifecycle.mode() === 'playing') bridge?.send('lifecycle.resume', {});
+  if (!replay) input.setReady(true);
 }
 
 function message(envelope: NativeIncoming): void {
   if (!session || !bridge || lifecycle.mode() === 'crashed') return;
   switch (envelope.t) {
     case 'ready': {
-      if (manifest || lifecycle.mode() !== 'playing') break;
+      if (manifest) break;
       manifest = envelope.payload.manifest;
       bindControls();
       const safe = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -252,6 +268,7 @@ async function evaluateGame() {
 function restart() {
   if (!session || !realm || lifecycle.mode() === 'crashed') return;
   bridge?.send('lifecycle.dispose', {});
+  startupComplete = false;
   input.setReady(false);
   realm.tasks.setPaused(true);
   schedule(
@@ -285,11 +302,31 @@ function frame(at: number) {
     if (restoreId && at >= restoreDeadline) failedRestore();
     if (native.tick % 30 === 0 || lifecycle.mode() === 'sleeping') lifecycle.lid(native.sys.lid());
     lifecycle.poll();
-    input.poll(at);
-    realm?.tasks.turn(at);
+    if (replay) {
+      const hooks = (globalThis as typeof globalThis & { __gm?: GmTestHooks }).__gm;
+      if (hooks?.ready && manifest && lifecycle.mode() === 'playing') {
+        replay.start(hooks, manifest.saveSchema ?? 1);
+        replay.turn();
+      }
+      // Before ready, keep the game timers available for SDK mounting and asset readiness.
+      else if (lifecycle.mode() === 'playing') {
+        if (at >= replayReadyDeadline) throw new Error('Mini replay requires a test bundle with ready SDK hooks');
+        realm?.tasks.turn(at);
+      }
+    } else {
+      input.poll(at);
+      realm?.tasks.turn(at);
+    }
     if (lifecycle.mode() === 'playing' && at > lastFrame) {
       sampleTicks += 1;
-      activeMs += at - lastFrame;
+      windowTicks += 1;
+      const delta = at - lastFrame;
+      activeMs += delta;
+      windowMs += delta;
+      if (windowMs >= 1000) {
+        fpsMin1s = Math.min(fpsMin1s, Math.round((windowTicks * 1000) / windowMs));
+        windowMs = windowTicks = 0;
+      }
     }
     lastFrame = at;
   } catch (error) {
@@ -299,13 +336,18 @@ function frame(at: number) {
 }
 
 async function boot() {
+  if (native.replayRecord !== undefined) {
+    replay = createNativeReplay(native.replayRecord);
+    replayReadyDeadline = clock() + 5_000;
+  }
   session = await openPlayerSession(hardware);
   input.setConfirm(session.settings.confirmButton);
   realm = installRealm({
     post: (data, origin) => bridge?.post(data, origin),
     onFault: crash,
-    search: session.build === 'test' ? '?build=test&replay=1' : '',
+    search: replay ? '?build=test&replay=1&replayMode=1' : session.build === 'test' ? '?build=test' : '',
   });
+  Object.defineProperty(globalThis, '__ogmMiniWorker', { value: hardware.worker });
   Object.assign(
     globalThis,
     hardware.graphics(() => {

@@ -1,5 +1,13 @@
 import { SDK_PROTOCOL, hostToGameSchema, type Envelope, type HostToGame } from '@ogm/contracts/bridge';
-import type { GameInstance, GameManifest, GameModule, PlayerSettings, SaveData, Viewport } from '@ogm/contracts/game';
+import type {
+  GameInstance,
+  GameManifest,
+  GameModule,
+  GameWorker,
+  PlayerSettings,
+  SaveData,
+  Viewport,
+} from '@ogm/contracts/game';
 import type { ActionFrame } from '@ogm/contracts/input';
 import { openGameBridge } from '@ogm/iframe-bridge';
 
@@ -209,7 +217,12 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
       ? installFaultRelay(window, (fault) => send('fault', fault))
       : () => undefined;
   const rng = runtimeRng();
-  const host = new SdkHostApi(send, (kind, payload) => events.push(++eventCursor, kind, payload), rng);
+  // Mini hosts inject their bundle-local mailbox into the game realm before evaluating its entry point.
+  const miniWorker =
+    hostCapturesFrames && typeof window !== 'undefined'
+      ? (window as Window & { __ogmMiniWorker?: GameWorker }).__ogmMiniWorker
+      : undefined;
+  const host = new SdkHostApi(send, (kind, payload) => events.push(++eventCursor, kind, payload), rng, miniWorker);
   mountingHost = host;
   const designState: { current?: D } = {};
   try {

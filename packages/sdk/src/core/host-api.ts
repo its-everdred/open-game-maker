@@ -42,6 +42,7 @@ export class SdkHostApi implements HostApi {
     private readonly send: SendEnvelope,
     private readonly recordEvent: (kind: string, payload: unknown) => void,
     readonly rng: HostApi['rng'] = new SeededRng(),
+    readonly worker?: HostApi['worker'],
   ) {
     if (currentBackScreen()) this.sendBack();
   }
@@ -67,6 +68,7 @@ export class SdkHostApi implements HostApi {
     this.stopBackScreen();
     this.disposed = true;
     for (const settle of this.scoreAnswers.values()) settle();
+    this.worker?.terminate();
   }
 
   readonly haptics: HostApi['haptics'] = {

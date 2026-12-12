@@ -163,11 +163,9 @@ export async function openPlayerSession(options: Native) {
         `${JSON.stringify({ message: error.message.slice(0, 500), stack: error.stack?.slice(0, 4000) })}\n`,
       );
     },
-    finish(fps: number, peakHeapBytes: number) {
-      platform.fs.writeAtomic(
-        `${root}/data/last-session.json`,
-        JSON.stringify({ v: 1, gameId: scope.gameId, fps, peakHeapBytes }),
-      );
+    finish(stats: { ticks: number; fpsAvg: number; fpsMin1s: number; peakHeapBytes: number }) {
+      const game = key(stamp.slug) ? stamp.slug : scope.gameId;
+      platform.fs.writeAtomic(`${root}/data/last-session.json`, JSON.stringify({ game, ...stats }));
     },
   };
 }

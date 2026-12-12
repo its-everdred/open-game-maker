@@ -28,6 +28,16 @@ function setup() {
 }
 
 describe('Mini suspend', () => {
+  it('does not write an unrelated queued checkpoint or report a save when only an acknowledgement arrives', () => {
+    const { lifecycle, log } = setup();
+    const unrelated = vi.fn();
+    lifecycle.lid(0);
+    lifecycle.capture(unrelated, false);
+    lifecycle.acknowledge('flush-1');
+    expect(unrelated).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith('suspend: acknowledged without a new save');
+  });
+
   it('commits the staged save only after the matching acknowledgement, and reopens paused', () => {
     const { lifecycle, time, send, setTargetFps, freeze, log } = setup();
     const save = vi.fn();

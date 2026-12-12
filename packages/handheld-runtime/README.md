@@ -106,6 +106,27 @@ The second test uses the SDL dummy video driver and requires a compatible ARM
 SDL2 shared library. Both commands compare the runtime's frame to the same
 checked-in golden.
 
+## Mini game host
+
+`pnpm --filter @ogm/handheld-runtime build` writes `dist/host.js`. The Player
+launches it with `ogmrt --host dist/host.js --game <installed-game-directory>`.
+The launcher supplies `OGM_ROOT` for the card and `OGM_RUN` for the session.
+The game sees `canvas`, `loadImage`, `registerBitmapFont`, and the ordinary SDK
+bridge in its Mini realm. The Player keeps the native `ogm` object in the host
+closure. Mini SDK games can use `host.worker` for one bundle-local worker.
+
+Menu and Start open the pause overlay. A lid close or Power requests a save and
+allows up to 250 ms for its acknowledgement. The Player retains the previous
+save if the acknowledgement misses that deadline. Opening the lid shows the
+paused game. Local saves, score records, and per-session frame and heap
+measurements go into the existing card data directory.
+
+After building the x86 runtime and workspace packages, run
+`pnpm --filter @ogm/handheld-runtime test:host` to exercise the same SDK fixture
+in ogmrt and Chromium. To use a separate x86 build, set `OGM_RUNTIME_TEST_BINARY`.
+Set `OGM_PLAYER_EVIDENCE` to a writable directory to keep the two native pause
+captures. The `--native-only` runner option selects the real ogmrt checks.
+
 ## Game worker
 
 `ogm.worker` provides an isolated realm for work such as a CPU opponent's search. Handheld and browser hosts can expose the channel as `HostApi.worker` using the adapters in `js/host/worker.ts`.

@@ -1,6 +1,8 @@
 import type { DeviceFs, DevicePlatform } from '@gm/device-sync/device';
+import type { GameWorker } from '@ogm/contracts/game';
 import type { MiniCanvas, MiniRealm } from '../../../sdk/src/mini/shim.js';
 import type { StandardPad } from '../../../host/src/input-profile.js';
+import { createNativeWorker } from './worker.js';
 
 type Font = MiniRealm['registerBitmapFont'];
 type Image = MiniRealm['loadImage'];
@@ -12,6 +14,7 @@ interface NativeBindings {
   logical: { w: number; h: number };
   tick: number;
   replayRecord?: unknown;
+  worker: GameWorker;
   canvas: MiniCanvas;
   loadImage: Image;
   registerBitmapFont: Font;
@@ -41,6 +44,7 @@ export function captureNative() {
   const bindings = realm.ogm;
   if (!bindings || !Reflect.deleteProperty(realm, 'ogm')) throw new Error('Mini Player requires ogmrt bindings');
   const native: NativeBindings = bindings;
+  const worker: GameWorker = Object.freeze(createNativeWorker(native));
   const fetchAsset = realm.fetch.bind(realm);
   const schedule = realm.setTimeout.bind(realm);
   const scheduleFrame = realm.requestAnimationFrame.bind(realm);
@@ -103,6 +107,7 @@ export function captureNative() {
     clock,
     gamepads,
     graphics,
+    worker,
   };
 }
 

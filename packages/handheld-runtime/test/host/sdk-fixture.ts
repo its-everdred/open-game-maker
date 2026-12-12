@@ -7,7 +7,12 @@ const { metrics, module } = createCounterGame();
 
 void boot(module).then((runtime) => {
   const context = root.canvas.getContext('2d');
+  const worker = runtime.host.worker;
+  worker?.start('fixture-worker.mjs');
+  worker?.postMessage(new Map([['value', 21]]));
+  let workerAnswer: unknown;
   runtime.onFrame(() => {
+    if (workerAnswer === undefined) workerAnswer = worker?.takeMessage()?.data;
     context.fillStyle = '#193246';
     context.fillRect(0, 0, 320, 240);
     context.fillStyle = '#e7b34a';
@@ -22,6 +27,7 @@ void boot(module).then((runtime) => {
         restored: metrics.restoreCalls.length,
         capabilities: [...runtime.host.capabilities],
         nativeHidden: !Reflect.has(globalThis, 'ogm'),
+        workerAnswer,
       },
     });
 });

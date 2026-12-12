@@ -35,9 +35,10 @@ export function createMiniLifecycle(options: {
     if (!completed) return;
     pending = undefined;
     if (timedOut) options.log(`suspend: game did not ack in ${SUSPEND_DEADLINE_MS} ms`);
+    else if (!completed.persist) options.log('suspend: acknowledged without a new save');
     else {
       try {
-        completed.persist?.();
+        completed.persist();
         options.log(`suspend: flushed in ${Math.round(options.now() - completed.started)} ms`);
       } catch (error) {
         options.saveError(error);
@@ -73,7 +74,7 @@ export function createMiniLifecycle(options: {
     flush,
     capture(persist: () => void, isSuspendSnapshot: boolean) {
       if (pending) {
-        if (options.now() - pending.started < SUSPEND_DEADLINE_MS) pending.persist = persist;
+        if (isSuspendSnapshot && options.now() - pending.started < SUSPEND_DEADLINE_MS) pending.persist = persist;
       } else if (mode === 'playing' || (mode === 'paused' && !isSuspendSnapshot)) {
         persist();
       }

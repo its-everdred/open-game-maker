@@ -1,3 +1,6 @@
+import { utf8Decode, utf8Encode } from '@gm/device-sync/device';
+import { guardSurface, unavailable } from '../../../sdk/src/mini/subset.js';
+
 type Listener = ((event: MiniEvent) => void) | { handleEvent(event: MiniEvent): void };
 type Task = (callback: () => void) => void;
 
@@ -279,18 +282,26 @@ export function installRealm({
   const windowEvents = new MiniEventTarget();
   const documentEvents = new MiniEventTarget();
   const parent = Object.freeze({ postMessage: post });
-  const document = {
-    referrer,
-    hidden: false,
-    visibilityState: 'visible',
-    pointerLockElement: null,
-    addEventListener: documentEvents.addEventListener.bind(documentEvents),
-    removeEventListener: documentEvents.removeEventListener.bind(documentEvents),
-    dispatchEvent: documentEvents.dispatchEvent.bind(documentEvents),
-    createElement() {
-      throw new TypeError('document.createElement is not in the mini subset');
+  let hidden = false;
+  const document = guardSurface(
+    {
+      referrer,
+      get hidden() {
+        return hidden;
+      },
+      get visibilityState() {
+        return hidden ? 'hidden' : 'visible';
+      },
+      pointerLockElement: null,
+      addEventListener: documentEvents.addEventListener.bind(documentEvents),
+      removeEventListener: documentEvents.removeEventListener.bind(documentEvents),
+      dispatchEvent: documentEvents.dispatchEvent.bind(documentEvents),
+      createElement() {
+        throw unavailable('document.createElement');
+      },
     },
-  };
+    'document',
+  );
   const queueTask: Task = globalThis.setTimeout.bind(globalThis);
   const root = globalThis as Record<string, unknown>;
   Object.assign(root, {
@@ -336,9 +347,9 @@ export function installRealm({
         const event = Object.assign(new MiniEvent('message'), { data, origin, source: parent, ports: [port] });
         windowEvents.dispatchEvent(event);
       }),
-    setHidden(hidden: boolean) {
-      document.hidden = hidden;
-      document.visibilityState = hidden ? 'hidden' : 'visible';
+    setHidden(value: boolean) {
+      if (hidden === value) return;
+      hidden = value;
       documentEvents.dispatchEvent(new MiniEvent('visibilitychange'));
     },
     tasks: timers,
@@ -351,4 +362,3 @@ export function installRealm({
 }
 
 export type MiniRealm = ReturnType<typeof installRealm>;
-import { utf8Decode, utf8Encode } from '@gm/device-sync/device';

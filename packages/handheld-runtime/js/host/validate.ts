@@ -112,7 +112,8 @@ const incoming = {
     ),
   'load.frame': () => true,
   'load.progress': (value) =>
-    typeof value.phase === 'string' && [value.loaded, value.total, value.cachedBytes].every(nonnegative),
+    ['boot', 'ready', 'stream'].includes(String(value.phase)) &&
+    [value.loaded, value.total, value.cachedBytes].every(nonnegative),
   'load.done': (value) =>
     [value.ms, value.fetchedBytes, value.cachedBytes].every(nonnegative) &&
     [value.fetchedFiles, value.cachedFiles].every(natural) &&
@@ -173,4 +174,10 @@ export function validateNativeMessage(raw: unknown): NativeIncoming | null {
   if (!message || !own(incoming, message.t)) return null;
   const check: Validate = incoming[message.t as keyof typeof incoming];
   return check(message.payload, message) ? (message as NativeIncoming) : null;
+}
+
+/** Accept the envelope of a network message only so that the Player can discard it silently. */
+export function ignoreNativeNetworkMessage(raw: unknown): Envelope<string, unknown> | null {
+  const message = envelope(raw);
+  return message?.t.startsWith('net.') && message.t !== 'net.room.join' ? message : null;
 }
