@@ -18,7 +18,7 @@ describe('boot bridge integration', () => {
     vi.unstubAllGlobals();
   });
 
-  it('boots across host and game windows and serves test requests', async () => {
+  it('boots across host and game windows, serves test requests and flushes on suspend', async () => {
     const hostDom = new JSDOM('', { url: 'https://app.test' });
     const gameDom = new JSDOM('', { url: 'https://games.test' });
     const hostWindow = hostDom.window;
@@ -45,13 +45,14 @@ describe('boot bridge integration', () => {
     }) as typeof gameWindow.postMessage;
 
     vi.stubGlobal('window', hostWindow);
+    const onGameMessage = vi.fn();
     const host = openHostBridge({ contentWindow: gameWindow } as unknown as HTMLIFrameElement, {
       gameOrigin: 'https://games.test',
       validate: (raw) => {
         const parsed = gameBridgeInboundSchema.safeParse(raw);
         return parsed.success ? parsed.data : null;
       },
-      onMessage: vi.fn(),
+      onMessage: onGameMessage,
       hello: {
         v: 1,
         id: 'host-hello',
@@ -91,6 +92,17 @@ describe('boot bridge integration', () => {
       payload: { x: 0.5, y: 0.5 },
     });
     expect(missed.payload.position).toBeNull();
+    const suspend = await host.request<Envelope<'lifecycle.suspend.ack', object>>(
+      { v: 1, id: 'suspend-1', t: 'lifecycle.suspend', payload: {} },
+      250,
+    );
+    expect(suspend).toMatchObject({ t: 'lifecycle.suspend.ack', replyTo: 'suspend-1' });
+    expect(onGameMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        t: 'save.write',
+        payload: { ...runtime.instance.serialize(), reason: 'hidden' },
+      }),
+    );
     runtime.dispose();
     host.close();
     hostDom.window.close();

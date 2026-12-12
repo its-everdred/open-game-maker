@@ -335,6 +335,12 @@ describe('boot', () => {
     expect(pauses).toEqual([true]);
     bridge.onMessage!(message('lifecycle.pause', {}));
     expect(pauses).toEqual([true]);
+    const suspend = message('lifecycle.suspend', {});
+    bridge.onMessage!(suspend);
+    expect(bridge.send).toHaveBeenCalledWith(
+      expect.objectContaining({ t: 'lifecycle.suspend.ack', replyTo: suspend.id }),
+    );
+    expect(bridge.send).not.toHaveBeenCalledWith(expect.objectContaining({ t: 'save.write' }));
     expect(bridge.send).toHaveBeenCalledWith(
       expect.objectContaining({
         t: 'ready',
@@ -344,6 +350,8 @@ describe('boot', () => {
     bridge.onMessage!(message('lifecycle.resume', {}));
     expect(runtime.clock.paused).toBe(false);
     expect(pauses).toEqual([true, false]);
+    bridge.onMessage!(message('lifecycle.suspend', {}));
+    expect(bridge.send).toHaveBeenCalledWith(expect.objectContaining({ t: 'save.write' }));
     window.removeEventListener('gm-pause', onPause);
     runtime.dispose();
   });

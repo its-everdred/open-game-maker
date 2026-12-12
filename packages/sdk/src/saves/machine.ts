@@ -10,6 +10,7 @@ export interface SaveMachine<S> {
   pause(): void;
   checkpoint(): void;
   hidden(): void;
+  suspend(acknowledge: () => void): void;
   interval(): void;
   restored(save: SaveData<S>): void;
   migrated(save: SaveData<S>): void;
@@ -38,14 +39,17 @@ export function createSaveMachine<S>(options: {
     currentState = state;
     options.onState?.(state);
   };
-  const write = (reason: SaveWriteReason, supplied?: SaveData<S>) => {
-    if (disposed || (!dirty && supplied === undefined)) return;
+  const write = (
+    reason: SaveWriteReason,
+    { supplied, suspend = false }: { supplied?: SaveData<S>; suspend?: boolean } = {},
+  ) => {
+    if (disposed || (!suspend && !dirty && supplied === undefined)) return;
     let save = supplied;
     if (save === undefined) {
       if (options.instance.canSaveNow?.() === false) save = structuredClone(lastSafe);
       else {
         save = options.instance.serialize();
-        const thumbnail = options.captureThumbnail?.();
+        const thumbnail = suspend ? undefined : options.captureThumbnail?.();
         if (thumbnail) {
           const pictured = { ...save, thumbnail };
           // Leave room for the bridge envelope and do not make a previously valid large save too big.
@@ -76,12 +80,17 @@ export function createSaveMachine<S>(options: {
     pause: () => write('pause'),
     checkpoint: () => write('checkpoint'),
     hidden: () => write('hidden'),
+    suspend: (acknowledge) => {
+      if (disposed) return;
+      write('hidden', { suspend: true });
+      acknowledge();
+    },
     interval: () => write('interval'),
     restored: (save) => {
       lastSafe = structuredClone(save);
       dirty = false;
     },
-    migrated: (save) => write('migration', save),
+    migrated: (save) => write('migration', { supplied: save }),
     savedCloud: () => transition('saved_cloud'),
     conflict: () => transition('conflict'),
     queued: () => transition('queued'),

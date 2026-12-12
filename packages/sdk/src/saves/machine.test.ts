@@ -5,7 +5,7 @@ import { createSaveMachine } from './machine.js';
 
 type State = { value: number };
 
-function fixture() {
+function fixture(captureThumbnail?: () => string | undefined) {
   let value = 0;
   let safe = true;
   const instance = {
@@ -14,7 +14,7 @@ function fixture() {
   } as unknown as GameInstance<unknown, State>;
   const send = vi.fn();
   const states: string[] = [];
-  const machine = createSaveMachine({ instance, send, onState: (state) => states.push(state) });
+  const machine = createSaveMachine({ instance, send, captureThumbnail, onState: (state) => states.push(state) });
   return {
     instance,
     machine,
@@ -51,6 +51,49 @@ describe('save machine', () => {
     machine.markDirty();
     vi.advanceTimersByTime(30_000);
     expect(send).toHaveBeenCalledWith('save.write', expect.objectContaining({ reason: 'interval' }));
+    machine.dispose();
+  });
+
+  it('writes a fresh snapshot before acknowledging suspend, even with no dirty flag', () => {
+    const captureThumbnail = vi.fn();
+    const { machine, send, setValue } = fixture(captureThumbnail);
+    const acknowledge = vi.fn(() => {
+      expect(send).toHaveBeenCalledWith('save.write', { saveSchemaVersion: 1, data: { value: 7 }, reason: 'hidden' });
+    });
+    setValue(7);
+
+    const started = performance.now();
+    machine.suspend(acknowledge);
+
+    expect(acknowledge).toHaveBeenCalledOnce();
+    expect(performance.now() - started).toBeLessThan(250);
+    expect(captureThumbnail).not.toHaveBeenCalled();
+    machine.dispose();
+  });
+
+  it('flushes the last safe snapshot when a suspend arrives during an unsafe transition', () => {
+    const { machine, send, setSafe, setValue } = fixture();
+    machine.restored({ saveSchemaVersion: 1, data: { value: 8 } });
+    setValue(9);
+    setSafe(false);
+
+    machine.suspend(vi.fn());
+
+    expect(send).toHaveBeenCalledWith('save.write', { saveSchemaVersion: 1, data: { value: 8 }, reason: 'hidden' });
+    machine.dispose();
+  });
+
+  it('acknowledges only a successful suspend write', () => {
+    const { machine, send } = fixture();
+    const acknowledge = vi.fn();
+    send.mockImplementationOnce(() => {
+      throw new Error('write failed');
+    });
+
+    expect(() => machine.suspend(acknowledge)).toThrow('write failed');
+    expect(acknowledge).not.toHaveBeenCalled();
+    machine.suspend(acknowledge);
+    expect(acknowledge).toHaveBeenCalledOnce();
     machine.dispose();
   });
 
