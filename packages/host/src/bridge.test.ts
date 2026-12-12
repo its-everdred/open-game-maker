@@ -169,13 +169,16 @@ describe('HostBridge', () => {
     };
     try {
       expect(validator(ready('invalid', { ...portable, pad: { ...portable.pad, jump: 'unknown' } }))).toBeNull();
+      expect(validator(ready('invalid-key', { ...portable, pad: { ...portable.pad, '': 'start' } }))).toBeNull();
       expect(error).not.toHaveBeenCalled();
 
       const message = validator(ready('valid', portable));
       expect(message).not.toBeNull();
+      expect(error).not.toHaveBeenCalled();
       inbound(message);
       const { manifest } = await bridge.whenReady;
       expect(manifest.portable?.pad).toEqual({ jump: 'select' });
+      inbound(validator(ready('duplicate', portable)));
       expect(error).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/portable\.pad.*pause.*start/u));
     } finally {
       bridge.close();

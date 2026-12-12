@@ -8,7 +8,7 @@ import { hostAudioOutput, type HostAudioOutputOptions } from './audio-output.js'
 import { bindControlSet } from './binding.js';
 import { HostBridge, type HostFailure, type Role } from './bridge.js';
 import { HapticsController } from './haptics.js';
-import { defaultGamepadMapping, GamepadPoller, type GamepadMapping, type GamepadSystemButton } from './gamepad.js';
+import { GamepadPoller, type GamepadSystemButton } from './gamepad.js';
 import { profileFor } from './input-profile.js';
 import { TouchOverlay } from './overlay.js';
 import { SettingsController, type Settings } from './settings.js';
@@ -312,7 +312,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     },
   });
   let controlInputs: GameManifest['inputs'] | undefined;
-  let portablePad: GamepadMapping | undefined;
+  let portablePad: NonNullable<GameManifest['portable']>['pad'];
   let legacySelfControls = false;
   let frameMode = options.mode;
   let controlLayout = 'gameplay';
@@ -326,17 +326,13 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     const controls = controlInputs.controls;
     const selected = controls && Object.hasOwn(controls, controlLayout) ? controls[controlLayout] : undefined;
     const rig = options.inputMapping?.gamepad;
-    const explicit = portablePad ? { ...rig, ...portablePad } : rig;
-    if (!selected) {
-      if (!portablePad) return gamepads.setMapping(rig, controlInputs.actions, contextChanged);
-      const mapping = defaultGamepadMapping(controlInputs.actions, explicit);
-      return gamepads.setMapping(mapping, controlInputs.actions, contextChanged, false);
-    }
+    if (!selected && !portablePad) return gamepads.setMapping(rig, controlInputs.actions, contextChanged);
     const { actions, mapping } = bindControlSet({
       set: selected,
       actions: controlInputs.actions,
       profile: activeProfile,
-      explicit,
+      explicit: rig,
+      portablePad,
     });
     gamepads.setMapping(mapping, actions, contextChanged, false);
   };
@@ -365,10 +361,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     legacySelfControls = legacyTouch === 'self';
     const normalizedManifest: GameManifest = { ...manifest, inputs };
     controlInputs = inputs;
-    const declaredPad = Object.entries(manifest.portable?.pad ?? {}).filter(
-      ([action]) => inputs.actions[action] === 'button',
-    );
-    portablePad = declaredPad.length ? Object.fromEntries(declaredPad) : undefined;
+    portablePad = manifest.portable?.pad;
     updateGamepad();
     const sticks = Object.values(inputs.actions).filter((kind) => kind === 'stick').length;
     const touch = options.inputMapping?.touch ?? (sticks > 1 ? 'two-stick' : 'stick');

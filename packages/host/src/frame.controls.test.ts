@@ -115,7 +115,7 @@ it.each([
     ],
   });
   const onSystemButton = vi.fn();
-  const { frame, game } = phoneFrame({ inputMapping: { gamepad: { attack: 'north' } }, onSystemButton });
+  const { frame, game } = phoneFrame({ inputMapping: { gamepad: { attack: 'north', use: 'west' } }, onSystemButton });
   const send = vi.spyOn(frame.bridge, 'send');
   try {
     game('ready', {
@@ -146,6 +146,35 @@ it.each([
       'input.frame',
       expect.objectContaining({ actions: { attack: false, use: false } }),
     );
+  } finally {
+    frame.dispose();
+  }
+});
+
+it('preserves an analog portable trigger and ignores bindings for undeclared actions', () => {
+  const buttons = HOST_BUTTONS.map(() => ({ pressed: false, value: 0 }));
+  buttons[HOST_BUTTONS.indexOf('l2')] = { pressed: true, value: 0.75 };
+  vi.stubGlobal('navigator', {
+    getGamepads: () => [{ index: 0, id: 'standard-fixture', connected: true, axes: [0, 0, 0, 0], buttons }],
+  });
+  const onSystemButton = vi.fn();
+  const { frame, game } = phoneFrame({ onSystemButton });
+  const send = vi.spyOn(frame.bridge, 'send');
+  try {
+    game('ready', {
+      protocol: 1,
+      manifest: {
+        inputs: { actions: { throttle: 'axis' } },
+        portable: { pad: { throttle: 'l2', missing: 'select' } },
+      },
+      marks: [],
+    });
+    frame.gamepads.poll(16);
+    expect(send).toHaveBeenLastCalledWith('input.frame', expect.objectContaining({ actions: { throttle: 0.75 } }));
+
+    buttons[HOST_BUTTONS.indexOf('select')] = { pressed: true, value: 1 };
+    frame.gamepads.poll(32);
+    expect(onSystemButton).toHaveBeenCalledExactlyOnceWith('back');
   } finally {
     frame.dispose();
   }
