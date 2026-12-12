@@ -48,8 +48,14 @@ it('checks, plays, and exports a newly scaffolded portable game', async () => {
   const checked = await gm(['check', 'portable', '--json'], { cwd: game });
   expect(checked.code, checked.err.join('\n')).toBe(0);
   expect(JSON.parse(checked.out.join('\n'))).toMatchObject({ ok: true });
-  await run('pnpm', ['run', 'test:profiles'], { cwd: game, timeout: 360_000 });
-  for (const [profile, lanes] of Object.entries({ web: 1, mini: 2, deck: 2 })) {
+  await run('pnpm', ['run', 'build:profiles'], { cwd: game, timeout: 90_000 });
+  for (const [profile, dist, lanes] of [
+    ['web', 'dist-profile', 1],
+    ['mini', 'dist-mini', 2],
+    ['deck', 'dist-profile', 2],
+  ] as const) {
+    const verified = await gm(['verify', 'profile', profile, '--dist', dist], { cwd: game });
+    expect(verified.code, [...verified.out, ...verified.err].join('\n')).toBe(0);
     const report = JSON.parse(readFileSync(join(game, `shots/profile/${profile}/profile-report.json`), 'utf8'));
     expect(report).toMatchObject({ profile, verdict: 'pass', errors: [] });
     expect(report.lanes).toHaveLength(lanes);
