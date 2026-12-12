@@ -17,7 +17,7 @@ import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { authorizedGame } from '../games/authorize.js';
 import type { GameRow } from '../games/games.js';
-import { listSceneDocs, readGameLock, readSceneFiles } from '../scenery/source.js';
+import { listSceneDocs, readGameLock, readSceneFiles, sceneFilesExist } from '../scenery/source.js';
 import {
   creatorAuthor,
   listSceneHeads,
@@ -61,6 +61,24 @@ async function runtimeScene(c: { get(key: 'deps'): ApiBindings['Variables']['dep
   const target = checkoutOf(c, game);
   const files = target ? await readSceneFiles(target.checkout, target.path, scene).catch(() => undefined) : undefined;
   return files && game.slug && !seedRefusal(files, { game: game.slug, scene }) ? files.head : undefined;
+}
+
+/** A missing or unreadable repository must never be mistaken for a free scene id. */
+async function assertSceneAbsent(
+  c: { get(key: 'deps'): ApiBindings['Variables']['deps'] },
+  game: GameRow,
+  scene: string,
+): Promise<void> {
+  if (readScene(c.get('deps').db, game.id, scene)) throw new HttpError(409, 'scene_conflict');
+  const target = checkoutOf(c, game);
+  if (!target) throw new HttpError(503, 'scene_source_unavailable');
+  let exists: boolean;
+  try {
+    exists = await sceneFilesExist(target.checkout, target.path, scene);
+  } catch {
+    throw new HttpError(503, 'scene_source_unavailable');
+  }
+  if (exists) throw new HttpError(409, 'scene_conflict');
 }
 
 /**
@@ -154,7 +172,7 @@ export default new Hono<ApiBindings>()
     const principal = requirePrincipal(c, ['user']);
     const scene = SceneIdSchema.safeParse(c.req.param('scene'));
     if (!scene.success || !game.slug) throw new HttpError(400, 'invalid_request');
-    if (await sharedScene(c, game, scene.data)) throw new HttpError(409, 'scene_conflict');
+    await assertSceneAbsent(c, game, scene.data);
     const doc: SceneDoc = {
       schemaVersion: 1,
       game: game.slug,
@@ -217,6 +235,7 @@ export default new Hono<ApiBindings>()
     if (doc.scene !== scene.data || doc.game !== (existing?.head.doc.game ?? game.slug))
       throw new HttpError(400, 'invalid_request');
     if (!existing && baseRev !== 0) throw new HttpError(409, 'scene_conflict');
+    if (!existing) await assertSceneAbsent(c, game, scene.data);
     let result;
     try {
       result = writeScene(c.get('deps').db, game.id, {
@@ -226,9 +245,14 @@ export default new Hono<ApiBindings>()
         source: 'editor',
         label: label ?? '',
         now: new Date(),
+        createOnly: !existing,
       });
     } catch (error) {
-      if (error instanceof InvalidSceneError || error instanceof SceneBaseUnavailableError) {
+      if (
+        error instanceof InvalidSceneError ||
+        error instanceof SceneBaseUnavailableError ||
+        error instanceof SceneAlreadyExistsError
+      ) {
         throw new HttpError(409, 'scene_conflict');
       }
       throw error;

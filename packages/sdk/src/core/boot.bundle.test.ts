@@ -48,6 +48,20 @@ async function templateJs(kind: 'draft' | 'published'): Promise<string> {
 
 // C8: a published game must not ship the debug adapter at all, not just skip installing it.
 describe('boot bundle', () => {
+  it('bundles the host API and its scene contracts for browsers', async () => {
+    await expect(
+      esbuild({
+        entryPoints: ['src/core/host-api.ts'],
+        bundle: true,
+        format: 'esm',
+        platform: 'browser',
+        target: 'es2022',
+        write: false,
+        logLevel: 'silent',
+      }),
+    ).resolves.toBeDefined();
+  }, 60_000);
+
   it('keeps the debug adapter in a draft template build', async () => {
     const draft = await templateJs('draft');
     expect(draft).toContain('render_game_to_text');

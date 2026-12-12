@@ -33,14 +33,18 @@ const FIXTURES: Record<string, readonly Omit<SceneCard, 'title'>[]> = {
 };
 
 /** `source` is the page's `?scenes=` value. */
-export async function loadScenes(gameId: string, source: string | null): Promise<SceneCard[]> {
+export async function loadScenes(
+  gameId: string,
+  source: string | null,
+  signal?: AbortSignal,
+): Promise<SceneCard[] | undefined> {
   if (source === 'fixture') return (FIXTURES[gameId] ?? []).map((scene) => ({ ...scene, title: sceneTitle(scene.id) }));
   try {
-    const { scenes } = await getEditorScenes(gameId);
+    const { scenes } = await getEditorScenes(gameId, signal);
     return scenes.map(({ id, rev, author, ticket }) => ({ id, title: sceneTitle(id), rev, author, ticket }));
   } catch {
-    /* A game with no checkout to read has no scenes to list; the strip stays out of the way. */
-    return [];
+    /* The editor cannot safely choose a new id until the existing scenes are known. */
+    return undefined;
   }
 }
 

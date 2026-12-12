@@ -320,11 +320,13 @@ export function MapCanvas({
     if (!cell) return {};
     const key = `${cell.x},${cell.y}`;
     // Missing or still-loading models remain selectable by their footprint.
-    const object = [...pieces]
-      .reverse()
-      .find(
-        (piece) => piece.unit.startsWith('object:') && Math.round(piece.x) === cell.x && Math.round(piece.y) === cell.y,
-      );
+    const object = [...pieces].reverse().find((piece) => {
+      if (!piece.unit.startsWith('object:') || Math.round(piece.x) !== cell.x || Math.round(piece.y) !== cell.y)
+        return false;
+      const preview = previewOf(sprites, piece, modelCache.current);
+      const img = preview ? imageCache.images.get(preview.image) : undefined;
+      return !preview || !img?.complete || !img.naturalWidth;
+    });
     if (object) return { pick: { layer: object.layer, cell: object.cell, objectId: object.unit.slice(7) } };
     for (const layer of tileLayersFrontToBack(doc)) {
       if (doc.layers[layer]?.visible !== false && doc.layers[layer]?.tiles?.[key])

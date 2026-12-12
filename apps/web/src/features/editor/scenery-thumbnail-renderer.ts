@@ -2,6 +2,7 @@ import {
   AmbientLight,
   Box3,
   DirectionalLight,
+  LoadingManager,
   OrthographicCamera,
   PerspectiveCamera,
   Scene,
@@ -52,8 +53,29 @@ export function renderSceneModel(url: string, rotation: number, isActive: () => 
 }
 
 async function render(url: string, rotation: number, worldScale: boolean): Promise<SceneModelPreview> {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const gltf = await loader.loadAsync(url);
+  const manager = new LoadingManager();
+  const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
+  let expired = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const loading = loader.loadAsync(url).then((gltf) => {
+    if (expired) disposeModel(gltf.scene);
+    return gltf;
+  });
+  let gltf: Awaited<typeof loading>;
+  try {
+    gltf = await Promise.race([
+      loading,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          expired = true;
+          manager.abort();
+          reject(new Error('Model preview timed out'));
+        }, 15_000);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
   const model = gltf.scene;
   model.rotation.y = (rotation * Math.PI) / 180;
   let renderer: WebGLRenderer | undefined;
@@ -112,14 +134,18 @@ async function render(url: string, rotation: number, worldScale: boolean): Promi
         idleTimer = undefined;
       }, 30_000);
     }
-    model.traverse((object) => {
-      if (!('isMesh' in object) || !object.isMesh) return;
-      const mesh = object as import('three').Mesh;
-      mesh.geometry.dispose();
-      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-        for (const value of Object.values(material)) if (value instanceof Texture) value.dispose();
-        material.dispose();
-      }
-    });
+    disposeModel(model);
   }
+}
+
+function disposeModel(model: import('three').Object3D): void {
+  model.traverse((object) => {
+    if (!('isMesh' in object) || !object.isMesh) return;
+    const mesh = object as import('three').Mesh;
+    mesh.geometry.dispose();
+    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      for (const value of Object.values(material)) if (value instanceof Texture) value.dispose();
+      material.dispose();
+    }
+  });
 }

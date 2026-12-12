@@ -53,6 +53,7 @@ export function SceneStrip({
   const [loaded, setScenes] = useState<SceneCard[]>([]);
   const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [unavailable, setUnavailable] = useState(false);
   /* The list outlives the frame: picking a scenario remounts the game, which reports its scenarios again once ready.
      It belongs to one build, so another build's chips never start a scenario this one lacks. */
   const [declared, setDeclared] = useState<{ build?: string; names: readonly string[] }>({ names: [] });
@@ -68,16 +69,36 @@ export function SceneStrip({
   const layer = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let current = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let request: AbortController | undefined;
     setCreating(false);
     setLoading(true);
-    void loadScenes(gameId, source).then((loaded) => {
-      if (current) {
-        setScenes(loaded);
-        setLoading(false);
-      }
-    });
+    setUnavailable(false);
+    const refresh = () => {
+      request = new AbortController();
+      const pending = request;
+      timeout = setTimeout(() => pending.abort(), 8_000);
+      void loadScenes(gameId, source, pending.signal)
+        .then((loaded) => {
+          if (current) {
+            setScenes(loaded ?? []);
+            setUnavailable(loaded === undefined);
+            setLoading(false);
+            if (loaded === undefined) retry = setTimeout(refresh, 5_000);
+          }
+        })
+        .finally(() => {
+          if (timeout !== undefined) clearTimeout(timeout);
+          if (request === pending) request = undefined;
+        });
+    };
+    refresh();
     return () => {
       current = false;
+      if (retry !== undefined) clearTimeout(retry);
+      if (timeout !== undefined) clearTimeout(timeout);
+      request?.abort();
     };
   }, [gameId, source]);
   const open = scenes.find((card) =>
@@ -111,7 +132,7 @@ export function SceneStrip({
         <GlassOrb
           className="scene-strip-add"
           aria-label="New scene"
-          disabled={!canCreateScene(dimension) || source === 'fixture' || creating || loading}
+          disabled={!canCreateScene(dimension) || source === 'fixture' || creating || loading || unavailable}
           onClick={() => {
             const card = newScene(scenes);
             const started = { ...latest.current };

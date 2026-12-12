@@ -52,6 +52,7 @@ const sdkExports = {
     back: { set: 1, on: 1 } satisfies Record<keyof NonNullable<HostApi['back']>, 1>,
     controls: { set: 1, glyph: 1 } satisfies Record<keyof NonNullable<HostApi['controls']>, 1>,
     editor: { setPanels: 1 } satisfies Record<keyof NonNullable<HostApi['editor']>, 1>,
+    scenes: { list: 1, read: 1 } satisfies Record<keyof NonNullable<HostApi['scenes']>, 1>,
     runOptions: 1,
   } satisfies Record<keyof HostApi, unknown>,
   GameInstance: {

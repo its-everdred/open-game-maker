@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -224,6 +224,86 @@ describe('shared scene store', () => {
     });
     expect((await app.request(path, options)).status).toBe(409);
     expect((await app.request(path, { method: 'POST', headers: asUser(ids.other) })).ok).toBe(false);
+  });
+  it('keeps the creator layer protected while agents can add their own model layer', async () => {
+    const { root } = checkout();
+    const deps = setup(root);
+    const { app } = await makeApp(deps);
+    const created = await app.request(`/api/v1/games/${ids.game}/editor/scenes/new-room`, {
+      method: 'POST',
+      headers: asUser(ids.creator),
+    });
+    const head = (await created.json()) as { rev: number; doc: SceneDoc };
+    expect(head.doc.layers.objects?.lockedBy).toBe('creator');
+    const internal = agentApp(deps);
+    const path = 'http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/new-room';
+    const headers = { authorization: 'Bearer own' };
+    const blocked = structuredClone(head.doc);
+    blocked.objects.wall = { asset: 't1:kenney/wall', layer: 'objects', pose: { x: 1, y: 1 } };
+    expect(
+      await (await internal.request(path, json({ baseRev: head.rev, doc: blocked }, headers))).json(),
+    ).toMatchObject({
+      ok: false,
+      conflicts: [expect.objectContaining({ unit: 'object:wall', reason: 'creator_locked' })],
+    });
+    const allowed = structuredClone(head.doc);
+    allowed.layers['agent-objects'] = { kind: 'objects', order: 1 };
+    allowed.objects.wall = { asset: 't1:kenney/wall', layer: 'agent-objects', pose: { x: 1, y: 1 } };
+    expect(
+      await (await internal.request(path, json({ baseRev: head.rev, doc: allowed }, headers))).json(),
+    ).toMatchObject({
+      ok: true,
+      head: { rev: head.rev + 1 },
+    });
+  });
+  it('does not create a scene when the repository checkout is unavailable', async () => {
+    const { root, game } = checkout();
+    const deps = setup(root);
+    const { app } = await makeApp(deps);
+    renameSync(game, `${game}-offline`);
+    const response = await app.request(`/api/v1/games/${ids.game}/editor/scenes/goblin-cave`, {
+      method: 'POST',
+      headers: asUser(ids.creator),
+    });
+    expect(response.status).toBe(503);
+    const revision = await app.request(
+      `/api/v1/games/${ids.game}/editor/scenes/goblin-cave/revisions`,
+      json({ baseRev: 0, doc: cave() }, asUser(ids.creator)),
+    );
+    expect(revision.status).toBe(503);
+    expect(deps.db.select().from(schema.sceneHeads).all()).toEqual([]);
+    renameSync(`${game}-offline`, game);
+    expect((await readSceneFiles(root, 'games/dusk-helm', 'goblin-cave'))?.head.doc).toEqual(cave());
+  });
+  it('does not shadow a repository scene whose revision log cannot be read', async () => {
+    const { root, game } = checkout();
+    const deps = setup(root);
+    const { app } = await makeApp(deps);
+    writeFileSync(join(game, 'scenes', 'goblin-cave.revs.jsonl'), 'not valid json\n');
+    const response = await app.request(`/api/v1/games/${ids.game}/editor/scenes/goblin-cave`, {
+      method: 'POST',
+      headers: asUser(ids.creator),
+    });
+    expect(response.status).toBe(409);
+    const revision = await app.request(
+      `/api/v1/games/${ids.game}/editor/scenes/goblin-cave/revisions`,
+      json({ baseRev: 0, doc: cave() }, asUser(ids.creator)),
+    );
+    expect(revision.status).toBe(409);
+    expect(deps.db.select().from(schema.sceneHeads).all()).toEqual([]);
+  });
+  it('does not create a scene while its scenes directory is a dangling symlink', async () => {
+    const { root, game } = checkout();
+    const deps = setup(root);
+    const { app } = await makeApp(deps);
+    renameSync(join(game, 'scenes'), join(game, 'scenes-offline'));
+    symlinkSync('missing-target', join(game, 'scenes'));
+    const response = await app.request(`/api/v1/games/${ids.game}/editor/scenes/goblin-cave`, {
+      method: 'POST',
+      headers: asUser(ids.creator),
+    });
+    expect(response.status).toBe(503);
+    expect(deps.db.select().from(schema.sceneHeads).all()).toEqual([]);
   });
   it('offers only locked GLB models through the authenticated asset route', () => {
     const lock = {

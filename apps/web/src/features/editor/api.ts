@@ -136,7 +136,10 @@ export function getScenerySource(gameId: string, branch = 'main', buildId?: stri
 }
 
 /** The game's scene documents, each with who wrote its head revision. */
-export function getEditorScenes(gameId: string): Promise<{
+export function getEditorScenes(
+  gameId: string,
+  signal?: AbortSignal,
+): Promise<{
   scenes: {
     id: string;
     rev: number;
@@ -146,7 +149,7 @@ export function getEditorScenes(gameId: string): Promise<{
     agents: Record<string, number>;
   }[];
 }> {
-  return api(`/games/${segment(gameId)}/editor/scenes`);
+  return api(`/games/${segment(gameId)}/editor/scenes`, { signal });
 }
 
 /** A scene document as the map maker opens it (#1209): its head, who wrote it, and the facing images of its sprites. */

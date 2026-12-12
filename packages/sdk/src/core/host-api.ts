@@ -1,14 +1,14 @@
-import {
-  SceneRefSchema,
-  type ActionFrame,
-  type ActionValue,
-  type GmTestHooks,
-  type HostApi,
-  type PlayerSettings,
-  type SceneHead,
-  type SceneRef,
-  type Viewport,
+import type {
+  ActionFrame,
+  ActionValue,
+  GmTestHooks,
+  HostApi,
+  PlayerSettings,
+  SceneHead,
+  SceneRef,
+  Viewport,
 } from '@ogm/contracts';
+import { SceneRefSchema } from '@ogm/contracts/browser';
 import { controlGlyph, currentBackScreen, onBackScreen, setMenuControlLayout } from '../menu/host-frames.js';
 import { SeededRng } from './rng.js';
 
