@@ -1,3 +1,7 @@
+.deck-export-scrim {
+  pointer-events: auto;
+}
+
 .ogm-glass-sheet.deck-export-sheet {
   top: max(60px, var(--safe-t, 0px));
   right: max(10px, var(--safe-r, 0px));

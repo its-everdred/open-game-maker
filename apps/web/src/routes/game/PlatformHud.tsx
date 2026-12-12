@@ -601,7 +601,7 @@ export function PlatformHud({
         </div>
       ) : null}
       {visible && page === 'download' ? (
-        <div className="platform-pause-shade ogm-glass-scrim" data-gm-overlay-allowed>
+        <div className="platform-pause-shade ogm-glass-scrim deck-export-scrim" data-gm-overlay-allowed>
           <DeckExportSheet
             onBack={back}
             onClose={onResume}
