@@ -41,6 +41,19 @@ function tileAsset(asset: CatalogAsset) {
   };
 }
 
+/** Editor grids need only enough extra metadata to validate the server-filtered candidates. */
+function editorTileAsset(asset: CatalogAsset) {
+  const tile = tileAsset(asset);
+  return {
+    ...tile,
+    ...(asset.unindexed ? { unindexed: true } : {}),
+    ...(asset.rigId ? { rigId: asset.rigId } : {}),
+    ...(asset.targetRigId ? { targetRigId: asset.targetRigId } : {}),
+    ...(asset.clips.length ? { clips: asset.clips.slice(0, 1) } : {}),
+    previews: { ...tile.previews, ...(asset.previews.source ? { source: asset.previews.source } : {}) },
+  };
+}
+
 export function catalogAssetRoutes(
   index: () => Promise<CatalogIndex | undefined>,
   waveforms?: ReturnType<typeof waveformCache>,
@@ -117,6 +130,12 @@ export function catalogAssetRoutes(
         return c.json({ error: 'invalid_rights' }, 400);
       const words = c.req.query('q');
       if (words !== undefined && words.length > 200) return c.json({ error: 'invalid_query' }, 400);
+      const editorKind = c.req.query('editorKind');
+      const editorRig = c.req.query('editorRig');
+      if (editorKind !== undefined && !['animation', 'music', 'sfx'].includes(editorKind))
+        return c.json({ error: 'invalid_editor_kind' }, 400);
+      if (editorRig !== undefined && (!editorKind || editorRig.length > 200))
+        return c.json({ error: 'invalid_editor_rig' }, 400);
       const source = await index();
       if (!source) return c.json({ error: 'catalog_unavailable' }, 503);
       const query: CatalogQuery = {
@@ -130,6 +149,8 @@ export function catalogAssetRoutes(
         rightsFilter: rights as CatalogRightsFilter | undefined,
         use: use === 'all' ? undefined : (use ?? 'in-game'),
         tag,
+        editorKind: editorKind as CatalogQuery['editorKind'],
+        editorRig: editorRig || undefined,
       };
       const ai = c.req.query('aiGenerated');
       if (ai !== undefined && ai !== 'true' && ai !== 'false') return c.json({ error: 'invalid_ai_generated' }, 400);
@@ -142,11 +163,13 @@ export function catalogAssetRoutes(
           return c.json({
             ...page,
             assets: await Promise.all(page.assets.map((asset) => withWaveform(asset, source))),
+            ...(editorKind ? { editorFilterApplied: true } : {}),
           });
         const body = JSON.stringify({
-          assets: page.assets.map(tileAsset),
+          assets: page.assets.map((asset) => (editorKind ? editorTileAsset(asset) : tileAsset(asset))),
           facets: { license: page.facets.license },
           nextCursor: page.nextCursor,
+          ...(editorKind ? { editorFilterApplied: true } : {}),
         });
         const etag = `"${createHash('sha256').update(body).digest('hex')}"`;
         c.header('Cache-Control', 'private, no-cache');
