@@ -106,13 +106,17 @@ const host = vi.hoisted(() => {
   };
 });
 
+const playerSaveLifecycle = vi.hoisted(() => ({
+  start: vi.fn(async () => undefined),
+  dispose: vi.fn(),
+}));
 vi.mock('../../features/editor/api', () => editorApi);
 vi.mock('./player-saves', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./player-saves')>()),
   PlayerSaves: class {
     constructor(private scope: { userId: string; gameId: string }) {}
-    start = async () => undefined;
-    dispose = () => undefined;
+    start = playerSaveLifecycle.start;
+    dispose = playerSaveLifecycle.dispose;
     forManifest = () => this;
     local = async () => undefined;
     cloudList = (query: unknown) => editorApi.getOptionalSaves(this.scope.gameId, query, this.scope.userId);
@@ -355,6 +359,16 @@ function mockPublishedBuild() {
 }
 
 describe('GameScreen', () => {
+  it('starts player saves for play but not for the editor preview', async () => {
+    const editor = renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    expect(playerSaveLifecycle.start).not.toHaveBeenCalled();
+    editor.unmount();
+
+    renderGame('/g/game?mode=play');
+    await waitFor(() => expect(playerSaveLifecycle.start).toHaveBeenCalledOnce());
+  });
+
   it('sets the menu report context for the mounted build and clears it on exit', async () => {
     const view = renderGame();
     await waitFor(() => expect(bugContext()).toMatchObject({ gameId: 'game', buildHash: 'build' }));
@@ -1185,6 +1199,22 @@ describe('GameScreen', () => {
       expect(host.mountGameFrame).toHaveBeenCalledTimes(2);
     },
   );
+
+  it('explains unsupported runtimes without automatically reloading', async () => {
+    renderGame();
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(1));
+    act(() =>
+      host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
+        bridgeState: 'error',
+        dropped: 0,
+        errorCode: 'runtime-unsupported',
+        error: 'threads',
+      }),
+    );
+    expect(await screen.findByText(/isn.t available to play here yet/i)).toBeVisible();
+    expect(host.mountGameFrame).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
 
   it('retries a stalled load once, then shows Try again', async () => {
     renderGame();
