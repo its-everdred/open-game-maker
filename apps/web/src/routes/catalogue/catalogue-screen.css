@@ -5,6 +5,15 @@
   min-height: 0;
   color: var(--ogm-ink-ink);
   font-family: var(--ogm-font-body);
+  padding-inline: var(--safe-l, 0px) var(--safe-r, 0px);
+}
+
+.app-chrome:has(.catalogue-screen) {
+  padding: 0;
+}
+
+.app-chrome:has(.catalogue-screen) > main {
+  width: 100%;
 }
 
 .catalogue-header {
@@ -13,8 +22,9 @@
   grid-template-columns: auto minmax(0, 1fr) 44px;
   grid-template-areas: 'back heading .' 'search search search';
   align-items: center;
-  gap: 8px 12px;
-  padding: calc(var(--safe-t, 0px) + 18px) 14px 10px;
+  grid-template-rows: 44px 52px;
+  gap: 15px 10px;
+  padding: calc(var(--safe-t, 0px) + 21px) 14px 10px;
 }
 
 .catalogue-header h1 {
@@ -25,6 +35,9 @@
 
 .catalogue-header .catalogue-back {
   grid-area: back;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
 }
 
 .catalogue-header .catalogue-search {
@@ -35,16 +48,23 @@
   .app-chrome:has(.catalogue-screen) > .studio-logo {
     display: none;
   }
+  .app-chrome:has(.catalogue-screen) > .studio-menu-control {
+    top: calc(var(--safe-t, 0px) + 21px);
+    right: max(14px, var(--safe-r, 0px));
+    width: 44px;
+    height: 44px;
+  }
 }
 
 @media (min-width: 760px) {
   .catalogue-screen {
-    padding-inline: 14px;
+    padding-inline: max(14px, var(--safe-l, 0px)) max(14px, var(--safe-r, 0px));
   }
 
   .catalogue-header {
     grid-template-columns: max-content minmax(0, 560px) 1fr;
     grid-template-areas: 'heading search .';
+    grid-template-rows: auto;
     align-content: center;
     min-height: calc(104px + var(--safe-t, 0px));
     gap: 32px;
