@@ -11,7 +11,7 @@ import { FocusZone } from '../../lib/input';
 import { EDITOR_FOCUS_ZONES } from '../../features/editor/focus';
 import type { StreamedChatMessage } from '../../features/build-chat/stream';
 import { Icon } from '../../components/Icon';
-import { GlassOrb, GlassSegmented } from '../../components/glass';
+import { GlassEditorMode, GlassOrb } from '../../components/glass';
 import { PanelNavigationContext } from '../../features/editor/panel-navigation';
 import { EditConversation } from './EditConversation';
 import './edit-workspace.css';
@@ -224,15 +224,10 @@ export function EditPlayBar({
     <>
       <FocusZone id={EDITOR_FOCUS_ZONES.bar} className={onEdit ? 'editor-play-zone is-live' : 'editor-play-zone'}>
         {onEdit ? (
-          <GlassSegmented
-            label="Mode"
-            value={mode}
+          <GlassEditorMode
+            mode={mode}
             disabled={disabled}
-            options={[
-              { value: 'play', ariaLabel: 'Play', label: <Icon name="play" /> },
-              { value: 'edit', ariaLabel: 'Edit', label: <Icon name="edit" /> },
-            ]}
-            onValueChange={(value) => (value === 'play' ? onPlay() : onEdit())}
+            onModeChange={(value) => (value === 'play' ? onPlay() : onEdit())}
           />
         ) : (
           <GlassOrb tone="go" className="editor-play-button" aria-label="Play" disabled={disabled} onClick={onPlay}>

@@ -120,14 +120,18 @@ const host = vi.hoisted(() => {
 });
 
 vi.mock('../../features/editor/api', () => editorApi);
-// MapEditor has its own tests for editing a scene; this stateful stand-in checks that navigation keeps it mounted.
-vi.mock('../../features/editor/map/MapEditor', async () => {
+const useRealMap = vi.hoisted(() => ({ enabled: false }));
+// The persistent-route checks use a draft input, while live-edit checks exercise the real save and scene bridge.
+vi.mock('../../features/editor/map/MapEditor', async (importOriginal) => {
   const { useState } = await import('react');
+  const { MapEditor: RealMapEditor } = await importOriginal<typeof import('../../features/editor/map/MapEditor')>();
+  function DraftMap() {
+    const [draft, setDraft] = useState('original');
+    return <input aria-label="Map draft" value={draft} onChange={(event) => setDraft(event.target.value)} />;
+  }
   return {
-    MapEditor: () => {
-      const [draft, setDraft] = useState('original');
-      return <input aria-label="Map draft" value={draft} onChange={(event) => setDraft(event.target.value)} />;
-    },
+    MapEditor: (props: Parameters<typeof RealMapEditor>[0]) =>
+      useRealMap.enabled ? <RealMapEditor {...props} /> : <DraftMap />,
   };
 });
 /* The signed-in game maker who owns the default game; tests switch it to a player or another user. */
@@ -366,6 +370,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  useRealMap.enabled = false;
   sessionStorage.removeItem('ogm.away.game');
   Reflect.deleteProperty(document, 'visibilityState');
   roomOverride.enabled = false;
@@ -1059,6 +1064,7 @@ describe('GameScreen', () => {
     expect(host.controller.dispose).not.toHaveBeenCalled();
   });
   it('waits for the edit acknowledgement before opening a linked scene', async () => {
+    useRealMap.enabled = true;
     let finish!: () => void;
     host.controller.switchLiveMode.mockImplementation(
       () =>
@@ -1089,6 +1095,7 @@ describe('GameScreen', () => {
     expect(host.controller.dispose).not.toHaveBeenCalled();
   });
   it('returns to play from a scenario that has no scene document', async () => {
+    useRealMap.enabled = true;
     editorApi.getEditorScene.mockRejectedValueOnce(new Error('scene not found'));
     const { container } = renderGame('/g/game?mode=edit&scene=scenario');
     await readyPlayFrame(undefined, false, [], false, ['live-edit']);
@@ -1938,7 +1945,7 @@ describe('GameScreen', () => {
         expect.objectContaining({
           commands: [expect.objectContaining({ op: 'reset', control: 'hero.speed' })],
         }),
-        expect.any(AbortSignal),
+        undefined,
       ),
     );
   }, 15000);

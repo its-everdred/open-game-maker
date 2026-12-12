@@ -3,43 +3,46 @@ import { expect, test } from '@playwright/test';
 import { installAuthRoutes } from './fixtures/auth-routes';
 import { installGameApi } from './support/mock-game-api';
 
-type FixtureWindow = Window & { __liveEditFixture: { instance: string; messages: string[] } };
+type HostWindow = Window & { __ogmHost?: { game?: { bridgeState: string } } };
 test.use({ serviceWorkers: 'block' });
 
-test('play and edit keep the same running frame without a pause overlay', async ({ page }) => {
+test('play and edit keep the same running frame without a pause overlay', async ({ page, baseURL }) => {
+  test.slow();
+  if (!baseURL) throw new Error('The live edit fixture requires the Playwright base URL');
   await installAuthRoutes(page, { signedIn: true });
   await installGameApi(page);
   const fixture = readFileSync(new URL('./fixtures/live-edit-game.html', import.meta.url), 'utf8');
-  await page.route('**/d/**/index.html*', (route) => route.fulfill({ contentType: 'text/html', body: fixture }));
-  await page.goto('/g/game?mode=play&test');
+  const manifest = JSON.parse(readFileSync(new URL('./fixtures/bridge-game/manifest.json', import.meta.url), 'utf8'));
+  manifest.capabilities.push('live-edit');
+  const config = JSON.stringify({ hostOrigin: new URL(baseURL).origin, manifest }).replaceAll('<', '\\u003c');
+  await page.route(
+    ({ pathname }) => pathname.startsWith('/d/game/') && pathname.endsWith('/index.html'),
+    (route) => route.fulfill({ contentType: 'text/html', body: fixture.replace('__FIXTURE_CONFIG__', () => config) }),
+  );
+
+  await page.goto('/g/game?mode=play&test&fresh');
+  const game = page.frameLocator('.game-frame iframe').locator('body');
+  await expect(game, 'the private game document starts the live edit fixture').toHaveAttribute(
+    'data-live-edit-instance',
+    /\d+-\d+/u,
+    { timeout: 30_000 },
+  );
+  const instance = (await game.getAttribute('data-live-edit-instance'))!;
+  await expect
+    .poll(() => page.evaluate(() => (window as HostWindow).__ogmHost?.game?.bridgeState), { timeout: 30_000 })
+    .toBe('ready');
   const mode = page.getByRole('group', { name: 'Mode' });
-  await expect(mode).toBeVisible();
-  const frame = page.frameLocator('.game-frame iframe');
-  const instance = await frame
-    .locator('body')
-    .evaluate(() => (window as unknown as FixtureWindow).__liveEditFixture.instance);
-  await mode.getByRole('button', { name: 'Edit' }).click();
-  await expect
-    .poll(() => frame.locator('body').evaluate(() => (window as unknown as FixtureWindow).__liveEditFixture.messages))
-    .toContain('mode:edit');
-  await expect(page.getByRole('dialog', { name: 'Paused' })).toHaveCount(0);
-  await mode.getByRole('button', { name: 'Play' }).click();
-  await expect
-    .poll(() => frame.locator('body').evaluate(() => (window as unknown as FixtureWindow).__liveEditFixture.messages))
-    .toContain('mode:play');
-  await mode.getByRole('button', { name: 'Edit' }).click();
-  await expect(mode.getByRole('button', { name: 'Edit' })).toHaveAttribute('aria-pressed', 'true');
-  await expect
-    .poll(() =>
-      frame
-        .locator('body')
-        .evaluate(
-          () => (window as unknown as FixtureWindow).__liveEditFixture.messages.filter((t) => t === 'mode:edit').length,
-        ),
-    )
-    .toBe(2);
-  expect(
-    await frame.locator('body').evaluate(() => (window as unknown as FixtureWindow).__liveEditFixture.instance),
-  ).toBe(instance);
-  await expect(page.getByRole('dialog', { name: 'Paused' })).toHaveCount(0);
+  await expect(mode.getByRole('button', { name: 'Play' })).toHaveAttribute('aria-pressed', 'true');
+
+  const sentModes: string[] = [];
+  for (const next of ['Edit', 'Play', 'Edit']) {
+    const button = mode.getByRole('button', { name: next });
+    await button.click();
+    sentModes.push(next.toLowerCase());
+    await expect(game).toHaveAttribute('data-live-edit-modes', sentModes.join(' '));
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(game).toHaveAttribute('data-live-edit-instance', instance);
+    await expect(game).toHaveAttribute('data-pause-requests', '0');
+    await expect(page.getByRole('dialog', { name: 'Paused' })).toHaveCount(0);
+  }
 });

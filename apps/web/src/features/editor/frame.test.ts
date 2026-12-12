@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ReplayRecorder, type GameFrameOptions } from '@gm/host';
 import type { DesignDoc, GameManifest } from '@ogm/contracts/browser';
+import { BridgeError } from '@ogm/iframe-bridge';
 
 import { mountGameFrame } from './frame';
 import { setMuted, setVolume } from '../../lib/sound/context';
@@ -57,6 +58,121 @@ describe('game frame adapter', () => {
     frame.applyLiveDesign.mockResolvedValue(undefined);
     await controller.switchLiveMode!('play');
     expect(frame.changeLiveMode.mock.calls).toEqual([['edit'], ['play']]);
+    controller.dispose();
+  });
+
+  it('delivers design updates arriving around the Play acknowledgement in revision order', async () => {
+    let finishPlay!: () => void;
+    const pendingPlay = new Promise<void>((resolve) => {
+      finishPlay = resolve;
+    });
+    let finishDesign!: () => void;
+    const pendingDesign = new Promise<void>((resolve) => {
+      finishDesign = resolve;
+    });
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn(() => vi.fn()),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      dispose: vi.fn(),
+      changeLiveMode: vi.fn((mode: 'play' | 'edit') => (mode === 'play' ? pendingPlay : Promise.resolve())),
+      applyLiveDesign: vi.fn().mockReturnValueOnce(pendingDesign).mockResolvedValue(undefined),
+    };
+    let options: GameFrameOptions | undefined;
+    const initial: DesignDoc = { schemaVersion: 1, globals: {}, entities: {} };
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      allowLiveEdit: true,
+      design: { rev: 1, doc: initial },
+      create: (value) => {
+        options = value;
+        return frame;
+      },
+    });
+    options!.onReady!({ ...manifest, capabilities: ['live-edit'] } as GameManifest, [], false);
+    await controller.switchLiveMode!('edit');
+    const switching = controller.switchLiveMode!('play');
+    await vi.waitFor(() => expect(frame.changeLiveMode).toHaveBeenCalledWith('play'));
+    const second = { ...initial, globals: { speed: 2 } };
+    controller.applyDesign(2, second, []);
+    finishPlay();
+    await switching;
+    await vi.waitFor(() => expect(frame.applyLiveDesign).toHaveBeenCalledWith({ rev: 2, doc: second, patches: [] }));
+
+    const third = { ...initial, globals: { speed: 3 } };
+    controller.applyDesign(3, third, []);
+    expect(frame.send).not.toHaveBeenCalledWith('design.apply', { rev: 3, doc: third, patches: [] });
+    finishDesign();
+    await vi.waitFor(() => expect(frame.applyLiveDesign).toHaveBeenCalledWith({ rev: 3, doc: third, patches: [] }));
+    controller.dispose();
+  });
+
+  it('coalesces drag previews and applies the saved edit before Play even if a preview times out', async () => {
+    let finishFirst!: () => void;
+    const first = new Promise<void>((resolve) => {
+      finishFirst = resolve;
+    });
+    let failLatest!: (error: Error) => void;
+    const latest = new Promise<void>((_resolve, reject) => {
+      failLatest = reject;
+    });
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn(() => vi.fn()),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      dispose: vi.fn(),
+      changeLiveMode: vi.fn().mockResolvedValue(undefined),
+      applyLiveDesign: vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(latest).mockResolvedValue(undefined),
+    };
+    let options: GameFrameOptions | undefined;
+    const initial: DesignDoc = { schemaVersion: 1, globals: {}, entities: {} };
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      allowLiveEdit: true,
+      design: { rev: 1, doc: initial },
+      create: (value) => {
+        options = value;
+        return frame;
+      },
+    });
+    options!.onReady!({ ...manifest, capabilities: ['live-edit'] } as GameManifest, [], false);
+    await controller.switchLiveMode!('edit');
+    const preview = (speed: number) =>
+      (controller.previewDesign ?? controller.applyDesign)(1, { ...initial, globals: { speed } }, []);
+    preview(1);
+    await vi.waitFor(() => expect(frame.applyLiveDesign).toHaveBeenCalledTimes(1));
+    for (let speed = 2; speed <= 20; speed += 1) preview(speed);
+    finishFirst();
+    await vi.waitFor(() => expect(frame.applyLiveDesign).toHaveBeenCalledTimes(2));
+    expect(frame.applyLiveDesign).toHaveBeenLastCalledWith({
+      rev: 1,
+      doc: { ...initial, globals: { speed: 20 } },
+      patches: [],
+    });
+
+    preview(21);
+    preview(22);
+    const committed = { ...initial, globals: { speed: 23 } };
+    const patches = [{ op: 'add' as const, path: ['globals', 'speed'], value: 23 }];
+    controller.applyDesign(2, committed, patches);
+    const playing = controller.switchLiveMode!('play');
+    failLatest(new BridgeError('timeout'));
+    await playing;
+    expect(frame.applyLiveDesign).toHaveBeenCalledTimes(3);
+    expect(frame.applyLiveDesign).toHaveBeenLastCalledWith({ rev: 2, doc: committed, patches });
+    expect(frame.changeLiveMode).toHaveBeenLastCalledWith('play');
     controller.dispose();
   });
 
@@ -478,6 +594,55 @@ describe('game frame adapter', () => {
     await play;
     expect(frame.applyScene.mock.calls.map(([scene]) => scene.scene)).toEqual(['first', 'latest']);
     expect(frame.changeLiveMode).toHaveBeenLastCalledWith('play');
+    controller.dispose();
+  });
+
+  it.each([
+    ['times out', new BridgeError('timeout'), true],
+    ['is declined', new Error('live scene edit was not confirmed'), false],
+  ])('recovers to Play only if the scene request %s on the bridge', async (_case, failure, recoverToPlay) => {
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn(() => vi.fn()),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      dispose: vi.fn(),
+      changeLiveMode: vi.fn().mockResolvedValue(undefined),
+      applyScene: vi.fn().mockRejectedValue(failure),
+    };
+    let options: GameFrameOptions | undefined;
+    const recover = vi.fn();
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      allowLiveEdit: true,
+      onLiveEditUnrecoverable: recover,
+      design: { rev: 1, doc: {} as DesignDoc },
+      create: (value) => {
+        options = value;
+        return frame;
+      },
+    });
+    options!.onReady!({ ...manifest, capabilities: ['live-edit'] } as GameManifest, [], false);
+    await controller.switchLiveMode!('edit');
+    controller.applyScene!({
+      schemaVersion: 1,
+      game: 'game',
+      scene: 'room',
+      packAdapter: 'test',
+      layers: {},
+      objects: {},
+      hd2d: {},
+    });
+
+    await expect(controller.switchLiveMode!('play')).rejects.toBe(failure);
+    expect(frame.applyScene).toHaveBeenCalledTimes(2);
+    expect(frame.changeLiveMode).not.toHaveBeenCalledWith('play');
+    expect(recover.mock.calls).toEqual(recoverToPlay ? [['play']] : []);
     controller.dispose();
   });
 

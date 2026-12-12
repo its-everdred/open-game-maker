@@ -21,3 +21,7 @@ Use art and sound made by people: from asset stores, artists you know, or your o
 ## Make changes
 
 In the editor, available panels let you tune your game while it plays. For supported scenes, the map maker lets you place and move pieces, undo changes and save.
+
+When a solo game supports live editing, use the **Edit** icon to hold gameplay while the scene stays visible. Place,
+move, or remove objects and paint tiles in the editor, then choose **Play**. The editor saves your changes and the
+same run continues with them.

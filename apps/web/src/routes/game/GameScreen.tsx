@@ -39,7 +39,7 @@ import type { Hd2dDoc } from '../../features/editor/hd2d/controls';
 import { hd2dSaveRequest } from '../../features/editor/hd2d/save';
 import { AssetLibrary } from '../../features/editor/library/AssetLibrary';
 import { fallbackEditRequest, previewEditRequest } from '../../features/editor/fallback-request';
-import { GizmoOverlay } from '../../features/editor/GizmoOverlay';
+import { GizmoOverlay, type GizmoOverlayHandle } from '../../features/editor/GizmoOverlay';
 import { changeInstanceCount } from '../../features/editor/instanceCount';
 import {
   hidesHostPause,
@@ -200,6 +200,20 @@ export function GameScreen({
   const mode: 'play' | 'edit' = canCreate && wantsEdit && (canEdit || roomPeer) ? 'edit' : 'play';
   const latestMode = useRef(mode);
   latestMode.current = mode;
+  const setMode = useCallback(
+    (nextMode: 'play' | 'edit') => {
+      if (latestMode.current === nextMode) return;
+      /* A room starts in its editing phase and the room layer follows the phase, but only an account that can open
+         edit mode (as `mode` below decides) may follow it there. `?mode=edit` is a creator page: a player who hosted
+         or joined a room was sent to the games list by the router; a creator hosting a game it cannot edit swapped
+         `mode=edit` and `mode=play` with the access effect thousands of times (open-games issue 1528, 2026-12-10). */
+      if (nextMode === 'edit' && !(canCreate && (canEdit || roomPeer))) return;
+      const next = new URLSearchParams(latestSearchParams.current);
+      next.set('mode', nextMode);
+      setSearchParams(next, { replace: true });
+    },
+    [canCreate, canEdit, roomPeer, setSearchParams],
+  );
   useEffect(() => {
     if (holdingList || accessFailed) return;
     if (!wantsEdit || !game.data || accessPending || canEdit || roomPeer) return;
@@ -283,6 +297,7 @@ export function GameScreen({
   });
   const [frameController, setFrameController] = useState<GameFrameController>();
   const [liveEditReady, setLiveEditReady] = useState(false);
+  const gizmoRef = useRef<GizmoOverlayHandle>(null);
   const modeChanging = useRef(false);
   const [modePending, setModePending] = useState(false);
   const screenMounted = useRef(true);
@@ -309,6 +324,22 @@ export function GameScreen({
   const sceneFlush = useRef<(() => Promise<SceneDoc | undefined>) | undefined>(undefined);
   const registerSceneFlush = useCallback((flush: (() => Promise<SceneDoc | undefined>) | undefined) => {
     sceneFlush.current = flush;
+  }, []);
+  const flushBeforeSceneChange = useCallback(async () => {
+    const flush = sceneFlush.current;
+    if (modeChanging.current) return false;
+    if (!flush) return true;
+    modeChanging.current = true;
+    setModePending(true);
+    try {
+      const saved = await flush().catch(() => undefined);
+      if (saved) return true;
+      pushToast('Could not save your changes');
+      return false;
+    } finally {
+      modeChanging.current = false;
+      if (screenMounted.current) setModePending(false);
+    }
   }, []);
   const [frameAttempt, setFrameAttempt] = useState(0);
   const [audioStartedAttempt, setAudioStartedAttempt] = useState<number | null>(null);
@@ -840,7 +871,10 @@ export function GameScreen({
               mode: mode === 'edit' ? 'play' : mode,
               allowLiveEdit: () => liveEditAllowed.current,
               onLiveEditError: () => pushToast('Could not update the running game'),
-              onLiveEditUnrecoverable: () => setFrameAttempt((attempt) => attempt + 1),
+              onLiveEditUnrecoverable: (recoveryMode) => {
+                if (recoveryMode === 'play') setMode('play');
+                setFrameAttempt((attempt) => attempt + 1);
+              },
               ...(recordReplay || enableReplay ? { replay: { seed: replaySeed } } : {}),
               gateEntryAudio: holdingListRef.current || entryWasHeld.current,
               ...(scenario === null && seed === null && !recordReplay && !enableReplay
@@ -1074,20 +1108,6 @@ export function GameScreen({
     };
   }, [searchParams]);
 
-  const setMode = useCallback(
-    (nextMode: 'play' | 'edit') => {
-      if (latestMode.current === nextMode) return;
-      /* A room starts in its editing phase and the room layer follows the phase, but only an account that can open
-         edit mode (as `mode` below decides) may follow it there. `?mode=edit` is a creator page: a player who hosted
-         or joined a room was sent to the games list by the router; a creator hosting a game it cannot edit swapped
-         `mode=edit` and `mode=play` with the access effect thousands of times (open-games #1528, 2026-12-10). */
-      if (nextMode === 'edit' && !(canCreate && (canEdit || roomPeer))) return;
-      const next = new URLSearchParams(latestSearchParams.current);
-      next.set('mode', nextMode);
-      setSearchParams(next, { replace: true });
-    },
-    [canCreate, canEdit, roomPeer, setSearchParams],
-  );
   useEffect(() => {
     if (!liveEdit || mode !== 'edit' || !frameController?.switchLiveMode) {
       setLiveEditReady(false);
@@ -1117,6 +1137,7 @@ export function GameScreen({
         modeChanging.current = true;
         setModePending(true);
         try {
+          if (nextMode === 'play') gizmoRef.current?.cancelUnreleased();
           if (nextMode === 'play' && sessionStore && !(await sessionStore.getState().flush())) {
             pushToast(sessionStore.getState().error ?? 'Could not save your changes');
             return;
@@ -1548,6 +1569,7 @@ export function GameScreen({
         <SceneStrip
           gameId={gameId}
           preserveRun={liveEdit}
+          beforeOpen={liveEdit ? flushBeforeSceneChange : undefined}
           build={runningBuildId}
           scenarios={frameState.manifest?.scenarios}
           panelOpen={frameState.manifest?.editorPanels?.some((panel) => panel.id === 'map') ? panelMapOpen : undefined}
@@ -1631,6 +1653,7 @@ export function GameScreen({
         sessionStore !== undefined &&
         canvasOptions !== undefined ? (
           <GizmoOverlay
+            ref={gizmoRef}
             activePrefab={canvasOptions.prefab}
             frame={frameRef.current}
             manifest={editorManifest}

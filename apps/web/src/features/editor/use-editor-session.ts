@@ -156,7 +156,17 @@ export function useEditorSession({
         }
         if (!active) return;
         frameRef.current?.applyDesign(initial.rev, initial.doc, []);
-        editor = createSession(gameId, branch, sessionId, result.lease.token, initial, frameRef, false, () => active);
+        editor = createSession(
+          gameId,
+          branch,
+          sessionId,
+          result.lease.token,
+          initial,
+          frameRef,
+          false,
+          () => active,
+          refreshOnOpen,
+        );
         setSessionStore(editor);
         setEditStartup(undefined);
         stream = connectTransactionStream({
@@ -213,6 +223,7 @@ function createSession(
   frameRef: RefObject<GameFrameController | undefined>,
   previewOnly = false,
   isActive?: () => boolean,
+  liveEdit = false,
 ) {
   let previewRev = snapshot.rev;
   return createEditorSession({
@@ -220,6 +231,7 @@ function createSession(
     leaseToken,
     snapshot,
     ephemeral: previewOnly,
+    liveEdit,
     isActive,
     api: {
       postTransaction: (body, signal) =>

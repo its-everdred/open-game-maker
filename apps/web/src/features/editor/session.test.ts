@@ -3,16 +3,46 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Transaction } from '@ogm/contracts/browser';
 import { canonical, reduce } from '@ogm/design-log/browser';
 
-import type { TransactionBody } from './api';
-import { createEditorSession } from './session';
+import type { DesignSnapshot, TransactionBody, TransactionPostResult } from './api';
+import { createEditorSession as createSession, type EditorSessionOptions } from './session';
 import { createIntent } from './transactions';
-import { buildId, doc, entityId, intent, setup, snapshot } from './session-test-fixtures';
+import { buildId, doc, entityId, intent, setup as setupSession, snapshot } from './session-test-fixtures';
+
+const createEditorSession = (options: EditorSessionOptions) => createSession({ ...options, liveEdit: true });
+const setup = (results: TransactionPostResult[], authoritative = snapshot()) =>
+  setupSession(results, authoritative, true);
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
 describe('editor session', () => {
+  it('waits for a released gesture to submit and save before Play', async () => {
+    let finishProjection!: () => void;
+    let finishSave!: (result: TransactionPostResult) => void;
+    const projected = new Promise<void>((resolve) => {
+      finishProjection = resolve;
+    });
+    const response = new Promise<TransactionPostResult>((resolve) => {
+      finishSave = resolve;
+    });
+    const { store, postTransaction } = setup([]);
+    postTransaction.mockReturnValueOnce(response);
+    const state = store.getState();
+    state.trackGesture?.(projected.then(() => state.submit(intent())));
+    const ready = vi.fn();
+    const flushing = state.flush().then(ready);
+    await Promise.resolve();
+    expect(ready).not.toHaveBeenCalled();
+    finishProjection();
+    await vi.waitFor(() => expect(postTransaction).toHaveBeenCalledOnce());
+    expect(ready).not.toHaveBeenCalled();
+    finishSave({ ok: true, rev: 5 });
+    await flushing;
+    expect(ready).toHaveBeenCalledWith(true);
+    expect(store.getState().headRev).toBe(5);
+  });
+
   it('returns control if a design write never finishes', async () => {
     let finish!: (value: TransactionPostResult) => void;
     const postTransaction = vi.fn(

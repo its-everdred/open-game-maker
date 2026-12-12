@@ -30,6 +30,7 @@ export type EditorSessionState = {
   error?: string;
   /** Wait until all queued changes settle; false means the editor still has unsaved work. */
   flush(timeoutMs?: number): Promise<boolean>;
+  trackGesture?(work: Promise<void>): void;
   submit(intent: EditorIntent): Promise<void>;
   commitStroke(intents: readonly EditorIntent[], label: string): Promise<void>;
   resetInstances(input: Omit<InstanceResetRequest, 'baseRev' | 'leaseToken' | 'sessionId'>): Promise<void>;
@@ -55,6 +56,7 @@ export type EditorSessionOptions = {
   leaseToken: number;
   snapshot: DesignSnapshot;
   ephemeral?: boolean;
+  liveEdit?: boolean;
   isActive?(): boolean;
   api: SessionApi;
   applyDesign?(doc: DesignDoc, patches: readonly Patch[], rev: number): void;
@@ -74,6 +76,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
   let pending: EditorIntent | undefined;
   let writeQueue = Promise.resolve();
   let queueGeneration = 0;
+  const gestures = new Set<Promise<void>>();
   let readOnlyRefreshed = false;
   let reviewRequired = false;
   let queuedEdits = 0;
@@ -112,6 +115,11 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
     canRedo: false,
     selection: [],
     tool: 'select',
+    trackGesture: (work) => {
+      if (!options.liveEdit) return;
+      const tracked = work.catch(() => undefined).finally(() => gestures.delete(tracked));
+      gestures.add(tracked);
+    },
     flush: async (timeoutMs = 15_000) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       let expired = false;
@@ -124,10 +132,12 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
       const drain = async () => {
         let retried = false;
         for (;;) {
+          await Promise.all(gestures);
+          if (expired) return false;
           const observed = writeQueue;
           await observed;
           if (expired) return false;
-          if (observed !== writeQueue) continue;
+          if (observed !== writeQueue || gestures.size) continue;
           if (reviewRequired && !reviewBaseline) {
             try {
               const latest = await withEditorDeadline((signal) => options.api.getSnapshot(signal));
@@ -221,17 +231,16 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
           return;
         set({ saved: 'saving', error: undefined });
         try {
-          const result = await withEditorDeadline((signal) =>
-            options.api.resetInstances!(
-              {
-                ...input,
-                baseRev: before.headRev,
-                leaseToken: options.leaseToken,
-                sessionId: options.sessionId,
-              },
-              signal,
-            ),
-          );
+          const request = {
+            ...input,
+            baseRev: before.headRev,
+            leaseToken: options.leaseToken,
+            sessionId: options.sessionId,
+          };
+          const result = options.liveEdit
+            ? await withEditorDeadline((signal) => options.api.resetInstances!(request, signal))
+            : await options.api.resetInstances(request);
+          if (!isActive() || get().readOnly) return;
           const now = get();
           if (now.headRev !== before.headRev && now.headRev !== result.transaction.rev)
             throw new Error('The design changed. Review it and try again.');
@@ -249,19 +258,24 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
           recordSuccess(intent, { kind: 'normal' });
           options.applyDesign?.(result.doc, result.transaction.patches, result.transaction.rev);
         } catch (error) {
+          if (!isActive() || get().readOnly) return;
           if (error instanceof ApiError && error.status === 423) {
-            await becomeReadOnly(undefined, true);
+            await becomeReadOnly(undefined, options.liveEdit);
             return;
           }
           const aborted = typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError';
           const uncertainReset =
+            options.liveEdit === true &&
             !(error instanceof ApiError) &&
             (error instanceof TypeError ||
               aborted ||
               (error instanceof Error && error.message === 'Editor request timed out'));
           reviewRequired ||= uncertainReset;
           try {
-            const snapshot = await withEditorDeadline((signal) => options.api.getSnapshot(signal));
+            const snapshot = options.liveEdit
+              ? await withEditorDeadline((signal) => options.api.getSnapshot(signal))
+              : await options.api.getSnapshot();
+            if (!isActive() || get().readOnly) return;
             if (snapshot.rev < get().headRev) throw new Error('The design changed during refresh', { cause: error });
             if (uncertainReset) reviewBaseline = snapshot;
             history = [];
@@ -361,6 +375,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
       options.applyDesign?.(doc, transaction.patches, transaction.rev);
     },
     loseLease: (holder) => {
+      if (!options.liveEdit) return becomeReadOnly(holder);
       readOnlyRefreshed = false;
       if (queuedEdits > 0 || pending || retained || waiting.length) reviewRequired = true;
       if (retained) {
@@ -491,14 +506,16 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
       const selectsAsset = selectsCatalogueAsset(intent.commands, intent.patches, beforeDoc, intent.doc);
       const result: TransactionPostResult = selectsAsset
         ? await postAssetTransaction(options.api, body)
-        : await withEditorDeadline((signal) => options.api.postTransaction(body, signal)).catch((error: unknown) => ({
-            ok: false,
-            kind: 'retryable',
-            message: error instanceof Error ? error.message : 'Editor request failed',
-          }));
+        : options.liveEdit
+          ? await withEditorDeadline((signal) => options.api.postTransaction(body, signal)).catch((error: unknown) => ({
+              ok: false,
+              kind: 'retryable',
+              message: error instanceof Error ? error.message : 'Editor request failed',
+            }))
+          : await options.api.postTransaction(body);
       if (!isActive()) return;
       if (store.getState().readOnly) {
-        reviewIntents.push(intent);
+        if (options.liveEdit) reviewIntents.push(intent);
         return;
       }
       if (result.ok) {
@@ -525,8 +542,13 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         conflictRetried = true;
         let snapshot: DesignSnapshot;
         try {
-          snapshot = await withEditorDeadline((signal) => options.api.getSnapshot(signal));
-          if (snapshot.rev < store.getState().headRev) throw new Error('The design changed during refresh');
+          snapshot = selectsAsset
+            ? await withDeadline(new AbortController().signal, (signal) => options.api.getSnapshot(signal))
+            : options.liveEdit
+              ? await withEditorDeadline((signal) => options.api.getSnapshot(signal))
+              : await options.api.getSnapshot();
+          if (options.liveEdit && snapshot.rev < store.getState().headRev)
+            throw new Error('The design changed during refresh');
         } catch (error) {
           if (!isActive() || store.getState().readOnly) return;
           if (selectsAsset) {
@@ -534,7 +556,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
             return;
           }
           pending = undefined;
-          retained = { intent, mode, uncertain: true, baseRev };
+          if (options.liveEdit) retained = { intent, mode, uncertain: true, baseRev };
           store.setState({
             saved: 'not-saved',
             error: error instanceof Error ? error.message : 'Could not refresh the design',
@@ -552,9 +574,11 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         // A transport failure may mean the previous POST committed even though its reply was lost.
         // Replaying it after a conflict would invent a new inverse and make undo restore the wrong state.
         if (transportRetries > 0 || uncertain) {
-          reviewRequired = true;
-          reviewBaseline = snapshot;
-          reviewIntents.push(intent);
+          reviewRequired = Boolean(options.liveEdit);
+          if (reviewRequired) {
+            reviewBaseline = snapshot;
+            reviewIntents.push(intent);
+          }
           pending = undefined;
           history = [];
           redoHistory = [];
@@ -562,19 +586,22 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
             doc: snapshot.doc,
             headRev: snapshot.rev,
             buildId: snapshot.buildId,
-            saved: 'not-saved',
+            saved: reviewRequired || options.ephemeral ? 'not-saved' : 'saved',
             canUndo: false,
             canRedo: false,
             ...recoveredAsset,
-            error: 'The previous change could not be confirmed. Reopen the editor to review it.',
+            error: 'The previous change could not be confirmed. Review the current design before editing again.',
           });
-          previewWaiting();
+          if (reviewRequired) previewWaiting();
+          else options.applyDesign?.(snapshot.doc, [], snapshot.rev);
           return;
         }
         if (mode.kind !== 'normal') {
-          reviewRequired = true;
-          reviewBaseline = snapshot;
-          reviewIntents.push(intent);
+          reviewRequired = Boolean(options.liveEdit);
+          if (reviewRequired) {
+            reviewBaseline = snapshot;
+            reviewIntents.push(intent);
+          }
           pending = undefined;
           history = [];
           redoHistory = [];
@@ -582,19 +609,22 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
             doc: snapshot.doc,
             headRev: snapshot.rev,
             buildId: snapshot.buildId,
-            saved: 'not-saved',
+            saved: reviewRequired || options.ephemeral ? 'not-saved' : 'saved',
             canUndo: false,
             canRedo: false,
             ...recoveredAsset,
-            error: 'The design changed. Reopen the editor to review it before retrying undo or redo.',
+            error: 'The design changed. Review it before retrying undo or redo.',
           });
-          previewWaiting();
+          if (reviewRequired) previewWaiting();
+          else options.applyDesign?.(snapshot.doc, [], snapshot.rev);
           return;
         }
         if (initialIntent.strictBefore || (initialIntent.baseValues && snapshot.buildId !== context.baseBuildId)) {
-          reviewRequired = true;
-          reviewBaseline = snapshot;
-          reviewIntents.push(intent);
+          reviewRequired = Boolean(options.liveEdit);
+          if (reviewRequired) {
+            reviewBaseline = snapshot;
+            reviewIntents.push(intent);
+          }
           pending = undefined;
           store.setState({
             doc: snapshot.doc,
@@ -602,9 +632,10 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
             buildId: snapshot.buildId,
             saved: 'not-saved',
             ...recoveredAsset,
-            error: 'The build changed. Reopen the editor to review the new defaults.',
+            error: 'The build changed. Review the new defaults and try again.',
           });
-          previewWaiting();
+          if (reviewRequired) previewWaiting();
+          else options.applyDesign?.(snapshot.doc, [], snapshot.rev);
           return;
         }
         try {
@@ -614,6 +645,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
             fenceAsset('Could not save this asset. Reload and try again.');
             return;
           }
+          if (!options.liveEdit) throw new Error('Could not replay the edit on the current design');
           pending = undefined;
           reviewRequired = true;
           reviewBaseline = snapshot;
@@ -642,7 +674,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
       }
       if (result.kind === 'lease-lost') {
         pending = undefined;
-        await becomeReadOnly(result.holder, true, intent);
+        await becomeReadOnly(result.holder, options.liveEdit, options.liveEdit ? intent : undefined);
         return;
       }
       if (result.kind === 'asset-unavailable') {
@@ -710,6 +742,10 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
       pending = undefined;
       const message =
         result.kind === 'invalid' ? result.reason : result.kind === 'failure' ? result.message : 'Conflict';
+      if (!options.liveEdit) {
+        store.setState({ saved: 'not-saved', error: result.kind === 'retryable' ? result.message : message });
+        return;
+      }
       if (result.kind === 'invalid' || (result.kind === 'failure' && result.status < 500)) {
         reviewRequired = true;
         reviewIntents.push(intent);
@@ -808,9 +844,12 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
     const message = holder ? `Editing moved to ${holder}` : 'The edit lease was lost';
     store.setState({ saved: 'read-only', readOnly: true, canUndo: false, canRedo: false, error: message });
     try {
-      const snapshot = await withEditorDeadline((signal) => options.api.getSnapshot(signal));
+      const snapshot = options.liveEdit
+        ? await withEditorDeadline((signal) => options.api.getSnapshot(signal))
+        : await options.api.getSnapshot();
       if (!isActive()) return;
-      if (snapshot.rev < store.getState().headRev) throw new Error('The design changed during refresh');
+      if (options.liveEdit && snapshot.rev < store.getState().headRev)
+        throw new Error('The design changed during refresh');
       if (reviewRequired) reviewBaseline = snapshot;
       store.setState({
         doc: snapshot.doc,
@@ -820,9 +859,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         readOnly: true,
         canUndo: false,
         canRedo: false,
-        error: reviewRequired
-          ? 'Some changes could not be confirmed. Reopen the editor to review them.'
-          : message,
+        error: reviewRequired ? 'Some changes could not be confirmed. Reopen the editor to review them.' : message,
       });
       if (reviewRequired) previewWaiting();
       else options.applyDesign?.(snapshot.doc, [], snapshot.rev);
