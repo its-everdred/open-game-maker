@@ -36,10 +36,11 @@ it('durably queues offline and drains the same identifier when the connection co
     openOutbox: () => ScoresOutbox.open(accountId, dbName),
   });
   try {
-    const invalid = await host.handle({
+    const malformedBridgeMessage: unknown = {
       t: 'score.submit',
       payload: { ...submission.payload, run: { invalid: {} } },
-    });
+    };
+    const invalid = await host.handle(malformedBridgeMessage as ScoreRequest);
     expect(invalid).toEqual({ ok: false, error: 'invalid_score' });
     expect(await outbox.pending()).toEqual([]);
     const message = await host.handle(submission);

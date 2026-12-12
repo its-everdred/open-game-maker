@@ -16,7 +16,10 @@ const game: GameModule<unknown, null> = {
     const best = document.querySelector<HTMLOutputElement>('#score-best')!;
     best.value = String((await scores.best('high'))?.value ?? 'none');
     document.querySelector<HTMLButtonElement>('#submit-score')!.onclick = async () => {
-      const result = await scores.submit('high', { value: Number(value.value) });
+      const result = await scores.submit('high', {
+        value: Number(value.value),
+        run: { durationMs: 2000, difficulty: 'fixture' },
+      });
       status.value = result.status;
     };
     document.querySelector<HTMLButtonElement>('#submit-score')!.disabled = false;

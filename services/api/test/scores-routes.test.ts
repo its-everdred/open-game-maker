@@ -117,20 +117,33 @@ async function scoreApp() {
 
 it('persists a published score, replays the same content and reports the best after a fresh request', async () => {
   const { app, deps, scores, submit } = await scoreApp();
-  const created = await submit();
+  const run = { durationMs: 2000, difficulty: 'expert' };
+  const created = await submit({ ...body, run });
   expect(created.status).toBe(200);
   expect(await created.json()).toEqual({ id: firstId, status: 'accepted', personalBest: true, rank: 1, flags: [] });
   const replay = await app.request(path, {
     method: 'POST',
-    body: JSON.stringify({ value: body.value, buildId: body.buildId, id: body.id, board: body.board }),
+    body: JSON.stringify({
+      value: body.value,
+      buildId: body.buildId,
+      id: body.id,
+      board: body.board,
+      run: { difficulty: run.difficulty, durationMs: run.durationMs },
+    }),
     headers: { ...asUser(ids.user), 'content-type': 'application/json' },
   });
   expect(await replay.json()).toMatchObject({ status: 'duplicate' });
-  const changed = await submit({ ...body, value: 110 });
+  const changed = await submit({ ...body, run, value: 110 });
   expect(changed.status).toBe(409);
   expect(await changed.json()).toMatchObject({ error: 'id_reused' });
   expect(deps.db.select().from(schema.gameScores).all()).toEqual([
-    expect.objectContaining({ value: 100, releaseId: 'release-1', signature: 'session', accountUserId: ids.user }),
+    expect.objectContaining({
+      value: 100,
+      releaseId: 'release-1',
+      signature: 'session',
+      accountUserId: ids.user,
+      runJson: JSON.stringify(run),
+    }),
   ]);
   const reload = await scores('board=high&limit=1');
   expect(reload.status).toBe(200);
