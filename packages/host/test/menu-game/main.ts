@@ -1,12 +1,13 @@
 import { boot } from '@gm/sdk/core';
 import { createMenu } from '@gm/sdk/menu';
-import type { GameManifest, GameModule, HostApi } from '@ogm/contracts/game';
+import type { GameManifest, GameModule, HostApi, Viewport } from '@ogm/contracts/game';
 import { z } from 'zod';
 
 declare global {
   interface Window {
     __started: boolean;
     __drawFirstFrame: () => void;
+    __viewports: Viewport[];
   }
 }
 
@@ -38,11 +39,12 @@ const game: GameModule<Record<string, never>, Record<string, never>> = {
   controls: [],
   async mount(mounted) {
     host = mounted;
+    const stopViewport = mounted.viewport.onChange((value) => window.__viewports.push(value));
     if (titleControls) host.controls?.set({ layout: titleControls });
     return {
       pause() {},
       resume() {},
-      dispose() {},
+      dispose: stopViewport,
       applyDesign: () => 'live',
       serialize: () => ({ saveSchemaVersion: 1, data: {} }),
       restore() {},
@@ -58,6 +60,7 @@ const game: GameModule<Record<string, never>, Record<string, never>> = {
 };
 
 window.__started = false;
+window.__viewports = [];
 await boot(game, { hostOrigin: 'http://127.0.0.1:4173' });
 const title = document.querySelector<HTMLElement>('#title')!;
 const menu = createMenu({ root: title, rootScreen: true });

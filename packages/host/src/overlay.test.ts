@@ -19,6 +19,55 @@ function pointer(
 }
 
 describe('TouchOverlay', () => {
+  it('reserves only visible controls on their placed edge and holds the floating stick reservation at rest', () => {
+    const layer = document.createElement('div');
+    const onGeometryChange = vi.fn();
+    const overlay = new TouchOverlay({
+      layer,
+      playerIndex: 0,
+      onFrame: vi.fn(),
+      onGeometryChange,
+      touch: 'stick',
+      coarsePointer: () => true,
+      inputs: {
+        actions: { move: 'stick', jump: 'button', inspect: 'button', charge: 'button' },
+        controls: {
+          gameplay: {
+            layout: 'stick',
+            stick: 'move',
+            buttons: [
+              { action: 'jump', icon: 'jump', label: 'Jump', behavior: 'tap', position: 'bottom-center' },
+              { action: 'inspect', icon: 'action', label: 'Inspect', behavior: 'tap', position: 'mid-left' },
+              { action: 'charge', icon: 'action', label: 'Charge', behavior: 'tap' },
+            ],
+          },
+        },
+      },
+    });
+    const bounds = new DOMRect(20, 30, 390, 600);
+    const mockBounds = (selector: string, rect: DOMRect) => {
+      const control = layer.querySelector<HTMLElement>(selector)!;
+      vi.spyOn(control, 'getBoundingClientRect').mockReturnValue(rect);
+      return control;
+    };
+    const stick = mockBounds('[data-stick="move"]', new DOMRect(80, 464, 100, 100));
+    stick.style.translate = '32px -40px';
+    mockBounds('[data-action="jump"]', new DOMRect(183, 530, 64, 64));
+    mockBounds('[data-action="inspect"]', new DOMRect(46, 242, 56, 56));
+    mockBounds('[data-action="charge"]', new DOMRect(300, 259, 60, 60)).style.visibility = 'hidden';
+    mockBounds('[data-ogm-stick-zone]', new DOMRect(20, 320, 195, 310));
+    expect(overlay.controlsInset(bounds)).toEqual({ top: 0, right: 0, bottom: 126, left: 82 });
+    onGeometryChange.mockClear();
+    overlay.setVisibilityMode('hide');
+    expect(overlay.controlsInset(bounds)).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+    overlay.setVisibilityMode('show');
+    overlay.setTouchSide('left');
+    mockBounds('[data-action="inspect"]', new DOMRect(328, 242, 56, 56));
+    expect(onGeometryChange).toHaveBeenCalledTimes(1);
+    expect(overlay.controlsInset(bounds)).toEqual({ top: 0, right: 82, bottom: 0, left: 0 });
+    overlay.dispose();
+  });
+
   it('turns a double down tap into a declared hard drop and clears the gesture on layout changes', () => {
     const layer = document.createElement('div');
     const onFrame = vi.fn();

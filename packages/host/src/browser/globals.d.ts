@@ -15,5 +15,6 @@ interface Window {
   __cacheReady: Promise<unknown>;
   __started: boolean;
   __drawFirstFrame: () => void;
+  __viewports: import('@ogm/contracts/game').Viewport[];
   __pad: { buttons: { pressed: boolean; touched: boolean; value: number }[] };
 }

@@ -200,6 +200,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
 
   let disposed = false;
   let keyframeTimer: ReturnType<typeof setInterval> | undefined;
+  let viewport: ViewportTracker | null = null;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
@@ -208,7 +209,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     audioOutput?.stop();
     gamepads.stop();
     overlay.dispose();
-    viewport.dispose();
+    viewport?.dispose();
     bridge.close();
     wrapper.remove();
   };
@@ -305,6 +306,8 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     touch: 'tap',
     playerIndex: options.playerIndex,
     ...touchFacts(activeProfile),
+    onVisibilityChange: () => viewport?.sendNow(),
+    onGeometryChange: () => viewport?.schedule(),
     onFrame: (frame) => {
       sendInputFrame(frame);
     },
@@ -353,8 +356,9 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     gamepads.setMapping(mapping, actions, contextChanged, false);
   };
   gamepads.onFrame(sendInputFrame);
-  const viewport = new ViewportTracker({
+  viewport = new ViewportTracker({
     container: options.container,
+    readControlsInset: (bounds) => overlay.controlsInset(bounds),
     send: (value) => {
       recorder?.resize(value);
       bridge.send('viewport', value);
