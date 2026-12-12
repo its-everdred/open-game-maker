@@ -5,6 +5,7 @@ import { GameFault } from './telemetry.js';
 import { REPORT_CAPTURE_MAX_CHARS } from './reports.js';
 export { REPORT_CAPTURE_MAX_CHARS, REPORT_CAPTURE_MAX_DIMENSION } from './reports.js';
 import { gameManifestSchema, ownedDataSchema, poseSchema, targetRefSchema, wasmRuntimeSchema } from './game.js';
+import { SceneHeadSchema } from './scene.js';
 import {
   actionFrameSchema,
   controlsLayoutSchema,
@@ -93,7 +94,7 @@ const testRestore = z.looseObject({ save, tick: z.number().int().nonnegative().o
 const playMode = z.enum(['play', 'edit']);
 const testMs = z.looseObject({ ms: z.number().min(0) });
 const cameraCommand = z.looseObject({ mode: z.enum(['follow', 'free']), target: z.string().min(1).optional() });
-const placementResult = z.discriminatedUnion('ok', [
+const editorOperationResult = z.discriminatedUnion('ok', [
   z.looseObject({ ok: z.literal(true) }),
   z.looseObject({ ok: z.literal(false), reason: z.string().max(200) }),
 ]);
@@ -144,6 +145,8 @@ export const hostToGameSchema = z
       z.looseObject({ rev: z.number().int().min(0), doc: z.unknown(), patches: z.array(patchSchema) }),
     ),
     envelope('editor.action', z.looseObject({ id: z.string().min(1).max(64) })),
+    /** Open the selected revision in an editing session. The game owns how it renders the document. */
+    envelope('editor.scene.load', SceneHeadSchema),
     envelope('editor.select', z.looseObject({ ids: z.array(z.string()) })),
     /** Normalized 0..1 of the frame. */
     envelope('editor.pick', z.looseObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })),
@@ -354,6 +357,7 @@ export const gameToHostSchema = z
         firstFrameSignal: z.boolean().optional(),
         reportCaptureAsync: z.boolean().optional(),
         startupHold: z.boolean().optional(),
+        sceneLoading: z.boolean().optional(),
       }),
     ),
     envelope('load.frame', z.looseObject({})),
@@ -388,6 +392,7 @@ export const gameToHostSchema = z
       z.looseObject({ rev: z.number().int().min(0), result: z.enum(['live', 'restart-scene']) }),
     ),
     envelope('editor.picked', z.looseObject({ targets: z.array(targetRefSchema) })),
+    envelope('editor.scene.loaded', editorOperationResult),
     envelope(
       'editor.panels.set',
       z.looseObject({
@@ -403,7 +408,7 @@ export const gameToHostSchema = z
       }),
     ),
     envelope('editor.projected', z.looseObject({ position: z.tuple([z.number(), z.number(), z.number()]).nullable() })),
-    envelope('editor.placement', placementResult),
+    envelope('editor.placement', editorOperationResult),
     envelope(
       'editor.screen',
       z.union([

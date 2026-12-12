@@ -5,6 +5,7 @@ import type { ActionFrame, ActionValue, ControlsLayout, Insets, TouchIcon, Vec3 
 import { controlSetSchema, touchIconSchema, vec3Schema, viewIdSchema } from './input.js';
 import { netManifestSchema } from './net.js';
 import { ownedDataSchema } from './owned-data.js';
+import type { SceneHead } from './scene.js';
 
 export { ownedDataPathSchema, ownedDataSchema, type OwnedDataDeclaration } from './owned-data.js';
 
@@ -391,6 +392,8 @@ export interface GameInstance<D, S> {
   dispose(): void;
   /** Run a declared transient editor action in edit mode. */
   editorAction?(id: string): void;
+  /** Open the map maker's saved scene in edit mode. Apply it synchronously, or throw before changing the current scene. */
+  loadScene?(head: SceneHead): undefined;
   /** Deterministic given `next` (E04-15). */
   applyDesign(next: D, patches: Patch[]): 'live' | 'restart-scene';
   /** Also the `renderGameToText` source (A9 §3.1). */

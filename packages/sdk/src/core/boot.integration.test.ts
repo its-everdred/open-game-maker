@@ -1,5 +1,5 @@
 import { JSDOM } from 'jsdom';
-import { envelope, gameManifestSchema, gameToHostSchema, type Envelope } from '@ogm/contracts';
+import { envelope, gameManifestSchema, gameToHostSchema, type Envelope, type SceneHead } from '@ogm/contracts';
 import { openHostBridge } from '@ogm/iframe-bridge';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -13,54 +13,59 @@ const gameHelloSchema = envelope(
 );
 const gameBridgeInboundSchema = z.union([gameHelloSchema, gameToHostSchema]);
 
+function connectWindows(mode: 'test' | 'edit', onMessage = vi.fn()) {
+  const hostDom = new JSDOM('', { url: 'https://app.test' });
+  const gameDom = new JSDOM('', { url: 'https://games.test' });
+  const hostWindow = hostDom.window;
+  const gameWindow = gameDom.window;
+  Object.defineProperty(gameWindow, 'parent', { value: hostWindow });
+  hostWindow.postMessage = ((data: unknown) => {
+    hostWindow.dispatchEvent(
+      new hostWindow.MessageEvent('message', {
+        data,
+        origin: 'https://games.test',
+        source: gameWindow as unknown as Window,
+      }),
+    );
+  }) as typeof hostWindow.postMessage;
+  gameWindow.postMessage = ((data: unknown, _origin: string, transfer?: Transferable[]) => {
+    gameWindow.dispatchEvent(
+      new gameWindow.MessageEvent('message', {
+        data,
+        origin: 'https://app.test',
+        source: hostWindow as unknown as Window,
+        ports: transfer as MessagePort[],
+      }),
+    );
+  }) as typeof gameWindow.postMessage;
+
+  vi.stubGlobal('window', hostWindow);
+  const host = openHostBridge({ contentWindow: gameWindow } as unknown as HTMLIFrameElement, {
+    gameOrigin: 'https://games.test',
+    validate: (raw) => {
+      const parsed = gameBridgeInboundSchema.safeParse(raw);
+      return parsed.success ? parsed.data : null;
+    },
+    onMessage,
+    hello: {
+      v: 1,
+      id: 'host-hello',
+      t: 'hello',
+      payload: { protocol: 1, capabilities: [], mode, build: 'test', playerIndex: 0 },
+    },
+  });
+
+  vi.stubGlobal('window', gameWindow);
+  return { host, hostDom, gameDom };
+}
+
 describe('boot bridge integration', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
   it('boots across host and game windows and serves test requests', async () => {
-    const hostDom = new JSDOM('', { url: 'https://app.test' });
-    const gameDom = new JSDOM('', { url: 'https://games.test' });
-    const hostWindow = hostDom.window;
-    const gameWindow = gameDom.window;
-    Object.defineProperty(gameWindow, 'parent', { value: hostWindow });
-    hostWindow.postMessage = ((data: unknown) => {
-      hostWindow.dispatchEvent(
-        new hostWindow.MessageEvent('message', {
-          data,
-          origin: 'https://games.test',
-          source: gameWindow as unknown as Window,
-        }),
-      );
-    }) as typeof hostWindow.postMessage;
-    gameWindow.postMessage = ((data: unknown, _origin: string, transfer?: Transferable[]) => {
-      gameWindow.dispatchEvent(
-        new gameWindow.MessageEvent('message', {
-          data,
-          origin: 'https://app.test',
-          source: hostWindow as unknown as Window,
-          ports: transfer as MessagePort[],
-        }),
-      );
-    }) as typeof gameWindow.postMessage;
-
-    vi.stubGlobal('window', hostWindow);
-    const host = openHostBridge({ contentWindow: gameWindow } as unknown as HTMLIFrameElement, {
-      gameOrigin: 'https://games.test',
-      validate: (raw) => {
-        const parsed = gameBridgeInboundSchema.safeParse(raw);
-        return parsed.success ? parsed.data : null;
-      },
-      onMessage: vi.fn(),
-      hello: {
-        v: 1,
-        id: 'host-hello',
-        t: 'hello',
-        payload: { protocol: 1, capabilities: [], mode: 'test', build: 'test', playerIndex: 0 },
-      },
-    });
-
-    vi.stubGlobal('window', gameWindow);
+    const { host, hostDom, gameDom } = connectWindows('test');
     const { module } = createCounterGame();
     const runtime = await boot(module, { hostOrigin: 'https://app.test', build: 'test', headless: true });
     await host.ready;
@@ -95,5 +100,67 @@ describe('boot bridge integration', () => {
     host.close();
     hostDom.window.close();
     gameDom.window.close();
+  });
+
+  it('loads the selected revision into the running game only in edit mode', async () => {
+    const onMessage = vi.fn();
+    const { host, hostDom, gameDom } = connectWindows('edit', onMessage);
+    const { module } = createCounterGame();
+    const mount = module.mount;
+    module.mount = async (...args) => {
+      const instance = await mount(...args);
+      instance.loadScene = ({ rev, doc }) => {
+        if (doc.packAdapter !== 'counter') throw new Error('Unsupported scene adapter');
+        instance.restore({ saveSchemaVersion: 1, data: { counter: rev, entities: {}, players: [] } });
+      };
+      return instance;
+    };
+    const runtime = await boot(module, { hostOrigin: 'https://app.test', build: 'test', headless: true });
+    const head: SceneHead = {
+      rev: 4,
+      doc: {
+        schemaVersion: 1,
+        game: 'counter',
+        scene: 'room',
+        packAdapter: 'counter',
+        layers: {},
+        objects: {},
+        hd2d: {},
+      },
+    };
+    const open = (id: string, payload: SceneHead) => host.request({ v: 1, id, t: 'editor.scene.load', payload }, 1_000);
+    try {
+      await vi.waitFor(() =>
+        expect(onMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ t: 'ready', payload: expect.objectContaining({ sceneLoading: true }) }),
+        ),
+      );
+      await expect(open('open-room', head)).resolves.toMatchObject({
+        t: 'editor.scene.loaded',
+        replyTo: 'open-room',
+        payload: { ok: true },
+      });
+      expect(runtime.instance.serialize().data.counter).toBe(4);
+      await expect(
+        open('invalid-adapter', { rev: 5, doc: { ...head.doc, packAdapter: 'other' } }),
+      ).resolves.toMatchObject({
+        t: 'editor.scene.loaded',
+        replyTo: 'invalid-adapter',
+        payload: { ok: false },
+      });
+
+      host.send({ v: 1, id: 'play', t: 'mode.set', payload: { mode: 'play' } });
+      await expect(open('open-in-play', { ...head, rev: 6 })).resolves.toMatchObject({
+        t: 'editor.scene.loaded',
+        replyTo: 'open-in-play',
+        payload: { ok: false },
+      });
+      expect(runtime.instance.serialize().data.counter).toBe(4);
+    } finally {
+      runtime.dispose();
+      host.close();
+      hostDom.window.close();
+      gameDom.window.close();
+    }
   });
 });

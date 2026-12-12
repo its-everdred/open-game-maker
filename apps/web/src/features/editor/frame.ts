@@ -21,6 +21,7 @@ import type {
   PlayerSettings,
   Pose,
   SaveData,
+  SceneHead,
   TargetRef,
 } from '@ogm/contracts/browser';
 import { hostToGameSchema, SDK_PROTOCOL, unknownControlKeys } from '@ogm/contracts/browser';
@@ -39,6 +40,7 @@ type FrameLike = Pick<GameFrame, 'dispose' | 'on' | 'send' | 'setMode' | 'setSet
   captureReplay?: GameFrame['captureReplay'];
   project?: GameFrame['project'];
   pick?: GameFrame['pick'];
+  loadScene?: GameFrame['loadScene'];
   releaseAudio?: GameFrame['releaseAudio'];
 };
 
@@ -53,6 +55,7 @@ export type GameFrameState = {
   bridgeState: 'connecting' | 'ready' | 'error';
   dropped: number;
   manifest?: GameManifest;
+  sceneLoading?: boolean;
   error?: string;
   errorCode?: string;
   /** Do not write over an existing save after startup restore failed. */
@@ -87,6 +90,8 @@ export type GameFrameController = {
   setEditorMusicMuted?(muted: boolean, defaults: PlayerSettings): void;
   applyDesign(rev: number, doc: DesignDoc, patches: readonly Patch[]): void;
   editorAction?(id: string): void;
+  /** Loads a saved scene in a game that implements the scene-loading hook. */
+  loadScene?(head: SceneHead): Promise<void>;
   pick(x: number, y: number): void;
   pickAt(x: number, y: number): Promise<TargetRef[]>;
   project(x: number, y: number, prefab?: string): Promise<[number, number, number] | null>;
@@ -355,7 +360,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
        * have their own 20 s stall timer, so this only guards a frame that never answers.
        */
       readyTimeoutMs: 30_000,
-      onReady: (manifest, marks, startupHold) => {
+      onReady: (manifest, marks, startupHold, sceneLoading) => {
         if (current.bridgeState === 'error') return;
         /* A game built on a newer core than this app: it plays with today's controls; the note rides with any crash. */
         const ignored = unknownControlKeys(manifest.inputs.controls);
@@ -373,6 +378,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
             ...current,
             bridgeState: 'ready',
             manifest,
+            sceneLoading,
             load: loadObserved ? current.load : { phase: 'ready', loaded: 0, total: 0, done: true },
           };
           armFirstFrameTimer(loadObserved && current.load?.done ? 60_000 : 20_000);
@@ -645,6 +651,19 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     },
     editorAction: (id) => {
       frame.send('editor.action', { id });
+    },
+    loadScene: async (head) => {
+      if (disposed || current.bridgeState !== 'ready' || !current.sceneLoading || !frame.loadScene) {
+        throw new Error('Scene loading unavailable');
+      }
+      // The editor can be playing the game. Bracket the request with mode messages, in bridge order.
+      if (currentMode === 'edit') return frame.loadScene(head);
+      frame.setMode('edit');
+      try {
+        return frame.loadScene(head);
+      } finally {
+        frame.setMode(currentMode);
+      }
     },
     pick: (x, y) => {
       frame.send('editor.pick', { x, y });
