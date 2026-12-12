@@ -282,8 +282,16 @@ test('plays, searches and selects an entire paginated album in the phone Sound s
   const totalsBounds = await totals.boundingBox();
   const selectedBounds = await selected.boundingBox();
   expect(totalsBounds!.x + totalsBounds!.width).toBeLessThan(selectedBounds!.x);
+  const nextBounds = (await page.getByRole('button', { name: 'Next', exact: true }).boundingBox())!;
   await selected.getByRole('button', { name: 'Add a note to the selection' }).click();
   const note = page.getByRole('dialog', { name: '1 selected', exact: true });
+  await expect(note).toBeVisible();
+  const nextIsCovered = await page.evaluate(({ x, y, width, height }) => {
+    const next = document.querySelector('.new-sound-actions [aria-label="Next"]');
+    const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+    return !!next && !!hit && !next.contains(hit);
+  }, nextBounds);
+  expect(nextIsCovered).toBe(true);
   await note.getByRole('textbox', { name: 'Note' }).fill('Try this in the quiet areas.');
   await note.getByRole('button', { name: 'Done', exact: true }).click();
   await selected.getByRole('button', { name: 'Clear the selection' }).click();
@@ -323,7 +331,9 @@ test('shows the sound effects list and working filters on a short landscape view
   await page.setViewportSize({ width: 844, height: 390 });
   const { requests } = await installSoundRoutes(page);
   await page.goto('/new?step=sound');
-  await expect(page.getByRole('button', { name: 'Next', exact: true })).toHaveCSS('box-shadow', /0px 12px 30px -10px/);
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  await expect(next).toHaveCSS('box-shadow', /0px 12px 30px -10px/);
+  await expect(next.locator('svg')).toHaveCSS('width', '20px');
   await page.getByRole('button', { name: 'SFX, 3 assets' }).click();
   await page.getByRole('button', { name: 'Combat, 3 assets' }).click();
   const album = page.getByRole('group', { name: combat.title });
@@ -341,6 +351,6 @@ test('shows the sound effects list and working filters on a short landscape view
   await album.getByRole('button', { name: 'Select Fire swoosh attack 4' }).click();
   await expect(page.getByRole('group', { name: 'Asset selection' })).toBeVisible();
   await testInfo.attach('effects-landscape', { body: await page.screenshot(), contentType: 'image/png' });
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await next.click();
   await expect(page.getByRole('heading', { name: 'Talk it through' })).toBeVisible();
 });

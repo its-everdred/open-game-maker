@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router';
 
@@ -476,7 +476,7 @@ describe('NewGameScreen', () => {
     });
   });
 
-  it('browses sound by category, plays a track with its art and waveform, and stores checked assets', async () => {
+  it('browses sound by category, plays a track with its art and waveform, and shows the selection', async () => {
     const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
     const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
     vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => undefined);
@@ -533,7 +533,9 @@ describe('NewGameScreen', () => {
     expect(button('Skip')).toBeVisible();
     fireEvent.click(button('Select Wilder'));
     expect(button('Select Wilder')).toHaveAttribute('aria-pressed', 'true');
-    expect(button('Add a note to the selection')).toBeVisible();
+    const selection = screen.getByRole('group', { name: 'Asset selection' });
+    expect(selection).toHaveTextContent('1 selected');
+    expect(within(selection).getByRole('button', { name: 'Add a note to the selection' })).toBeVisible();
     fireEvent.click(button('Filter by pack'));
     fireEvent.click(button('Serenity'));
     await waitFor(() =>

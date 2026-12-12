@@ -150,13 +150,18 @@
 
   .new-sound-actions {
     inset: 0 58px auto auto;
-    grid-template-columns: 46px;
+    grid-template-columns: 44px;
   }
 
   .new-sound-actions .ogm-glass-button {
     height: 44px;
     min-height: 44px;
     padding-inline: 0;
+  }
+
+  .new-sound-actions .ogm-glass-button > svg {
+    width: 20px;
+    height: 20px;
   }
 
   .new-sound-actions .new-sound-skip {
