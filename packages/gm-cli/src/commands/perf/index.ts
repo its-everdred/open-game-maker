@@ -1,6 +1,5 @@
 import { resolve } from 'node:path';
 
-import type { Tier } from '@ogm/contracts';
 import { isLoopbackUrl } from '@ogm/gm-verify/server';
 
 import { EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
@@ -48,9 +47,8 @@ export const command: GmCommand = {
     if (flags.frames) return frames(ctx, flags, supplied, cpu ?? 1);
     if (typeof flags.browser === 'string' && flags.browser !== 'chromium')
       throw new UsageError('--browser applies to --frames only', 'gm perf --frames --browser webkit');
-    if (!TIERS.includes(flags.tier as (typeof TIERS)[number]))
-      throw new UsageError('--tier must be mobile, desktop or low', 'gm perf --tier mobile');
-    const tier = flags.tier as Tier;
+    const tier = flags.tier as (typeof TIERS)[number];
+    if (!TIERS.includes(tier)) throw new UsageError('--tier must be mobile, desktop or low', 'gm perf --tier mobile');
     const verify = await import('@ogm/gm-verify');
     const budgetOverrides = loadBudgetOverrides(ctx, flags.budgets, verify.readBudgetOverrides, 'perf');
 
