@@ -45,7 +45,7 @@ export interface GamepadPollerOptions {
   onSystemButton?: (button: GamepadSystemButton, playerIndex: number) => void;
 }
 
-export const DEFAULT_GAMEPAD_BUTTONS = ['south', 'west', 'east', 'north', 'l1', 'r1'] as const;
+export const DEFAULT_GAMEPAD_BUTTONS = ['south', 'west', 'east', 'north', 'l1', 'r1', 'l2', 'r2', 'select'] as const;
 
 const DPAD_BUTTONS = {
   up: 'up',
@@ -69,15 +69,21 @@ function normalizeDiagonal(vector: StickVector): StickVector {
   return x && y ? { x: x * Math.SQRT1_2, y: y * Math.SQRT1_2 } : vector;
 }
 
-export function defaultGamepadMapping(actions: ActionKinds): GamepadMapping {
-  const mapping: GamepadMapping = Object.create(null) as GamepadMapping;
+export function defaultGamepadMapping(actions: ActionKinds, explicit?: GamepadMapping): GamepadMapping {
+  const mapping = Object.assign(Object.create(null) as GamepadMapping, explicit);
   const sticks = ['leftStick', 'rightStick'] as const;
-  const buttons = DEFAULT_GAMEPAD_BUTTONS;
+  const reserved = new Set(Object.keys(actions).map((action) => mapping[action]));
+  const buttons = DEFAULT_GAMEPAD_BUTTONS.filter((position) => !reserved.has(position));
   let stick = 0;
   let button = 0;
   for (const [action, kind] of Object.entries(actions)) {
-    if (kind === 'stick') mapping[action] = sticks[Math.min(stick++, sticks.length - 1)]!;
-    else if (kind === 'button') mapping[action] = buttons[Math.min(button++, buttons.length - 1)]!;
+    if (kind === 'stick') {
+      const position = sticks[Math.min(stick++, sticks.length - 1)]!;
+      mapping[action] ??= position;
+    } else if (kind === 'button' && !mapping[action]) {
+      const position = buttons[button++];
+      if (position) mapping[action] = position;
+    }
   }
   return mapping;
 }

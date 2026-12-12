@@ -13,6 +13,7 @@ import {
   type Bridge,
   type HostBridgeOptions as TransportOptions,
 } from '@ogm/iframe-bridge';
+import { z } from 'zod';
 
 export type Role = 'owner' | 'editor' | 'player' | 'watcher';
 export type HostFailure = { code: string; message: string };
@@ -44,9 +45,38 @@ export function canApply(role: Role): boolean {
   return role === 'owner' || role === 'editor';
 }
 
+const readyPadEnvelope = z.looseObject({
+  t: z.literal('ready'),
+  payload: z.looseObject({
+    manifest: z.looseObject({
+      portable: z.looseObject({ pad: z.record(z.string(), z.unknown()) }),
+    }),
+  }),
+});
+
 function parseInbound(raw: unknown): Envelope<string, unknown> | null {
   const message = gameToHostSchema.safeParse(raw);
   if (message.success) return message.data;
+  // Start is invalid at authoring time. Recover a built game's handshake so the host can still pause it.
+  const ready = readyPadEnvelope.safeParse(raw);
+  if (ready.success) {
+    const { payload } = ready.data;
+    const { manifest } = payload;
+    const { portable } = manifest;
+    const startActions = Object.keys(portable.pad).filter((action) => portable.pad[action] === 'start');
+    if (startActions.length) {
+      const pad = { ...portable.pad };
+      for (const action of startActions) delete pad[action];
+      const recovered = gameToHostSchema.safeParse({
+        ...ready.data,
+        payload: { ...payload, manifest: { ...manifest, portable: { ...portable, pad } } },
+      });
+      if (recovered.success) {
+        console.error(`Ignoring portable.pad actions ${JSON.stringify(startActions)} bound to reserved start`);
+        return recovered.data;
+      }
+    }
+  }
   const hello = gameHelloSchema.safeParse(raw);
   return hello.success ? hello.data : null;
 }

@@ -1,3 +1,6 @@
+import duskHelm from '@ogm/contracts/fixtures/live-builds/manifests/dusk-helm.json' with { type: 'json' };
+import goblinCellar from '@ogm/contracts/fixtures/live-builds/manifests/goblin-cellar.json' with { type: 'json' };
+import { gameManifestSchema } from '@ogm/contracts/game';
 import { describe, expect, it, vi } from 'vitest';
 
 import { HOST_BUTTONS, GamepadPoller, defaultGamepadMapping } from './index.js';
@@ -45,13 +48,50 @@ describe('GamepadPoller', () => {
     expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { activate: true } }));
   });
 
-  it('assigns stick and button defaults in declaration order', () => {
-    expect(defaultGamepadMapping({ move: 'stick', jump: 'button', attack: 'button', use: 'button' })).toEqual({
+  it('assigns defaults in declaration order and leaves the tenth button unbound', () => {
+    const mapping = defaultGamepadMapping({
+      move: 'stick',
+      jump: 'button',
+      attack: 'button',
+      aim: 'stick',
+      use: 'button',
+      roll: 'button',
+      block: 'button',
+      run: 'button',
+      potion: 'button',
+      inventory: 'button',
+      map: 'button',
+      emote: 'button',
+    });
+
+    expect(mapping).toEqual({
       move: 'leftStick',
       jump: 'south',
       attack: 'west',
+      aim: 'rightStick',
       use: 'east',
+      roll: 'north',
+      block: 'l1',
+      run: 'r1',
+      potion: 'l2',
+      inventory: 'r2',
+      map: 'select',
     });
+    expect(mapping).not.toHaveProperty('emote');
+  });
+
+  it.each([
+    ['dusk-helm', duskHelm, 'map'],
+    ['goblin-cellar', goblinCellar, 'potion'],
+  ] as const)('assigns seven distinct button positions for %s', (_game, manifest, seventhAction) => {
+    const { inputs } = gameManifestSchema.parse(manifest);
+    const mapping = defaultGamepadMapping(inputs.actions);
+    const buttons = Object.entries(mapping)
+      .filter(([action]) => inputs.actions[action] === 'button')
+      .map(([, position]) => position);
+
+    expect(new Set(buttons).size).toBe(7);
+    expect(mapping[seventhAction]).toBe('l2');
   });
 
   it('chooses the stronger direction and normalizes the D-pad diagonal', () => {
