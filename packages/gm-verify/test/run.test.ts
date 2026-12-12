@@ -54,7 +54,7 @@ describe('runVerify failure envelope', () => {
       viewport: 'phone',
       tier: 'mini' as RunVerifyOptions['tier'],
       software: true,
-      slots: { runtimeDir: root },
+      slots: { runtimeDir: root, slots: 0, waitMs: 1, pollMs: 1 },
     });
 
     expect(launch).not.toHaveBeenCalled();
