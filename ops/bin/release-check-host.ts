@@ -115,10 +115,12 @@ export class ReleaseCheckHost {
     const temporary = `${file}.${randomUUID()}.tmp`;
     writeFileSync(temporary, JSON.stringify(build), { mode: 0o600 });
     renameSync(temporary, file);
-    return this.deliverFailure(build, file);
+    const { outcome, delivered } = await this.deliverFailure(build, file);
+    if (!delivered) process.stderr.write(`Repair ticket delivery pending for ${gameId}\n`);
+    return outcome;
   }
 
-  private async deliverFailure(build: Failure, file: string): Promise<Result> {
+  private async deliverFailure(build: Failure, file: string): Promise<{ outcome: Result; delivered: boolean }> {
     const outcome = await this.submit(build, 'failed');
     if (outcome.publishResult === 'failed') {
       const script = process.env.OGM_QA_GAME_REPAIR || join(this.repo, 'ops/bin/ogm-game-repair');
@@ -127,12 +129,13 @@ export class ReleaseCheckHost {
         [build.gameId, build.slug || build.gameId, build.buildId, build.releaseId ? 'live' : 'candidate'],
         { timeout: 120_000, stdio: ['ignore', 2, 2] },
       );
-      if (issued.error || issued.status !== 0) throw new Error(`repair ticket delivery pending for ${build.gameId}`);
-    } else if (outcome.publishResult !== 'skipped') {
+      if (issued.error || issued.status !== 0) return { outcome, delivered: false };
+    } else if (outcome.publishResult !== 'skipped' && !(outcome.publishResult === 'pending' && !build.releaseId)) {
       throw new Error('invalid release failure response');
     }
+    // A pending candidate has moved to another design revision. Only the obsolete verdict is removed.
     rmSync(file, { force: true });
-    return outcome;
+    return { outcome, delivered: true };
   }
 
   async retryFailures(): Promise<boolean> {
@@ -144,12 +147,12 @@ export class ReleaseCheckHost {
       const file = join(dir, entry);
       try {
         const failure = JSON.parse(readFileSync(file, 'utf8')) as Failure;
-        await this.deliverFailure(failure, file);
+        if ((await this.deliverFailure(failure, file)).delivered) continue;
       } catch (error) {
         if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') continue;
-        delivered = false;
-        process.stderr.write(`Release repair pending for ${entry}\n`);
       }
+      delivered = false;
+      process.stderr.write(`Release repair pending for ${entry}\n`);
     }
     return delivered;
   }

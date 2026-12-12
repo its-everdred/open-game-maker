@@ -543,6 +543,9 @@ describe('qa play-check published build', () => {
   });
   it.each([
     { declared: true, failLandscape: false, requireReplay: false },
+    { declared: true, failLandscape: false, requireReplay: false, releaseCheck: true },
+    { declared: true, failLandscape: false, requireReplay: false, releaseCheck: true, unverifiedInput: true },
+    { declared: true, failLandscape: false, requireReplay: false, releaseCheck: true, failedRequest: true },
     { declared: true, failLandscape: false, requireReplay: false, unrecorded: true },
     { declared: false, failLandscape: false, requireReplay: false },
     { declared: true, failLandscape: true, requireReplay: false },
@@ -565,7 +568,7 @@ describe('qa play-check published build', () => {
     // #2180: a declared screen that forgot Back.
     { declared: true, failLandscape: false, requireReplay: false, brokenScreen: true },
   ])(
-    'checks direct play after capture ($declared, landscape failure $failLandscape, replay required $requireReplay, unrecorded $unrecorded)',
+    'checks direct play after capture ($declared, landscape failure $failLandscape, replay required $requireReplay, unrecorded $unrecorded, release check $releaseCheck, unverified input $unverifiedInput, failed request $failedRequest)',
     async ({
       declared,
       failLandscape,
@@ -580,29 +583,33 @@ describe('qa play-check published build', () => {
       noLeaveGame,
       brokenScreen,
       unrecorded,
+      releaseCheck,
+      unverifiedInput,
+      failedRequest,
     }) => {
       const root = tempDir();
       try {
+        if (releaseCheck) vi.useFakeTimers({ toFake: ['Date'] });
+        const buildUrl = `https://games.example.test/d/game/build/${'a'.repeat(43)}/`;
         const env = join(root, 'env');
         mkdirSync(env);
         writeFileSync(
           join(env, 'api.env'),
-          'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\n',
+          'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\n' +
+            (releaseCheck ? 'OGM_INTERNAL_TOKEN=fixture\nOGM_API_PORT=1234\n' : ''),
         );
         writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=value\n');
         vi.stubGlobal(
           'fetch',
-          vi.fn(
-            async () =>
-              new Response(
-                JSON.stringify({
-                  playArea: { tap: tapTimeout ? 'Play' : '', ...(declared ? { directToPlay: true } : {}) },
-                  controlBindings: { KeyD: 'move.right' },
-                  ...(brokenScreen ? { screens: [{ id: 'lobby', tap: 'Online VS' }] } : {}),
-                }),
-                { status: 200 },
-              ),
-          ),
+          vi.fn(async (url: URL | string) => {
+            if (String(url).endsWith('/access')) return Response.json({ url: buildUrl });
+            if (String(url).endsWith('/release-design?rev=17')) return Response.json({ designRev: 17, doc: {} });
+            return Response.json({
+              playArea: { tap: tapTimeout ? 'Play' : '', ...(declared ? { directToPlay: true } : {}) },
+              ...(unverifiedInput ? {} : { controlBindings: { KeyD: 'move.right' } }),
+              ...(brokenScreen ? { screens: [{ id: 'lobby', tap: 'Online VS' }] } : {}),
+            });
+          }),
         );
         acquireSlot.mockReset().mockResolvedValue({ release: vi.fn() });
         pageExceededMemory.mockResolvedValue(!!memoryExceeded);
@@ -641,9 +648,15 @@ describe('qa play-check published build', () => {
           .toBuffer();
         let contextCount = 0;
         let budgetProbes = 0;
+        let onResponse: ((response: unknown) => void) | undefined;
         let onPageError: ((error: Error) => void) | undefined;
         const goto = vi.fn(() => {
           if (pageError || (firstPageError && contextCount === 1)) onPageError?.(new Error('broken game'));
+          if (failedRequest)
+            onResponse?.({
+              status: () => 503,
+              request: () => ({ url: () => `${buildUrl}assets/sound.ogg` }),
+            });
         });
         const newContext = vi.fn(async () => {
           contextCount += 1;
@@ -651,13 +664,18 @@ describe('qa play-check published build', () => {
           let shots = 0;
           const page = {
             route: vi.fn(),
-            on: vi.fn((_event: string, handler: (error: Error) => void) => {
-              onPageError = handler;
+            on: vi.fn((event: string, handler: (payload: unknown) => void) => {
+              if (event === 'pageerror') onPageError = handler;
+              if (event === 'response') onResponse = handler;
             }),
+            off: vi.fn(),
             goto,
             waitForFunction: vi.fn(),
+            waitForResponse: vi.fn(async () => ({ ok: () => true })),
             isClosed: () => false,
-            waitForTimeout: vi.fn(),
+            waitForTimeout: vi.fn((ms: number) => {
+              if (releaseCheck) vi.setSystemTime(Date.now() + ms);
+            }),
             evaluate: vi.fn(async (evaluate: () => unknown) => {
               if (evaluate.name === 'waitForFrameBudget')
                 return starved || (starvesDuringTap && ++budgetProbes > 1)
@@ -720,7 +738,7 @@ describe('qa play-check published build', () => {
                       },
                     }),
                   },
-            screenshot: async () => (++shots === 6 ? moved : before),
+            screenshot: async () => (++shots === 6 && !unverifiedInput ? moved : before),
             keyboard: { down: vi.fn(), up: vi.fn() },
             mouse: { move: vi.fn(), down: vi.fn(), up: vi.fn() },
           };
@@ -762,11 +780,18 @@ describe('qa play-check published build', () => {
             timeout: 170,
             stall: 0,
             'require-replay': requireReplay,
+            ...(releaseCheck ? { 'release-check': true, 'release-rev': 17 } : {}),
           }),
         ).toBe(
           pageError || firstPageError || (tapTimeout && !starved && !starvesDuringTap)
             ? 1
-            : starved || starvesDuringTap || closeStuck || failLandscape || unrecorded
+            : starved ||
+                starvesDuringTap ||
+                closeStuck ||
+                failLandscape ||
+                unrecorded ||
+                unverifiedInput ||
+                failedRequest
               ? 75
               : requireReplay || memoryExceeded || noLeaveGame || brokenScreen
                 ? 1
@@ -869,7 +894,13 @@ describe('qa play-check published build', () => {
           expect(report.failures).toEqual([
             expect.stringContaining('phone-landscape: check/host problem: browser setup: landscape unavailable'),
           ]);
-        else if (unrecorded) {
+        else if (unverifiedInput) {
+          expect(report.verdict).toBe('inconclusive-host');
+          expect(report.failures).toEqual([expect.stringContaining('a swipe changed nothing')]);
+        } else if (failedRequest) {
+          expect(report.verdict).toBe('inconclusive-host');
+          expect(report.failures).toEqual([expect.stringContaining('the scoped game returned HTTP 503')]);
+        } else if (unrecorded) {
           expect(report.failures).toEqual(['check/host problem: the API did not record the play']);
           expect(report.verdict).toBe('inconclusive-host');
           expect(JSON.parse(output[0]!).verdict).toBe('inconclusive-host');
@@ -884,7 +915,9 @@ describe('qa play-check published build', () => {
         /* A build declaring no screen says its Back went unchecked rather than passing in silence. */
         const noScreens = 'phone: no screen between the title and play is declared, so Back was not checked';
         if (!declared) expect(report.unchecked).toContain(noScreens);
-        expect(report.unchecked.filter((line: string) => line !== noScreens)).toHaveLength(declared ? 0 : 2);
+        expect(report.unchecked.filter((line: string) => line !== noScreens)).toHaveLength(
+          !declared || unverifiedInput ? 2 : 0,
+        );
         expect(
           report.viewports.every(
             (v: { observation: { tapPathDeclared: boolean } }) => v.observation.tapPathDeclared === declared,

@@ -1,4 +1,4 @@
-import { judgePlay, type PlayObservation } from './qa-play-check.js';
+import { judgePlay, type PlayObservation, type PlayVerdict } from './qa-play-check.js';
 import { classifyPlayFrameRate, RENDERER_STARVED } from './qa-play-frame-rate.js';
 
 /** `inconclusive-host`: the host could not run the play; it is neither a pass nor a game failure (#2150). */
@@ -70,7 +70,7 @@ export function classifyPlay(
   errors: readonly string[],
   frameCount?: number,
   frameCheckFailed = false,
-): { verdict: PlayCheckVerdict; failures: string[]; unchecked: string[] } {
+): PlayVerdict & { verdict: PlayCheckVerdict } {
   const judged = judgePlay(
     observation,
     errors.filter((error) => error.startsWith('pageerror:')),
@@ -85,11 +85,11 @@ export function classifyPlay(
     : stoppedByHost
       ? observation.stopped
       : classifyPlayFrameRate(frameCount, frameCheckFailed, definitive);
-  if (hostFailure) return { verdict: 'inconclusive-host', failures: [hostFailure], unchecked: judged.unchecked };
+  if (hostFailure) return { ...judged, verdict: 'inconclusive-host', failures: [hostFailure] };
   const failures = judged.failures.map((line) =>
     line.startsWith('the check stopped:') ? line : `game/shell problem: ${line}`,
   );
-  return { verdict: failures.length ? 'fail' : 'pass', failures, unchecked: judged.unchecked };
+  return { ...judged, verdict: failures.length ? 'fail' : 'pass', failures };
 }
 
 /** The record a play leaves: host evidence for an inconclusive run, game evidence for a failure. */

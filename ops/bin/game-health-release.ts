@@ -18,6 +18,7 @@ export function playerReleaseFailures(
     observedBuild?: string;
     observedReleaseIds?: unknown;
     missingBuildFiles?: unknown[];
+    gameFrameFaults?: unknown[];
     observedBuildMatches?: boolean;
     buildDocumentLoaded?: boolean;
     releaseTransportFailed?: boolean;
@@ -55,15 +56,20 @@ export function playerReleaseFailures(
       if (typeof file === 'string' && file) confirmed.add(`missing asset ${file}`);
     }
   }
+  const exactFrame =
+    report.buildDocumentLoaded === true && report.observedBuildMatches === true && report.observedBuild === buildId;
+  if (exactFrame && Array.isArray(report.gameFrameFaults)) {
+    for (const fault of report.gameFrameFaults) {
+      if (typeof fault === 'string' && /^[0-9a-f]{64}$/u.test(fault)) confirmed.add(`uncaught game error ${fault}`);
+    }
+  }
   // The shell also shows these errors when a healthy game runs slowly. Require an error from the game bridge.
   const gameError =
     Array.isArray(report.trace) && report.trace.some((entry) => entry?.dir === 'in' && entry.t === 'error');
   for (const failure of report.failures) {
     if (typeof failure !== 'string') continue;
     if (
-      report.buildDocumentLoaded === true &&
-      report.observedBuildMatches === true &&
-      report.observedBuild === buildId &&
+      exactFrame &&
       ((gameError && /^(?:bridge error|the shell shows Try again)$/u.test(failure)) ||
         /^(?:manifest names no play tap path|game exposes an invalid input response|game did not acknowledge an input-driven state change)$/u.test(
           failure,

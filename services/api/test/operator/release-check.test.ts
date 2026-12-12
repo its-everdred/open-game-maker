@@ -95,6 +95,14 @@ it('serves the last release while a broken build is checked, then restores it if
   expect(await (await verdict(bad.buildId, 'passed', undefined, headRev() + 1)).json()).toMatchObject({
     publishResult: 'pending',
   });
+  expect(await (await verdict(bad.buildId, 'failed', undefined, headRev() - 1)).json()).toMatchObject({
+    publishResult: 'pending',
+  });
+  const inventory = await app.request(`${operator}/release-checks`, { headers });
+  expect(await inventory.json()).toMatchObject({
+    candidates: [{ buildId: bad.buildId, designRev: headRev() }],
+    rejected: [],
+  });
   expect(await (await verdict(bad.buildId, 'failed')).json()).toMatchObject({ publishResult: 'failed' });
   expect(await reviewGaps()).not.toContain(bad.buildId);
   expect(await (await verdict(bad.buildId, 'passed')).json()).toMatchObject({ publishResult: 'failed' });

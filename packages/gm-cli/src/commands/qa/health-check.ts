@@ -52,6 +52,21 @@ const USER_AGENTS = {
 
 type Device = keyof typeof USER_AGENTS;
 
+/** Runs before a document's own scripts, including failures before the game connects its bridge. */
+function observeGameFrameFaults(): void {
+  const host = window as Window & { __ogmQaGameFrameFault?: (message: string) => Promise<void> };
+  const report = (event: Event, message: unknown) => {
+    if (event.isTrusted && typeof message === 'string' && message)
+      void host.__ogmQaGameFrameFault?.(message.slice(0, 500)).catch(() => undefined);
+  };
+  window.addEventListener('error', (event) => {
+    if (event instanceof ErrorEvent && (event.error || event.filename)) report(event, event.message);
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    report(event, event.reason instanceof Error ? event.reason.message : event.reason);
+  });
+}
+
 async function bounded<T>(promise: Promise<T>, milliseconds: number, stage: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -114,6 +129,7 @@ export const command: GmCommand = {
     let observedBuildMatches: boolean | undefined;
     const observedReleaseIds = new Set<string>();
     const missingBuildFiles = new Set<string>();
+    const gameFrameFaults = new Set<string>();
     let buildDocumentLoaded = false;
     let releaseTransportFailed = false;
     let actualRole: string | undefined;
@@ -197,7 +213,7 @@ export const command: GmCommand = {
       const safeTrace = trace.map((entry) => ({ ...entry, t: safeText(entry.t) }));
       writeFileSync(
         join(out, 'health-check.json'),
-        `${JSON.stringify({ gameId, buildId, observedBuild, observedBuildMatches, observedReleaseIds: [...observedReleaseIds], missingBuildFiles: [...missingBuildFiles], buildDocumentLoaded, releaseTransportFailed, role, actualRole, sessionUserHash, missingQaInvite, device, emulatedDeviceScaleFactor, gamesHostMapping, frameControl, gameFrames, gameFrameSample, frameReadiness, concurrentFrames, captureIntervals, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
+        `${JSON.stringify({ gameId, buildId, observedBuild, observedBuildMatches, observedReleaseIds: [...observedReleaseIds], missingBuildFiles: [...missingBuildFiles], gameFrameFaults: [...gameFrameFaults], buildDocumentLoaded, releaseTransportFailed, role, actualRole, sessionUserHash, missingQaInvite, device, emulatedDeviceScaleFactor, gamesHostMapping, frameControl, gameFrames, gameFrameSample, frameReadiness, concurrentFrames, captureIntervals, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
       );
       if (ctx.json)
         printJson(ctx, {
@@ -306,6 +322,31 @@ export const command: GmCommand = {
           'session setup',
         );
         await bounded(context.addInitScript(installPlayTrace, 0), 30_000, 'trace setup');
+        if (role === 'player' && flags['expect-build']) {
+          await bounded(
+            context.exposeBinding('__ogmQaGameFrameFault', ({ frame, page }, message: unknown) => {
+              if (
+                typeof message !== 'string' ||
+                !message ||
+                gameFrameFaults.size >= 16 ||
+                frame.parentFrame() !== page.mainFrame() ||
+                healthFrameBuildMatches(frame.url(), games, gameId, buildId) !== true
+              )
+                return;
+              observedBuildMatches = true;
+              observedBuild = buildId;
+              if (!gameFrameFaults.size) failures.push('the game frame reported an uncaught JavaScript error');
+              gameFrameFaults.add(
+                createHash('sha256')
+                  .update(safeText(message.slice(0, 500)))
+                  .digest('hex'),
+              );
+            }),
+            30_000,
+            'game fault binding setup',
+          );
+          await bounded(context.addInitScript(observeGameFrameFaults), 30_000, 'game fault observer setup');
+        }
         // Real reads and launch authorization reach production; never overwrite a person's save or play lease.
         const isSaveUrl = (url: URL) => {
           if (url.origin !== new URL(app).origin) return false;

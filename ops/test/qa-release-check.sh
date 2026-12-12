@@ -17,6 +17,7 @@ const info = (buildId) => ({ gameId: 'g1', slug: 'example', buildId, gitSha: 'a'
 let live = { ...info('good'), releaseId: 'r1' };
 let candidate = info('broken');
 let rejected = [];
+let brokenDesignRev = 8;
 let olderFailureAttempts = 0;
 let finishOlderRetry;
 const newerFailureArrived = new Promise((resolve) => { finishOlderRetry = resolve; });
@@ -47,6 +48,12 @@ const server = http.createServer(async (req, res) => {
   let content = '';
   for await (const chunk of req) content += chunk;
   const { result, releaseId, designRev } = JSON.parse(content);
+  if (build === 'broken' && result === 'failed' && existsSync(state + '/design-changed-on-verdict')) {
+    candidate = { ...candidate, designRev: ++brokenDesignRev };
+    rmSync(state + '/design-changed-on-verdict');
+    send({ publishResult: 'pending', buildId: build });
+    return;
+  }
   if (build === 'spool' && result === 'failed') {
     if (designRev === 8) {
       if (++olderFailureAttempts === 1) { res.writeHead(503).end(); return; }
@@ -58,7 +65,7 @@ const server = http.createServer(async (req, res) => {
     }
     return;
   }
-  if (!releaseId && designRev !== 8) { res.writeHead(409).end(); return; }
+  if (!releaseId && designRev !== (build === 'broken' ? brokenDesignRev : 8)) { res.writeHead(409).end(); return; }
   appendFileSync(state + '/verdicts', [build, result, releaseId].filter(Boolean).join(' ') + '\n');
   if (result === 'failed') {
     if (build === candidate?.buildId) { rejected = [candidate]; candidate = info('fixed'); }
@@ -90,7 +97,7 @@ if [[ $* == --game\ private-game\ --build\ private\ --repo\ * ]]; then
   touch "$STATE/private-review-played"
   exit 0
 fi
-[[ $* == --release-check\ --game\ example\ --build\ *\ --release-rev\ 8\ --repo\ * ]] || exit 64
+[[ $* == --release-check\ --game\ example\ --build\ *\ --release-rev\ [89]\ --repo\ * ]] || exit 64
 printf '%s\n' "$4" >> "$STATE/plays"
 if [[ $4 == fixed && ${SCOPED_CHECK_STATUS:-75} == 1 ]]; then exit 75; fi
 exit "$SCOPED_CHECK_STATUS"
@@ -110,13 +117,17 @@ assert_grep '"ready":true' <(check --backfill)
 assert_grep '"publishResult":"pending"' <(check --game g1 --build broken)
 assert_eq good "$(live)" 'an incomplete candidate keeps the old live build'
 [[ ! -e $scratch/verdicts && ! -e $scratch/repair-delivered ]] || fail 'incomplete check wrote a verdict or repair'
+touch "$scratch/design-changed-on-verdict"
+assert_grep '"publishResult":"pending"' <(SCOPED_CHECK_STATUS=1 check --game g1 --build broken)
+[[ ! -e $OGM_QA_ROOT/release-checks/failures/g1.broken.candidate-8.json && ! -e $scratch/repair-attempts ]] ||
+  fail 'an obsolete design failure must neither stay queued nor file a repair'
+assert_grep '"designRev":9' <(check --inventory)
 touch "$scratch/tracker-down"
-rc=0
-SCOPED_CHECK_STATUS=1 check --game g1 --build broken || rc=$?
-assert_eq 75 "$rc" 'failed repair delivery will be retried'
+assert_grep '"publishResult":"failed"' <(SCOPED_CHECK_STATUS=1 check --game g1 --build broken)
 assert_eq good "$(live)" 'a confirmed broken candidate keeps the old live build'
 assert_eq 'broken failed' "$(cat "$scratch/verdicts")" 'broken game produced an exact failure'
 [[ ! -e $scratch/repair-delivered ]] || fail 'an unavailable tracker reported success'
+[[ -f $OGM_QA_ROOT/release-checks/failures/g1.broken.candidate-9.json ]] || fail 'the failed repair must remain queued'
 
 rm "$scratch/tracker-down"
 rc=0
@@ -175,7 +186,10 @@ const role = arg('--role');
 const playerIphone = role === 'player' && arg('--device') === 'iphone';
 const firstAttempt = process.env.STATE + '/first-confirmation-attempt';
 const retryTransportFailure = !!(playerIphone && process.env.RETRY_TRANSPORT_FAILED && existsSync(firstAttempt));
-if (playerIphone && process.env.RETRY_TRANSPORT_FAILED) writeFileSync(firstAttempt, '');
+if (playerIphone && process.env.RETRY_TRANSPORT_FAILED && !retryTransportFailure) writeFileSync(firstAttempt, arg('--out'));
+const firstFault = process.env.STATE + '/first-fault';
+const changedFault = playerIphone && process.env.RETRY_GAME_FAULT && existsSync(firstFault);
+if (playerIphone && process.env.RETRY_GAME_FAULT) writeFileSync(firstFault, '');
 let failures = [];
 if (role !== 'player') failures = ['missing ' + role + ' session'];
 else if (playerIphone) failures = [retryTransportFailure ? 'HTTP 503 https://games.example/' : process.env.HEALTH_FAILURE];
@@ -184,6 +198,7 @@ writeFileSync(arg('--out') + '/health-check.json', JSON.stringify({
   observedBuild: process.env.OBSERVED_BUILD || 'fixed', observedBuildMatches: !process.env.OBSERVED_BUILD,
   observedReleaseIds: [process.env.OBSERVED_RELEASE || 'r2'],
   missingBuildFiles: playerIphone && process.env.VERIFIED_MISSING && !retryTransportFailure ? ['index.html'] : [],
+  gameFrameFaults: playerIphone && process.env.GAME_FAULT ? [(changedFault ? 'c' : 'b').repeat(64)] : [],
   buildDocumentLoaded: !process.env.OBSERVED_BUILD && !process.env.VERIFIED_MISSING,
   releaseTransportFailed: process.env.TRANSPORT_FAILED === '1' || retryTransportFailure,
   sessionUserHash: 'a'.repeat(64), failures,
@@ -206,8 +221,9 @@ HEALTH_FAILURE='bridge error' OBSERVED_RELEASE=r3 health > "$scratch/health-log"
 assert_eq 1 "$rc" 'another release of the same build still alerts'
 assert_eq fixed "$(live)" 'a different release of the same build cannot roll back this one'
 rc=0
-HEALTH_FAILURE='bridge error' TRANSPORT_FAILED=1 health > "$scratch/health-log" || rc=$?
-assert_eq 1 "$rc" 'the failed route still alerts during an origin outage'
+HEALTH_FAILURE='HTTP 503 https://games.example/' TRANSPORT_FAILED=1 health > "$scratch/health-log" || rc=$?
+assert_eq 75 "$rc" 'an initial Player transport failure keeps the release check queued'
+assert_grep 'P0 game health failed: example player/iphone: HTTP 503' "$scratch/health-log"
 assert_eq fixed "$(live)" 'an origin outage cannot roll back a release'
 for failure in 'the shell shows Try again' 'bridge error'; do
   rc=0
@@ -223,10 +239,22 @@ rc=0
 HEALTH_FAILURE='game asset HTTP 404: https://games.example/d/g1/fixed/redacted/index.html' VERIFIED_MISSING=1 RETRY_TRANSPORT_FAILED=1 health > "$scratch/health-log" || rc=$?
 assert_eq 75 "$rc" 'a transport failure during confirmation keeps the rollback request queued'
 assert_eq fixed "$(live)" 'an inconclusive confirmation keeps the live release'
+node --input-type=module - "$repo" "$(cat "$scratch/first-confirmation-attempt")" <<'JS'
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const [repo, out] = process.argv.slice(2);
+const { playerReleaseFailures } = await import(pathToFileURL(join(repo, 'ops/bin/game-health-release.ts')));
+assert.deepEqual(playerReleaseFailures(join(out, 'health-check.json'), 'g1', 'fixed', 'iphone', 'r2'), ['missing asset index.html']);
+JS
 rc=0
-HEALTH_FAILURE='game asset HTTP 404: https://games.example/d/g1/fixed/redacted/index.html' VERIFIED_MISSING=1 health > "$scratch/health-log" || rc=$?
+HEALTH_FAILURE='the game frame reported an uncaught JavaScript error' GAME_FAULT=1 RETRY_GAME_FAULT=1 health > "$scratch/health-log" || rc=$?
+assert_eq 1 "$rc" 'different frame error fingerprints still alert'
+assert_eq fixed "$(live)" 'different frame errors cannot confirm a rollback'
+rc=0
+HEALTH_FAILURE='the game frame reported an uncaught JavaScript error' GAME_FAULT=1 health > "$scratch/health-log" || rc=$?
 assert_eq 1 "$rc" 'confirmed regression still reports health failure'
-assert_eq good "$(live)" 'confirmed live regression restored the good build'
+assert_eq good "$(live)" 'the same uncaught game error on both runs restored the good build'
 assert_grep 'fixed failed r2' "$scratch/verdicts"
 assert_eq $'broken candidate\nfixed live' "$(cat "$scratch/repair-delivered")" 'one report per confirmed failed build'
 
@@ -243,7 +271,7 @@ const host = new ReleaseCheckHost(repo, readApiEnv());
 const build = { gameId: 'g1', slug: 'example', buildId: 'spool' };
 await assert.rejects(host.failure({ ...build, designRev: 8 }), /HTTP 503/);
 const retry = host.retryFailures();
-await assert.rejects(host.failure({ ...build, designRev: 9 }), /repair ticket delivery pending/);
+assert.equal((await host.failure({ ...build, designRev: 9 })).publishResult, 'failed');
 assert.equal(await retry, true);
 const dir = join(host.state, 'failures');
 const retained = readdirSync(dir).map((entry) => JSON.parse(readFileSync(join(dir, entry), 'utf8')));

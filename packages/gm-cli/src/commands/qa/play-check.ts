@@ -299,6 +299,7 @@ async function runViewport(
       verdict: judged,
       failures,
       unchecked,
+      unverifiedInput,
     } = classifyPlay(safeObservation, safeErrors, frameCount, frameCheckFailed);
     const hostStop =
       releaseCheck &&
@@ -306,8 +307,10 @@ async function runViewport(
       !definitivePlayFailure(safeObservation, safeErrors)
         ? safeObservation.stopped
         : undefined;
-    const hostProblem = networkProblem ?? hostStop;
-    const outcome = missingArtifact ? 'fail' : hostProblem && judged !== 'pass' ? 'inconclusive-host' : judged;
+    const inputProblem =
+      releaseCheck && judged === 'pass' && unverifiedInput ? `inconclusive: ${unverifiedInput}` : undefined;
+    const hostProblem = networkProblem ?? hostStop ?? inputProblem;
+    const outcome = missingArtifact ? 'fail' : hostProblem ? 'inconclusive-host' : judged;
     const verdict = {
       failures: missingArtifact
         ? [`game/shell problem: ${missingArtifact}`]

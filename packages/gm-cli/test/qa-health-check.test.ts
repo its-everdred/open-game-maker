@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -258,12 +259,14 @@ describe('health check diagnostics', () => {
     { base: '/d/g1/b1/grant/', file: 'assets/cache-plan.json', required: false },
     { base: '/g/g1/b1/', file: 'assets/cache-plan.json', required: false },
     { base: '/d/g1/b1/grant/', file: 'assets/startup.js', required: true },
-  ])('records the latest bridge evidence and handles $base$file', async ({ base, file, required }) => {
+    { base: '/d/g1/b1/grant/', file: 'assets/cache-plan.json', required: false, startupError: true },
+  ])('records evidence from $base for $file', async ({ base, file, required, startupError }) => {
     const root = mkdtempSync(join(tmpdir(), 'health-release-'));
     const app = 'https://app.example.test';
     const games = 'https://games.example.test';
     const entry = `${games}${base}index.html`;
-    const trace = [{ ms: 100, dir: 'in', t: 'error', n: 1 }];
+    const trace = startupError ? [] : [{ ms: 100, dir: 'in', t: 'error', n: 1 }];
+    const startupMessage = 'startup failed for fixture-session';
     try {
       writeFileSync(join(root, 'api.env'), `OGM_APP_ORIGIN=${app}\nOGM_GAMES_ORIGIN=${games}\n`);
       writeFileSync(
@@ -272,6 +275,7 @@ describe('health check diagnostics', () => {
         { mode: 0o600 },
       );
       const listeners = new Map<string, (event: unknown) => void>();
+      let reportError: ((source: unknown, message: unknown) => void) | undefined;
       const respond = (url: string, status: number, navigation = false) =>
         listeners.get('response')!({
           url: () => url,
@@ -288,6 +292,8 @@ describe('health check diagnostics', () => {
         first: () => tile,
         tap: async () => {},
       };
+      const mainFrame = { parentFrame: () => null, url: () => `${app}/g/g1` };
+      const gameFrame = { parentFrame: () => mainFrame, url: () => entry };
       const page = {
         on: (event: string, listener: (payload: unknown) => void) => listeners.set(event, listener),
         goto: async () => {},
@@ -300,6 +306,14 @@ describe('health check diagnostics', () => {
             type: () => 'error',
             text: () => 'Failed to load resource: the server responded with a status of 404',
           });
+          if (startupError && reportError) {
+            reportError({ page, frame: mainFrame }, 'unrelated shell error');
+            reportError(
+              { page, frame: { ...gameFrame, url: () => `${games}/g/g1/other/index.html` } },
+              'other build error',
+            );
+            reportError({ page, frame: gameFrame }, startupMessage);
+          }
         },
         getByRole: () => ({ isVisible: async () => true }),
         evaluate: vi
@@ -309,13 +323,17 @@ describe('health check diagnostics', () => {
             game: { ownerId: 'owner' },
           })
           .mockResolvedValueOnce({ bridge: 'error', trace }),
-        frames: () => [{ url: () => entry }],
+        mainFrame: () => mainFrame,
+        frames: () => (startupError ? [mainFrame] : [mainFrame, gameFrame]),
         screenshot: async () => {},
       };
       launchWebkit.mockResolvedValue({
         newContext: async () => ({
           addCookies: async () => {},
           addInitScript: async () => {},
+          exposeBinding: async (_name: string, binding: typeof reportError) => {
+            reportError = binding;
+          },
           route: async () => {},
           newPage: async () => page,
           close: async () => {},
@@ -338,7 +356,14 @@ describe('health check diagnostics', () => {
         buildDocumentLoaded: true,
         releaseTransportFailed: false,
         missingBuildFiles: required ? [file] : [],
-        failures: ['the shell shows Try again', ...(required ? [expect.stringContaining('game asset HTTP 404:')] : [])],
+        gameFrameFaults: startupError
+          ? [createHash('sha256').update('startup failed for <redacted>').digest('hex')]
+          : [],
+        failures: [
+          ...(startupError ? ['the game frame reported an uncaught JavaScript error'] : []),
+          'the shell shows Try again',
+          ...(required ? [expect.stringContaining('game asset HTTP 404:')] : []),
+        ],
         httpErrors: [expect.stringContaining(file)],
       });
     } finally {

@@ -8,7 +8,7 @@ import { createPublishJob } from '../../src/operator/publish.js';
 import { recordReleaseCheck, releaseFailed } from '../../src/releases/release-check-store.js';
 import { setReleaseRuntime } from '../../src/releases/routes.js';
 import { asUser, INTERNAL_TOKEN, makeApp } from '../helpers.js';
-import { ids, insertBuild, now, publish, setup, sha } from '../release-fixtures.js';
+import { ids, insertBuild, insertManualTransaction, now, publish, setup, sha } from '../release-fixtures.js';
 
 const storageFault = vi.hoisted(() => ({ path: '' }));
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -187,6 +187,51 @@ it('restores a usable predecessor when a newer release tag still serves the fail
   });
   expect(deps.db.select().from(schema.games).get()?.publishedReleaseId).toBe(firstReleaseId);
   expect(releaseFailed(deps, retaggedId)).toBe(true);
+});
+
+it('restores an earlier release after a different design revision of its build fails candidate QA', async () => {
+  const { deps, source } = setup();
+  insertBuild(deps, source);
+  insertBuild(deps, source, { id: ids.build2 });
+  const { app } = await makeApp(deps);
+  const first = await publish(app);
+  expect(first.status).toBe(201);
+  const { id: firstReleaseId } = (await first.json()) as { id: string };
+  const second = await publish(app, ids.build2);
+  expect(second.status).toBe(201);
+  const { id: secondReleaseId } = (await second.json()) as { id: string };
+
+  deps.config.artifactReleaseGate = true;
+  deps.config.gameReleaseCheck = true;
+  insertManualTransaction(deps, {
+    id: ids.tx1,
+    rev: 1,
+    label: 'Adjust gravity',
+    commands: [{ op: 'set', control: 'world.gravity', targets: 'global', value: 3 }],
+  });
+  deps.db
+    .update(schema.branches)
+    .set({ headRev: 1, latestBuildId: ids.build2 })
+    .where(eq(schema.branches.id, ids.main))
+    .run();
+
+  const report = (buildId: string, body: object) =>
+    app.request(releaseCheckPath(buildId), {
+      method: 'POST',
+      headers: operatorHeaders,
+      body: JSON.stringify(body),
+    });
+  expect(await (await publish(app)).json()).toEqual({ error: 'release_check_required' });
+  expect(await (await report(ids.build, { result: 'failed', designRev: 1 })).json()).toMatchObject({
+    publishResult: 'failed',
+  });
+  expect(await (await publish(app)).json()).toEqual({ error: 'release_check_failed' });
+  expect(await (await report(ids.build2, { result: 'failed', releaseId: secondReleaseId })).json()).toMatchObject({
+    publishResult: 'failed',
+    rolledBack: true,
+    releaseId: firstReleaseId,
+  });
+  expect(deps.db.select().from(schema.games).get()?.publishedReleaseId).toBe(firstReleaseId);
 });
 
 it('automatically promotes a repaired private build after the only release was withdrawn', async () => {

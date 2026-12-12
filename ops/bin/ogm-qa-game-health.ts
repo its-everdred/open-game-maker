@@ -245,6 +245,7 @@ async function main(): Promise<number> {
           let actualRole: string | undefined;
           let emulatedDeviceScaleFactor: number | undefined;
           let missingQaInvite = false;
+          let releaseTransportFailed = false;
           try {
             const report = JSON.parse(readFileSync(join(out, 'health-check.json'), 'utf8')) as {
               failures?: unknown;
@@ -252,6 +253,7 @@ async function main(): Promise<number> {
               emulatedDeviceScaleFactor?: unknown;
               sessionUserHash?: unknown;
               missingQaInvite?: unknown;
+              releaseTransportFailed?: unknown;
             };
             if (!Array.isArray(report.failures)) throw new Error('invalid report');
             failures = report.failures;
@@ -261,6 +263,7 @@ async function main(): Promise<number> {
             )
               emulatedDeviceScaleFactor = report.emulatedDeviceScaleFactor;
             missingQaInvite = report.missingQaInvite === true;
+            releaseTransportFailed = report.releaseTransportFailed === true;
             if ((result.status === 0 && failures.length === 0) || missingQaInvite) {
               if (typeof report.sessionUserHash !== 'string' || !/^[0-9a-f]{64}$/u.test(report.sessionUserHash)) {
                 failures.push('session identity was not recorded');
@@ -369,6 +372,10 @@ async function main(): Promise<number> {
               `${slug} ${role}/${device}: ${details}; session role: ${actualRole ?? 'unknown'}; evidence ${out}`,
             );
             if (releaseHost && row.releaseId && role === 'player' && result.status === 1 && !result.error) {
+              if (releaseTransportFailed) {
+                releaseUnsettled = true;
+                continue;
+              }
               const evidence = playerReleaseFailures(
                 join(out, 'health-check.json'),
                 row.id,
