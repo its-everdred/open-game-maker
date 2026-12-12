@@ -2,7 +2,7 @@
   min-width: 0;
   padding: 8px 10px 6px;
   border-radius: 18px;
-  background: var(--ogm-glass-gloss), var(--ogm-component-row-fill);
+  background: var(--ogm-glass-card-gloss), var(--ogm-glass-card-fill);
 }
 .ogm-sound-album-heading {
   display: flex;

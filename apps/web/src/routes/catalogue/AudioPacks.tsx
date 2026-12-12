@@ -9,6 +9,7 @@ import {
   catalogueMediaUrl,
   cataloguePacks,
   cataloguePage,
+  catalogueTilePage,
   previewUrl,
   type Asset,
   type Query,
@@ -18,8 +19,9 @@ import { artistName, facetValues, genreLabel, packCover, soundLength, type Sound
 
 export type AudioCrumb = { label: string; icon?: string; onClick?(): void };
 type Choices = Readonly<Record<string, 'want' | 'avoid'>>;
-type Pick = { asset: Asset; cover?: string };
-type Picks = ReadonlyMap<string, Pick>;
+type SelectedSound = Pick<Asset, 'id' | 'title' | 'pack'>;
+type TrackPick = { asset: SelectedSound; cover?: string };
+type Picks = ReadonlyMap<string, TrackPick>;
 type Album = { id: string; title: string; artist?: string; cover?: string; count: number };
 type BrowserCategory = { name: 'Genre' | 'Type'; query: Query; onSelect(value: string): void };
 const TRACKS_PER_PAGE = 12;
@@ -37,9 +39,9 @@ type Props = {
   category?: BrowserCategory;
   albumId?: string;
   onOpenAlbum?(id: string, title: string): void;
-  onOpenAsset?(asset: Asset): void;
-  review?: { choices: Choices; onRate(assets: readonly Asset[], value: 'want' | 'avoid'): void };
-  onNote?(assets: readonly Asset[], note: string): boolean;
+  onOpenAsset?(asset: SelectedSound): void;
+  review?: { choices: Choices; onRate(assets: readonly SelectedSound[], value: 'want' | 'avoid'): void };
+  onNote?(assets: readonly SelectedSound[], note: string): boolean;
   categories?: ReactNode;
 };
 
@@ -119,7 +121,7 @@ export function AudioPacks({
     .sort((a, b) => (sort === 'pack' ? a.id.localeCompare(b.id) : sortByTitle(sort, a, b)));
   const shown = albums.filter(({ id }) => (albumId ? id === albumId : !packFilter.length || packFilter.includes(id)));
   const selectedItems = [...selected.values()];
-  const toggle = (picks: readonly Pick[], select: boolean) =>
+  const toggle = (picks: readonly TrackPick[], select: boolean) =>
     setSelected((current) => {
       const next = new Map(current);
       for (const item of picks) {
@@ -346,7 +348,7 @@ type AlbumProps = {
   selected: Picks;
   selectionGeneration: RefObject<number>;
   choices?: Choices;
-  onSelect(picks: readonly Pick[], select: boolean): void;
+  onSelect(picks: readonly TrackPick[], select: boolean): void;
   onOpen?(): void;
 };
 
@@ -374,7 +376,7 @@ function AlbumTracks({
   });
   const [selecting, setSelecting] = useState(false);
   const [selectError, setSelectError] = useState(false);
-  const [completeAlbum, setCompleteAlbum] = useState<readonly Pick[]>();
+  const [completeAlbum, setCompleteAlbum] = useState<readonly TrackPick[]>();
   const selectionRequest = useRef<AbortController>(undefined);
   useEffect(() => () => selectionRequest.current?.abort(), []);
   const rows = (tracks.data?.pages.flatMap(({ assets }) => assets) ?? []).filter(
@@ -386,7 +388,7 @@ function AlbumTracks({
   const selectedCount = knownIds.filter((id) => selected.has(id)).length;
   const all = selectedCount > 0 && selectedCount === knownIds.length && (completeAlbum || !tracks.hasNextPage);
   const selectAlbum = async () => {
-    if (selecting) return;
+    if (selectionRequest.current) return;
     setSelectError(false);
     if (completeAlbum) {
       onSelect(completeAlbum, !all);
@@ -398,13 +400,13 @@ function AlbumTracks({
     selectionRequest.current = controller;
     setSelecting(true);
     try {
-      const byId = new Map(rows.map((asset) => [asset.id, asset]));
+      const byId = new Map<string, SelectedSound>(rows.map((asset) => [asset.id, asset]));
       let cursor = tracks.data?.pages.at(-1)?.nextCursor;
       const seen = new Set<string>();
       while (cursor && stillSelecting()) {
         if (seen.has(cursor)) throw new Error('Repeated audio results cursor');
         seen.add(cursor);
-        const page = await cataloguePage(filters, cursor, controller.signal, SELECTION_PAGE_SIZE);
+        const page = await catalogueTilePage(filters, cursor, controller.signal, SELECTION_PAGE_SIZE);
         for (const asset of page.assets) if (asset.cardType !== 'collection') byId.set(asset.id, asset);
         cursor = page.nextCursor;
       }
@@ -420,8 +422,20 @@ function AlbumTracks({
       }
       setSelectError(true);
     } finally {
-      if (!controller.signal.aborted) setSelecting(false);
+      if (selectionRequest.current === controller && !controller.signal.aborted) {
+        selectionRequest.current = undefined;
+        setSelecting(false);
+      }
     }
+  };
+  const toggleTrack = (asset: Asset) => {
+    const request = selectionRequest.current;
+    if (request) {
+      selectionRequest.current = undefined;
+      request.abort();
+      setSelecting(false);
+    }
+    onSelect([{ asset, cover }], !selected.has(asset.id));
   };
   return (
     <SoundAlbum
@@ -458,7 +472,7 @@ function AlbumTracks({
           player={player}
           selected={selected.has(asset.id)}
           choice={choices?.[asset.id]}
-          onToggle={() => onSelect([{ asset, cover }], !selected.has(asset.id))}
+          onToggle={() => toggleTrack(asset)}
         />
       ))}
       {(tracks.hasNextPage || tracks.isFetchNextPageError) && (

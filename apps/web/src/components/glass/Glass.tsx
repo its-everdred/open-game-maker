@@ -10,6 +10,7 @@ import type {
 
 import { glassActivation } from './activation';
 import './glass.css';
+import './glass-card.css';
 
 type Tone = 'glass' | 'go' | 'create' | 'warn' | 'info' | 'danger' | 'ghost' | 'glassy' | 'light';
 type Size = 'sm' | 'md' | 'lg';
@@ -108,14 +109,16 @@ export function GlassOrb({
 type PaneProps = ComponentPropsWithRef<'div'> & {
   strong?: boolean;
   tint?: 'go' | 'create' | 'warn' | 'info' | 'danger' | 'live';
+  surface?: 'card' | 'well';
 };
-export function GlassPane({ strong, tint, className, ...props }: PaneProps) {
+export function GlassPane({ strong, tint, surface, className, ...props }: PaneProps) {
   return (
     <div
       {...props}
       className={classes(
         'ogm-glass-pane',
         strong && 'ogm-strong',
+        surface !== undefined && `ogm-glass-${surface}`,
         tint && 'ogm-tint',
         tint && `ogm-tone-${tint}`,
         className,
@@ -141,9 +144,15 @@ export function GlassSheet({
 type StatusProps = Omit<HTMLAttributes<HTMLSpanElement>, 'children'> & {
   children: ReactNode;
   tone: 'work' | 'you' | 'done' | 'fail' | 'wait' | 'soon';
+  size?: 'sm';
 };
-export function GlassStatus({ tone, className, ...props }: StatusProps) {
-  return <span {...props} className={classes('ogm-glass-status', `ogm-status-${tone}`, className)} />;
+export function GlassStatus({ tone, size, className, ...props }: StatusProps) {
+  return (
+    <span
+      {...props}
+      className={classes('ogm-glass-status', `ogm-status-${tone}`, size === 'sm' && 'ogm-size-sm', className)}
+    />
+  );
 }
 
 export function GlassRow({ className, ...props }: HTMLAttributes<HTMLDivElement>) {

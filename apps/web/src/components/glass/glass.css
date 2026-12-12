@@ -135,7 +135,6 @@
   color: var(--ogm-ink-dark);
   background: var(--ogm-glass-gloss), var(--ogm-action-color);
   border-color: var(--ogm-component-action-edge);
-  box-shadow: var(--ogm-component-action-shadow);
 }
 .ogm-glass-orb:is(.ogm-tone-go, .ogm-tone-create, .ogm-tone-info, .ogm-tone-danger, .ogm-tone-live) {
   color: var(--ogm-ink-dark);
@@ -423,7 +422,7 @@ textarea.ogm-glass-input {
   position: relative;
   min-height: 52px;
   border-color: transparent;
-  background: var(--ogm-glass-gloss), var(--ogm-component-row-fill);
+  background: var(--ogm-glass-card-gloss), var(--ogm-component-row-fill);
   text-decoration: none;
 }
 .ogm-studio-menu-item .icon {
@@ -675,6 +674,16 @@ textarea.ogm-glass-input {
   border: 1px solid;
   border-color: var(--ogm-component-border-light-tb) var(--ogm-component-border-dark-lr);
   box-shadow: var(--ogm-component-shadow-soft);
+}
+.ogm-glass-button:not(.ogm-embedded):is(
+    .ogm-tone-go,
+    .ogm-tone-create,
+    .ogm-tone-warn,
+    .ogm-tone-info,
+    .ogm-tone-danger
+  ),
+.ogm-glass-orb:is(.ogm-tone-go, .ogm-tone-create, .ogm-tone-info, .ogm-tone-danger, .ogm-tone-live) {
+  box-shadow: var(--ogm-component-action-shadow);
 }
 .ogm-glass-button.ogm-tone-glassy:not(.ogm-embedded)::before {
   content: none;

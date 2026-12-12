@@ -190,7 +190,7 @@ describe('game detail', () => {
     expect(container.querySelector('.games-spotlight-media .game-logo')).toBeNull();
   });
 
-  it('shows a published game its description, tags, version and plays, and adaptable button labels', () => {
+  it('shows a published game’s description, tags, version and plays, and named icon actions', () => {
     detail(blobs);
     expect(screen.getByText('Match colour blobs and drop blocks in a forest duel.')).toBeVisible();
     const tags = screen.getByRole('list', { name: 'Tags' });
@@ -204,10 +204,9 @@ describe('game detail', () => {
     expect(plays).toHaveClass('ogm-glass-tag');
     const play = screen.getByRole('button', { name: 'Play Blobs' });
     const edit = screen.getByRole('button', { name: 'Edit Blobs' });
-    expect(play).toHaveTextContent('Play');
-    expect(edit).toHaveTextContent('Edit');
     for (const action of [play, edit]) {
-      expect(action.querySelector('svg.games-action-icon')).toHaveAttribute('aria-hidden', 'true');
+      expect(action).toHaveTextContent(/^$/);
+      expect(action.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     }
   });
 

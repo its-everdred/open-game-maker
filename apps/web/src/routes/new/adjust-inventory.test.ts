@@ -1,7 +1,9 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { AdjustAsset } from './adjust-catalog';
 import { loadAdjustInventory } from './adjust-inventory';
 import { emptyAdjustSelection, toggleAdjustChoice } from './adjust-selection';
+
+afterEach(() => vi.unstubAllGlobals());
 
 const styles = [
   {
@@ -55,23 +57,28 @@ it('keeps an explicit removal even when its asset no longer exists in the catalo
   expect(sources.asset).not.toHaveBeenCalled();
 });
 
-it('validates a large album choice through catalogue pages and checks a missing track by ID', async () => {
+it('validates a large album choice through rights-filtered tile pages and checks a missing track by ID', async () => {
   const ids = Array.from({ length: 101 }, (_, index) => `track-${index}`);
   const selection = {
     ...emptyAdjustSelection(),
     asset: Object.fromEntries(ids.map((id) => [id, 'want' as const])),
   };
   const assetPacks = new Map(ids.map((id) => [id, 'album']));
-  const iterate = vi.fn(async function* () {
-    for (const id of ids.slice(0, -1)) yield { ...asset(id, 'album'), kind: 'music' };
-    yield asset('unselected', 'album');
+  const fetcher = vi.fn(async (request: string) => {
+    const url = new URL(request, 'https://example.invalid');
+    if (url.pathname.endsWith('/assets'))
+      return Response.json({
+        assets: ids.slice(0, -1).map((id) => ({ ...asset(id, 'album'), kind: 'music' })),
+        nextCursor: null,
+      });
+    return Response.json({ ...asset('track-100', 'album'), rights: { uses: [], attribution: null } });
   });
-  const get = vi.fn().mockResolvedValue({ ...asset('track-100', 'album'), rights: { uses: [], attribution: null } });
-  await expect(
-    loadAdjustInventory(selection, styles, false, { assetPacks, sources: { iterate, asset: get } }),
-  ).rejects.toThrow('cannot be used');
-  expect(iterate).toHaveBeenCalledExactlyOnceWith({ pack: 'album', allowAiGenerated: false }, undefined);
-  expect(get).toHaveBeenCalledExactlyOnceWith('track-100', undefined);
+  vi.stubGlobal('fetch', fetcher);
+  await expect(loadAdjustInventory(selection, styles, false, { assetPacks })).rejects.toThrow('cannot be used');
+  expect(fetcher.mock.calls).toEqual([
+    ['/api/catalog/assets?use=in-game&limit=100&pack=album&aiGenerated=false&view=tile', expect.anything()],
+    ['/api/catalog/assets/track-100', expect.anything()],
+  ]);
 });
 
 it('fails instead of silently saving an unavailable set or disallowed asset', async () => {

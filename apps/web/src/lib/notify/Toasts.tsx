@@ -13,11 +13,18 @@ const SHOW_MS = 6000;
 export function Toasts({ playActions = true }: { playActions?: boolean }) {
   const toasts = useNotify((s) => s.toasts);
   return (
-    <div className="notify-stack">
-      {toasts.map((t) => (
-        <ToastLine key={t.id} toast={t} playActions={playActions} />
-      ))}
-    </div>
+    <>
+      <div className="notify-announcements" role="status" aria-atomic={false} aria-relevant="additions">
+        {toasts.map(({ id, text }) => (
+          <span key={id}>{text}</span>
+        ))}
+      </div>
+      <div className="notify-stack">
+        {toasts.map((t) => (
+          <ToastLine key={t.id} toast={t} playActions={playActions} />
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -32,6 +39,7 @@ function ToastLine({ toast, playActions }: { toast: Toast; playActions: boolean 
   }, [toast.id, play, hovered, focused]);
   return play ? (
     <GlassToast
+      announce={false}
       className="notify-playable"
       icon={<Icon name="toastReady" />}
       action={<PlayToastAction play={play} toastId={toast.id} />}
@@ -43,7 +51,7 @@ function ToastLine({ toast, playActions }: { toast: Toast; playActions: boolean 
       {toast.text}
     </GlassToast>
   ) : (
-    <GlassToast>{toast.text}</GlassToast>
+    <GlassToast announce={false}>{toast.text}</GlassToast>
   );
 }
 

@@ -8,14 +8,25 @@ export function GlassTag({ className, ...props }: HTMLAttributes<HTMLSpanElement
   return <span {...props} className={classes('ogm-glass-tag', className)} />;
 }
 
-export function GlassMenuItem({ className, type = 'button', onClick, ...props }: ComponentPropsWithRef<'button'>) {
+export function GlassMenuItem({
+  className,
+  type = 'button',
+  onClick,
+  card,
+  ...props
+}: ComponentPropsWithRef<'button'> & { card?: { image?: string; emphasis?: 'attention' } }) {
+  const { children, ...buttonProps } = props;
   return (
     <button
-      {...props}
+      {...buttonProps}
       type={type}
       onClick={glassActivation(props['aria-disabled'], onClick)}
-      className={classes('ogm-glass-row', 'ogm-glass-menu-item', className)}
-    />
+      data-card-emphasis={card?.emphasis}
+      className={classes('ogm-glass-row', 'ogm-glass-menu-item', card && 'ogm-menu-glossy ogm-glass-card', className)}
+    >
+      {card?.image && <img className="ogm-glass-card-image" src={card.image} alt="" loading="lazy" />}
+      {children}
+    </button>
   );
 }
 
@@ -190,12 +201,14 @@ export function GlassToast({
   className,
   icon,
   action,
+  announce = true,
   children,
   ...props
-}: HTMLAttributes<HTMLDivElement> & { icon?: ReactNode; action?: ReactNode }) {
+}: HTMLAttributes<HTMLDivElement> & { icon?: ReactNode; action?: ReactNode; announce?: boolean }) {
+  const role = announce ? 'status' : undefined;
   if (!action) {
     return (
-      <GlassPane {...props} strong role="status" className={classes('ogm-glass-toast', className)}>
+      <GlassPane {...props} strong role={role} className={classes('ogm-glass-toast', className)}>
         {children}
       </GlassPane>
     );
@@ -207,7 +220,7 @@ export function GlassToast({
           {icon}
         </span>
       )}
-      <span className="ogm-toast-text" role="status">
+      <span className="ogm-toast-text" role={role}>
         {children}
       </span>
       {action}

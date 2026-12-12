@@ -11,11 +11,11 @@ afterEach(() => {
 });
 
 it('shows each toast as a library GlassToast (core #2423)', () => {
-  render(<Toasts />);
+  const { container } = render(<Toasts />);
   act(() => pushToast('Saved'));
-  const toast = screen.getByText('Saved');
+  const toast = container.querySelector('.notify-stack > div');
+  expect(toast).toHaveTextContent('Saved');
   expect(toast).toHaveClass('ogm-glass-toast', 'ogm-glass-pane');
-  expect(toast.parentElement).toHaveClass('notify-stack');
 });
 
 it.each(['click', 'Enter'])('opens the notified game and dismisses the toast on %s', (input) => {
@@ -28,8 +28,13 @@ it.each(['click', 'Enter'])('opens the notified game and dismisses the toast on 
       </Routes>
     </MemoryRouter>,
   );
+  const announcements = screen.getByRole('status');
+  expect(announcements).toBeEmptyDOMElement();
   act(() => pushToast('Forest road is ready to try', { gameId: 'g_forest', title: 'Forest road' }));
   const play = screen.getByRole('button', { name: 'Play Forest road' });
+  expect(screen.getByRole('status')).toBe(announcements);
+  expect(announcements).toHaveTextContent('Forest road is ready to try');
+  expect(announcements).not.toContainElement(play);
   expect(play).toHaveClass('ogm-glass-orb', 'ogm-tone-go');
   if (input === 'Enter') fireEvent.keyDown(play, { key: input });
   else fireEvent.click(play);

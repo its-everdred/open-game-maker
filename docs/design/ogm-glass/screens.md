@@ -118,12 +118,12 @@ replaces that row of stills with real artboards on their page.
 
 Catalogue audio result tiles use `AudioAssetTile` with each file's cached waveform and playback progress (core #2517); the canvas artboard update is an Executor follow-up.
 
-### December 11 approved canvas picks (#2551)
+### Approved canvas picks (#2551)
 
-The round 2 export at `b619b7fa` supplies the icons and flat, hairline-edged Studio menu rows. The playable build toast has a glossy rim and a green Play orb that opens the game’s play view.
+The wave 3 export at `b87c84ed` supplies the icons and flat, hairline-edged Studio menu rows. The playable build toast has a glossy rim and a green Play orb that opens the game’s play view.
 
-In New Game, Genre shows “Pick up to 3” and three selection dots above Next. At the limit, the remaining genre tiles dim and disable. Sound and Catalogue share album browsing, including breadcrumbs, album art and real waveforms. New Game can allow or dislike tracks for the new game.
+In New Game, Genre shows “Pick up to 3” and three selection dots above Next. At the limit, the remaining genre tiles dim and disable. Sound and Catalogue share album browsing, including breadcrumbs, album art and real waveforms. New Game can allow or dislike tracks for the new game. Skip and Next float at the bottom of Sound, with Next beside Search in short landscape.
 
-Sign In uses a light passkey button with dark text. In Games detail on phone landscape, the tags wrap and icon buttons open Play and Edit. A game cover uses the logo supplied by the game, including artwork with its logo baked in.
+Sign In uses a light passkey button with dark text. In Games detail, the triangle opens Play and the pencil opens Edit. Tags wrap in landscape. A game cover uses the logo supplied by the game, including artwork with its logo baked in.
 
-Activity’s scope picker sits beside the icon-only List, Board, and Timeline switch. List groups work by status, Board presents those groups in columns, and Timeline plots the recorded timing of the scoped work.
+Activity’s scope picker sits beside the icon-only List, Board, and Timeline switch. Board shows two status columns at a time on narrow screens, with dots for switching pairs. Wide screens display all four columns. Timeline plots the recorded timing of the scoped work.

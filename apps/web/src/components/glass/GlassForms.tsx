@@ -10,6 +10,7 @@ import { GlassOrb } from './Glass';
 import { activateGlassOnEnter } from './activation';
 import './glass.css';
 import './glass-slider.css';
+import './glass-segmented-dots.css';
 
 type Segment = { value: string; label: ReactNode; ariaLabel?: string; disabled?: boolean };
 export function GlassSegmented({
@@ -25,7 +26,7 @@ export function GlassSegmented({
   options: readonly Segment[];
   onValueChange(value: string): void;
   disabled?: boolean;
-  appearance?: 'default' | 'glossy' | 'icons';
+  appearance?: 'default' | 'glossy' | 'icons' | 'dots';
 }) {
   return (
     <div className={`ogm-glass-segmented ogm-segment-${appearance}`} role="group" aria-label={label}>

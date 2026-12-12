@@ -205,7 +205,18 @@ export function ActivityScreen() {
     effectiveScope === 'all' && scopedGames.length > 1
       ? new Map(scopedGames.map(({ id, title }) => [id, title]))
       : undefined;
-  const entries = [...live, ...closed].map((entry) => ({ ...entry, gameTitle: gameNames?.get(entry.gameId) }));
+  const ticketImages = new Map<string, string>();
+  detailQueries.forEach((query, index) => {
+    const image = query.isError ? undefined : query.data?.media.find((item) => item.kind === 'image' && item.blobId);
+    const src = blobUrl(image?.blobId);
+    const ticket = visibleTickets[index]!;
+    if (src) ticketImages.set(`${ticket.gameId}:${ticket.ticket}`, src);
+  });
+  const entries = [...live, ...closed].map((entry) => ({
+    ...entry,
+    gameTitle: gameNames?.get(entry.gameId),
+    image: ticketImages.get(entry.key),
+  }));
   const scopeGame = games.find((game) => game.id === requestedGame) ?? (games.length === 1 ? games[0] : undefined);
   const moreArtifacts =
     visibleTickets.length < tickets.length ||
@@ -261,7 +272,7 @@ export function ActivityScreen() {
           {!loading && !otherError && failedGames.length === 0 && live.length === 0 && (
             <GlassEmptyState message="Nothing running" icon={<Icon name="check" />} />
           )}
-          {view === 'board' && entries.length > 0 && <ActivityBoard entries={entries} />}
+          {view === 'board' && <ActivityBoard entries={entries} />}
           {view === 'timeline' && entries.length > 0 && <ActivityTimeline entries={entries} />}
           {scopedGames.map((game) => {
             const rows = live.filter((row) => row.gameId === game.id);
@@ -270,7 +281,7 @@ export function ActivityScreen() {
             const media = artifactsFor(game.id);
             if (view !== 'list' && media.length === 0) return null;
             return (
-              <GlassPane className="activity-card" key={game.id} role="region" aria-label={game.title}>
+              <GlassPane className="activity-card" surface="card" key={game.id} role="region" aria-label={game.title}>
                 <header>
                   {cover && <img src={cover} alt="" />}
                   <span>
@@ -297,7 +308,7 @@ export function ActivityScreen() {
             <GlassButton onClick={() => setArtifactPages((pages) => pages + 1)}>More artifacts</GlassButton>
           )}
           {view === 'list' && closed.length > 0 && (
-            <GlassPane className="activity-card">
+            <GlassPane className="activity-card" surface="card">
               <details>
                 <summary>Completed · {closed.length}</summary>
                 <div className="activity-rows">

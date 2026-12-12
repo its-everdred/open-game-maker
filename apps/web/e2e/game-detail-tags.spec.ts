@@ -106,12 +106,16 @@ for (const size of [
         const list = page.getByRole('list', { name: 'Tags' });
         expect(await list.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
         if (game.id === 'g_restorebound') expect(rows).toBeGreaterThan(1);
-        for (const action of ['Play', 'Edit']) {
-          const button = page.getByRole('button', { name: `${action} ${game.title}` });
-          await expect(button.locator('svg')).toBeVisible();
-          await expect(button.getByText(action, { exact: true })).toBeHidden();
-        }
       }
+      for (const action of ['Play', 'Edit']) {
+        const button = page.getByRole('button', { name: `${action} ${game.title}` });
+        await expect(button.locator('svg')).toBeVisible();
+        await expect(button).toHaveText('');
+      }
+      await expect(page.getByRole('button', { name: `Play ${game.title}` })).toHaveCSS(
+        'box-shadow',
+        /0px 12px 30px -10px/,
+      );
       expect(tags.filter(({ clipped }) => clipped)).toEqual([]);
       expect(new Set(tags.map(({ icon }) => icon)).size, JSON.stringify(tags.map(({ label }) => label))).toBe(
         tags.length,

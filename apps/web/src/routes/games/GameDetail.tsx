@@ -192,8 +192,7 @@ export function GameDetail({
             onClick={onPlay}
             disabled={editLoading || game.canPlay === false}
           >
-            <span className="games-action-label">Play</span>
-            <svg className="games-action-icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
               <path d="M8 5.5v13l11-6.5z" fill="currentColor" />
             </svg>
           </GlassButton>
@@ -208,9 +207,7 @@ export function GameDetail({
               disabled={editLoading}
               aria-busy={editLoading}
             >
-              <span className="games-action-label">Edit</span>
               <svg
-                className="games-action-icon"
                 viewBox="0 0 24 24"
                 width="26"
                 height="26"

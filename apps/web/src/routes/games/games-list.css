@@ -337,10 +337,6 @@
   padding: 0 10px;
 }
 
-.games-screen .games-action-icon {
-  display: none;
-}
-
 .games-screen .games-settings {
   width: var(--h);
   height: var(--h);
@@ -361,7 +357,7 @@
     --cg: 12px;
   }
 
-  /* GamesLandscape.dc.html wraps tags and uses the Play and Edit glyphs. */
+  /* GamesLandscape.dc.html wraps tags. */
   .games-screen .games-detail-tags {
     flex-wrap: wrap;
     margin: 0;
@@ -382,14 +378,6 @@
 
   .games-screen .games-detail-tags .icon {
     flex: none;
-  }
-
-  .games-screen .games-action-label {
-    display: none;
-  }
-
-  .games-screen .games-action-icon {
-    display: block;
   }
 
   /* Closed: a cover grid, two across on a phone and three on a tablet, the next row always partly showing. */

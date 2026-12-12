@@ -86,7 +86,11 @@ it('opens a deep-linked sfx pack expanded and plays a sound', async () => {
   const deselect = await within(album).findByRole('checkbox', { name: 'Deselect Impact Sounds' });
   expect(deselect).toBeChecked();
   expect(screen.getByLabelText('2 selected')).toBeVisible();
-  expect(fetch.mock.calls.some(([input]) => input.includes('cursor=next') && input.includes('limit=100'))).toBe(true);
+  expect(
+    fetch.mock.calls.some(
+      ([input]) => input.includes('cursor=next') && input.includes('limit=100') && input.includes('view=tile'),
+    ),
+  ).toBe(true);
   expect(screen.queryByRole('button', { name: /Thumbs up/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Selected sound details' }));
   expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Clack' })).toBeVisible();
@@ -95,7 +99,7 @@ it('opens a deep-linked sfx pack expanded and plays a sound', async () => {
   expect(screen.queryByRole('group', { name: 'Selected sounds' })).not.toBeInTheDocument();
 }, 60_000);
 
-it('keeps Clear effective while more album tracks load and refreshes an expired cursor', async () => {
+it('keeps row changes and Clear effective while more album tracks load and refreshes an expired cursor', async () => {
   let resolveBulk: ((response: Response) => void) | undefined;
   let refreshes = 0;
   let expired = false;
@@ -132,6 +136,17 @@ it('keeps Clear effective while more album tracks load and refreshes an expired 
 
   const track = await screen.findByRole('checkbox', { name: 'Select Thud' });
   const album = screen.getByRole('checkbox', { name: 'Select Impact Sounds' });
+  fireEvent.click(track);
+  fireEvent.click(album);
+  await waitFor(() => expect(resolveBulk).toBeTypeOf('function'));
+  fireEvent.click(track);
+  await act(async () => {
+    resolveBulk!(Response.json({ assets: [second], facets: {}, nextCursor: null }));
+  });
+  expect(screen.queryByRole('group', { name: 'Selected sounds' })).not.toBeInTheDocument();
+  expect(album).not.toBeChecked();
+
+  resolveBulk = undefined;
   fireEvent.click(track);
   fireEvent.click(album);
   await waitFor(() => expect(resolveBulk).toBeTypeOf('function'));

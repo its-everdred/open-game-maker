@@ -459,8 +459,26 @@ test('form step titles and questions follow the approved alignment', async ({ pa
       if (compactSound) {
         const search = await page.locator('.new-sound > .catalogue-search').boundingBox();
         expect(titleBox!.x + titleBox!.width, step).toBeLessThanOrEqual(search!.x);
+        await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeHidden();
+        const next = await page.getByRole('button', { name: 'Next', exact: true }).boundingBox();
+        expect(next!.x).toBeGreaterThan(search!.x + search!.width);
+        expect(Math.abs(next!.y - backBox!.y)).toBeLessThanOrEqual(8);
       } else {
         expect(Math.abs(titleBox!.x + titleBox!.width / 2 - viewport.width / 2), step).toBeLessThanOrEqual(1);
+      }
+      if (step === 'sound' && !compactSound) {
+        const footer = page.locator('.new-game-foot');
+        const albums = page.locator('.new-sound .ogm-audio-albums');
+        const [skip, next, list] = await Promise.all([
+          footer.getByRole('button', { name: 'Skip', exact: true }).boundingBox(),
+          footer.getByRole('button', { name: 'Next', exact: true }).boundingBox(),
+          albums.boundingBox(),
+        ]);
+        expect(skip!.y).toBe(next!.y);
+        expect(viewport.height - next!.y - next!.height).toBeCloseTo(26, 0);
+        expect(list!.y + list!.height).toBeGreaterThan(next!.y + next!.height);
+        await expect(footer).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        await expect(footer).toHaveCSS('background-image', 'none');
       }
       expect(textLeft, step).toBeGreaterThanOrEqual(backBox!.x + backBox!.width);
       const question = page.locator('.new-ask:visible');

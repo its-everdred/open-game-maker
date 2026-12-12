@@ -1,5 +1,13 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
-import { GlassButton, GlassMenuItem, GlassPane, GlassProgress, GlassStatus } from '../../components/glass';
+import {
+  GlassButton,
+  GlassMenuItem,
+  GlassPane,
+  GlassProgress,
+  GlassSegmented,
+  GlassStatus,
+} from '../../components/glass';
 import type { Bucket } from './useActivityGames';
 
 export type ActivityEntry = {
@@ -10,6 +18,7 @@ export type ActivityEntry = {
   bucket: Bucket | 'closed';
   status: string;
   percent?: number | null;
+  image?: string;
   startedAt?: number;
   endedAt?: number;
   canPlay?: boolean;
@@ -89,33 +98,82 @@ const BOARD_COLUMNS = [
   ['closed', 'Completed'],
 ] as const;
 
+const BOARD_PAIRS = [
+  { value: 'active', label: null, ariaLabel: 'Needs you and Working' },
+  { value: 'later', label: null, ariaLabel: 'Next and Completed' },
+] as const;
+
 export function ActivityBoard({ entries }: { entries: readonly ActivityEntry[] }) {
+  const [pair, setPair] = useState<string>('active');
   return (
     <section className="activity-board" aria-label="Activity board">
       {BOARD_COLUMNS.map(([bucket, label]) => {
         const column = entries.filter((entry) => entry.bucket === bucket);
+        const visibleInPair = pair === (bucket === 'you' || bucket === 'work' ? 'active' : 'later');
         return (
-          <GlassPane className="activity-board-column" role="region" aria-label={label} key={bucket}>
+          <GlassPane
+            className="activity-board-column"
+            surface="well"
+            role="region"
+            aria-label={label}
+            data-visible-in-pair={visibleInPair}
+            key={bucket}
+          >
             <h2>
-              {label} <GlassStatus tone="wait">{column.length}</GlassStatus>
+              <span>{label}</span>
+              <GlassStatus size="sm" tone="wait">
+                {column.length}
+              </GlassStatus>
             </h2>
-            {column.map((entry) => (
-              <div className="activity-board-item" key={entry.key}>
-                <GlassMenuItem
-                  className="activity-board-ticket ogm-menu-glossy"
-                  onClick={entry.open}
-                  data-bucket={bucket}
-                >
-                  <ActivityTicketContent entry={entry} />
-                  {entry.gameTitle && <small className="activity-entry-game">{entry.gameTitle}</small>}
-                </GlassMenuItem>
-                <ActivityPlay entry={entry} />
-              </div>
-            ))}
+            <div className="activity-board-cards">
+              {column.map((entry) => (
+                <div className="activity-board-item" key={entry.key}>
+                  <ActivityBoardTicket entry={entry} />
+                  <ActivityPlay entry={entry} />
+                </div>
+              ))}
+            </div>
           </GlassPane>
         );
       })}
+      <div className="activity-board-pager">
+        <GlassSegmented appearance="dots" label="Columns" value={pair} onValueChange={setPair} options={BOARD_PAIRS} />
+      </div>
     </section>
+  );
+}
+
+function ActivityBoardTicket({ entry }: { entry: ActivityEntry }) {
+  const status = entry.bucket === 'you' ? 'Waiting on you' : entry.status;
+  const percent = entry.bucket === 'you' || entry.bucket === 'work' ? entry.percent : undefined;
+  return (
+    <GlassMenuItem
+      className="activity-board-ticket"
+      card={{ image: entry.image, emphasis: entry.bucket === 'you' ? 'attention' : undefined }}
+      onClick={entry.open}
+      data-bucket={entry.bucket}
+      aria-label={[entry.title, status, percent == null ? undefined : `${percent}%`, entry.gameTitle]
+        .filter(Boolean)
+        .join(', ')}
+    >
+      <span className="activity-board-title">{entry.title}</span>
+      {percent == null || (entry.bucket === 'work' && status !== 'Working') ? (
+        <GlassStatus tone={statusTone(entry)}>{status}</GlassStatus>
+      ) : null}
+      {percent != null && (
+        <span className="activity-board-completion">
+          <GlassProgress
+            as="span"
+            label={`${entry.title} progress`}
+            value={percent}
+            tone={entry.bucket === 'you' ? 'you' : 'work'}
+            aria-hidden="true"
+          />
+          <b>{percent}%</b>
+        </span>
+      )}
+      {entry.gameTitle && <small className="activity-entry-game">{entry.gameTitle}</small>}
+    </GlassMenuItem>
   );
 }
 
@@ -142,7 +200,7 @@ export function ActivityTimeline({ entries }: { entries: readonly ActivityEntry[
   const nowOnAxis = first !== undefined && now >= axisStart && now <= axisEnd;
   const format = duration > 24 * HOUR ? day : clock;
   return (
-    <GlassPane className="activity-timeline" role="region" aria-label="Activity timeline">
+    <GlassPane className="activity-timeline" surface="card" role="region" aria-label="Activity timeline">
       {first !== undefined && (
         <div className="activity-timeline-axis" aria-hidden="true">
           {[0, 1, 2, 3].map((tick) => (

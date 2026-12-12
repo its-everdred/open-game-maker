@@ -125,6 +125,22 @@ function ActivityViewsDemo() {
   );
 }
 
+function ActivityColumnsDemo() {
+  const [value, setValue] = useState('active');
+  return (
+    <GlassSegmented
+      label="Columns"
+      appearance="dots"
+      value={value}
+      onValueChange={setValue}
+      options={[
+        { value: 'active', label: null, ariaLabel: 'Needs you and Working' },
+        { value: 'later', label: null, ariaLabel: 'Next and Completed' },
+      ]}
+    />
+  );
+}
+
 function SoundAlbumDemo() {
   const [selected, setSelected] = useState(false);
   const toggle = () => setSelected((value) => !value);
@@ -384,13 +400,22 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-pane',
         name: 'GlassPane',
         status: 'preferred',
-        rule: 'Cards, groups and floating panels. strong for text-heavy panels; tint only for a state.',
+        rule: 'Cards, groups and floating panels. Use the card surface for content, strong for floating panels, and tint for a state.',
         importLine: lib('GlassPane'),
         exports: ['GlassPane'],
         material: 'glass',
         demo: () => (
           <Row>
             <GlassPane className="ui-demo-card">Pane</GlassPane>
+            <GlassPane surface="card" className="ui-demo-card">
+              Card
+            </GlassPane>
+            <GlassPane surface="well" className="ui-demo-card">
+              Well{' '}
+              <GlassStatus size="sm" tone="wait">
+                3
+              </GlassStatus>
+            </GlassPane>
             <GlassPane strong className="ui-demo-card">
               Strong
             </GlassPane>
@@ -399,6 +424,16 @@ export const COLLECTIONS: Collection[] = [
             </GlassPane>
           </Row>
         ),
+      },
+      {
+        id: 'glass-menu-card',
+        name: 'GlassMenuItem as card',
+        status: 'use',
+        rule: 'A card that opens a ticket. Pass a still when available, and use the attention rim for work that needs you.',
+        importLine: lib('GlassMenuItem'),
+        exports: [],
+        material: 'glass',
+        demo: () => <GlassMenuItem card={{ emphasis: 'attention' }}>Dusk and torch</GlassMenuItem>,
       },
       {
         id: 'glass-cover',
@@ -562,6 +597,7 @@ export const COLLECTIONS: Collection[] = [
           <div className="ui-demo-stack">
             <SegmentedDemo label="Sections" />
             <ActivityViewsDemo />
+            <ActivityColumnsDemo />
           </div>
         ),
       },
