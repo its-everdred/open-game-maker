@@ -36,6 +36,7 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Option tile | `.opt` | New Game tiles: 92 px, icon in the option's hue, near-clear fill; selected fills 14% of the hue, edge ends in the hue, hue glow. |
 | Game cover | `.cover` | Fixed aspect (16:9 spotlight and desktop, 4:3 phone grid), bottom shade, Fredoka name, badges top left (Coming soon purple, Private tag). |
 | Asset tile | `AssetTile` | Catalogue image, name, pack and licence. Its image loads lazily and releases an in-flight request when the tile or image changes. |
+| Catalogue search | `CatalogueSearch` | An accessible search field with dictation. Pass `clearLabel` when a filled field needs a Clear action. Clearing empties the query and returns focus to the input. |
 | New game | `.orb.new` 64 | Round yellow + at bottom right (Kevin 2026-11-13). |
 | Touch controls | PlayView artboard | Translucent glass pads with action icons, never letters (core #1394). |
 | Toast | Components artboard | Strong pane pill: icon, one line, one action. |

@@ -6,6 +6,7 @@ import {
   AssetTile,
   AudioAssetTile,
   CatalogueChip,
+  CatalogueSearch,
   GlassActivityBanner,
   GlassActivityRow,
   GlassButton,
@@ -73,6 +74,11 @@ const gas = <img src="/resources/gas.svg" alt="" width={16} height={16} />;
 
 function Row({ children }: { children: ReactNode }) {
   return <div className="ui-demo-row">{children}</div>;
+}
+
+function CatalogueSearchDemo() {
+  const [query, setQuery] = useState('Serif');
+  return <CatalogueSearch value={query} onChange={setQuery} clearLabel="Clear font search" />;
 }
 
 function SwitchDemo() {
@@ -765,10 +771,11 @@ export const COLLECTIONS: Collection[] = [
         id: 'catalogue-tools',
         name: 'CatalogueSearch, CatalogueIcon, CatalogueDetail, EditorPicker',
         status: 'use',
-        rule: 'Search, icons, detail page and the editor asset picker. The picker waits for saves before adding assets.',
+        rule: 'Search, icons, detail page and the editor asset picker. The picker waits for saves before adding assets. A search with clearLabel offers a clear action while it has text.',
         importLine: lib('CatalogueSearch', 'CatalogueIcon', 'CatalogueDetail', 'EditorPicker'),
         exports: ['CatalogueSearch', 'CatalogueIcon', 'CatalogueDetail', 'EditorPicker'],
         material: 'glass',
+        demo: () => <CatalogueSearchDemo />,
       },
       {
         id: 'asset-previews',

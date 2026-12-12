@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test';
 import { installAuthRoutes } from './fixtures/auth-routes';
 import { installNewRoutes } from './fixtures/new-routes';
 
+test.use({ serviceWorkers: 'block', reducedMotion: 'reduce' });
+
 test('Adjust keeps large catalogue images inside the phone viewport', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'this test sets the viewport');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -17,8 +19,10 @@ test('Adjust keeps large catalogue images inside the phone viewport', async ({ p
   await page.goto('/new?step=adjust');
 
   const tileImage = page.locator('.adjust-groups img').first();
-  await expect.poll(() => tileImage.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1200);
-  const want = page.getByRole('button', { name: 'Want SmallScaleInt' });
+  await expect
+    .poll(() => tileImage.evaluate((img: HTMLImageElement) => img.naturalWidth), { timeout: 15_000 })
+    .toBe(1200);
+  const want = page.getByRole('button', { name: 'Want SmallScaleInt', exact: true });
   await expect(want).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Next' })).toBeInViewport();
   const grid = await page.locator('.adjust-groups').boundingBox();
