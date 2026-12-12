@@ -240,7 +240,8 @@ test('plays, searches, selects an album and preserves the reviews sent before sk
   releaseAlbumPage();
   await expect(albumToggle).toHaveAttribute('aria-pressed', 'true');
   await expect(albumDialog.getByRole('textbox', { name: 'Note' })).toHaveValue('Draft album note');
-  await albumDialog.getByRole('button', { name: 'Cancel' }).click();
+  await page.keyboard.press('Escape');
+  await expect(albumDialog).toHaveCount(0);
   await expect(albumReview).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('group', { name: 'Asset selection' })).toContainText('3');
   expect(requests).toContainEqual(expect.objectContaining({ packs: [chip.id], cursor: 'next', use: 'in-game' }));
