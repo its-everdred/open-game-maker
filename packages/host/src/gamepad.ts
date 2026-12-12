@@ -124,7 +124,7 @@ export class GamepadPoller {
       for (const [deviceIndex, playerIndex] of this.claims) {
         const pad = pads.find((item) => item?.connected && item.index === deviceIndex);
         if (!pad) continue;
-        this.releaseInactiveBindings(pad, playerIndex);
+        this.releaseInactiveBindings(pad, playerIndex, true);
         const blocked = this.blocked.get(playerIndex) ?? new Set<string>();
         for (const [action, kind] of Object.entries(this.actions)) {
           const binding = this.mapping[action];
@@ -226,14 +226,17 @@ export class GamepadPoller {
     return values;
   }
 
-  private releaseInactiveBindings(pad: Gamepad, playerIndex: number): void {
+  private releaseInactiveBindings(pad: Gamepad, playerIndex: number, includePhysical = false): void {
     const blocked = this.blocked.get(playerIndex);
     for (const binding of blocked ?? []) {
       const kinds = Object.entries(this.actions).flatMap(([action, kind]) =>
         this.mapping[action] === binding ? [kind] : [],
       );
-      if (!kinds.length)
+      // Mappings can change again before the first play poll, so preserve any physically held control.
+      if (includePhysical || !kinds.length) {
         kinds.push(binding === 'leftStick' || binding === 'rightStick' || binding === 'dpad' ? 'stick' : 'button');
+        if (includePhysical) kinds.push('axis');
+      }
       if (!kinds.some((kind) => this.active(this.readBinding(pad, binding, kind)))) blocked!.delete(binding);
     }
   }

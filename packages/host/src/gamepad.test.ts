@@ -157,28 +157,39 @@ describe('GamepadPoller', () => {
   });
 
   it('accepts a fresh press before the first play poll after its release in edit mode', () => {
-    let current = pad(0, [1], [0.8, 0, 0, 0]);
+    const withTrigger = (gamepad: Gamepad): Gamepad => {
+      const buttons = [...gamepad.buttons];
+      buttons[6] = { pressed: false, touched: true, value: 0.4 };
+      return { ...gamepad, buttons };
+    };
+    let current = withTrigger(pad(0, [1], [0.8, 0, 0, 0]));
     const frames = vi.fn();
     const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
-    poller.setMapping({ move: 'leftStick', jump: 'a' }, { move: 'stick', jump: 'button' });
+    const mapping = { move: 'leftStick', jump: 'a', throttle: 'lt' };
+    const actions = { move: 'stick', jump: 'button', throttle: 'axis' } as const;
+    poller.setMapping(mapping, actions);
     poller.onFrame(frames);
     poller.poll();
     poller.setMode('edit');
 
-    current = pad(0, [0], [0.8, 0, 0, 0]);
+    poller.setMapping({ move: 'leftStick', jump: 'a' }, { move: 'stick', jump: 'button' });
+    current = withTrigger(pad(0, [0], [0.8, 0, 0, 0]));
     poller.poll(20);
     poller.setMode('play');
-    current = pad(0, [1], [0.8, 0, 0, 0]);
+    poller.setMapping(mapping, actions);
+    current = withTrigger(pad(0, [1], [0.8, 0, 0, 0]));
     poller.poll(30);
 
     expect(frames).toHaveBeenCalledTimes(3);
-    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: 0 }, jump: true } }));
+    expect(frames).toHaveBeenLastCalledWith(
+      expect.objectContaining({ actions: { move: { x: 0, y: 0 }, jump: true, throttle: 0 } }),
+    );
     current = pad(0, [1]);
     poller.poll(40);
-    current = pad(0, [1], [0.8, 0, 0, 0]);
+    current = withTrigger(pad(0, [1], [0.8, 0, 0, 0]));
     poller.poll(50);
     expect(frames).toHaveBeenLastCalledWith(
-      expect.objectContaining({ actions: { move: { x: 0.8, y: 0 }, jump: true } }),
+      expect.objectContaining({ actions: { move: { x: 0.8, y: 0 }, jump: true, throttle: 0.4 } }),
     );
   });
 
