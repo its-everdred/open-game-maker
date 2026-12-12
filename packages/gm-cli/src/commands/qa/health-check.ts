@@ -370,7 +370,7 @@ export const command: GmCommand = {
                 : url.pathname.startsWith(scoped)
                   ? url.pathname.slice(scoped.length).split('/').slice(1).join('/')
                   : '';
-              if (file) missingBuildFiles.add(file);
+              missingBuildFiles.add(file.endsWith('/') || file === '' ? `${file}index.html` : file);
             } else releaseTransportFailed = true;
           }
           if (

@@ -116,8 +116,8 @@ writeFileSync(arg('--out') + '/health-check.json', JSON.stringify({
   gameId: 'g1', buildId: 'fixed', actualRole: role, role, device: arg('--device'),
   observedBuild: process.env.OBSERVED_BUILD || 'fixed', observedBuildMatches: !process.env.OBSERVED_BUILD,
   observedReleaseIds: [process.env.OBSERVED_RELEASE || 'r2'],
-  missingBuildFiles: role === 'player' && arg('--device') === 'iphone' && process.env.VERIFIED_MISSING ? ['main.js'] : [],
-  buildDocumentLoaded: !process.env.OBSERVED_BUILD,
+  missingBuildFiles: role === 'player' && arg('--device') === 'iphone' && process.env.VERIFIED_MISSING ? ['index.html'] : [],
+  buildDocumentLoaded: !process.env.OBSERVED_BUILD && !process.env.VERIFIED_MISSING,
   releaseTransportFailed: process.env.TRANSPORT_FAILED === '1',
   sessionUserHash: 'a'.repeat(64), failures,
 }));
@@ -147,7 +147,7 @@ HEALTH_FAILURE='game asset HTTP 404: https://games.example/d/g1/fixed/redacted/m
 assert_eq 1 "$rc" 'ambiguous asset response still alerts'
 assert_eq fixed "$(live)" 'an ambiguous 404 cannot roll back a release'
 rc=0
-HEALTH_FAILURE='game asset HTTP 404: https://games.example/d/g1/fixed/redacted/main.js' VERIFIED_MISSING=1 health > "$scratch/health-log" || rc=$?
+HEALTH_FAILURE='game asset HTTP 404: https://games.example/d/g1/fixed/redacted/index.html' VERIFIED_MISSING=1 health > "$scratch/health-log" || rc=$?
 assert_eq 1 "$rc" 'confirmed regression still reports health failure'
 assert_eq good "$(live)" 'confirmed live regression restored the good build'
 assert_grep 'fixed failed r2' "$scratch/verdicts"

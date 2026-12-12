@@ -42,7 +42,6 @@ export function playerReleaseFailures(
     !Array.isArray(report.observedReleaseIds) ||
     report.observedReleaseIds.length !== 1 ||
     report.observedReleaseIds[0] !== releaseId ||
-    report.buildDocumentLoaded !== true ||
     report.releaseTransportFailed !== false ||
     report.failures.some((failure) =>
       /^(?:HTTP |game asset HTTP (?!404:)|health check exceeded)/u.test(String(failure)),
@@ -58,6 +57,7 @@ export function playerReleaseFailures(
   for (const failure of report.failures) {
     if (typeof failure !== 'string') continue;
     if (
+      report.buildDocumentLoaded === true &&
       report.observedBuildMatches === true &&
       report.observedBuild === buildId &&
       /^(?:bridge error|the shell shows Try again|manifest names no play tap path|game exposes an invalid input response|game did not acknowledge an input-driven state change)$/u.test(
