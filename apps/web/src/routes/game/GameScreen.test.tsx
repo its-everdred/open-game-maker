@@ -1982,12 +1982,12 @@ describe('GameScreen', () => {
     expect(search).toHaveValue('Chest');
     init({ shouldFocusDOMNode: true });
     try {
-      for (const name of ['Chest', 'Collapse panel']) {
-        const control = within(dialog).getByRole('button', { name });
-        control.focus();
-        expect(control).toHaveFocus();
-        expect(fireEvent.keyDown(control, { key: 'Enter' })).toBe(true);
+      expect(search).toHaveFocus();
+      for (const name of ['Type', 'Set', 'Tags', 'Props', 'Chest', 'Collapse panel']) {
+        expect(fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })).toBe(true);
+        expect(within(dialog).getByRole('button', { name })).toHaveFocus();
       }
+      expect(fireEvent.keyDown(document.activeElement!, { key: 'Enter' })).toBe(true);
     } finally {
       destroy();
     }

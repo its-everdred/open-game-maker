@@ -27,3 +27,22 @@ it('skips the hidden strip and inert editor when the gamepad advances focus', ()
   fireEvent(window, new CustomEvent(ZONE_EVENT, { detail: 'next' }));
   expect(setFocus).toHaveBeenCalledWith('after');
 });
+
+it('keeps shoulder-button focus inside an active modal', () => {
+  vi.mocked(setFocus).mockClear();
+  render(
+    <>
+      <div data-focus-zone="underlay">
+        <button>Underlay</button>
+      </div>
+      <div role="dialog" aria-modal="true">
+        <button>Modal control</button>
+      </div>
+    </>,
+  );
+  screen.getByRole('button', { name: 'Modal control' }).focus();
+  initFocus();
+  fireEvent(window, new CustomEvent(ZONE_EVENT, { detail: 'next' }));
+  expect(setFocus).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Modal control' })).toHaveFocus();
+});

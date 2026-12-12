@@ -161,6 +161,46 @@ it('reveals live voice during editor dictation and closes it from the same compo
   expect(closeVoice.hidden).toBe(true);
 });
 
+it.each([
+  { label: 'without a voice target', target: undefined },
+  { label: 'with a voice target', target: voiceTarget },
+])('starts and stops live voice with local composer adapters $label', async ({ target }) => {
+  const postText = vi.fn().mockResolvedValue(undefined);
+  const stopLive = vi.fn().mockResolvedValue(undefined);
+  const { container } = render(
+    <AiurComposer jobId="editor" voiceTarget={target} postText={postText} editor={{ open: true, onOpen() {} }} />,
+  );
+  const composer = container.querySelector('aiur-composer')!;
+  const mic = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
+  const live = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="voice"]')!;
+  const closeVoice = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="cancel"]')!;
+  await act(async () => {
+    composer.adapters = {
+      ...composer.adapters,
+      dictation: { start: async () => ({ stop: async () => '' }) },
+      voice: { start: async () => ({ stop: stopLive }) },
+    };
+  });
+  expect(mic).toHaveAttribute('aria-label', 'Voice');
+  expect(mic.hidden).toBe(false);
+
+  await act(async () => mic.click());
+  expect(live).toHaveAttribute('aria-label', 'Talk live');
+  await act(async () => live.click());
+  expect(composer).toHaveAttribute('data-voice-live');
+  expect(closeVoice.hidden).toBe(false);
+
+  await act(async () => closeVoice.click());
+  expect(stopLive).toHaveBeenCalledOnce();
+  expect(composer).not.toHaveAttribute('data-voice-live');
+  expect(closeVoice.hidden).toBe(true);
+  composer.value = 'Keep the torches warm';
+  await act(async () => {
+    expect(await composer.send()).toBe(true);
+  });
+  expect(postText).toHaveBeenCalledWith('editor', 'Keep the torches warm', undefined);
+});
+
 it('blocks dictation and sending while the editor switches to live voice', async () => {
   let deny: (error: Error) => void = () => {};
   fake.start.mockImplementationOnce(

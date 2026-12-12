@@ -133,6 +133,15 @@ export function EditWorkspace({
                 onKeyDown={(event) => {
                   if (open && event.key === 'Escape' && !event.defaultPrevented) {
                     event.stopPropagation();
+                    const composer = event.currentTarget.querySelector('aiur-composer');
+                    // Give voice the same Escape action when focus is elsewhere in the conversation.
+                    if (
+                      composer?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })) ===
+                      false
+                    ) {
+                      event.preventDefault();
+                      return;
+                    }
                     onClose();
                   }
                 }}

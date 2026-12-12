@@ -39,6 +39,7 @@ export function useInitialFocus(id: string): void {
 }
 
 function cycleZone(dir: 'prev' | 'next'): void {
+  if (document.activeElement?.closest('[aria-modal="true"]')) return;
   const zones = [...document.querySelectorAll<HTMLElement>('[data-focus-zone]')].filter(
     (zone) => !zone.closest('[inert]') && (zone.checkVisibility?.() ?? true),
   );

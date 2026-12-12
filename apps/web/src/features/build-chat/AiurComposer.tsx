@@ -271,6 +271,7 @@ export function AiurComposer({
     };
     const prepareVoiceCapture = (event: Event) => {
       if (!twoWay || !event.composedPath().includes(twoWay) || !element.hasAttribute('data-recording')) return;
+      if (element.adapters.voice !== adapters.voice) return;
       if (editorStyle) {
         // The pinned composer waits for the last dictation result before calling the live adapter.
         showEditorVoiceStartup(() => cancelDictation.current?.(EDITOR_VOICE_CANCELLED));
@@ -301,7 +302,7 @@ export function AiurComposer({
     const isVoiceActive = () => element.hasAttribute('data-recording') || isLive();
     const syncMicrophone = () => {
       if (!microphone) return;
-      const shouldHide = !isVoiceActive() && !dictation;
+      const shouldHide = !isVoiceActive() && !element.adapters.dictation;
       if (microphone.hidden !== shouldHide) microphone.hidden = shouldHide;
       if (isVoiceActive()) {
         microphone.setAttribute('aria-pressed', String(microphoneMuted.current));
@@ -388,7 +389,6 @@ export function AiurComposer({
     if (microphone) stateObserver.observe(microphone, { attributes: true, attributeFilter: ['hidden'] });
     if (editorStyle && twoWay) stateObserver.observe(twoWay, { attributes: true, attributeFilter: ['aria-label'] });
     if (closeVoice) stateObserver.observe(closeVoice, { attributes: true, attributeFilter: ['hidden'] });
-    syncMicrophone();
     element.addEventListener('pointerdown', microphonePointer, true);
     element.addEventListener('click', microphoneKeyboard, true);
     const composerKey = (event: KeyboardEvent) => {
@@ -430,7 +430,7 @@ export function AiurComposer({
       fileInput.dispatchEvent(new Event('change', { bubbles: true }));
     };
     input?.addEventListener('paste', paste);
-    element.adapters = {
+    const adapters: ComposerElement['adapters'] = {
       upload: async (file) => {
         if (!attachmentType(file)) throw new Error('Unsupported attachment');
         return { name: file.name, file };
@@ -615,6 +615,8 @@ export function AiurComposer({
           }
         : {}),
     };
+    element.adapters = adapters;
+    syncMicrophone();
     element.onSend = async (text, attachments) => {
       if (dictationFailed.current) throw codedError('incomplete_transcript', 'Review the dictation before sending');
       if (!element.isConnected) throw codedError('cancelled', 'The conversation was closed');

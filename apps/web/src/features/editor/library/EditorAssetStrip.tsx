@@ -91,6 +91,15 @@ export function EditorAssetStrip({
             onKeyDown={(event) => {
               // The dialog uses native focus. Let its controls handle Enter before spatial navigation does.
               if (event.key === 'Enter') event.stopPropagation();
+              if (!event.key.startsWith('Arrow')) return;
+              event.stopPropagation();
+              // Real keys retain their native behavior, including caret movement in Search.
+              if (event.isTrusted) return;
+              const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('input:enabled, button:enabled')];
+              const index = controls.findIndex((control) => control === event.target);
+              if (index < 0) return;
+              const step = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
+              controls[(index + step + controls.length) % controls.length]?.focus();
             }}
           >
             <AssetLibrary

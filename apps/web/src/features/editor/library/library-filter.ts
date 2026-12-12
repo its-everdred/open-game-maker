@@ -116,12 +116,14 @@ export function finerChips(library: EditorLibrary, filter: LibraryFilter): Finer
     ...keep(
       count((item) => item.pack),
       filter.pack,
-    ).map(([value, n]) => ({
-      step: 'pack' as const,
-      value,
-      label: packLabels.get(value) ?? value,
-      count: n,
-    })),
+    )
+      .filter(([value]) => value !== '')
+      .map(([value, n]) => ({
+        step: 'pack' as const,
+        value,
+        label: packLabels.get(value) ?? value,
+        count: n,
+      })),
     ...sizes,
   ];
 }

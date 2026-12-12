@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { ComponentProps } from 'react';
+import { createElement, type ComponentProps } from 'react';
 import { GlassOrb } from '../../components/glass';
 import type { StreamedChatMessage } from '../../features/build-chat/stream';
 import { usePanelNavigation } from '../../features/editor/panel-navigation';
@@ -91,6 +91,33 @@ it('keeps the composer visible and preserves the same draft across opening and m
   expect(screen.getByRole('button', { name: 'Chat' })).toHaveFocus();
   expect(screen.getByRole('textbox')).toBe(composer);
   expect(composer).toHaveValue('Make the goblins faster');
+});
+
+it('lets active voice handle Escape from the conversation header before minimising', () => {
+  const { container } = render(
+    <EditWorkspace
+      game={<div />}
+      chat={(view) => (
+        <>
+          {renderChat(view)}
+          {createElement('aiur-composer')}
+        </>
+      )}
+    />,
+  );
+  const composer = container.querySelector('aiur-composer')!;
+  const closeVoice = vi.fn((event: KeyboardEvent) => event.preventDefault());
+  composer.addEventListener('keydown', closeVoice, { once: true });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+  const minimise = screen.getByRole('button', { name: 'Minimise' });
+  expect(minimise).toHaveFocus();
+  expect(fireEvent.keyDown(minimise, { key: 'Escape' })).toBe(false);
+  expect(closeVoice).toHaveBeenCalledWith(expect.objectContaining({ key: 'Escape' }));
+  expect(screen.getByText('Conversation')).toBeVisible();
+
+  fireEvent.keyDown(minimise, { key: 'Escape' });
+  expect(screen.getByText('Conversation')).not.toBeVisible();
 });
 
 it('closes the chat on a swipe down its handle, not on a short drag', () => {
