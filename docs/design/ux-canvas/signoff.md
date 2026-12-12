@@ -1,7 +1,7 @@
 # Canvas sign-off
 
-Kevin's verdict on each page and artboard of the canvas export (version 1797062506-120d), as of 2026-12-12. Sources:
-his wave review of 2026-12-12 (relayed by the coordinator),
+Kevin's verdict on each page and artboard of the canvas export (version 1797064806-1ffe), as of 2026-12-12. Sources:
+his Settings wave 4 approval (#2583, 2026-12-12), his wave review of 2026-12-12 (relayed by the coordinator),
 his picks on the review page (relayed on #2502), his approvals of the menu rows (flat, like prod), Toast, orbs and
 pills, the New Game sound phone views and the effects view (relayed by the coordinator, 2026-12-11), the asset browser review (#2538), the Resources review (#2539),
 themes (#2489), the chat bar (#2490) and the UI library cards (#2422, #2423). The canvas had no comments.
@@ -26,11 +26,17 @@ The "design pass" column names the pass that last changed the artboard. All four
 - **wave 2** (themes, #2489): the ThemeOptions artboard and the wave 2 rules in `themes.css`.
 - **wave 3**: the shared card tokens in `glass.css`; Activity's board, build order and desktop views; Games and
   menus; the asset browser; the settings and admin header.
+- **wave 4** (Settings, #2583): the one user list (`.ulist` in `glass.css`) on Users, UsersLandscape, Admin, Access,
+  AccessLandscape and Components.
 
 **Wave review, 2026-12-12.** Themes (#2489) wave 2 is approved in full, including the shared darker card tokens
 from wave 3 (`--card-fill`, `--card-fill-hi`, `--card-gloss` in `glass.css`). Activity (#2502), Games, sign-in and
-menus (#2551), the asset browser (#2538) and Settings (#2583) still have open notes from him; the wave 3 changes to
-them in this export wait for his look.
+menus (#2551) and the asset browser (#2538) still have open notes from him; the wave 3 changes to them wait for his
+look.
+
+**Settings, wave 4, 2026-12-12.** Kevin approved Admin, Users, Access, AccessLandscape and the User list on Components
+([#2583](https://github.com/its-everdred/open-game-maker/issues/2583#issuecomment-7648671053)). UsersLandscape is
+approved by Executor default while he is away. The wave is released for implementation.
 
 A pick of **prod** means the canvas should match prod. Those artboards were changed to match prod on the canvas (#2551).
 
@@ -50,7 +56,8 @@ A pick of **prod** means the canvas should match prod. Those artboards were chan
 | Games | signed off (prod); open notes (#2551) | Games list: Prod | applied: matched to prod | A r2 |
 | GamesLandscape | changes requested, open | Games list (landscape): Prod, "this already looks good in prod. just allow the tags to take up multiple rows if there is room for them and they wont overflow in a weird way" | let the tags wrap onto more rows where they fit, without overflowing | A r2 |
 | GamesOpen, GamesOpenPlayer | menu rows signed off (flat, like prod); game cover unclear; open notes (#2551); wave 3 awaiting his look | Menu rows: Canvas, "prod glossy glass borders is best, but i like the icons of canvas"; then approved flat rows like prod (pass A). Game cover: Library, "i dont actually understand what im viewing here." | applied: flat menu rows like prod, with the canvas icons; cover matched to prod. The cover needs a clearer question for Kevin. | A r2 |
-| AccessEntry, Versions, Access | no verdict yet (prod ships the approved settings design, #2041) | — | — | — |
+| AccessEntry, Versions | no verdict yet (prod ships the approved settings design, #2041) | — | — | — |
+| Access | signed off (#2583, wave 4, 2026-12-12) | — | shared user list with role-coloured avatars | wave 4 |
 | Prod* (8) | no verdict yet | — | prod stills | — |
 
 ## New Game
@@ -123,7 +130,9 @@ The sound browser also follows the one asset browser (ABSound, below).
 | artboard | state | Kevin's words | canvas change | design pass |
 |---|---|---|---|---|
 | Resources, ResourcesDesktop, ResourcesGames, ResourcesGamesDesktop, ResourcesAdmin, ResourcesAdminDesktop | changes requested, applied | Resources: Canvas, "prod has the correct icon fro gas, plz update the canvas with it. see claude for more details", details with coordinator. #2539: all 17 stills approved; the work-card note (see Activity); still 03: "see above image comment, but in this context use the game thumb+title" | applied: prod's gas icon; work cards; game thumbnail and title per game. Open for Kevin: header A or B. | C (gas icon) |
-| Settings, Admin, Users, UsersInvite, UserType, UsersLandscape | open notes (#2583); wave 3 awaiting his look (prod ships the approved settings design, #2041) | — | Settings: gas icon. Wave 3: one header on every settings and admin page (no GM logo, Back level with the menu orb, title centred) | C (Settings), wave 3 |
+| Settings, UsersInvite, UserType | signed off (#2583, wave 3, 2026-12-12) | — | Settings: gas icon. Shared header with no GM logo, Back level with the menu orb and the title centred | C (Settings), wave 3 |
+| Admin, Users | signed off (#2583, wave 4, 2026-12-12) | — | shared header and user list (`.ulist`, role-coloured avatars) | waves 3–4 |
+| UsersLandscape | signed off by Executor default (#2583, 2026-12-12; Kevin away) | — | waves 3–4, as Users | waves 3–4 |
 | Prod* (12) | no verdict yet | — | prod stills | — |
 
 ## Future
@@ -140,7 +149,9 @@ The sound browser also follows the one asset browser (ABSound, below).
 | GamesLandscape | see Games | — | — | A r2 |
 | CatHomeDesktop | no verdict yet | — | — | — |
 | PauseLandscape | no verdict yet | — | — | — |
-| the other 27 (Editor*, Arena*, Access*, UsersLandscape, CatHome*, NgAdjust*, NgFonts*, DevPanelKit, Prod*) | no verdict yet (UsersLandscape: see Settings & admin) | — | EditorLandscape, EditorDesktop: ChatComposer, gas icon | C (Editor*) |
+| AccessLandscape | signed off (#2583, wave 4, 2026-12-12) | — | shared user list with role-coloured avatars | wave 4 |
+| UsersLandscape | see Settings & admin | — | — | waves 3–4 |
+| the other 25 (Editor*, Arena*, CatHome*, NgAdjust*, NgFonts*, DevPanelKit, Prod*) | no verdict yet | — | EditorLandscape, EditorDesktop: ChatComposer, gas icon | C (Editor*) |
 
 ## Open choices
 
@@ -162,6 +173,7 @@ The sound browser also follows the one asset browser (ABSound, below).
 | artboard | state | Kevin's words | canvas change | design pass |
 |---|---|---|---|---|
 | Tokens, Components | Toast, orbs and pills signed off; themes wave 2 signed off (#2489, 2026-12-12), including the shared card tokens | Light themes: all five sheets approved, "Light A and C are good, id like both dark and light background colors to slowly animate, move around, and change color over time between different beautiful gradients. dark may already a little." "orange on orange is a little hard, we just need to be minful on light mode that background colors will interfere more with foreground. we could solve this with slight soubtle borders and/or shadows". Progress (light): "too boring, i suggest we do brighter colors bg for light mode, darker colors bg for dark". Colour: "we can use the color bg for light mode". Dialogs: "i don’t understand the red, is that literal or are you circling to show me?" (the red was a marker for the review still only). Toast: Canvas, "\"Play\" should be a triable play button, we should be using prod glassy glossy borders" Toast, orbs and pills: approved (relayed 2026-12-11) | applied: toast Play orb and prod rim (signed off). Themes: see the Themes row. Tokens grew to 1440×2000 and loads `themes.css`. | A r2, D |
+| Components (User list) | signed off (#2583, wave 4, 2026-12-12) | — | preview of the shared user list with role-coloured avatars | wave 4 |
 | CatKit | no verdict yet | — | — | — |
 | Themes | signed off: wave 2 approved in full (#2489, 2026-12-12) | his light-theme words in the Tokens row | Dark, Light A · Sunrise and Light C · Prism side by side: buttons, orbs, options, choices and picture choices on moving gradient backgrounds, with `themes.css` | D |
 | ThemeOptions (new) | signed off: wave 2 approved in full (#2489, 2026-12-12) | — | Dark, Light A · Sunrise and Light C · Prism with the input options on light (A lighter wash, recommended; B darker wash) and the progress edge options; bright buttons glow in every theme; `themes.css` wave 2 rules | D, wave 2 |
