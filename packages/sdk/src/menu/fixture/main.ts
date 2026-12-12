@@ -3,55 +3,18 @@ import type { ActionFrame } from '@ogm/contracts/input';
 import { installMiniRealm, type BitmapFontDefinition } from '../../mini/index.js';
 import type { MenuItem } from '../index.js';
 
-// One 5×7 bitmap per character used in the fixture.
-const glyphRows = {
-  A: [14, 17, 17, 31, 17, 17, 17],
-  C: [14, 17, 16, 16, 16, 17, 14],
-  D: [30, 17, 17, 17, 17, 17, 30],
-  E: [31, 16, 16, 30, 16, 16, 31],
-  I: [31, 4, 4, 4, 4, 4, 31],
-  L: [16, 16, 16, 16, 16, 16, 31],
-  M: [17, 27, 21, 21, 17, 17, 17],
-  N: [17, 25, 21, 19, 17, 17, 17],
-  O: [14, 17, 17, 17, 17, 17, 14],
-  P: [30, 17, 17, 30, 16, 16, 16],
-  R: [30, 17, 17, 30, 20, 18, 17],
-  S: [15, 16, 16, 14, 1, 1, 30],
-  T: [31, 4, 4, 4, 4, 4, 4],
-  U: [17, 17, 17, 17, 17, 17, 14],
-  V: [17, 17, 17, 17, 17, 10, 4],
-  Y: [17, 17, 10, 4, 4, 4, 4],
-  '?': [14, 17, 1, 2, 4, 0, 4],
-};
-
-async function fontAtlas() {
-  const width = 5;
-  const height = 7;
-  const entries = Object.entries(glyphRows);
-  const atlas = document.createElement('canvas');
-  atlas.width = entries.length * width;
-  atlas.height = height;
-  const context = atlas.getContext('2d')!;
-  context.fillStyle = '#fff';
-  const glyphs: Record<string, BitmapFontDefinition['glyphs'][string]> = { ' ': [0, 0, 0, 0, 0, 0, 4] };
-  entries.forEach(([letter, rows], index) => {
-    const x = index * width;
-    glyphs[letter] = [x, 0, width, height, 0, 0, width + 1];
-    rows.forEach((row, y) => {
-      for (let col = 0; col < width; col++) {
-        if ((row >> (width - 1 - col)) & 1) context.fillRect(x + col, y, 1, 1);
-      }
-    });
-  });
-  return { bitmap: await createImageBitmap(atlas), glyphs };
-}
+// One 5×7 bitmap per character in font.png, from left to right.
+const glyphs: Record<string, BitmapFontDefinition['glyphs'][string]> = { ' ': [0, 0, 0, 0, 0, 0, 4] };
+[...'ACDEILMNOPRSTUVY?'].forEach((letter, index) => {
+  glyphs[letter] = [index * 5, 0, 5, 7, 0, 0, 6];
+});
 
 const canvas = document.querySelector('canvas')!;
 const { width, height } = canvas;
 const raw = canvas.getContext('2d', { willReadFrequently: true })!;
-const { bitmap, glyphs } = await fontAtlas();
-const { canvas: root, registerBitmapFont } = installMiniRealm(canvas);
-registerBitmapFont({ family: 'fixture', size: 8, lineHeight: 8, ascent: 7, atlas: 'fixture.png', glyphs }, bitmap);
+const { canvas: root, loadImage, registerBitmapFont } = installMiniRealm(canvas);
+const atlas = 'font.png';
+registerBitmapFont({ family: 'fixture', size: 8, lineHeight: 8, ascent: 7, atlas, glyphs }, await loadImage(atlas));
 root.getContext('2d').font = '16px fixture';
 
 const { createMenu } = await import('../index.js');

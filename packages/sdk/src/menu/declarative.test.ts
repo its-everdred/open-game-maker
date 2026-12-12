@@ -163,6 +163,31 @@ describe('declarative menus', () => {
     expect(root.querySelector('[data-gm-focus]')?.textContent).toBe('Options');
   });
 
+  it('uses native DOM focus for confirm and restores that focus after a pointer opens a dialog', () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const play = { label: 'Play', onSelect: vi.fn(), primary: true };
+    const options = { label: 'Options', onSelect: vi.fn() };
+    const title = open({ root, items: [play, options] });
+    const optionsButton = root.querySelectorAll('button')[1]!;
+
+    optionsButton.focus();
+    expect(title.focused).toBe(options);
+    expect(optionsButton.hasAttribute('data-gm-focus')).toBe(true);
+    optionsButton.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true, cancelable: true }));
+    expect(options.onSelect).toHaveBeenCalledOnce();
+    expect(play.onSelect).not.toHaveBeenCalled();
+
+    title.focus(play);
+    options.onSelect.mockImplementation(() => {
+      open({ root, items: [{ label: 'OK', onSelect: vi.fn() }] }).dispose();
+    });
+    optionsButton.click();
+    expect(title.focused).toBe(options);
+    expect(document.activeElement).toBe(optionsButton);
+  });
+
   it('keeps a browser pad press from activating the Canvas menu it opened', () => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
@@ -189,6 +214,56 @@ describe('declarative menus', () => {
     buttons[0]!.pressed = true;
     vi.advanceTimersByTime(20);
     expect(onSelect).toHaveBeenCalledOnce();
+
+    title.dispose();
+    vi.advanceTimersByTime(20);
+    expect(onSelect).toHaveBeenCalledOnce();
+    buttons[0]!.pressed = false;
+    vi.advanceTimersByTime(20);
+    buttons[0]!.pressed = true;
+    vi.advanceTimersByTime(20);
+    expect(onSelect).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses host input again after the last covered DOM menu is disposed', () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const title = createMenu({ root, getGamepads: () => [] });
+    menus.push(title);
+    frame(confirm);
+    const { root: canvas } = miniCanvas();
+    const onSelect = vi.fn();
+    open({ root: canvas, items: [{ label: 'Confirm', onSelect }] });
+
+    title.dispose();
+    frame(confirm);
+    expect(onSelect).not.toHaveBeenCalled();
+    press(confirm);
+    expect(onSelect).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the captured label and enabled state aligned when a Mini menu redraws', () => {
+    noDom();
+    const { root, context } = miniCanvas();
+    const play = { label: 'Play', onSelect: vi.fn(), disabled: false };
+    const options = { label: 'Options', onSelect: vi.fn() };
+    const menu = open({ root, items: [play, options] });
+
+    play.label = 'Unavailable';
+    play.disabled = true;
+    context.fillText.mockClear();
+    const alphas = new Map<string, number>();
+    context.fillText.mockImplementation((label) => {
+      alphas.set(label, context.globalAlpha);
+    });
+    menu.focus(options);
+    expect(context.fillText).toHaveBeenCalledWith('Play', expect.any(Number), expect.any(Number));
+    expect(context.fillText).not.toHaveBeenCalledWith('Unavailable', expect.any(Number), expect.any(Number));
+    expect(alphas.get('Play')).toBe(1);
+    menu.focus(play);
+    press(confirm);
+    expect(play.onSelect).toHaveBeenCalledOnce();
   });
 
   it('restores focus across stacked Mini screens and waits for a fresh press when input was held', () => {

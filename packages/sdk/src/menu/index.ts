@@ -34,7 +34,7 @@ export interface MenuItem {
 export interface DeclarativeMenuOptions extends MenuScreenOptions {
   /** A DOM container or a host canvas reserved for the menu. Open canvas menus with the default transform and a registered bitmap font on Mini. */
   root: HTMLElement | MiniCanvas;
-  /** Ordered items with single-line labels, captured when the menu opens. */
+  /** Ordered items with single-line labels. Labels and disabled flags are captured when the menu opens. */
   items: readonly MenuItem[];
   title?: string;
 }
@@ -87,6 +87,10 @@ class MenuImpl<Item> implements Menu<Item>, MenuLayer {
     this.select(item);
   }
 
+  syncNativeFocus(item: Item): void {
+    if (stack.at(-1) === this && this.current !== item) this.select(item);
+  }
+
   private select(item: Item): void {
     const previous = this.current;
     this.current = item;
@@ -96,7 +100,8 @@ class MenuImpl<Item> implements Menu<Item>, MenuLayer {
   }
 
   /** The focused item, re-picked when the game removed or hid it. */
-  active(items = this.renderer.items()): Item | undefined {
+  active(): Item | undefined {
+    const items = this.renderer.items();
     if (this.current !== undefined && items.includes(this.current)) return this.current;
     const initial = [this.initial, this.renderer.primary(items)].find((item) => item != null && items.includes(item));
     const next = initial ?? items[0];
@@ -105,10 +110,9 @@ class MenuImpl<Item> implements Menu<Item>, MenuLayer {
   }
 
   move(direction: MenuDirection): void {
-    const items = this.renderer.items();
-    const from = this.active(items);
+    const from = this.active();
     if (from === undefined) return;
-    const next = nearest(from, items, direction, this.renderer);
+    const next = nearest(from, this.renderer.items(), direction, this.renderer);
     if (next !== undefined) this.select(next);
   }
 
@@ -217,7 +221,9 @@ function pressed(value: ActionValue | undefined): boolean {
 function onHostFrame(frame: ActionFrame, kinds: ActionKinds, act: boolean, bindings?: MenuBindings): void {
   if (frame.source !== 'touch' && frame.source !== 'gamepad') return;
   // A focused frame reads its pads directly; the host's copy of the same press would land twice.
-  if (frame.source === 'gamepad' && cleanup && document.hasFocus()) act = false;
+  if (frame.source === 'gamepad' && cleanup && (stack.at(-1)?.dom || browserPadConnected) && document.hasFocus()) {
+    act = false;
+  }
   const buttons = Object.keys(kinds).filter((action) => kinds[action] === 'button');
   const stick = bindings ? bindings.stick : Object.keys(kinds).find((action) => kinds[action] === 'stick');
   const vector = stick ? frame.actions[stick] : undefined;
@@ -235,17 +241,24 @@ function onHostFrame(frame: ActionFrame, kinds: ActionKinds, act: boolean, bindi
 onMenuFrame(onHostFrame);
 
 let padsFocused = false;
+let browserPadConnected = false;
+const readBrowserGamepads = (): readonly (Gamepad | null)[] => navigator.getGamepads?.() ?? [];
+let getGamepads = readBrowserGamepads;
 
 function pollPads(act: boolean): void {
-  let browserLayer = stack.length - 1;
-  while (browserLayer >= 0 && !stack[browserLayer]?.dom) browserLayer--;
-  const getGamepads = stack[browserLayer]?.options.getGamepads ?? (() => navigator.getGamepads?.() ?? []);
+  let index = stack.length - 1;
+  while (index >= 0 && !stack[index]?.dom) index--;
+  const browserLayer = stack[index];
+  if (browserLayer) getGamepads = browserLayer.options.getGamepads ?? readBrowserGamepads;
   const focused = document.hasFocus();
   // Pads are unreadable without focus; the first read after gaining it only notes what is already held.
   if (!padsFocused) act = false;
   padsFocused = focused;
-  if (!focused) return;
-  for (const pad of getGamepads()) {
+  const pads = focused ? getGamepads() : [];
+  // A Canvas layer may have already received the host copy before the pad became directly readable.
+  if (!browserPadConnected && !stack.at(-1)?.dom) act = false;
+  browserPadConnected = pads.some((pad) => pad?.connected);
+  for (const pad of pads) {
     if (!stack.length) break;
     if (!pad?.connected) continue;
     const button = (index: number) => pad.buttons[index]?.pressed ?? false;
@@ -321,6 +334,8 @@ function installDomInput(): void {
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('keyup', onKeyUp, true);
     cancelAnimationFrame(handle);
+    getGamepads = readBrowserGamepads;
+    browserPadConnected = false;
   };
 }
 
@@ -356,9 +371,10 @@ export function createMenu(options: DeclarativeMenuOptions | MenuOptions): Menu<
   if ('items' in options) {
     const { root, title } = options;
     const items = [...options.items];
-    const renderer =
-      'getContext' in root ? createCanvasRenderer(root, items, title) : createDomItemsRenderer(root, items, title);
-    return open(new MenuImpl(options, renderer));
+    if ('getContext' in root) return open(new MenuImpl(options, createCanvasRenderer(root, items, title)));
+    const renderer = createDomItemsRenderer(root, items, (item) => menu.syncNativeFocus(item), title);
+    const menu = new MenuImpl(options, renderer);
+    return open(menu);
   }
   return open(new MenuImpl(options, createDomRenderer(options.root), options.initial));
 }

@@ -16,8 +16,9 @@ export function createCanvasRenderer(
   const context = root.getContext('2d');
   if (!context) throw new TypeError('createMenu requires a 2D canvas');
   const { width, height } = root;
+  const rows = items.map((item) => ({ item, label: item.label, disabled: item.disabled }));
   const positions = new Map(items.map((item, index) => [item, index]));
-  const selectable = items.filter((item) => !item.disabled);
+  const selectable = rows.filter((row) => !row.disabled).map(({ item }) => item);
   const x = Math.floor(width / 2);
   const left = Math.floor(width / 8);
   const titleHeight = title ? TITLE_HEIGHT : 0;
@@ -29,13 +30,13 @@ export function createCanvasRenderer(
   function show(focused: MenuItem | undefined): void {
     const index = focused ? positions.get(focused)! : 0;
     first = Math.max(index - visibleRows + 1, Math.min(first, index));
-    const rows = items.slice(first, first + visibleRows);
+    const visible = rows.slice(first, first + visibleRows);
     context.save();
     try {
       context.globalAlpha = 1;
       context.fillStyle = '#0b1324';
       context.fillRect(0, 0, width, height);
-      for (const [row, item] of rows.entries()) {
+      for (const [row, { item }] of visible.entries()) {
         context.fillStyle = item === focused ? '#29599a' : '#1a2b46';
         context.fillRect(left, top + titleHeight + row * ROW_STEP, width - 2 * left, ROW_HEIGHT);
       }
@@ -43,9 +44,9 @@ export function createCanvasRenderer(
       context.textAlign = 'center';
       context.textBaseline = 'middle';
       if (title) context.fillText(title, x, top + Math.floor(TITLE_HEIGHT / 2));
-      for (const [row, item] of rows.entries()) {
-        context.globalAlpha = item.disabled ? 0.55 : 1;
-        context.fillText(item.label, x, top + titleHeight + row * ROW_STEP + Math.floor(ROW_HEIGHT / 2));
+      for (const [row, { label, disabled }] of visible.entries()) {
+        context.globalAlpha = disabled ? 0.55 : 1;
+        context.fillText(label, x, top + titleHeight + row * ROW_STEP + Math.floor(ROW_HEIGHT / 2));
       }
     } finally {
       context.restore();

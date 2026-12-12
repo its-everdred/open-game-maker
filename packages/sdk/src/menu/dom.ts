@@ -40,6 +40,7 @@ export function createDomRenderer(root: HTMLElement): MenuRenderer<HTMLElement> 
 export function createDomItemsRenderer(
   root: HTMLElement,
   items: readonly MenuItem[],
+  onFocus: (item: MenuItem) => void,
   title?: string,
 ): MenuRenderer<MenuItem> {
   const doc = root.ownerDocument;
@@ -57,7 +58,12 @@ export function createDomItemsRenderer(
     button.textContent = item.label;
     button.disabled = item.disabled ?? false;
     button.toggleAttribute('data-gm-primary', item.primary ?? false);
+    button.addEventListener('focus', () => {
+      if (!container.hidden) onFocus(item);
+    });
     button.addEventListener('click', () => {
+      if (container.hidden) return;
+      onFocus(item);
       if (!container.hidden) item.onSelect();
     });
     buttons.set(item, button);

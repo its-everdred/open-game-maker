@@ -34,6 +34,9 @@ test('renders and navigates title, options and confirmation in the Mini realm', 
   await page.route('**/mini/menu-fixture.js', (route) =>
     route.fulfill({ contentType: 'text/javascript', body: bundle }),
   );
+  await page.route('**/mini/font.png', (route) =>
+    route.fulfill({ contentType: 'image/png', path: fileURLToPath(new URL('./fixture/font.png', import.meta.url)) }),
+  );
   await page.route('**/mini/menu-fixture.html', (route) =>
     route.fulfill({
       contentType: 'text/html',
