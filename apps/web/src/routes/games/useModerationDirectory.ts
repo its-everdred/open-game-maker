@@ -26,7 +26,7 @@ export function useModerationDirectory(games: GameSummary[], scope: ModerationSc
   });
   const denied = directory.error instanceof ApiError && [401, 403].includes(directory.error.status);
   const delisted = scope && !denied ? directory.data : undefined;
-  return useMemo(() => {
+  const library = useMemo(() => {
     if (!delisted?.length) return mergeShowcase(games);
     const byId = new Map(games.map((game) => [game.id, game]));
     for (const game of delisted) {
@@ -41,6 +41,11 @@ export function useModerationDirectory(games: GameSummary[], scope: ModerationSc
     }
     return mergeShowcase([...byId.values()]);
   }, [games, delisted]);
+  return {
+    library,
+    directoryFailed: Boolean(scope && directory.isError && !denied),
+    retryDirectory: directory.refetch,
+  };
 }
 
 /** Put the game in its new source before the active library refetch drops the selected card. */

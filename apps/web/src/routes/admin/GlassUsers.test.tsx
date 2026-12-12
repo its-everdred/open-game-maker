@@ -120,6 +120,45 @@ it('places members and invited users in distinct shared glass lists', () => {
   expect(within(invited).getByText('invited@example.test')).toBeVisible();
 });
 
+it('opens the embedded People dialog outside the scrolling directory and returns focus on Escape', () => {
+  render(
+    <MemoryRouter>
+      <main>
+        <GlassUsers
+          people
+          embedded
+          users={[
+            {
+              email: 'alexis@example.test',
+              name: 'Alexis',
+              role: 'maker',
+              addedBy: 'owner',
+              addedAt: '',
+              lastSignInAt: '2026-01-01',
+            },
+          ]}
+          currentEmail="owner@example.test"
+          busy={false}
+          onInvite={vi.fn()}
+          onChange={vi.fn()}
+          onRemove={vi.fn()}
+          onResend={vi.fn()}
+        />
+      </main>
+    </MemoryRouter>,
+  );
+
+  const member = screen.getByRole('button', { name: 'Alexis Maker' });
+  member.focus();
+  fireEvent.click(member);
+  const dialog = screen.getByRole('dialog', { name: 'Alexis' });
+  expect(screen.getByRole('main')).not.toContainElement(dialog);
+  expect(dialog).toContainElement(document.activeElement as HTMLElement);
+  fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
+  expect(dialog).not.toBeInTheDocument();
+  expect(member).toHaveFocus();
+});
+
 it('builds the users page from the UI library (core #2423)', () => {
   render(
     <MemoryRouter>

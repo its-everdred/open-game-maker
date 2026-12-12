@@ -15,7 +15,7 @@ export const route: ScreenRoute = {
   chrome: 'app',
   auth: 'required',
   children: [
-    { path: '', element: <Users people /> },
+    { path: '', element: <Users key="people" people /> },
     { path: 'invites', element: <Invites /> },
     { path: 'users', element: <Users /> },
     { path: 'budgets', element: <Budgets /> },

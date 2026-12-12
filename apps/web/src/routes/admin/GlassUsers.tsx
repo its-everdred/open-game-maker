@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router';
 
 import { StudioPageHeader } from '../../app/StudioChrome';
@@ -56,6 +57,11 @@ function MailIcon() {
       <path d="M3 7l9 6 9-6" />
     </svg>
   );
+}
+
+function UserSheetHost({ embedded, children }: { embedded: boolean; children: ReactNode }) {
+  if (!embedded) return children;
+  return createPortal(<div className="glass-users glass-users-overlay">{children}</div>, document.body);
 }
 
 export function GlassUsers({
@@ -336,7 +342,7 @@ export function GlassUsers({
         </form>
       </div>
       {selected && (
-        <>
+        <UserSheetHost embedded={embedded}>
           <div className="ogm-glass-scrim glass-users-scrim" aria-hidden="true" onClick={closeUser} />
           <GlassSheet
             ref={sheet}
@@ -417,7 +423,7 @@ export function GlassUsers({
               </GlassButton>
             </div>
           </GlassSheet>
-        </>
+        </UserSheetHost>
       )}
     </div>
   );

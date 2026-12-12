@@ -105,6 +105,15 @@
 .glass-users-form > .glass-users-primary {
   margin-top: auto;
 }
+.glass-users-overlay {
+  position: fixed;
+  z-index: var(--ogm-component-overlay-z);
+  inset: 0;
+}
+.glass-users-overlay .glass-users-sheet {
+  max-width: 80rem;
+  margin-inline: auto;
+}
 .ogm-glass-scrim.glass-users-scrim {
   z-index: 6;
 }

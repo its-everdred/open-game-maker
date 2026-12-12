@@ -24,7 +24,7 @@ import { startTrailer, stopOtherTrailers, stopTrailers } from './trailerVideo';
 import { useModerationDirectory } from './useModerationDirectory';
 import { Tile } from './Tile';
 import { TransitionGrid } from './TransitionGrid';
-import { type GameSummary, type JobView } from './types';
+import { isGameSetupIncomplete, type GameSummary, type JobView } from './types';
 import { indexActiveJobs, useActiveJobs } from './useActiveJobs';
 import { useBranches } from './useBranches';
 import { useGames } from './useGames';
@@ -144,10 +144,11 @@ export function GamesScreen({
             ? NO_GAMES
             : (displayedPlayerGames.current?.games ?? NO_GAMES)
           : (gamesQuery.data ?? NO_GAMES)));
-  const games = useModerationDirectory(realGames, moderation);
+  const { library: games, directoryFailed, retryDirectory } = useModerationDirectory(realGames, moderation);
   const jobs = editSnapshot?.jobs ?? (canCreate ? (jobsQuery.data ?? []) : []);
   const selectedId = searchParams.get('spotlight');
   const selected = games.find((game) => game.id === selectedId) ?? null;
+  const setupBlocked = selected && selected.releaseState !== 'coming_soon' && isGameSetupIncomplete(selected);
   const goblin = realGames.find(
     (item) => item.slug === 'goblin-cellar' || (!item.slug && item.title === 'Goblin Cellar'),
   );
@@ -155,7 +156,7 @@ export function GamesScreen({
     ? selected.showcase?.id === 'goblin-cellar'
       ? goblin
       : null
-    : selected?.delistedAt
+    : selected?.delistedAt || setupBlocked
       ? null
       : selected;
   const branchesQuery = useBranches(target?.id ?? null);
@@ -386,6 +387,9 @@ export function GamesScreen({
     <div
       className={`games-screen glass-controls${fitsThumbnailRow ? ' games-single-row' : ''}${selected ? ' is-open' : ''}`}
     >
+      {directoryFailed && (
+        <RetryLine message="Couldn’t refresh delisted games." onRetry={() => void retryDirectory()} />
+      )}
       {gamesQuery.isError && games.length === 0 ? (
         <RetryLine onRetry={() => void gamesQuery.refetch()} />
       ) : (
@@ -427,6 +431,7 @@ export function GamesScreen({
                           game={game}
                           sharedCover={!(landscape && game.id === selected?.id)}
                           eager={index < FIRST_SCREEN}
+                          canModerate={Boolean(moderation) && !game.id.startsWith('showcase:')}
                           selected={false}
                           tabIndex={nav.tabIndexFor(index)}
                           onFocus={() => nav.focusAt(index)}
@@ -449,8 +454,12 @@ export function GamesScreen({
                             }
                           }}
                           sharedCover
-                          onPlay={() => open(selectedIndex ?? -1, 'play')}
-                          onEdit={canCreate && selected.canEdit ? () => open(selectedIndex ?? -1, 'edit') : undefined}
+                          onPlay={setupBlocked ? undefined : () => open(selectedIndex ?? -1, 'play')}
+                          onEdit={
+                            canCreate && selected.canEdit && !setupBlocked
+                              ? () => open(selectedIndex ?? -1, 'edit')
+                              : undefined
+                          }
                           editLoading={editLoading}
                           canManage={canManage}
                           moderation={moderation}
@@ -551,10 +560,10 @@ function sortGames(games: GameSummary[], jobs: ReadonlyMap<string, JobView>): Ga
   });
 }
 
-function RetryLine({ onRetry }: { onRetry(): void }) {
+function RetryLine({ message = 'Couldn’t refresh the library.', onRetry }: { message?: string; onRetry(): void }) {
   return (
     <p className="games-retry" role="alert">
-      Couldn’t refresh the library.{' '}
+      {message}{' '}
       <GlassButton size="sm" onClick={onRetry}>
         Try again
       </GlassButton>

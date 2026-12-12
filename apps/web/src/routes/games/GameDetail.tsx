@@ -105,7 +105,7 @@ export function GameDetail({
 }: {
   game: GameSummary;
   sharedCover?: boolean;
-  onPlay(): void;
+  onPlay?(): void;
   onEdit?(): void;
   /** The editor is loading behind this list: every action waits so none can abandon the hold. */
   editLoading?: boolean;
@@ -200,7 +200,7 @@ export function GameDetail({
             className="games-play"
             aria-label={`Play ${game.title}`}
             onClick={onPlay}
-            disabled={editLoading || game.canPlay === false}
+            disabled={editLoading || !onPlay || game.canPlay === false}
           >
             Play
           </GlassButton>

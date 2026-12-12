@@ -27,16 +27,22 @@ function openGames(
   platformRole: 'admin' | 'maintainer' | 'none',
   selectedGame = game,
   delistedGames: GameSummary[] = [],
-  options: { entry?: string; jobsReady?: Promise<void> } = {},
+  options: { entry?: string; jobsReady?: Promise<void>; failFirstDirectoryRequest?: boolean } = {},
 ) {
   let delisted = false;
   let gameRecord = selectedGame;
+  let failDirectory = options.failFirstDirectoryRequest;
   const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);
     if (path === '/api/v1/me') return Response.json({ user: { id: 'moderator' }, capability: 'creator', platformRole });
     if (path === '/api/v1/games') return Response.json({ games: delisted ? [] : [gameRecord] });
-    if (path === '/api/v1/admin/games?includeDelisted=1')
+    if (path === '/api/v1/admin/games?includeDelisted=1') {
+      if (failDirectory) {
+        failDirectory = false;
+        return new Response(null, { status: 500 });
+      }
       return Response.json({ games: [...delistedGames, gameRecord] });
+    }
     if (path === '/api/v1/games/game' && init?.method === 'PATCH') {
       const { releaseState } = JSON.parse(String(init.body)) as Pick<GameSummary, 'releaseState'>;
       gameRecord = { ...gameRecord, releaseState };
@@ -148,6 +154,16 @@ it('includes previously delisted games for staff and drops them in View as Maker
   expect(screen.queryByRole('button', { name: 'Old game: Delisted' })).not.toBeInTheDocument();
 });
 
+it('lets staff retry the delisted directory while the active library is available', async () => {
+  openGames('maintainer', game, [{ ...game, id: 'older', title: 'Old game', delistedAt: '2026-12-11T00:00:00Z' }], {
+    failFirstDirectoryRequest: true,
+  });
+  expect(await screen.findByRole('region', { name: 'Moon Garden spotlight' })).toBeVisible();
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+  expect(await screen.findByRole('button', { name: 'Old game: Delisted' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+});
+
 it('automatically opens the active game and keeps a newer delisted game selectable', async () => {
   const getComputedStyle = window.getComputedStyle.bind(window);
   const gridLayout = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudoElement) => {
@@ -210,6 +226,24 @@ it('offers moderation on a released game without owner tools or early access', a
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   expect(screen.getByRole('button', { name: 'Flag abuse' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Grant access' })).not.toBeInTheDocument();
+});
+
+it.each([
+  ['creating', 'Creating'],
+  ['failed', 'Setup failed'],
+] as const)('lets staff moderate a game with %s setup without launching it', async (creationStatus, statusLabel) => {
+  openGames('admin', { ...game, creationStatus, releaseState: 'released', canPlay: true, canEdit: true }, [], {
+    entry: '/all?spotlight=other',
+  });
+  const tile = await screen.findByRole('button', { name: `Moon Garden: ${statusLabel}` });
+  expect(tile).toBeEnabled();
+  fireEvent.click(tile);
+  await openSettings();
+
+  expect(screen.getByRole('button', { name: 'Flag abuse' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Delist' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Play Moon Garden' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Edit Moon Garden' })).not.toBeInTheDocument();
 });
 
 it('lets a non-owner admin release a private coming-soon game and mark it Coming Soon again', async () => {
