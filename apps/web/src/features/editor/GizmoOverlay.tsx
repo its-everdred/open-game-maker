@@ -143,7 +143,8 @@ export function GizmoOverlay({
   useEffect(
     () =>
       session.subscribe((state, previous) => {
-        if (!state.readOnly || previous.readOnly) return;
+        const recoveredAsset = state.assetRecoveryGeneration !== previous.assetRecoveryGeneration;
+        if ((!state.readOnly || previous.readOnly) && !recoveredAsset) return;
         const hadTransform = dragRef.current !== undefined || pinchRef.current !== undefined;
         if (dragRef.current?.projection) dragRef.current.projection.cancelled = true;
         dragRef.current = undefined;
@@ -159,7 +160,7 @@ export function GizmoOverlay({
         projectionSequence.current += 1;
         projectingRef.current = false;
         dropRequestedRef.current = false;
-        if (!allowReadOnlyRequests) {
+        if (!allowReadOnlyRequests || recoveredAsset) {
           requestPointerRef.current = undefined;
           requestTransformRef.current = undefined;
           requestPathRef.current = [];

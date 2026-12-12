@@ -19,6 +19,8 @@ export type EditorSessionState = {
   buildId: string;
   saved: SavedState;
   readOnly: boolean;
+  /** Changes when a rejected asset edit is replaced with the saved design. */
+  assetRecoveryGeneration: number;
   ephemeral: boolean;
   previewBaseline?: DesignDoc;
   canUndo: boolean;
@@ -76,6 +78,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
     buildId: options.snapshot.buildId,
     saved: options.ephemeral ? 'not-saved' : 'saved',
     readOnly: false,
+    assetRecoveryGeneration: 0,
     ephemeral: !!options.ephemeral,
     previewBaseline: options.ephemeral ? structuredClone(options.snapshot.doc) : undefined,
     canUndo: false,
@@ -345,6 +348,9 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
           fenceAsset('Could not save this asset. Reload and try again.');
           return;
         }
+        const recoveredAsset = selectsAsset
+          ? { assetRecoveryGeneration: store.getState().assetRecoveryGeneration + 1 }
+          : {};
         // A transport failure may mean the previous POST committed even though its reply was lost.
         // Replaying it after a conflict would invent a new inverse and make undo restore the wrong state.
         if (transportRetries > 0) {
@@ -358,6 +364,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
             saved: options.ephemeral ? 'not-saved' : 'saved',
             canUndo: false,
             canRedo: false,
+            ...recoveredAsset,
             error: 'The previous change could not be confirmed. Review the current design before editing again.',
           });
           options.applyDesign?.(snapshot.doc, [], snapshot.rev);
@@ -374,6 +381,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
             saved: options.ephemeral ? 'not-saved' : 'saved',
             canUndo: false,
             canRedo: false,
+            ...recoveredAsset,
             error: 'The design changed. Review it before retrying undo or redo.',
           });
           options.applyDesign?.(snapshot.doc, [], snapshot.rev);
@@ -386,6 +394,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
             headRev: snapshot.rev,
             buildId: snapshot.buildId,
             saved: 'not-saved',
+            ...recoveredAsset,
             error: 'The build changed. Review the new defaults and try again.',
           });
           options.applyDesign?.(snapshot.doc, [], snapshot.rev);
@@ -432,6 +441,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
               saved: options.ephemeral ? 'not-saved' : 'saved',
               canUndo: false,
               canRedo: false,
+              assetRecoveryGeneration: store.getState().assetRecoveryGeneration + 1,
               error: result.message,
             });
             options.applyDesign?.(snapshot.doc, [], snapshot.rev);
