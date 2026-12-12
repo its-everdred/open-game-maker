@@ -116,3 +116,68 @@ it.each(['refusal', 'redo conflict'] as const)('cancels a held drag after asset 
   expect(commitStroke).not.toHaveBeenCalled();
   expect(postTransaction).toHaveBeenCalledTimes(expectedPosts);
 });
+
+it.each(['held', 'released'] as const)(
+  'discards a %s terrain stroke when an asset refusal restores the saved design',
+  async (strokeState) => {
+    let finishLock!: (result: TransactionPostResult) => void;
+    const postTransaction = vi.fn(() => new Promise<TransactionPostResult>((resolve) => (finishLock = resolve)));
+    const initialDoc = { ...doc, globals: { 'scenery.terrain': [] } };
+    const snapshot = { rev: 4, buildId: 'b_01BX5ZZKBKACTAV9WEVGEMMVRZ', doc: initialDoc };
+    const positions: Array<(position: [number, number, number] | null) => void> = [];
+    const frame = {
+      applyDesign: vi.fn(),
+      pick: vi.fn(),
+      select: vi.fn(),
+      onPicked: vi.fn(() => vi.fn()),
+      onScreen: vi.fn(() => vi.fn()),
+      project: vi.fn(() => new Promise<[number, number, number] | null>((resolve) => positions.push(resolve))),
+    } as unknown as GameFrameController;
+    const session = createEditorSession({
+      sessionId: 'session-a',
+      leaseToken: 8,
+      snapshot,
+      api: { postTransaction, getSnapshot: async () => snapshot },
+      applyDesign: (next, patches, rev) => frame.applyDesign(rev, next, patches),
+    });
+    render(
+      <GizmoOverlay
+        activePrefab="scenery-band:water"
+        frame={frame}
+        manifest={{ ...manifest, dimension: '3d', capabilities: ['editor.project'] }}
+        session={session}
+        snap={{ version: 1, enabled: false, grid: 1 }}
+      />,
+    );
+    const choice = createIntent(
+      initialDoc,
+      [{ op: 'set', control: 'floor.music', targets: 'global', value: { id: 't1:music/track@1.0' } }],
+      'Change music',
+    );
+    let saving!: Promise<void>;
+    act(() => {
+      saving = session.getState().submit(choice);
+    });
+    await waitFor(() => expect(postTransaction).toHaveBeenCalledOnce());
+    const submit = vi.spyOn(session.getState(), 'submit');
+    const canvas = screen.getByLabelText('Editor canvas');
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 100, height: 60 } as DOMRect);
+    fireEvent.pointerDown(canvas, { pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 40, clientY: 30 });
+    if (strokeState === 'released') fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 40, clientY: 30 });
+    expect(positions).toHaveLength(2);
+
+    await act(async () => {
+      finishLock({ ok: false, kind: 'asset-unavailable', message: 'Could not save this asset. Please try again.' });
+      await saving;
+    });
+    if (strokeState === 'held') fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 40, clientY: 30 });
+    await act(async () => {
+      positions[0]!([2, 0, 1]);
+      positions[1]!([4, 0, 2]);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(submit).not.toHaveBeenCalled();
+    expect(postTransaction).toHaveBeenCalledOnce();
+  },
+);
