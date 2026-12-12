@@ -87,7 +87,7 @@ Kevin's review notes of 2026-12-12 on the handheld and held screens. Every chang
    row, not a light grey card.
 2. **Card lists** ("always use card lists when listing in UI vs individual cards with rounded corners and gaps for
    each"): `glass.css` joins rows that follow each other into one card with divided rows: automatically in a `.sec`, and
-   with `.rows` or `.list` on any other column (`--lgap` is that column's gap). The segmented `.grp` lists (AccessEntry,
+   with `.rows` on other columns of rows (`--lgap` is that column's gap). The segmented `.grp` lists (AccessEntry,
    Settings, SettingsControls, Versions, ExternalGames, GameControls) lost their 2 px gaps. Applied in Activity (list,
    build order), Resources, Saves, NgSummary, CatKit, CatAllowlist, NgAdjustDesktop, PauseLandscape, the install
    guides in Export, and every Player list. Grids of tiles (menus, device pickers, sprites) are unchanged.
@@ -102,14 +102,18 @@ Kevin's review notes of 2026-12-12 on the handheld and held screens. Every chang
 6. **PC controls** (#2701): CursorPC, 1440×900: WASD walk, mouse look, left click attack, right click block, no
    on-screen controls and no virtual cursor (`Cursor` gains `layout="desktop"` and `mode="pc"`).
 7. **Score claim QR** (#2671, "there's no QR"): PlayerScoreQR and PlayerScoreQR640, the Mini after a high score with
-   the QR a phone scans to claim it (it encodes `https://weaver.makeopen.games/claim/K7QX2M`).
+   the QR a phone scans to claim it. The offline preview uses the sample payload `https://example.invalid/s#mock-score`
+   and links the caption to the phone's claim artboard.
 8. **Logo step** (#2590): NgLogo, NgLogoLandscape and NgLogoDesktop are a logo chat: the generated logo on a
    transparent (checkerboard) ground, marked AI-generated; a message with fonts liked and disliked from the catalogue
-   (the Aa button opens NgFontsPicked); the generated options in the reply; the shared composer.
+   (the Aa button opens an in-chat preview of the font picker); the generated options in the reply; the shared composer.
 
 Six artboards are new and `canvas.json` gained their frames and new titles. The repository's local corrections to
 `Export.dc.html` and `Saves.dc.html` are now on the canvas too. Player uses the Goblin Cellar logo
 (`_blob/cf800d79…`, over 1 MB, kept in `assets-local`). The same 17 logo alt texts read "Open Game Maker".
+
+The repository preview also carries local review corrections to the shared list spacing, export navigation and
+personal-use toggle, score claim link, PC control labels, and logo composer.
 
 ## Changes in 1797068688-cfe1
 

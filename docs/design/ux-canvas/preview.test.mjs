@@ -9,14 +9,17 @@ const runtime = readFileSync(resolve(project, 'support.js'), 'utf8');
 
 function preview(file, props = {}) {
   const parser = new DOMParser();
-  const doc = parser.parseFromString(readFileSync(resolve(project, file), 'utf8'), 'text/html');
+  const location = new URL(file, 'https://preview.test/project/');
+  const doc = parser.parseFromString(
+    readFileSync(resolve(project, '..', '.' + location.pathname), 'utf8'),
+    'text/html',
+  );
   const script = doc.querySelector('[data-dc-script]');
   const spec = JSON.parse(script.getAttribute('data-props'));
   for (const [name, value] of Object.entries(props)) {
     spec[name].default = value;
   }
   script.setAttribute('data-props', JSON.stringify(spec));
-  const location = new URL(file, 'https://preview.test/project/');
   class LocalRequest {
     open(_method, path) {
       this.path = new URL(path, location).pathname;
@@ -27,6 +30,8 @@ function preview(file, props = {}) {
     }
   }
   const start = new Function('window', 'document', 'location', 'XMLHttpRequest', 'DOMParser', runtime);
+  // Component scripts are compiled with new Function and read the outer browser location.
+  window.history.replaceState(null, '', location.pathname + location.search);
   start({}, doc, location, LocalRequest, DOMParser);
   if (doc.readyState === 'loading') doc.dispatchEvent(new Event('DOMContentLoaded'));
   return doc.querySelector('x-dc');
@@ -62,7 +67,7 @@ it.each(['phone', 'landscape', 'desktop'])('shows the selected card system in th
 
 it('identifies the MinUI zip and launch instruction in the install guide', () => {
   const root = preview('Export.dc.html', { firmware: 'minui', step: 'done' });
-  expect(root.textContent).toContain('dot-chase-1.4.0-minui-personal.zip');
+  expect(root.textContent).toContain('blobs-vs-blocks-1.4.0-minui-personal.zip');
   expect(root.querySelector('.gd .pic svg text')?.textContent).toBe('Tools');
   expect(root.textContent).toContain('Open Tools → OGM');
 });
@@ -109,34 +114,115 @@ it.each([
 // Kevin 2026-12-12: every export starts from the game's settings cog on the games list, never inside the game.
 it('opens Download from the game settings sheet and not from the in-game More page', () => {
   const settings = preview('ExportMore.dc.html');
-  const download = Array.from(settings.querySelectorAll('a.u')).find((a) => a.querySelector('.t')?.textContent === 'Download');
+  const download = Array.from(settings.querySelectorAll('a.u')).find(
+    (a) => a.querySelector('.t')?.textContent === 'Download',
+  );
   expect(download?.getAttribute('href')).toBe('ExportDevice.dc.html');
   const more = preview('GameMore.dc.html');
   expect(more.textContent).not.toContain('Download');
 });
 
-it('shows a player only the Download row in game settings', () => {
-  const root = preview('ExportMorePlayer.dc.html');
-  expect(Array.from(root.querySelectorAll('a.u .t'), (t) => t.textContent)).toEqual(['Download']);
+it('keeps the player in player settings throughout the download flow', () => {
+  const game = preview('GamesOpenPlayer.dc.html');
+  const settings = preview(game.querySelector('[aria-label="Blobs VS Blocks settings"]').getAttribute('href'));
+  expect(Array.from(settings.querySelectorAll('a.u .t'), (t) => t.textContent)).toEqual(['Download']);
+  expect(settings.querySelector('[aria-label="Close"]').getAttribute('href')).toBe('GamesOpenPlayer.dc.html');
+
+  const device = preview(settings.querySelector('a.u').getAttribute('href'));
+  expect(device.querySelector('[aria-label="Back"]').getAttribute('href')).toBe('ExportMorePlayer.dc.html');
+  const check = preview(device.querySelector('a.opt').getAttribute('href'));
+  expect(check.querySelector('[aria-label="Close"]').getAttribute('href')).toBe('GamesOpenPlayer.dc.html');
+  const done = preview(check.querySelector('a.btn.go').getAttribute('href'));
+  expect(done.querySelector('a.btn.go').getAttribute('href')).toBe('GamesOpenPlayer.dc.html');
 });
 
-// A rights conflict must still let the player download for personal use, once they flag it.
-it('locks Download until the personal-use flag is set on a rights conflict', () => {
-  const blocked = preview('Export.dc.html', { step: 'blocked' });
-  expect(blocked.querySelector('input[aria-label="Personal use only"]')?.hasAttribute('checked')).toBe(false);
-  const locked = Array.from(blocked.querySelectorAll('.btn')).find((b) => b.textContent.includes('Download'));
-  expect(locked?.matches('button:disabled')).toBe(true);
-  const personal = preview('Export.dc.html', { step: 'personal' });
-  expect(personal.querySelector('input[aria-label="Personal use only"]')?.hasAttribute('checked')).toBe(true);
-  const go = Array.from(personal.querySelectorAll('a.btn')).find((b) => b.textContent.includes('Download'));
-  expect(go?.getAttribute('href')).toBe('ExportDone.dc.html');
+it('returns to the owner settings sheet that opened the device picker', () => {
+  const settings = preview('AccessEntry.dc.html');
+  const download = Array.from(settings.querySelectorAll('a.row')).find(
+    (a) => a.querySelector('.t')?.textContent === 'Download',
+  );
+  const device = preview(download.getAttribute('href'));
+  expect(device.querySelector('[aria-label="Back"]').getAttribute('href')).toBe('AccessEntry.dc.html');
+});
+
+it.each([
+  ['ExportBlocked.dc.html', false],
+  ['ExportPersonal.dc.html', true],
+])('updates the Download action each time the flag is toggled on %s', (file, initiallyChecked) => {
+  const root = preview(file);
+  const flag = () => root.querySelector('input[aria-label="Personal use only"]');
+  const download = () => Array.from(root.querySelectorAll('.btn')).find((b) => b.textContent.includes('Download'));
+  for (const checked of [initiallyChecked, !initiallyChecked, initiallyChecked]) {
+    expect(flag().checked).toBe(checked);
+    if (checked) {
+      expect(download().getAttribute('href')).toBe('ExportDone.dc.html');
+    } else {
+      expect(download().matches('button:disabled')).toBe(true);
+    }
+    flag().click();
+  }
 });
 
 it('says nearby play runs over Wi-Fi', () => {
   expect(preview('Player.dc.html', { view: 'nearby' }).textContent).toContain('Wi-Fi');
 });
 
-it('shows the claim QR on the handheld after a high score', () => {
-  const root = preview('Player.dc.html', { view: 'score' });
-  expect(root.querySelector('svg.qr[aria-label="Claim code"] path')).not.toBeNull();
+it.each(['PlayerScoreQR.dc.html', 'PlayerScoreQR640.dc.html'])('offers the phone claim preview from %s', (file) => {
+  const root = preview(file);
+  expect(root.querySelector('svg.qr[aria-label="Sample claim code"] path')).not.toBeNull();
+  const claim = root.querySelector('a.hs-cap[href]');
+  expect(claim?.getAttribute('href')).toBe('ScoreClaim.dc.html');
+  expect(preview(claim.getAttribute('href')).textContent).toContain('Claim');
+});
+
+it('leaves the existing game covers outside the shared card list spacing rule', () => {
+  const style = document.createElement('style');
+  style.textContent = readFileSync(resolve(project, 'glass.css'), 'utf8');
+  document.head.append(style);
+  try {
+    const rules = Array.from(style.sheet.cssRules).filter((rule) => rule.style);
+    const collapse = rules.find((rule) => rule.style.getPropertyValue('margin-top').includes('--lgap'));
+    expect(preview('Games.dc.html').querySelectorAll('.list > .unit').length).toBeGreaterThan(1);
+    expect(preview('Games.dc.html').querySelector(collapse.selectorText)).toBeNull();
+
+    const section = rules.find((rule) => rule.selectorText === '.sec');
+    expect(section.style.getPropertyValue('--lgap').trim()).toBe('8px');
+    expect(section.style.getPropertyValue('gap')).toBe('var(--lgap)');
+  } finally {
+    style.remove();
+  }
+});
+
+it.each(['NgLogo.dc.html', 'NgLogoLandscape.dc.html', 'NgLogoDesktop.dc.html'])(
+  'adds font feedback without leaving the logo chat on %s',
+  (file) => {
+    const root = preview(file);
+    root.querySelector('button[aria-label="Fonts from the catalogue"]').click();
+    const picker = root.querySelector('form[role="dialog"]');
+    expect(picker.elements.like.value).toBe('Lilita One');
+    expect(picker.elements.dislike.value).toBe('Cinzel Decorative');
+    picker.elements.like.value = 'Luckiest Guy';
+    picker.elements.dislike.value = 'None';
+    picker.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(root.querySelector('[role="dialog"]')).toBeNull();
+    expect(Array.from(root.querySelectorAll('.fchip'), (chip) => chip.textContent.trim())).toEqual(['Luckiest Guy']);
+  },
+);
+
+it('lets voice mode expand the logo composer inside the chat column', () => {
+  const root = preview('NgLogo.dc.html');
+  root.querySelector('.lg-compose button[aria-label="Voice"]').click();
+  const transcript = root.querySelector('.lg-compose .ctext');
+  expect(transcript?.closest('.cwrap').parentElement.style.height).toBe('auto');
+  const chat = transcript.closest('.lg-compose').parentElement;
+  expect(chat.querySelector('.lg-history .thread')).not.toBeNull();
+  expect(chat.querySelector('.lg-foot')).toBeNull();
+});
+
+it('names the PC inputs and hides the virtual cursor and touch controls', () => {
+  const root = preview('CursorPC.dc.html');
+  expect(
+    Array.from(root.querySelectorAll('.legend.pc [role="img"]'), (input) => input.getAttribute('aria-label')),
+  ).toEqual(['W, A, S, D', 'Move mouse', 'Left click', 'Right click']);
+  expect(root.querySelector('.cur, .hb, .zoom')).toBeNull();
 });

@@ -98,7 +98,7 @@ the tickets show; the prod column was not re-audited.
 
 | artboard | screen / feature | status | open tickets |
 |---|---|---|---|
-| ExportMore, ExportDevice, ExportChecking, Export, ExportBlocked, ExportIncompatible, ExportDone, ExportDeviceLandscape, ExportCheckLandscape, ExportDoneLandscape, ExportCheckDesktop, ExportDoneDesktop | Download from the game menu: device, check and choose, rights blocked, not a handheld game, downloaded and the install guide (phone, landscape, desktop) | missing | #2664 |
+| ExportMore, ExportDevice, ExportChecking, Export, ExportBlocked, ExportIncompatible, ExportDone, ExportDeviceLandscape, ExportCheckLandscape, ExportDoneLandscape, ExportCheckDesktop, ExportDoneDesktop | Download from game settings: device, check and choose, rights blocked, not a handheld game, downloaded and the install guide (phone, landscape, desktop) | missing | #2664 |
 | Player, PlayerSettings, PlayerLibrary640, PlayerSettings640 | Handheld player: library and settings, at 752×560 and 640×480 | missing | #2657 |
 | PlayerMatch, PlayerOnline, PlayerNearby, PlayerWaiting, PlayerMatch640, PlayerOnline640, PlayerNearby640, PlayerWaiting640 | Multiplayer: play online or nearby, rooms, Minis, waiting for players (752×560 and 640×480) | missing | #2691 |
 | PlayerName, PlayerName640 | Letter grid name entry (752×560 and 640×480) | missing | #2711 |
