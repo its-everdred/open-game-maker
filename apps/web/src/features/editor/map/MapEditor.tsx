@@ -24,6 +24,7 @@ import {
 } from './edit';
 import { MapCanvas, type MapPointer, type PressResult } from './MapCanvas';
 import { assetLabels, packFor, type Sprites } from './pack';
+import { rebaseSceneEdit, SceneAutosave } from './scene-autosave';
 import './map-editor.css';
 
 type Tool = 'select' | 'paint' | 'erase';
@@ -34,6 +35,49 @@ type Draft = { rev: number; saved: SceneDoc; history: History; sprites: Sprites 
  * must find the edits where they were (edit → play → edit, as in the Goblin Cellar proof of concept).
  */
 const drafts = new Map<string, Draft>();
+const draftListeners = new Map<string, Set<(draft: Draft) => void>>();
+const autosaves = new Map<string, { queue: SceneAutosave<SceneDoc>; canWrite(): boolean }>();
+
+function autosaveFor(key: string, gameId: string, scene: string, canWrite: () => boolean): SceneAutosave<SceneDoc> {
+  let entry = autosaves.get(key);
+  if (!entry) {
+    const queue = new SceneAutosave({
+      read: () => {
+        const draft = drafts.get(key);
+        return draft && { rev: draft.rev, doc: draft.history.present, saved: draft.saved };
+      },
+      write: (baseRev, doc, signal) => {
+        if (!entry!.canWrite()) return Promise.reject(new Error('edit access was revoked'));
+        return saveEditorScene(gameId, scene, { baseRev, doc, label: 'Map maker' }, signal);
+      },
+      saved: (sent, result) => {
+        const latest = drafts.get(key);
+        if (!latest) return;
+        const next = {
+          ...latest,
+          rev: result.rev,
+          saved: result.doc,
+          history: {
+            ...latest.history,
+            past: latest.history.past.map((entry) => rebaseSceneEdit(sent, entry, result.doc)),
+            present:
+              latest.history.present === sent ? result.doc : rebaseSceneEdit(sent, latest.history.present, result.doc),
+            future: latest.history.future.map((entry) => rebaseSceneEdit(sent, entry, result.doc)),
+          },
+        };
+        drafts.set(key, next);
+        for (const listener of draftListeners.get(key) ?? []) listener(next);
+      },
+      failed: () => {
+        if (entry!.canWrite()) pushToast('Not saved');
+      },
+    });
+    entry = { queue, canWrite };
+    autosaves.set(key, entry);
+  }
+  entry.canWrite = canWrite;
+  return entry.queue;
+}
 
 const layerName = (id: string) => {
   const words = id.replace(/-(\d+)$/, ' $1');
@@ -48,19 +92,65 @@ export function MapEditor({
   gameId,
   scene,
   onOpen,
+  onLiveScene,
+  sessionKey = '',
+  canWrite = () => true,
+  registerFlush,
 }: {
   gameId: string;
   scene: string;
   /** Whether a scene document opened, so the page can keep the game's own overlays out of the way. */
   onOpen?(open: boolean): void;
+  onLiveScene?(doc: SceneDoc): void;
+  sessionKey?: string;
+  canWrite?(): boolean;
+  registerFlush?(flush: (() => Promise<SceneDoc | undefined>) | undefined): void;
 }) {
-  const key = `${gameId}/${scene}`;
+  const key = JSON.stringify([sessionKey, gameId, scene]);
   const [draft, setDraftState] = useState<Draft | undefined>(() => drafts.get(key));
   const [failed, setFailed] = useState(false);
+  const sceneAvailable = !!draft && !failed && draft.history.present.scene === scene;
   const setDraft = (next: Draft) => {
+    const previous = drafts.get(key);
     drafts.set(key, next);
     setDraftState(next);
+    if (
+      onLiveScene &&
+      previous &&
+      next.history.present !== previous.history.present &&
+      next.history.present !== next.saved
+    )
+      void autosaveFor(key, gameId, scene, canWrite).flush();
   };
+
+  useEffect(() => {
+    const listeners = draftListeners.get(key) ?? new Set<(draft: Draft) => void>();
+    listeners.add(setDraftState);
+    draftListeners.set(key, listeners);
+    return () => {
+      listeners.delete(setDraftState);
+      if (!listeners.size) draftListeners.delete(key);
+    };
+  }, [key]);
+
+  useEffect(() => {
+    if (draft && !failed && draft.history.present.scene === scene) onLiveScene?.(draft.history.present);
+  }, [draft?.history.present, failed, scene, onLiveScene]);
+
+  useEffect(() => {
+    if (onLiveScene && draft && draft.history.present !== draft.saved)
+      void autosaveFor(key, gameId, scene, canWrite).flush();
+  }, [draft, gameId, scene, onLiveScene, key, canWrite]);
+
+  useEffect(() => {
+    if (!registerFlush || !onLiveScene || !sceneAvailable) return;
+    registerFlush(async () => {
+      await autosaveFor(key, gameId, scene, canWrite).flush();
+      const current = drafts.get(key);
+      return canWrite() && current?.history.present === current?.saved ? current?.saved : undefined;
+    });
+    return () => registerFlush(undefined);
+  }, [registerFlush, onLiveScene, key, gameId, scene, canWrite, sceneAvailable]);
 
   useEffect(() => {
     let current = true;
@@ -71,8 +161,8 @@ export function MapEditor({
       .then((opened: EditorScene) => {
         if (!current) return;
         const held = drafts.get(key);
-        /* Unsaved edits stay; otherwise the head (perhaps an agent's newer revision) is what opens. */
-        if (held && held.history.present !== held.saved) {
+        /* Keep dirty work and a save that finished after this read started. */
+        if (held && (held.history.present !== held.saved || held.rev > opened.rev)) {
           setDraft({ ...held, sprites: opened.sprites });
           return;
         }
@@ -93,7 +183,18 @@ export function MapEditor({
 
   /* A scenario chip names no scene document: nothing opens, and the game stays in view. */
   if (!draft || failed) return null;
-  return <MapEditorReady key={key} gameId={gameId} scene={scene} draft={draft} setDraft={setDraft} />;
+  return (
+    <MapEditorReady
+      key={key}
+      gameId={gameId}
+      scene={scene}
+      draft={draft}
+      setDraft={setDraft}
+      autoSave={!!onLiveScene}
+      draftKey={key}
+      canWrite={canWrite}
+    />
+  );
 }
 
 function MapEditorReady({
@@ -101,11 +202,17 @@ function MapEditorReady({
   scene,
   draft,
   setDraft,
+  autoSave,
+  draftKey,
+  canWrite,
 }: {
   gameId: string;
   scene: string;
   draft: Draft;
   setDraft(next: Draft): void;
+  autoSave: boolean;
+  draftKey: string;
+  canWrite(): boolean;
 }) {
   const doc = draft.history.present;
   const pack = useMemo(() => packFor(doc, draft.sprites), [doc.packAdapter, draft.sprites]);
@@ -213,7 +320,7 @@ function MapEditorReady({
       return;
     }
     if (current.doc !== current.start) {
-      commit(current.doc);
+      commit(rebaseSceneEdit(current.start, current.doc, doc));
       editorSfx(tool === 'erase' ? 'delete' : 'drop');
     }
   }
@@ -222,10 +329,15 @@ function MapEditorReady({
     if (!dirty || saving) return;
     editorSfx('confirm');
     setSaving(true);
+    if (autoSave) {
+      await autosaveFor(draftKey, gameId, scene, canWrite).flush();
+      setSaving(false);
+      return;
+    }
     try {
       const result = await saveEditorScene(gameId, scene, { baseRev: draft.rev, doc, label: 'Map maker' });
       /* Edits made while the save was out are newer than this render's draft: start from the kept one. */
-      const latest = drafts.get(`${gameId}/${scene}`) ?? draft;
+      const latest = drafts.get(draftKey) ?? draft;
       if (latest.history.present === doc) {
         /* The head comes back with Kevin's units locked (and any agent work merged around them). */
         setDraft({

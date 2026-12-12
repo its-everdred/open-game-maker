@@ -11,7 +11,7 @@ import { FocusZone } from '../../lib/input';
 import { EDITOR_FOCUS_ZONES } from '../../features/editor/focus';
 import type { StreamedChatMessage } from '../../features/build-chat/stream';
 import { Icon } from '../../components/Icon';
-import { GlassOrb } from '../../components/glass';
+import { GlassOrb, GlassSegmented } from '../../components/glass';
 import { PanelNavigationContext } from '../../features/editor/panel-navigation';
 import { EditConversation } from './EditConversation';
 import './edit-workspace.css';
@@ -207,15 +207,40 @@ export function GameEditWorkspace({
   );
 }
 
-export function EditPlayBar({ disabled, onPlay, saved }: { disabled: boolean; onPlay(): void; saved: string }) {
+export function EditPlayBar({
+  disabled,
+  onPlay,
+  onEdit,
+  mode = 'edit',
+  saved,
+}: {
+  disabled: boolean;
+  onPlay(): void;
+  onEdit?(): void;
+  mode?: 'play' | 'edit';
+  saved: string;
+}) {
   return (
     <>
-      <FocusZone id={EDITOR_FOCUS_ZONES.bar} className="editor-play-zone">
-        <GlassOrb tone="go" className="editor-play-button" aria-label="Play" disabled={disabled} onClick={onPlay}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M7 3v18l14-9z" />
-          </svg>
-        </GlassOrb>
+      <FocusZone id={EDITOR_FOCUS_ZONES.bar} className={onEdit ? 'editor-play-zone is-live' : 'editor-play-zone'}>
+        {onEdit ? (
+          <GlassSegmented
+            label="Mode"
+            value={mode}
+            disabled={disabled}
+            options={[
+              { value: 'play', ariaLabel: 'Play', label: <Icon name="play" /> },
+              { value: 'edit', ariaLabel: 'Edit', label: <Icon name="edit" /> },
+            ]}
+            onValueChange={(value) => (value === 'play' ? onPlay() : onEdit())}
+          />
+        ) : (
+          <GlassOrb tone="go" className="editor-play-button" aria-label="Play" disabled={disabled} onClick={onPlay}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7 3v18l14-9z" />
+            </svg>
+          </GlassOrb>
+        )}
       </FocusZone>
       <output className="sr" aria-live="polite">
         {saved}

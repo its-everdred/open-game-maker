@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Live edit bridge fixture</title>
+  </head>
+  <body>
+    <div>Live edit fixture</div>
+    <script type="module">
+      const hostOrigin = new URL(document.referrer).origin;
+      const manifest = await (await fetch('./manifest.json')).json();
+      manifest.capabilities.push('live-edit');
+      const fixture = (window.__liveEditFixture = { instance: crypto.randomUUID(), messages: [] });
+      let port;
+      let next = 0;
+      const message = (t, payload, replyTo) =>
+        JSON.stringify({ v: 1, id: `fixture-${++next}`, t, payload, ...(replyTo ? { replyTo } : {}) });
+      const send = (t, payload, replyTo) => port.postMessage(message(t, payload, replyTo));
+      function receive(value) {
+        fixture.messages.push(value.t);
+        if (value.t === 'hello') {
+          send('ready', { protocol: 1, manifest, marks: [['fixture-ready', performance.now()]] }, value.id);
+          send('load.frame', {});
+        } else if (value.t === 'mode:edit' || value.t === 'mode:play') {
+          send('mode.changed', { mode: value.t === 'mode:edit' ? 'edit' : 'play', ok: true }, value.id);
+        } else if (value.t === 'scene.apply') {
+          send('scene.applied', { ok: true }, value.id);
+        } else if (value.t === 'design.apply') {
+          send('design.applied', { rev: value.payload.rev, result: 'live' }, value.id);
+        }
+      }
+      addEventListener('message', (event) => {
+        if (event.origin !== hostOrigin || !event.ports[0] || typeof event.data !== 'string') return;
+        const value = JSON.parse(event.data);
+        if (value.t !== 'hello') return;
+        port = event.ports[0];
+        port.onmessage = ({ data }) => {
+          if (typeof data === 'string') receive(JSON.parse(data));
+        };
+        port.start();
+        receive(value);
+      });
+      const hello = () => parent.postMessage(message('hello', { protocol: 1 }), hostOrigin);
+      const timer = setInterval(() => (port ? clearInterval(timer) : hello()), 100);
+      hello();
+    </script>
+  </body>
+</html>

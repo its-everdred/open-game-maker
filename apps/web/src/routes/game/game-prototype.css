@@ -645,6 +645,11 @@
   right: max(76px, calc(var(--safe-r) + 60px));
 }
 
+.editor-play-zone.is-live {
+  left: max(64px, calc(var(--safe-l) + 64px));
+  right: auto;
+}
+
 .editor-play-button svg {
   width: 24px;
   height: 24px;

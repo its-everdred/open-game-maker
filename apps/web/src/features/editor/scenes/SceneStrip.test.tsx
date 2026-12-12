@@ -87,6 +87,21 @@ describe('scene source', () => {
 });
 
 describe('SceneStrip', () => {
+  it('opens a saved scene without restarting the current live-edit scenario', async () => {
+    getEditorScenes.mockResolvedValue({
+      scenes: [{ id: 'cave', rev: 1, author: 'kevin', updatedAt: '2026-11-20T00:00:00.000Z', agents: {} }],
+    });
+    render(
+      <MemoryRouter initialEntries={['/g/dusk-helm?mode=edit&scenario=current']}>
+        <SceneStrip gameId="dusk-helm" preserveRun />
+        <Probe />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Cave, changed by you, revision 1' }));
+    expect(new URLSearchParams(search).get('scene')).toBe('cave');
+    expect(new URLSearchParams(search).get('scenario')).toBe('current');
+  });
+
   it('stays out of the edit page when the game has no scenes to list', async () => {
     await renderStrip('/g/dusk-helm?mode=edit');
     expect(screen.queryByRole('group', { name: 'Scenes' })).not.toBeInTheDocument();
