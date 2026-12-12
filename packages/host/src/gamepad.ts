@@ -147,6 +147,7 @@ export class GamepadPoller {
   private releasePrevious(): void {
     for (const [playerIndex, previous] of this.previous) {
       const neutral = this.neutralActions(previous.actions);
+      for (const button of previous.held.dpad) this.blockBinding(playerIndex, button, 'button');
       for (const [action, value] of Object.entries(previous.actions)) {
         const binding = this.mapping[action];
         const kind = this.actions[action];
@@ -187,6 +188,7 @@ export class GamepadPoller {
         this.readSystemEdges(pad, playerIndex);
         this.releaseInactiveBindings(pad, playerIndex);
         const held = this.heldDirections(pad);
+        for (const button of held.dpad) this.blockBinding(playerIndex, button, 'button');
         for (const [action, kind] of Object.entries(this.actions)) {
           const binding = this.mapping[action];
           if (binding) this.blockHeld(playerIndex, binding, kind, held, this.bindingActive(pad, binding, kind));
