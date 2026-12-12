@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { artifactExportRightsSchema, BoundaryVerdict, type AssetCard, type AssetsLock } from '@ogm/contracts';
+import { artifactExportRightsSchema, type AssetCard, type AssetsLock } from '@ogm/contracts';
 
 import { gm, tempDir } from './helpers.js';
 import { ORC, SYNTY, WALL, preparedLibrary, useOrc } from './assets-fixture.js';
