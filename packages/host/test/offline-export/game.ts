@@ -42,6 +42,8 @@ const game: GameModule<Record<string, never>, Record<string, never>> = {
     const { instance } = await WebAssembly.instantiateStreaming(fetch('/assets/value.wasm'));
     const value = instance.exports.value as () => number;
     document.querySelector('#wasm')!.textContent = String(value());
+    const moduleMeta: ImportMeta = import.meta;
+    document.querySelector('#module-base')!.textContent = moduleMeta.url;
     const remote = await fetch('https://offline-fixture.invalid/remote').then(
       () => 'unexpected response',
       () => 'remote blocked',

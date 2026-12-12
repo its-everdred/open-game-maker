@@ -55,7 +55,7 @@ export function mountOfflineExport(
         `<script nonce="${nonce}">${page.frameScript}</script>`;
       return page.html
         .replace(/<head\b[^>]*>/iu, (tag) => tag + header)
-        .replace(/<\/body\s*>/iu, (tag) => `<script nonce="${nonce}">${page.gameScript}</script>${tag}`);
+        .replace(/<\/body\s*>/iu, (tag) => `<script type="module" nonce="${nonce}">${page.gameScript}</script>${tag}`);
     },
     onLoad(event) {
       if (event.t === 'load.frame') status.hidden = true;

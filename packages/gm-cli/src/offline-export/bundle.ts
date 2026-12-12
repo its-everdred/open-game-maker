@@ -162,7 +162,7 @@ export async function bundleOfflinePage(
     gameId: identity.gameId,
     buildId: identity.buildId,
     html: html.replace(/<\/head\s*>/iu, (tag) => `<style>${css}</style>${tag}`),
-    gameScript: `void (async () => {\n${gameScript}\n})().catch((error) => { queueMicrotask(() => { throw error; }); });`,
+    gameScript,
     frameScript: frame,
     files,
   };
