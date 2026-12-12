@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -31,6 +31,25 @@ it('persists text size and button side for the game host', () => {
   expect(loadSettings()).toMatchObject({ textScale: 1.4, touchSide: 'left' });
   expect(changed).toHaveBeenCalled();
   window.removeEventListener('ogm:player-settings', changed);
+});
+
+it('persists Hide, disables touch-side edits and restores the saved side with Auto', () => {
+  const first = open();
+  const mode = () => within(screen.getByRole('group', { name: 'On-screen controls' }));
+  const side = () => within(screen.getByRole('group', { name: 'Touch buttons side' }));
+  expect(mode().getByRole('button', { name: 'Auto', pressed: true })).toBeInTheDocument();
+  fireEvent.click(side().getByRole('button', { name: 'Left' }));
+  fireEvent.click(mode().getByRole('button', { name: 'Hide' }));
+  expect(loadSettings()).toMatchObject({ onScreenControls: 'hide', touchSide: 'left' });
+  first.unmount();
+  open();
+  expect(mode().getByRole('button', { name: 'Hide', pressed: true })).toBeInTheDocument();
+  expect(side().getByRole('button', { name: 'Right' })).toBeDisabled();
+  fireEvent.click(side().getByRole('button', { name: 'Right' }));
+  expect(loadSettings().touchSide).toBe('left');
+  fireEvent.click(mode().getByRole('button', { name: 'Auto' }));
+  expect(loadSettings()).not.toHaveProperty('onScreenControls');
+  expect(side().getByRole('button', { name: 'Left', pressed: true })).toBeEnabled();
 });
 
 it('preserves settings changed elsewhere when adjusting a control', () => {

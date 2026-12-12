@@ -335,6 +335,9 @@
   background: var(--ogm-component-row-fill);
   text-align: left;
 }
+.ogm-glass-row[data-surface='card'] {
+  background: var(--card-fill, var(--ogm-component-card-fill-fallback));
+}
 .ogm-glass-input {
   width: 100%;
   height: var(--ogm-pill-md);
@@ -704,8 +707,11 @@ textarea.ogm-glass-input {
   color: var(--ogm-ink-dark);
   background: var(--ogm-glass-gloss), var(--ogm-ink-ink);
 }
+.ogm-glass-segmented[aria-disabled='true'],
+.ogm-glass-segmented:not([aria-disabled='true']) > button:disabled {
+  opacity: var(--ogm-segment-disabled-opacity, var(--ogm-component-disabled-opacity));
+}
 .ogm-glass-segmented > button:disabled {
-  opacity: var(--ogm-component-disabled-opacity);
   cursor: default;
 }
 .ogm-glass-segmented > button:focus-visible,

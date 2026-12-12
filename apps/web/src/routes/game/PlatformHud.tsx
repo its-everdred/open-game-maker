@@ -484,6 +484,8 @@ export function PlatformHud({
         defaults={controlBindings}
         bindings={controlBindings ? bindings : undefined}
         reservedKeys={controlReservedKeys}
+        settings={settings}
+        onSettings={update}
         onChange={(next) => {
           setBindings(next);
           store(`ogm.controls.${gameId}`, next);

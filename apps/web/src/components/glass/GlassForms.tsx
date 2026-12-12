@@ -25,7 +25,7 @@ export function GlassSegmented({
   disabled?: boolean;
 }) {
   return (
-    <div className="ogm-glass-segmented" role="group" aria-label={label}>
+    <div className="ogm-glass-segmented" role="group" aria-label={label} aria-disabled={disabled || undefined}>
       {options.map((option) => (
         <button
           key={option.value}

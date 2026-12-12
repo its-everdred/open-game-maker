@@ -38,6 +38,12 @@ const artwork: Record<string, string> = {
   'ng-rhythm': newGame('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'),
   'ng-other': newGame('<path d="M12 5v14M5 12h14"/>'),
   menu: line('<path d="M40 72h176M40 128h176M40 184h176"/>'),
+  touchControlsLeft: newGame(
+    '<rect x="3" y="6" width="18" height="12" rx="3"/><circle cx="7.5" cy="12" r="2.5" fill="currentColor" stroke="none"/>',
+  ),
+  touchControlsRight: newGame(
+    '<rect x="3" y="6" width="18" height="12" rx="3"/><circle cx="16.5" cy="12" r="2.5" fill="currentColor" stroke="none"/>',
+  ),
   activity: mock('<path d="M3 12h4l3-7 4 14 3-7h4"/>'),
   games: line(
     '<rect x="40" y="40" width="72" height="72" rx="12"/><rect x="144" y="40" width="72" height="72" rx="12"/><rect x="40" y="144" width="72" height="72" rx="12"/><rect x="144" y="144" width="72" height="72" rx="12"/>',

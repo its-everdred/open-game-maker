@@ -14,6 +14,7 @@ import {
 } from '../../../components/glass';
 import { Icon } from '../../../components/Icon';
 import { TextSizeSlider } from '../../settings/TextSizeSlider';
+import { TouchControlSettings } from '../../settings/TouchControlSettings';
 import { mappableActions } from '../../../routes/game/control-bindings';
 import { assignableKey } from '../../../routes/game/control-keys';
 import { snapOptionNumber } from '../../../routes/game/option-number';
@@ -31,6 +32,8 @@ export function ControlsPage({
   defaults,
   bindings,
   reservedKeys,
+  settings,
+  onSettings,
   onChange,
   onReset,
 }: {
@@ -38,13 +41,25 @@ export function ControlsPage({
   defaults?: Record<string, string>;
   bindings?: Record<string, string>;
   reservedKeys?: string[];
+  settings: Pick<PlayerSettings, 'onScreenControls' | 'touchSide'>;
+  onSettings(patch: Partial<PlayerSettings>): void;
   onChange(bindings: Record<string, string>): void;
   onReset(): void;
 }) {
   const [capturing, setCapturing] = useState<string>();
+  const touchControls = (
+    <div className="touch-control-settings-group">
+      <TouchControlSettings settings={settings} onSettings={onSettings} />
+    </div>
+  );
   if (!bindings || !Object.keys(bindings).length)
     return (
-      <p className="mf-note">{Object.keys(actions).length ? 'Controls are set by this game.' : 'No controls listed'}</p>
+      <>
+        {touchControls}
+        <p className="mf-note">
+          {Object.keys(actions).length ? 'Controls are set by this game.' : 'No controls listed'}
+        </p>
+      </>
     );
   const byAction = new Map<string, string[]>();
   for (const [code, action] of Object.entries(bindings))
@@ -83,6 +98,7 @@ export function ControlsPage({
 
   return (
     <>
+      {touchControls}
       <div className="mf-binds-head" aria-hidden="true">
         <span>Action</span>
         <span>Main</span>
