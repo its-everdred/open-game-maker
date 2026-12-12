@@ -89,6 +89,13 @@ describe('Node-only JS-loop stage', () => {
     await expect(jsloopStage.stage({ ...stagedConfig, workers: { terrain: 'other.js' } }, pins)).rejects.toThrow(
       'worker path does not match its declared entry',
     );
+    await writeFile(join(source, 'terrain.ts'), worker);
+    await expect(
+      jsloopStage.stage(stagedConfig, {
+        ...pins,
+        inputs: pins.inputs.map((pin) => (pin.path === 'terrain.js' ? { ...pin, path: 'terrain.ts' } : pin)),
+      }),
+    ).rejects.toThrow('input is missing a source pin: terrain.js');
     const result = await jsloopStage.stage(stagedConfig, pins);
     const output = await readFile(join(config.outputDir, 'index.html'), 'utf8');
     expect(output).toContain('href="./screen.css"');

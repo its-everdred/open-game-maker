@@ -41,10 +41,16 @@ declare global {
   interface Window {
     __signalDrift: Stats | undefined;
     __signalHost: Host;
+    __signalWorker: { received: number[]; send(id: number): void };
+    __signalWorkerProbe: { messages: number; terminated: number };
   }
 }
 
-async function start(page: Page, mirrored = false, saved?: Record<string, string>) {
+async function start(
+  page: Page,
+  options: { mirrored?: boolean; saved?: Record<string, string>; worker?: boolean } = {},
+) {
+  const { mirrored, saved, worker } = options;
   const pageErrors: Error[] = [];
   const external: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error));
@@ -53,11 +59,13 @@ async function start(page: Page, mirrored = false, saved?: Record<string, string
     external.push(route.request().url());
     return route.abort();
   });
-  await page.goto(mirrored ? '/?mirror=1' : saved ? '/?save=1' : '/');
+  await page.goto(worker ? '/?worker=1' : mirrored ? '/?mirror=1' : saved ? '/?save=1' : '/');
   await expect.poll(() => page.evaluate(() => window.__signalHost?.frameOrigin)).toBe('null');
   const frame = page
     .frames()
-    .find((frame) => ['/draft/index.html', '/stored/index.html'].includes(new URL(frame.url()).pathname));
+    .find((frame) =>
+      ['/draft/index.html', '/stored/index.html', '/worker/index.html'].includes(new URL(frame.url()).pathname),
+    );
   if (!frame) throw new Error('No staged game iframe');
   await expect
     .poll(() => page.evaluate(() => window.__signalHost.messages.find(({ t }) => t === 'ready')?.payload.startupHold))
@@ -201,7 +209,7 @@ test('the live SDK bridge owns key edges and Escape, and real frame activation c
 });
 
 test('the injected production mirror opens gain after a host-only activation', async ({ page }) => {
-  const { frame, pageErrors, external } = await start(page, true);
+  const { frame, pageErrors, external } = await start(page, { mirrored: true });
   await page.locator('#mirror-gesture').click();
   const meter = () => page.evaluate(() => window.__signalHost.measure?.() ?? 0);
   await expect.poll(meter).toBeGreaterThan(0.002);
@@ -218,7 +226,7 @@ test('the injected production mirror opens gain after a host-only activation', a
 
 test('the scoped binary save reaches the original game before its first import', async ({ page }) => {
   const sample = { 'signal.setting': 'dark', 'signal.best': '7', 'signal.loadout': 'scout' };
-  const { frame, pageErrors, external } = await start(page, false, sample);
+  const { frame, pageErrors, external } = await start(page, { saved: sample });
   expect((await stats(frame)).restored).toEqual(sample);
   expect(await page.evaluate(() => window.__signalHost.capture())).toEqual(sample);
   await frame.locator('#game').click();
@@ -228,13 +236,37 @@ test('the scoped binary save reaches the original game before its first import',
   expect(captured).toEqual(Object.fromEntries(Object.keys(sample).map((key) => [key, `launched:${key}`])));
   const another = await page.context().newPage();
   try {
-    const isolated = await start(another, false, {});
+    const isolated = await start(another, { saved: {} });
     expect((await stats(isolated.frame)).restored).toEqual(
       Object.fromEntries(Object.keys(sample).map((key) => [key, null])),
     );
   } finally {
     await another.close();
   }
+  expect(pageErrors).toEqual([]);
+  expect(external).toEqual([]);
+  expect(await page.evaluate(() => window.__signalHost.csp)).toEqual([]);
+});
+
+test('the opaque draft defers real Worker results in order until host resume and terminates on disposal', async ({
+  page,
+}) => {
+  const { frame, pageErrors, external } = await start(page, { worker: true });
+  const snapshot = () =>
+    frame.evaluate(() => ({ ...window.__signalWorkerProbe, received: window.__signalWorker.received }));
+  await frame.evaluate(() => window.__signalWorker.send(1));
+  await expect.poll(snapshot).toEqual({ messages: 1, received: [1], terminated: 0 });
+  await send(page, 'lifecycle.pause');
+  await expect.poll(() => frame.evaluate(() => Reflect.get(window, '__gmPaused'))).toBe(true);
+  await frame.evaluate(() => {
+    window.__signalWorker.send(2);
+    window.__signalWorker.send(3);
+  });
+  await expect.poll(snapshot).toEqual({ messages: 3, received: [1], terminated: 0 });
+  await send(page, 'lifecycle.resume');
+  await expect.poll(snapshot).toEqual({ messages: 3, received: [1, 2, 3], terminated: 0 });
+  await send(page, 'lifecycle.dispose');
+  await expect.poll(snapshot).toEqual({ messages: 3, received: [1, 2, 3], terminated: 1 });
   expect(pageErrors).toEqual([]);
   expect(external).toEqual([]);
   expect(await page.evaluate(() => window.__signalHost.csp)).toEqual([]);

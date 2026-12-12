@@ -22,9 +22,9 @@ export const signalStorage = {
   },
 };
 
-export async function signalDrift(outputDir: string, from = sourceDir, withStorage = false) {
+export async function signalDrift(outputDir: string, from = sourceDir, withStorage = false, files = originalFiles) {
   const pins = await Promise.all(
-    originalFiles.map(async (path) => ({
+    files.map(async (path) => ({
       path,
       sha256: createHash('sha256')
         .update(await readFile(join(from, path)))

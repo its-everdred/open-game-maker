@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +7,7 @@ import { build } from 'esbuild';
 import { env } from 'node:process';
 
 import { jsloopStage } from '../stage.js';
-import { signalDrift, signalStorage, sourceDir } from './config.js';
+import { originalFiles, signalDrift, signalStorage, sourceDir } from './config.js';
 
 const port = Number(env.SDK_JSLOOP_TEST_PORT ?? 4194);
 const origin = `http://127.0.0.1:${port}`;
@@ -18,9 +18,35 @@ const { config, pins } = await signalDrift(join(root, 'draft'));
 const staged = await jsloopStage.stage(config, pins);
 const stored = await signalDrift(join(root, 'stored'), sourceDir, true);
 const stagedStorage = await jsloopStage.stage(stored.config, stored.pins);
+const probeSource = join(root, 'worker-source');
+await cp(sourceDir, probeSource, { recursive: true });
+const game = join(probeSource, 'game.js');
+await writeFile(
+  game,
+  `${await readFile(game, 'utf8')}
+const probe = new Worker(new URL('./probe.js', import.meta.url), { type: 'module' });
+const received = [];
+probe.onmessage = (event) => received.push(event.data);
+globalThis.__signalWorker = { received, send: (id) => probe.postMessage(id) };`,
+);
+await writeFile(join(probeSource, 'probe.js'), 'self.onmessage = (event) => self.postMessage(event.data);');
+const withWorker = await signalDrift(join(root, 'worker'), probeSource, false, [...originalFiles, 'probe.js']);
+const stagedWorker = await jsloopStage.stage(
+  {
+    ...withWorker.config,
+    workers: { probe: 'probe.js' },
+    transforms: withWorker.config.transforms.map((profile) => ({
+      ...profile,
+      expect: { ...profile.expect, worker: 1 },
+      workers: { './probe.js': 'probe' },
+    })),
+  },
+  withWorker.pins,
+);
 const stages = new Map([
   ['/draft/', { output: config.outputDir, files: new Set(staged.outputs.map(({ path }) => path)) }],
   ['/stored/', { output: stored.config.outputDir, files: new Set(stagedStorage.outputs.map(({ path }) => path)) }],
+  ['/worker/', { output: withWorker.config.outputDir, files: new Set(stagedWorker.outputs.map(({ path }) => path)) }],
 ]);
 const host = await readFile(new URL('./host.js', import.meta.url));
 const hostRuntime = await build({
@@ -58,10 +84,12 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if (path === '/') {
       const mirrored = url.searchParams.get('mirror') === '1';
       const save = url.searchParams.get('save') === '1';
+      const worker = url.searchParams.get('worker') === '1';
       const button = mirrored
         ? '<button id="mirror-gesture" style="position:fixed; z-index:1">Start host audio</button>'
         : '';
-      const source = `${gamesOrigin}${save ? '/stored/index.html?storage' : '/draft/index.html'}${mirrored ? '?audioOutput=host' : ''}`;
+      const gamePath = worker ? '/worker/index.html' : save ? '/stored/index.html?storage' : '/draft/index.html';
+      const source = `${gamesOrigin}${gamePath}${mirrored ? '?audioOutput=host' : ''}`;
       res.writeHead(200, { 'Content-Type': 'text/html' });
       res.end(
         `<!doctype html><title>Signal Drift fixture host</title><script type="module" src="/host.js"></script>${button}<iframe title="Signal Drift" data-src="${source}" sandbox="allow-scripts allow-pointer-lock" style="position:fixed; inset:0; border:none; width:100%; height:100%"></iframe>`,
@@ -75,8 +103,24 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     }
     if (path.endsWith('/csp-watch.js')) {
       res.writeHead(200, { 'Content-Type': 'text/javascript', 'Access-Control-Allow-Origin': '*' });
+      const workers = path.startsWith('/worker/')
+        ? `const NativeWorker = window.Worker;
+window.__signalWorkerProbe = { messages: 0, terminated: 0 };
+window.Worker = class extends NativeWorker {
+  constructor(...args) {
+    super(...args);
+    this.addEventListener('message', (event) => {
+      if (event.isTrusted) window.__signalWorkerProbe.messages++;
+    }, true);
+  }
+  terminate() {
+    window.__signalWorkerProbe.terminated++;
+    super.terminate();
+  }
+};`
+        : '';
       res.end(
-        `window.addEventListener('securitypolicyviolation', (event) => parent.postMessage({ csp: event.blockedURI, directive: event.effectiveDirective }, new URL(document.referrer).origin));`,
+        `window.addEventListener('securitypolicyviolation', (event) => parent.postMessage({ csp: event.blockedURI, directive: event.effectiveDirective }, new URL(document.referrer).origin));\n${workers}`,
       );
       return;
     }
@@ -95,7 +139,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     res.writeHead(200, {
       'Content-Type': types[extname(file)] ?? 'application/octet-stream',
       'Access-Control-Allow-Origin': '*',
-      'Content-Security-Policy': `default-src 'none'; script-src ${gamesOrigin}; style-src ${gamesOrigin} 'unsafe-inline'; sandbox allow-scripts allow-pointer-lock`,
+      'Content-Security-Policy': `default-src 'none'; script-src ${gamesOrigin}; style-src ${gamesOrigin} 'unsafe-inline'; worker-src blob:; sandbox allow-scripts allow-pointer-lock`,
     });
     const contents = await readFile(join(stage.output, file));
     if (file === 'index.html') {

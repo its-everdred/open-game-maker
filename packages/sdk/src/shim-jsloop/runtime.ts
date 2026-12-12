@@ -75,7 +75,7 @@ export function launchJsLoop(config: JsLoopConfigV1, host: ShimHostV1, options: 
   const workers = createJsLoopWorkerScope(options.workerSources ?? {}, {
     open: (source, settings) => new Worker(source, settings),
     revoke: (url) => URL.revokeObjectURL(url),
-    defer: queueMicrotask,
+    defer: (callback) => queueMicrotask(callback),
     report,
   });
   const input = createJsLoopInput(validated.bindings, clock, page);
@@ -141,11 +141,11 @@ export function launchJsLoop(config: JsLoopConfigV1, host: ShimHostV1, options: 
     if (disposed) return;
     disposed = true;
     listeners.abort();
+    workers.dispose();
     for (const cleanup of cleanups.splice(0)) cleanup();
     input.dispose();
     clock.dispose();
     audio.dispose();
-    workers.dispose();
     storage?.dispose();
     detachBridge();
   }

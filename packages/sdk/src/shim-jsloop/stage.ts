@@ -249,6 +249,7 @@ async function bundle(config: Stage, inputs: Map<string, Buffer>) {
   const workerSources: Record<string, string> = {};
   const workers = new Map<string, Uint8Array>();
   for (const [id, entry] of Object.entries(config.workers)) {
+    requirePin(inputs, entry);
     const name = `jsloop-worker-${id}.js`;
     const worker = await build({ ...sourceBuild, format: 'iife', entryPoints: [entry], outfile: name });
     const [output] = worker.outputFiles;
