@@ -88,7 +88,8 @@ jobs:
     # Runs beside the heavy jobs and fails in about 2 minutes, not at the end of the 20-minute workspace job (#1761).
     name: PR body check
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Allow the advisory selector's 35-second limit beyond the original 10-minute job budget.
+    timeout-minutes: 11
     outputs:
       app_parity_screens: ${{ steps.app_parity_scope.outputs.screens }}
     steps:
