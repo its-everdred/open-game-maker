@@ -5,13 +5,14 @@ import { ApiError, api } from '../../lib/api/client';
 import { useSession } from '../../lib/api/session';
 import { cataloguePacks, catalogueWaveform, type Asset } from '../../routes/catalogue/api';
 import { useCatalog } from '../../routes/new/catalog';
-import { GlassAssetBrowser, GlassButton, GlassToast } from '../glass';
+import { GlassAssetBrowser, GlassButton } from '../glass';
 import type {
   AssetBrowserAlbum,
   AssetBrowserCategory,
   AssetBrowserFacet,
   AssetBrowserGroup,
   AssetBrowserItem,
+  AssetBrowserReview,
   AssetBrowserReviewQueue,
   AssetBrowserScope,
   AssetBrowserSort,
@@ -100,6 +101,7 @@ const titleOf = (id: string) => names[id] ?? id.replace(/-/g, ' ').replace(/^./,
 const emptyPath: readonly string[] = [];
 const emptySelection: readonly AssetBrowserItem[] = [];
 const selectionLimit = 100;
+type LocalReview = { item: AssetBrowserItem; vote?: AssetBrowserVote | null; note?: string; pending: boolean };
 
 export function AssetBrowser({
   surface = 'catalogue',
@@ -143,6 +145,8 @@ export function AssetBrowser({
   const albumRequest = useRef<AbortController | null>(null);
   const fetchedAlbumIds = useRef(new Map<string, ReadonlySet<string>>());
   const [selectingAlbum, setSelectingAlbum] = useState<string>();
+  const [reviews, setReviews] = useState<Readonly<Record<string, LocalReview>>>({});
+  const [sendingReviews, setSendingReviews] = useState(false);
   const [notice, setNotice] = useState('');
   const client = useQueryClient();
   const allowlistPath = game && `/games/${encodeURIComponent(game.id)}/assets/allowlist`;
@@ -154,7 +158,9 @@ export function AssetBrowser({
     retry: false,
   });
   const approved = allowlist.data && browserAllowed(allowlist.data);
-  const showAlbums = audioLayout && path[0] === 'audio' && (path.length >= 3 || Boolean(query.trim()));
+  const localReviewEnabled = !!onAttach && !onSoundRate && !readOnly;
+  const withAudioLayout = audioLayout ?? path[0] === 'audio';
+  const showAlbums = withAudioLayout && path[0] === 'audio' && (path.length >= 3 || Boolean(query.trim()));
   const browseInput: BrowseParams = {
     path,
     q: query.trim().slice(0, 200) || undefined,
@@ -197,11 +203,11 @@ export function AssetBrowser({
     retry: false,
   });
   const parentPath = path.slice(0, -1);
-  const audioParentInput = { path: parentPath, kinds, use: browseInput.use };
-  const audioSiblings = useQuery({
-    queryKey: ['asset-browser-audio-siblings', user, game?.id, audioParentInput],
-    queryFn: ({ signal }) => browserPage(audioParentInput, undefined, signal),
-    enabled: !!audioLayout && path[0] === 'audio' && path.length > 1,
+  const parentInput = { path: parentPath, kinds, use: browseInput.use, allowed: browseInput.allowed };
+  const siblings = useQuery({
+    queryKey: ['asset-browser-siblings', user, game?.id, parentInput],
+    queryFn: ({ signal }) => browserPage(parentInput, undefined, signal),
+    enabled: enabled && !editorKind && path.length > 1,
     staleTime: 30_000,
     retry: false,
   });
@@ -234,6 +240,47 @@ export function AssetBrowser({
     selectedRef.current = items;
     setSelected(items);
     onSelectionChange?.(items);
+  }
+  function applyLocalReview(
+    items: readonly AssetBrowserItem[],
+    vote: AssetBrowserVote | null | undefined,
+    note?: string,
+  ) {
+    const previousCount = Object.values(reviews).filter(({ pending }) => pending).length;
+    const newCount = items.filter((item) => !reviews[item.id]?.pending && (vote || note)).length;
+    if (previousCount + newCount > selectionLimit) {
+      setNotice(`Send your current reviews before adding more than ${selectionLimit}`);
+      return false;
+    }
+    setReviews((previous) => {
+      const next = { ...previous };
+      for (const item of items) {
+        const editedVote = vote === undefined ? next[item.id]?.vote : vote;
+        const editedNote = note === undefined ? next[item.id]?.note : note;
+        next[item.id] = { item, vote: editedVote, note: editedNote, pending: !!(editedVote || editedNote) };
+      }
+      return next;
+    });
+    return true;
+  }
+  function describeLocalReview(items: readonly AssetBrowserItem[], title: string): AssetBrowserReview {
+    const current = items.map((item) => ({
+      vote:
+        reviews[item.id]?.vote === null
+          ? undefined
+          : (reviews[item.id]?.vote ??
+            (item.state === 'allowed' ? 'want' : item.state === 'disliked' ? 'avoid' : undefined)),
+      note: reviews[item.id]?.note ?? item.dislike?.note,
+    }));
+    const first = current[0];
+    return {
+      title,
+      vote: first && current.every(({ vote }) => vote === first.vote) ? first.vote : undefined,
+      note: first && current.every(({ note }) => note === first.note) ? first.note : undefined,
+      canAllow: items.every((item) => item.canAllow !== false),
+      readOnly: sendingReviews,
+      onApply: async (vote, note) => applyLocalReview(items, vote, note),
+    };
   }
   function open(next: readonly string[]) {
     if (onPathChange) onPathChange(next);
@@ -276,14 +323,22 @@ export function AssetBrowser({
     const set = catalogue.data?.flatMap(({ sets }) => sets).find(({ id }) => id === category.id);
     const firstStop = set?.showcase?.stops[0];
     const scene = firstStop?.region?.posterUrl ?? firstStop?.tileFallbackUrl;
+    const categoryPath = [...path, category.id];
     return {
       ...category,
       icon: icons[category.id] ?? sample?.kind,
       subtitle: category.packs === 1 ? '1 pack' : `${category.packs} packs`,
-      thumb: scene?.startsWith('/api/catalog/style-sets/') ? { src: scene, mode: 'cover' } : undefined,
+      thumb: path.length && scene?.startsWith('/api/catalog/style-sets/') ? { src: scene, mode: 'cover' } : undefined,
       images: samples.flatMap((item) => (item.image ? [{ src: item.image, mode: item.imageMode }] : [])),
-      waveform: sample?.audio ? (sample.audio.waveform ?? []) : undefined,
-      onClick: () => open([...path, category.id]),
+      varied: path.length === 0,
+      waveform: path.length && sample?.audio ? (sample.audio.waveform ?? []) : undefined,
+      review: localReviewEnabled
+        ? describeLocalReview(
+            [{ id: `category:${categoryPath.join('/')}`, categoryPath, name: category.label, image: sample?.image }],
+            category.label,
+          )
+        : undefined,
+      onClick: () => open(categoryPath),
     };
   });
   if (sort !== 'pack') categories.sort((a, b) => (sort === 'az' ? 1 : -1) * a.label.localeCompare(b.label));
@@ -309,6 +364,11 @@ export function AssetBrowser({
   const groups = new Map<string, AssetBrowserGroup & { items: AssetBrowserItem[] }>();
   for (const asset of assets.values()) {
     const item = asBrowserItem(asset, approved, dislikes);
+    const localReview = reviews[item.id];
+    if (localReview) {
+      item.review = localReview.vote;
+      item.note = localReview.note;
+    }
     if (item.audio) {
       const rating = soundRatings?.[item.id];
       if (rating?.kind === 'want') item.state = 'allowed';
@@ -327,9 +387,9 @@ export function AssetBrowser({
         album.tracks.push(item);
       }
     } else {
-      const id = sort === 'pack' ? asset.pack.id : 'alphabetical';
+      const id = 'category-results';
       let group = groups.get(id);
-      if (!group) groups.set(id, (group = { id, label: sort === 'pack' ? asset.pack.title : undefined, items: [] }));
+      if (!group) groups.set(id, (group = { id, items: [] }));
       group.items.push(item);
     }
   }
@@ -352,7 +412,9 @@ export function AssetBrowser({
         }
         choose(next);
       });
-    const ratings = [...knownIds].map((id) => soundRatings?.[id]);
+    const ratings = [...knownIds].map((id) =>
+      onSoundRate ? soundRatings?.[id] : { kind: reviews[id]?.vote ?? undefined, note: reviews[id]?.note },
+    );
     const firstRating = ratings[0];
     const initialVote =
       knownIds.size === count && ratings.every((rating) => rating?.kind === firstRating?.kind)
@@ -369,18 +431,23 @@ export function AssetBrowser({
       selecting: selectingAlbum === album.id,
       onOpen: path.length === 3 && !query.trim() ? () => open([...path, album.id]) : undefined,
       onToggle,
-      review: onSoundRate
-        ? {
-            title: album.title,
-            vote: initialVote,
-            note: initialNote,
-            canAllow: true,
-            readOnly: soundReviewsLocked,
-            selection: { label: `Select all of ${album.title}`, pressed, onToggle },
-            onApply: (kind: AssetBrowserVote | null | undefined, note?: string) =>
-              withAlbumItems(album, count, (items) => onSoundRate([...items.values()], kind, note)),
-          }
-        : undefined,
+      review:
+        onSoundRate || localReviewEnabled
+          ? {
+              title: album.title,
+              vote: initialVote,
+              note: initialNote,
+              canAllow: true,
+              readOnly: soundReviewsLocked || sendingReviews,
+              selection: { label: `Select all of ${album.title}`, pressed, onToggle },
+              onApply: (kind: AssetBrowserVote | null | undefined, note?: string) =>
+                withAlbumItems(album, count, (items) =>
+                  onSoundRate
+                    ? onSoundRate([...items.values()], kind, note)
+                    : applyLocalReview([...items.values()], kind, note),
+                ),
+            }
+          : undefined,
     };
   });
   if (sort !== 'pack') albumChoices.sort((a, b) => (sort === 'az' ? 1 : -1) * a.title.localeCompare(b.title));
@@ -494,8 +561,8 @@ export function AssetBrowser({
             })),
           }
         : undefined;
-  const canRate = !!allowlistPath && allowlist.isSuccess && !readOnly && !rating.isPending;
-  const siblingOptions = audioSiblings.data?.categories.map(({ id, label }) => ({
+  const canRate = !!allowlistPath && allowlist.isSuccess && !readOnly && !rating.isPending && !sendingReviews;
+  const siblingOptions = siblings.data?.categories.map(({ id, label }) => ({
     id,
     label,
     selected: path.at(-1) === id,
@@ -512,16 +579,58 @@ export function AssetBrowser({
         if (asset) onOpenAsset(asset, path[1] === 'lowpoly' ? camera : undefined);
       }
     : undefined;
-  const reviewTotals = soundRatings
-    ? Object.values(soundRatings).reduce(
-        (total, { kind }) => {
-          if (kind === 'want') total.up++;
-          if (kind === 'avoid') total.down++;
-          return total;
-        },
-        { up: 0, down: 0 },
-      )
-    : undefined;
+  const reviewTotals = { up: 0, down: 0 };
+  for (const kind of [
+    ...Object.values(reviews).map(({ vote }) => vote),
+    ...Object.values(soundRatings ?? {}).map(({ kind }) => kind),
+  ]) {
+    if (kind === 'want') reviewTotals.up++;
+    if (kind === 'avoid') reviewTotals.down++;
+  }
+  const pendingReviews = Object.values(reviews).filter(({ pending }) => pending);
+  async function sendLocalReviews() {
+    if (!onAttach || !pendingReviews.length || sendingReviews || (game && !canRate)) return;
+    setSendingReviews(true);
+    try {
+      if (allowlistPath) {
+        const accepted: string[] = [];
+        const disliked = new Map<string, string[]>();
+        for (const { item, vote, note } of pendingReviews) {
+          if (item.categoryPath) continue;
+          if (vote === 'want') accepted.push(item.id);
+          if (vote === 'avoid') {
+            const reason = note?.trim() || 'Thumbs down';
+            const ids = disliked.get(reason) ?? [];
+            ids.push(item.id);
+            disliked.set(reason, ids);
+          }
+        }
+        if (accepted.length) await api(allowlistPath, { method: 'POST', json: { ids: accepted } });
+        for (const [note, ids] of disliked) {
+          await api(`${allowlistPath}/dislikes`, { method: 'POST', json: { ids, note, source: sources[surface] } });
+        }
+        if (accepted.length || disliked.size)
+          await Promise.all([
+            client.invalidateQueries({ queryKey: ['allowlist', game?.id] }),
+            client.invalidateQueries({ queryKey: ['editor-picker-allowlist', game?.id] }),
+          ]);
+      }
+      onAttach(pendingReviews.map(({ item, vote, note }) => ({ ...item, review: vote, note })));
+      setReviews((current) => {
+        const next = { ...current };
+        for (const review of pendingReviews) {
+          if (current[review.item.id] === review) next[review.item.id] = { ...review, pending: false };
+        }
+        return next;
+      });
+      setNotice('Reviews attached to chat');
+    } catch {
+      if (allowlistPath) void client.invalidateQueries({ queryKey: ['allowlist', game?.id] });
+      setNotice('Could not save reviews. Try again.');
+    } finally {
+      setSendingReviews(false);
+    }
+  }
   const status = (
     <>
       {((allowlist.isPending && !!game && scope === 'allowed') || (enabled && result.isPending)) && (
@@ -558,7 +667,7 @@ export function AssetBrowser({
       groups={[...groups.values()]}
       tracks={tracks}
       albums={showAlbums ? albumChoices : undefined}
-      audioLayout={audioLayout}
+      audioLayout={withAudioLayout}
       trackReview={
         onSoundRate
           ? (item) => ({
@@ -570,8 +679,11 @@ export function AssetBrowser({
               onApply: (kind, note) => onSoundRate([item], kind, note),
               onDetails: openAsset ? () => openAsset(item) : undefined,
             })
-          : undefined
+          : localReviewEnabled
+            ? (item) => ({ ...describeLocalReview([item], item.name), onDetails: openAsset && (() => openAsset(item)) })
+            : undefined
       }
+      itemReview={localReviewEnabled ? (item) => describeLocalReview([item], item.name) : undefined}
       reviewQueue={
         reviewQueue
           ? {
@@ -581,7 +693,16 @@ export function AssetBrowser({
                 setNotice('Reviews attached to Talk');
               },
             }
-          : undefined
+          : localReviewEnabled && pendingReviews.length
+            ? {
+                up: pendingReviews.filter(({ vote }) => vote === 'want').length,
+                down: pendingReviews.filter(({ vote }) => vote === 'avoid').length,
+                notes: pendingReviews.filter(({ note }) => !!note).length,
+                count: pendingReviews.length,
+                destination: 'the agent',
+                onSend: () => void sendLocalReviews(),
+              }
+            : undefined
       }
       reviewTotals={reviewTotals}
       onSelectionNote={
@@ -592,11 +713,19 @@ export function AssetBrowser({
               readOnly: soundReviewsLocked,
               onApply: (kind, note) => onSoundRate(items, kind, note),
             })
-          : undefined
+          : localReviewEnabled && (surface === 'newgame' || !!game)
+            ? (items) => ({
+                ...describeLocalReview(items, `${items.length} selected`),
+                onDoneUnchanged: () => {
+                  onAttach?.(items);
+                  if (surface !== 'newgame') choose([]);
+                },
+              })
+            : undefined
       }
-      audioSiblings={
+      siblings={
         siblingOptions?.length
-          ? { label: labels.get(parentPath.at(-1) ?? '') ?? 'Sound categories', options: siblingOptions }
+          ? { label: labels.get(parentPath.at(-1) ?? '') ?? 'Categories', options: siblingOptions }
           : undefined
       }
       packs={packFacet}
@@ -635,7 +764,7 @@ export function AssetBrowser({
       onOpenAsset={openAsset}
       loadWaveform={catalogueWaveform}
       status={status}
-      notice={notice && <GlassToast className="asset-browser-toast">{notice}</GlassToast>}
+      notice={notice}
       footer={
         <>
           {(result.hasNextPage || result.isFetchNextPageError) && (

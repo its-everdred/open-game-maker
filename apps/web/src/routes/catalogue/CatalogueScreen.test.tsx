@@ -143,7 +143,8 @@ it('attaches the selected IDs to the editor branch that opened the catalogue', a
   );
   renderAt({ pathname: '/all/catalogue', state: { from: '/g/game?mode=edit&v=v2' } });
   fireEvent.click(await screen.findByRole('button', { name: 'Orc, Allowed' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Attach to chat' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a note to the selection' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
   expect(screen.getByText('/g/game?mode=edit&v=v2')).toBeVisible();
   expect(readChatAssets(editorAssetDraftKey('game', 'v2'))).toEqual([expect.objectContaining({ id: 'orc' })]);
   expect(useDock.getState().draft).toMatchObject({ gameId: 'game', branchId: 'v2' });

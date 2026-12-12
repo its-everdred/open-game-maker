@@ -500,3 +500,45 @@ it('authenticates browser samples and scopes counts and tiles to the requested g
     rmSync(f.root, { recursive: true, force: true });
   }
 });
+
+it('keeps editor rig filtering and preview metadata when browsing the shared picker', async () => {
+  const f = await fixture();
+  try {
+    const asset = f.catalogue.assets.find(({ id }) => id === f.card.id)!;
+    const makeCandidate = (id: string, targetRigId: string) => ({
+      ...asset,
+      id,
+      kind: 'animation' as const,
+      style: 'any',
+      targetRigId,
+      previews: { source: '/api/catalog/media/swing' },
+      clips: [{ name: 'Swing', duration_s: 1 }],
+    });
+    f.catalogue.assets = [makeCandidate('other', 'rig:other'), makeCandidate('matching', 'rig:hero')];
+    const response = await f.app.request('/api/catalog/browser', {
+      method: 'POST',
+      headers: { ...f.headers, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        path: [],
+        editorKind: 'animation',
+        editorRig: 'rig:hero',
+        editorStyle: 'chunky-low-poly',
+        results: true,
+      }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      editorFilterApplied: true,
+      assets: [
+        {
+          id: 'matching',
+          targetRigId: 'rig:hero',
+          previews: { source: '/api/catalog/media/swing' },
+          clips: [{ name: 'Swing' }],
+        },
+      ],
+    });
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+});

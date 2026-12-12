@@ -82,7 +82,8 @@ it('opens Add links in All assets and stages IDs on the game branch before openi
   const tile = await screen.findByRole('button', { name: 'Knight, Allowed' });
   expect(screen.getByRole('button', { name: 'All assets', pressed: true })).toBeVisible();
   fireEvent.click(tile);
-  fireEvent.click(screen.getByRole('button', { name: 'Attach to chat' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add a note to the selection' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
   expect(calls.stage).toHaveBeenCalledWith('edit:game:preview', [
     expect.objectContaining({ id: 'knight', name: 'Knight' }),
   ]);
@@ -203,7 +204,7 @@ it('shows universal music when the game has a visual style', async () => {
     const url = String(input);
     if (url.endsWith('/editor/library')) return Response.json({ set: 'dungeon' });
     if (url === '/api/catalog/style-families')
-      return Response.json([{ id: 'chunky-low-poly', sets: [{ id: 'dungeon' }] }]);
+      return Response.json([{ id: 'chunky-low-poly', packs: [], sets: [{ id: 'dungeon', packs: [] }] }]);
     if (url === '/api/catalog/browser') {
       const body = JSON.parse(String(init?.body));
       return browserResponse(body.editorStyle === 'chunky-low-poly' ? [asset] : []);

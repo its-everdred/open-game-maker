@@ -759,21 +759,19 @@ export function searchCatalogPage(
 ) {
   const ordinary = searchCatalog(index, query, includeFacets || (!!query.browse && !!query.words));
   const browse = query.browse;
-  const categories = new Map<string, BrowserCategory & { packIds: Set<string> }>();
+  const categories = new Map<
+    string,
+    BrowserCategory & { packIds: Set<string>; representatives: Map<string, CatalogAsset> }
+  >();
   const views = new Set<string>();
   let trail: BrowserNode[] = [];
-  const sample = (category: BrowserCategory, asset: CatalogAsset) => {
-    const limit = isBrowserAudio(asset) ? 1 : 4;
-    if (
-      category.samples.length < limit &&
-      (asset.previews.thumb ||
-        asset.previews.specimen ||
-        asset.previews.diorama ||
-        asset.previews.sheet ||
-        isBrowserAudio(asset))
-    )
-      category.samples.push(asset);
-  };
+  const hasArtwork = (asset: CatalogAsset) =>
+    asset.previews.thumb ||
+    asset.previews.specimen ||
+    asset.previews.diorama ||
+    asset.previews.sheet ||
+    isBrowserAudio(asset);
+  const root = browse?.path.length === 0;
   const describe = (asset: CatalogAsset, amount: number, samples: readonly CatalogAsset[] = [asset]) => {
     if (!browse || amount === 0) return;
     const path = catalogBrowserPath(asset, generatedSets.get(asset));
@@ -783,10 +781,24 @@ export function searchCatalogPage(
     if (!next) return;
     let category = categories.get(next.id);
     if (!category)
-      categories.set(next.id, (category = { ...next, count: 0, samples: [], packs: 0, packIds: new Set() }));
+      categories.set(
+        next.id,
+        (category = { ...next, count: 0, samples: [], packs: 0, packIds: new Set(), representatives: new Map() }),
+      );
     category.count += amount;
     category.packIds.add(asset.pack.id);
-    for (const candidate of samples) sample(category, candidate);
+    const limit = !root && isBrowserAudio(asset) ? 1 : 4;
+    for (const candidate of samples) {
+      if (!hasArtwork(candidate)) continue;
+      const child = root && path[1];
+      if (child && category.representatives.size < limit && !category.representatives.has(child.id))
+        category.representatives.set(child.id, candidate);
+      if (
+        category.samples.length < limit &&
+        (!root || !category.samples.some((sample) => sample.pack.id === candidate.pack.id))
+      )
+        category.samples.push(candidate);
+    }
   };
   // Category representatives and counts use the bounded list projection rather than client-side catalogue scans.
   if (browse && includeFacets) for (const asset of ordinary) describe(asset, 1);
@@ -905,7 +917,16 @@ export function searchCatalogPage(
         trail,
         views: [...views],
         categories: [...categories.values()]
-          .map(({ packIds, ...category }) => ({ ...category, packs: packIds.size }))
+          .map(({ packIds, representatives, ...category }) => ({
+            ...category,
+            packs: packIds.size,
+            samples: root
+              ? [
+                  ...representatives.values(),
+                  ...category.samples.filter((sample) => ![...representatives.values()].includes(sample)),
+                ].slice(0, 4)
+              : category.samples,
+          }))
           .sort(browserCountOrder),
       }
     : undefined;

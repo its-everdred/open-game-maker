@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 
-export type ChatAsset = { id: string; name: string; image?: string; note?: string; review?: 'want' | 'avoid' | null };
+export type ChatAsset = {
+  id: string;
+  name: string;
+  image?: string;
+  categoryPath?: readonly string[];
+  note?: string;
+  review?: 'want' | 'avoid' | null;
+};
 
 export const newGameAssetDraftKey = 'new-game';
 export const executorAssetDraftKey = 'executor-thread';
@@ -28,6 +35,7 @@ export function stageChatAssets(draftKey: string, items: readonly ChatAsset[]): 
         id: item.id,
         name: item.name,
         image: item.image,
+        ...(item.categoryPath ? { categoryPath: item.categoryPath } : {}),
         ...(note ? { note } : {}),
         ...(review ? { review } : {}),
       });
@@ -61,20 +69,25 @@ export function withChatAssetIds(
   { instructionFirst = false } = {},
 ): string {
   if (!assets.length) return text.trim();
-  const references = `Asset IDs: ${JSON.stringify(assets.map(({ id }) => id))}`;
+  const catalogue = assets.filter((asset) => !asset.categoryPath);
+  const categories = assets.flatMap(({ categoryPath, name, note, review }) =>
+    categoryPath ? [{ path: categoryPath, name, note, review }] : [],
+  );
+  const references = catalogue.length && `Asset IDs: ${JSON.stringify(catalogue.map(({ id }) => id))}`;
   const byNote = new Map<string, string[]>();
-  for (const { id, note } of assets) {
+  for (const { id, note } of catalogue) {
     if (!note) continue;
     const targets = byNote.get(note);
     if (targets) targets.push(id);
     else byNote.set(note, [id]);
   }
   const notes = [...byNote].map(([note, ids]) => (ids.length === 1 ? { id: ids[0], note } : { ids, note }));
-  const reviews = assets.flatMap(({ id, review }) => (review ? [{ id, review }] : []));
+  const reviews = catalogue.flatMap(({ id, review }) => (review ? [{ id, review }] : []));
   const context = [
     references,
     notes.length && `Asset notes: ${JSON.stringify(notes)}`,
     reviews.length && `Asset reviews: ${JSON.stringify(reviews)}`,
+    categories.length && `Asset categories: ${JSON.stringify(categories)}`,
   ]
     .filter(Boolean)
     .join('\n');

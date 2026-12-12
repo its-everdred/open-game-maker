@@ -1,6 +1,7 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CatalogueIcon } from '../CatalogueIcon';
 import { GlassButton, GlassOrb, GlassPane } from '../Glass';
+import { GlassToast } from '../GlassChrome';
 import { GlassCheckbox, GlassSegmented } from '../GlassForms';
 import {
   BrowserAssetCard,
@@ -49,8 +50,9 @@ export function GlassAssetBrowser({
   tracks,
   albums,
   audioLayout,
-  audioSiblings,
+  siblings,
   trackReview,
+  itemReview,
   reviewQueue,
   reviewTotals,
   onSelectionNote,
@@ -71,7 +73,8 @@ export function GlassAssetBrowser({
 }: GlassAssetBrowserProps) {
   const [showPacks, setShowPacks] = useState(false);
   const [disliked, setDisliked] = useState<AssetBrowserItem>();
-  const [review, setReview] = useState<AssetBrowserReview>();
+  const [review, setReview] = useState<{ details: AssetBrowserReview; anchor: HTMLElement }>();
+  const openReview = (details: AssetBrowserReview, anchor: HTMLElement) => setReview({ details, anchor });
   const selectedIds = useMemo(() => new Set(selected.map((item) => item.id)), [selected]);
   const crumbRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -112,8 +115,8 @@ export function GlassAssetBrowser({
         </div>
       )}
       <div className="asset-browser-results">
-        {audioLayout && (sort?.onChange || audioSiblings || packs) && (
-          <aside className="asset-browser-audio-rail" aria-label="Sound filters">
+        {(sort?.onChange || siblings || packs || facet) && (
+          <aside className="asset-browser-audio-rail" aria-label={audioLayout ? 'Sound filters' : 'Asset filters'}>
             {sort?.onChange && (
               <GlassSegmented
                 label="Sort sound"
@@ -124,7 +127,8 @@ export function GlassAssetBrowser({
                 }}
               />
             )}
-            {audioSiblings && <FacetRow facet={audioSiblings} />}
+            {siblings && <FacetRow facet={siblings} />}
+            {facet && <FacetRow facet={facet} />}
             {packs && (
               <div className="asset-browser-audio-packs" role="group" aria-label={packs.label}>
                 {packs.options.map((option) => (
@@ -227,6 +231,7 @@ export function GlassAssetBrowser({
                   <BrowserCategoryCard
                     key={category.id}
                     category={category}
+                    onReview={openReview}
                     onOpen={(event) => {
                       focusBreadcrumb.current = event.detail === 0;
                       category.onClick();
@@ -250,6 +255,8 @@ export function GlassAssetBrowser({
                       selected={selectedIds.has(item.id)}
                       onToggle={() => toggle(item)}
                       onOpen={onOpenAsset ? () => onOpenAsset(item) : undefined}
+                      review={itemReview?.(item)}
+                      onReview={openReview}
                     />
                   ))}
                 </div>
@@ -264,7 +271,7 @@ export function GlassAssetBrowser({
                 onToggle={toggle}
                 onOpenAsset={onOpenAsset}
                 trackReview={trackReview}
-                onReview={trackReview ? setReview : undefined}
+                onReview={trackReview ? openReview : undefined}
                 loadWaveform={loadWaveform}
               />
             )}
@@ -293,7 +300,7 @@ export function GlassAssetBrowser({
           <GlassPane
             className="asset-browser-selection"
             role="group"
-            aria-label={selected.length ? 'Asset selection' : 'Sound reviews'}
+            aria-label={selected.length ? 'Asset selection' : audioLayout ? 'Sound reviews' : 'Asset reviews'}
           >
             {selected.length > 0 ? (
               <>
@@ -339,8 +346,8 @@ export function GlassAssetBrowser({
                     tone={attachPrimary ? 'info' : 'glass'}
                     className="asset-browser-action-attach"
                     aria-label={onSelectionNote ? 'Add a note to the selection' : 'Attach to chat'}
-                    onClick={() => {
-                      if (onSelectionNote) setReview(onSelectionNote(selected));
+                    onClick={(event) => {
+                      if (onSelectionNote) openReview(onSelectionNote(selected), event.currentTarget);
                       else onAttach?.(selected);
                     }}
                   >
@@ -374,7 +381,7 @@ export function GlassAssetBrowser({
               <GlassOrb
                 tone="info"
                 className="asset-browser-send-reviews"
-                aria-label={`Send ${reviewQueue.count} ${reviewQueue.count === 1 ? 'review' : 'reviews'} to Talk`}
+                aria-label={`Send ${reviewQueue.count} ${reviewQueue.count === 1 ? 'review' : 'reviews'} to ${reviewQueue.destination ?? 'Talk'}`}
                 onClick={reviewQueue.onSend}
               >
                 <CatalogueIcon name="arrowRight" size={20} />
@@ -383,7 +390,7 @@ export function GlassAssetBrowser({
           </GlassPane>
         </div>
       )}
-      {notice}
+      {notice && <GlassToast className="asset-browser-toast">{notice}</GlassToast>}
       {disliked && (
         <BrowserDislikeSheet
           item={disliked}
@@ -398,7 +405,9 @@ export function GlassAssetBrowser({
           }
         />
       )}
-      {review && <AssetBrowserReviewDialog review={review} onClose={() => setReview(undefined)} />}
+      {review && (
+        <AssetBrowserReviewDialog review={review.details} anchor={review.anchor} onClose={() => setReview(undefined)} />
+      )}
     </div>
   );
 }

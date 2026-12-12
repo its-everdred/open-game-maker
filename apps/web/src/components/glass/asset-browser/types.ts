@@ -17,6 +17,9 @@ export type AssetBrowserItem = {
   license?: LicenceKind;
   ours?: boolean;
   canAllow?: boolean;
+  categoryPath?: readonly string[];
+  note?: string;
+  review?: AssetBrowserVote | null;
   state?: 'allowed' | 'unallowed' | 'disliked';
   dislike?: { at: string; note?: string; source?: string };
   audio?: { src?: string; waveform?: readonly number[]; waveformUrl?: string; duration?: number };
@@ -30,7 +33,9 @@ export type AssetBrowserCategory = {
   icon?: string;
   thumb?: AssetBrowserImage;
   images?: readonly AssetBrowserImage[];
+  varied?: boolean;
   waveform?: readonly number[];
+  review?: AssetBrowserReview;
   onClick(): void;
 };
 
@@ -58,9 +63,18 @@ export type AssetBrowserReview = {
   readOnly?: boolean;
   selection?: { label: string; pressed: boolean | 'mixed'; onToggle(): void | Promise<boolean> };
   onApply(vote: AssetBrowserVote | null | undefined, note?: string): void | Promise<boolean>;
+  onDoneUnchanged?(): void;
   onDetails?(): void;
 };
-export type AssetBrowserReviewQueue = { up: number; down: number; notes: number; count: number; onSend(): void };
+export type AssetBrowserReviewQueue = {
+  up: number;
+  down: number;
+  notes: number;
+  count: number;
+  destination?: string;
+  onSend(): void;
+};
+export type AssetBrowserOpenReview = (review: AssetBrowserReview, anchor: HTMLElement) => void;
 export type AssetBrowserReviewTotals = Pick<AssetBrowserReviewQueue, 'up' | 'down'>;
 
 export type AssetBrowserFacet = {
@@ -85,8 +99,9 @@ export type GlassAssetBrowserProps = {
   tracks?: readonly AssetBrowserItem[];
   albums?: readonly AssetBrowserAlbum[];
   audioLayout?: boolean;
-  audioSiblings?: AssetBrowserFacet;
+  siblings?: AssetBrowserFacet;
   trackReview?: (item: AssetBrowserItem) => AssetBrowserReview;
+  itemReview?: (item: AssetBrowserItem) => AssetBrowserReview;
   reviewQueue?: AssetBrowserReviewQueue;
   reviewTotals?: AssetBrowserReviewTotals;
   onSelectionNote?: (items: readonly AssetBrowserItem[]) => AssetBrowserReview;
@@ -102,6 +117,6 @@ export type GlassAssetBrowserProps = {
   onOpenAsset?: (item: AssetBrowserItem) => void;
   loadWaveform?: AssetBrowserWaveformLoader;
   status?: ReactNode;
-  notice?: ReactNode;
+  notice?: string;
   footer?: ReactNode;
 };

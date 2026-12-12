@@ -249,6 +249,12 @@
   gap: 4px;
   padding: 8px;
 }
+.asset-browser-mosaic[data-size='2'] {
+  grid-template-rows: minmax(0, 1fr);
+}
+.asset-browser-mosaic[data-size='3'] > :first-child {
+  grid-row: span 2;
+}
 .glass-asset-browser .asset-browser-mosaic img {
   background: var(--card-fill, rgba(14, 13, 20, 0.3));
   border-radius: var(--ogm-radius-xs);
@@ -443,6 +449,38 @@
   background: var(--ogm-component-field-fill);
   box-shadow: inset 0 0 0 2px var(--ogm-ink-muted);
 }
+.glass-asset-browser .asset-browser-card-wrap > .asset-browser-review-circle {
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  right: 6px;
+  margin: 0;
+}
+.glass-asset-browser .asset-browser-review-circle:is([data-vote], [data-selected='true']) {
+  color: var(--ogm-ink-dark);
+  box-shadow: var(--ogm-component-shadow-soft);
+}
+.glass-asset-browser .asset-browser-review-circle[data-vote='want'] {
+  background: var(--ogm-role-go);
+}
+.glass-asset-browser .asset-browser-review-circle[data-vote='avoid'] {
+  background: var(--ogm-role-danger);
+}
+.glass-asset-browser .asset-browser-review-circle[data-selected='true'] {
+  background: var(--ogm-role-working);
+  box-shadow: none;
+}
+.asset-browser-review-note-dot {
+  position: absolute;
+  z-index: 1;
+  top: -3px;
+  right: -3px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--ogm-ground-night);
+  border-radius: var(--ogm-radius-pill);
+  background: var(--ogm-role-working);
+}
 .glass-asset-browser .asset-browser-review-circle::after {
   inset: -8px;
   background: none;
@@ -464,7 +502,24 @@
 }
 .asset-browser-review-form {
   display: grid;
-  gap: 12px;
+  gap: 10px;
+}
+.asset-browser-review-scrim.ogm-glass-scrim {
+  z-index: calc(var(--ogm-component-overlay-z) + 1);
+  background: rgba(15, 14, 22, 0.5);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.asset-browser-review-dialog.ogm-dialog {
+  inset: 8px auto auto 8px;
+  width: min(280px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  padding: 12px;
+}
+.asset-browser-review-dialog.ogm-dialog > h2 {
+  padding: 0;
+  margin-bottom: 10px;
+  font: 700 15px/1.2 var(--ogm-font-display);
 }
 .asset-browser-review-actions,
 .asset-browser-review-totals,
@@ -671,8 +726,8 @@
     flex-wrap: wrap;
     padding: 0;
   }
-  [data-audio-layout='true'] .asset-browser-tools,
-  [data-audio-layout='true'] .asset-browser-column > .asset-browser-facets {
+  .asset-browser-results:has(.asset-browser-audio-rail) .asset-browser-tools,
+  .asset-browser-results:has(.asset-browser-audio-rail) .asset-browser-column > .asset-browser-facets {
     display: none;
   }
   .glass-asset-browser [data-albums='true'] {

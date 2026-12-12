@@ -525,14 +525,15 @@ describe('NewGameScreen', () => {
     fireEvent.click(preview);
     expect(play).toHaveBeenCalled();
     expect(audio.getAttribute('src')).toBe(song.previews.source);
-    fireEvent.click(button('Details for Wilder'));
+    fireEvent.click(button('Review Wilder'));
+    fireEvent.click(button('Details'));
     expect(pause).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getAllByRole('button', { name: 'Back' })[0]!);
 
     expect(button('Skip')).toBeVisible();
     fireEvent.click(button('Select Wilder'));
     expect(button('Select Wilder')).toHaveAttribute('aria-pressed', 'true');
-    expect(button('Attach to chat')).toBeVisible();
+    expect(button('Add a note to the selection')).toBeVisible();
     fireEvent.click(button('Filter by pack'));
     fireEvent.click(button('Serenity'));
     await waitFor(() =>

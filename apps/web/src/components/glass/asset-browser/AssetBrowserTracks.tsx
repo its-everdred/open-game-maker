@@ -2,8 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CatalogueWaveform } from '../Catalogue';
 import { CatalogueIcon } from '../CatalogueIcon';
 import { GlassButton, GlassOrb, GlassPane, GlassRow } from '../Glass';
-import { BrowserImage, BrowserMarker, browserStateLabels } from './AssetBrowserCards';
-import type { AssetBrowserAlbum, AssetBrowserItem, AssetBrowserReview, AssetBrowserWaveformLoader } from './types';
+import { BrowserImage, BrowserMarker, BrowserReviewCircle, browserStateLabels } from './AssetBrowserCards';
+import type {
+  AssetBrowserAlbum,
+  AssetBrowserItem,
+  AssetBrowserOpenReview,
+  AssetBrowserReview,
+  AssetBrowserWaveformLoader,
+} from './types';
 
 const emptyWaveform: readonly number[] = [];
 
@@ -86,7 +92,7 @@ export function AssetBrowserTracks({
   selected: ReadonlySet<string>;
   onToggle(item: AssetBrowserItem): void;
   onOpenAsset?: (item: AssetBrowserItem) => void;
-  onReview?(review: AssetBrowserReview): void;
+  onReview?: AssetBrowserOpenReview;
   trackReview?(item: AssetBrowserItem): AssetBrowserReview;
   loadWaveform?: AssetBrowserWaveformLoader;
 }) {
@@ -148,8 +154,9 @@ export function AssetBrowserTracks({
       'aria-haspopup': isDisliked ? ('dialog' as const) : undefined,
       onClick: () => onToggle(item),
     };
-    const grouped = !!albums && !!onReview && !!trackReview;
-    const Content = grouped ? GlassButton : 'div';
+    const review = trackReview?.(item);
+    const reviewing = !!review && !!onReview;
+    const Content = reviewing ? GlassButton : 'div';
     return (
       <GlassRow
         className="asset-browser-track"
@@ -177,7 +184,7 @@ export function AssetBrowserTracks({
         </GlassOrb>
         <Content
           className="asset-browser-track-content"
-          {...(grouped ? { ...selectable, tone: 'ghost' as const, embedded: true } : {})}
+          {...(reviewing ? { ...selectable, tone: 'ghost' as const, embedded: true } : {})}
         >
           <span className="asset-browser-track-name">{item.name}</span>
           {!item.audio?.waveform && item.audio?.waveformUrl && loadWaveform ? (
@@ -205,19 +212,14 @@ export function AssetBrowserTracks({
             </span>
           )}
         </Content>
-        <GlassOrb
-          className={grouped ? 'asset-browser-review-circle' : 'asset-browser-track-select'}
-          {...(grouped
-            ? {
-                'aria-label': `Review ${item.name}`,
-                'aria-haspopup': 'dialog' as const,
-                onClick: () => onReview(trackReview(item)),
-              }
-            : selectable)}
-        >
-          {(!grouped || item.state || isSelected) && <BrowserMarker item={item} selected={isSelected} />}
-        </GlassOrb>
-        {onOpenAsset && !grouped && !isDisliked && (
+        {review && onReview ? (
+          <BrowserReviewCircle review={review} selected={isSelected} onOpen={onReview} />
+        ) : (
+          <GlassOrb className="asset-browser-track-select" {...selectable}>
+            <BrowserMarker item={item} selected={isSelected} />
+          </GlassOrb>
+        )}
+        {onOpenAsset && !reviewing && !isDisliked && (
           <GlassOrb size="sm" aria-label={`Details for ${item.name}`} onClick={() => onOpenAsset(item)}>
             <CatalogueIcon name="info" size={16} />
           </GlassOrb>
@@ -256,7 +258,7 @@ function Album({
 }: {
   album: AssetBrowserAlbum;
   renderTrack(item: AssetBrowserItem): ReactNode;
-  onReview?(review: AssetBrowserReview): void;
+  onReview?: AssetBrowserOpenReview;
 }) {
   const art = album.tracks[0]?.image;
   const review = album.review;
@@ -293,10 +295,12 @@ function Album({
             aria-pressed={album.selected}
             aria-busy={album.selecting || undefined}
             disabled={album.selecting}
-            onClick={review && onReview ? () => onReview(review) : album.onToggle}
+            onClick={review && onReview ? (event) => onReview(review, event.currentTarget) : album.onToggle}
           >
             {album.selected === true ? (
               <CatalogueIcon name="check" size={16} />
+            ) : album.selected === 'mixed' ? (
+              <CatalogueIcon name="minus" size={16} />
             ) : (
               review?.vote && (
                 <BrowserMarker
@@ -305,6 +309,7 @@ function Album({
                 />
               )
             )}
+            {review?.note && <span className="asset-browser-review-note-dot" aria-hidden="true" />}
           </GlassOrb>
         )}
       </header>

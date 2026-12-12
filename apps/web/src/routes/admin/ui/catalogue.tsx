@@ -81,6 +81,7 @@ function Row({ children }: { children: ReactNode }) {
 function AssetBrowserDemo() {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<readonly AssetBrowserItem[]>([]);
+  const [review, setReview] = useState<Pick<AssetBrowserItem, 'review' | 'note'>>({});
   return (
     <div className="ui-demo-asset-browser">
       <GlassAssetBrowser
@@ -114,6 +115,18 @@ function AssetBrowserDemo() {
             : undefined
         }
         selected={selected}
+        itemReview={(item) => ({
+          title: item.name,
+          vote: review.review ?? undefined,
+          note: review.note,
+          canAllow: true,
+          onApply: (vote, note) =>
+            setReview((prior) => ({
+              review: vote === undefined ? prior.review : vote,
+              note: note === undefined ? prior.note : note,
+            })),
+        })}
+        reviewTotals={{ up: Number(review.review === 'want'), down: Number(review.review === 'avoid') }}
         onToggle={(item) => setSelected((current) => (current.length ? [] : [item]))}
         onClear={() => setSelected([])}
         onAttach={() => setSelected([])}

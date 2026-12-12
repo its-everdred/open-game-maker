@@ -128,6 +128,35 @@ describe('shared Glass asset browser', () => {
     expect(onToggle).not.toHaveBeenCalled();
   });
 
+  it('keeps the running vote totals and selected count separate until clearing restores Send', () => {
+    const items = ['Dawn', 'Day', 'Dusk', 'Night', 'Sunrise'].map((name) => ({ id: name, name }));
+    const onSend = vi.fn();
+    function Browser() {
+      const [selection, setSelection] = useState(items);
+      return (
+        <GlassAssetBrowser
+          breadcrumbs={assets}
+          selected={selection}
+          reviewTotals={{ up: 1, down: 2 }}
+          reviewQueue={{ up: 1, down: 2, notes: 1, count: 3, onSend }}
+          onToggle={vi.fn()}
+          onClear={() => setSelection([])}
+        />
+      );
+    }
+    render(<Browser />);
+    const selection = screen.getByRole('group', { name: 'Asset selection' });
+    const running = screen.getByRole('status', { name: 'So far: 1 thumbs up, 2 thumbs down' });
+    expect(selection).not.toContainElement(running);
+    expect(selection).toHaveTextContent('5 selected');
+    expect(selection.querySelectorAll('.asset-browser-selection-stack > span')).toHaveLength(4);
+    expect(screen.queryByRole('button', { name: 'Send 3 reviews to Talk' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear the selection' }));
+    expect(running).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Send 3 reviews to Talk' }));
+    expect(onSend).toHaveBeenCalledOnce();
+  });
+
   it('shows album art and replaces the baseline with waveform metadata from intake', async () => {
     const load = vi.fn().mockResolvedValue({ peaks: [0.2, 0.7, 0.5] });
     const track: AssetBrowserItem = {

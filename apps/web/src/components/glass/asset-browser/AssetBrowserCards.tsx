@@ -3,7 +3,13 @@ import { CatalogueTileFrame, CatalogueTileImage, CatalogueWaveform, LicenceBadge
 import { CatalogueIcon } from '../CatalogueIcon';
 import { GlassButton, GlassOrb } from '../Glass';
 import { GlassDialog } from '../GlassDialog';
-import type { AssetBrowserCategory, AssetBrowserImage, AssetBrowserItem } from './types';
+import type {
+  AssetBrowserCategory,
+  AssetBrowserImage,
+  AssetBrowserItem,
+  AssetBrowserOpenReview,
+  AssetBrowserReview,
+} from './types';
 
 export function BrowserImage({ image, icon = 'art' }: { image?: AssetBrowserImage; icon?: string }) {
   if (!image) {
@@ -25,39 +31,73 @@ export function itemImage(item: AssetBrowserItem): AssetBrowserImage | undefined
 export function BrowserCategoryCard({
   category,
   onOpen,
+  onReview,
 }: {
   category: AssetBrowserCategory;
   onOpen(event: MouseEvent<HTMLButtonElement>): void;
+  onReview: AssetBrowserOpenReview;
 }) {
   const images = category.images ?? [];
-  const mosaic = !category.thumb && !category.waveform && category.count > 4 && images.length >= 4;
+  const mosaic = category.varied
+    ? images.length > 1
+    : !category.thumb && !category.waveform && category.count > 4 && images.length >= 4;
   return (
-    <CatalogueTileFrame
-      aria-label={`${category.label}, ${category.count} assets`}
-      title={category.label}
-      subtitle={category.subtitle}
-      className="asset-browser-category"
-      onClick={onOpen}
-      media={
-        <>
-          {mosaic ? (
-            <span className="asset-browser-mosaic">
-              {images.slice(0, 4).map((image, index) => (
-                <BrowserImage key={index} image={image} />
-              ))}
-            </span>
-          ) : (
-            <BrowserImage image={category.thumb ?? images[0]} icon={category.icon} />
-          )}
-          {category.waveform && (
-            <span className="asset-browser-category-wave">
-              <CatalogueWaveform peaks={category.waveform} />
-            </span>
-          )}
-          <span className="asset-browser-child-count">{category.count}</span>
-        </>
-      }
-    />
+    <div className="asset-browser-card-wrap">
+      <CatalogueTileFrame
+        aria-label={`${category.label}, ${category.count} assets`}
+        title={category.label}
+        subtitle={category.subtitle}
+        className="asset-browser-category"
+        onClick={onOpen}
+        media={
+          <>
+            {mosaic ? (
+              <span className="asset-browser-mosaic" data-size={Math.min(images.length, 4)}>
+                {images.slice(0, 4).map((image, index) => (
+                  <BrowserImage key={index} image={image} />
+                ))}
+              </span>
+            ) : (
+              <BrowserImage image={category.thumb ?? images[0]} icon={category.icon} />
+            )}
+            {category.waveform && (
+              <span className="asset-browser-category-wave">
+                <CatalogueWaveform peaks={category.waveform} />
+              </span>
+            )}
+            <span className="asset-browser-child-count">{category.count}</span>
+          </>
+        }
+      />
+      {category.review && <BrowserReviewCircle review={category.review} onOpen={onReview} />}
+    </div>
+  );
+}
+
+export function BrowserReviewCircle({
+  review,
+  selected,
+  onOpen,
+}: {
+  review: AssetBrowserReview;
+  selected?: boolean;
+  onOpen: AssetBrowserOpenReview;
+}) {
+  const result = review.vote === 'want' ? 'thumbs up' : review.vote === 'avoid' ? 'thumbs down' : undefined;
+  return (
+    <GlassOrb
+      className="asset-browser-review-circle"
+      aria-label={[`Review ${review.title}`, result, review.note && 'has a note'].filter(Boolean).join(', ')}
+      aria-haspopup="dialog"
+      data-vote={review.vote}
+      data-selected={selected || undefined}
+      onClick={(event) => onOpen(review, event.currentTarget)}
+    >
+      {(selected || review.vote) && (
+        <CatalogueIcon name={selected ? 'check' : review.vote === 'want' ? 'like' : 'dislike'} size={16} />
+      )}
+      {review.note && <span className="asset-browser-review-note-dot" aria-hidden="true" />}
+    </GlassOrb>
   );
 }
 
@@ -77,18 +117,22 @@ export function BrowserAssetCard({
   selected,
   onToggle,
   onOpen,
+  review,
+  onReview,
 }: {
   item: AssetBrowserItem;
   selected: boolean;
   onToggle(): void;
   onOpen?: () => void;
+  review?: AssetBrowserReview;
+  onReview: AssetBrowserOpenReview;
 }) {
   const stateLabel = item.state && browserStateLabels[item.state];
   return (
     <div className="asset-browser-card-wrap">
       <CatalogueTileFrame
         title={item.name}
-        subtitle={(item.state !== 'allowed' ? stateLabel : undefined) ?? item.subtitle ?? ''}
+        subtitle={(item.state !== 'allowed' ? stateLabel : undefined) ?? item.subtitle ?? item.pack ?? ''}
         aria-label={[item.name, stateLabel].filter(Boolean).join(', ')}
         aria-pressed={item.state === 'disliked' ? undefined : selected}
         aria-haspopup={item.state === 'disliked' ? 'dialog' : undefined}
@@ -100,10 +144,11 @@ export function BrowserAssetCard({
             <BrowserImage image={itemImage(item)} icon={item.kind} />
             {item.license && item.license !== 'In-game' && <LicenceBadge kind={item.license} />}
             {item.ours && <span className="asset-browser-ours">Ours</span>}
-            <BrowserMarker item={item} selected={selected} />
+            {!review && <BrowserMarker item={item} selected={selected} />}
           </>
         }
       />
+      {review && <BrowserReviewCircle review={review} selected={selected} onOpen={onReview} />}
       {onOpen && item.state !== 'disliked' && (
         <GlassOrb className="asset-browser-card-detail" aria-label={`Details for ${item.name}`} onClick={onOpen}>
           <CatalogueIcon name="info" size={16} />
