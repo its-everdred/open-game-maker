@@ -44,4 +44,36 @@ describe('canvas implementation handoff', () => {
     expect(access).toContain('signed off (#2583, wave 4');
     expect(components).toContain('Components user list signed off (#2583, wave 4');
   });
+
+  it('lists cloud saves only under its released design', () => {
+    const saves = gaps.split('\n').filter((row) => /^\| Saves[, ]/.test(row));
+
+    expect(saves).toHaveLength(1);
+    expect(saves[0]).toContain('Saves, SavesSlot, SavesLandscape, SavesDesktop');
+    expect(saves[0]).toContain('| missing | #2618 |');
+  });
+
+  it('records the released Resources header across the gap and signoff tables', () => {
+    const resourcesGap = gaps.split('\n').find((row) => row.startsWith('| ResourcesDesktop,'));
+    const resourcesSignoff = signoff.split('\n').find((row) => /^\| Resources(?:,| \()/.test(row));
+
+    for (const row of [resourcesGap, resourcesSignoff]) {
+      expect(row).not.toMatch(/header A or B/i);
+      expect(row).toContain('header A');
+      expect(row).toContain('menu orb');
+    }
+  });
+
+  it('records the separate #2664 verdicts and the updated export entry point', () => {
+    const exportRows = signoff.split('\n').filter((row) => row.startsWith('| Export'));
+    const approved = exportRows.find((row) => row.includes('ExportCheckLandscape'));
+    const blocked = exportRows.find((row) => row.startsWith('| ExportBlocked |'));
+    const desktop = exportRows.find((row) => row.includes('ExportCheckDesktop'));
+
+    expect(approved).toContain('signed off');
+    expect(blocked).toContain('needs changes');
+    expect(blocked).toContain('personal use');
+    expect(desktop).toContain('awaiting review');
+    expect(gaps).toContain('game-selection settings cog or top-level menu settings');
+  });
 });

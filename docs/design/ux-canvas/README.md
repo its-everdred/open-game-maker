@@ -75,8 +75,8 @@ Copy them in to see those images and hear those tracks.
 
 ## Changes in 1797068688-cfe1 (this export)
 
-The handheld design pass adds a new **Handheld** page with 45 artboards. The Executor designed them on 2026-12-12, and
-Kevin has not looked at them yet (see `signoff.md`):
+The handheld design pass adds a new **Handheld** page with 45 artboards. The Executor designed them on 2026-12-12.
+See `signoff.md` for the initial handoff and the #2664 review decisions.
 
 - **Download from the game menu: device, check and choose, rights blocked, not a handheld game, downloaded and the install guide (phone, landscape, desktop)** (#2664): ExportMore, ExportDevice, ExportChecking, Export, ExportBlocked, ExportIncompatible, ExportDone, ExportDeviceLandscape, ExportCheckLandscape, ExportDoneLandscape, ExportCheckDesktop, ExportDoneDesktop.
 - **Handheld player: library and settings, at 752×560 and 640×480** (#2657): Player, PlayerSettings, PlayerLibrary640, PlayerSettings640.

@@ -139,7 +139,7 @@ The sound browser also follows the one asset browser (ABSound, below).
 
 | artboard | state | Kevin's words | canvas change | design pass |
 |---|---|---|---|---|
-| Resources (held pass, #2539: Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight)), ResourcesDesktop, ResourcesGames, ResourcesGamesDesktop, ResourcesAdmin, ResourcesAdminDesktop | changes requested, applied | Resources: Canvas, "prod has the correct icon fro gas, plz update the canvas with it. see claude for more details", details with coordinator. #2539: all 17 stills approved; the work-card note (see Activity); still 03: "see above image comment, but in this context use the game thumb+title" | applied: prod's gas icon; work cards; game thumbnail and title per game. Open for Kevin: header A or B. | C (gas icon) |
+| Resources, ResourcesDesktop, ResourcesGames, ResourcesGamesDesktop, ResourcesAdmin, ResourcesAdminDesktop | changes requested, applied. Header (#2539): Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) | Resources: Canvas, "prod has the correct icon fro gas, plz update the canvas with it. see claude for more details", details with coordinator. #2539: all 17 stills approved; the work-card note (see Activity); still 03: "see above image comment, but in this context use the game thumb+title" | applied: prod's gas icon; work cards; game thumbnail and title per game. The Executor chose header A for every context on phone and desktop, with Back, title, context line and a top-right menu orb. | C (gas icon), held (header) |
 | Settings, Admin, Users, UsersInvite, UserType | signed off (#2583, 2026-12-12): wave 3 for Settings, UsersInvite and UserType, wave 4 for Admin and Users. Settings (GitHub row, #2616) and Admin (#2621) changed in the held pass: Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) | — | Settings: gas icon. Wave 3: one header on every settings and admin page (no GM logo, Back level with the menu orb, title centred). Wave 4: one user list (`.ulist`, role-coloured avatars) on Users and Admin | C (Settings), waves 3–4 |
 | SettingsGithubOff (new) | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) | — | Settings with GitHub not connected (#2616) | held |
 | AdminImport, AdminImportError, AdminImportDone, AdminImportDesktop, AdminMail, AdminMailOpen, AdminMailDesktop (new) | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) | — | import a game, and the mail outbox (#2621) | held |
@@ -191,11 +191,19 @@ The sound browser also follows the one asset browser (ABSound, below).
 
 ## Handheld
 
-Every artboard on this page is new in 1797068688-cfe1.
+Every artboard on this page is new in 1797068688-cfe1. Pending statuses reflect the initial handoff. See the linked
+tickets for later review decisions.
+
+The Executor recorded seven approvals and requested a change to the blocked state in the #2664 review. The follow-up
+moves export to the game-selection settings cog or top-level menu settings. ExportMore records the original in-game entry.
+[#2664 review](https://github.com/its-everdred/open-game-maker/issues/2664#issuecomment-7654354002),
+[entry-point decision](https://github.com/its-everdred/open-game-maker/issues/2664#issuecomment-7654390236).
 
 | artboard | state | Kevin's words | canvas change | design pass |
 |---|---|---|---|---|
-| ExportMore, ExportDevice, ExportChecking, Export, ExportBlocked, ExportIncompatible, ExportDone, ExportDeviceLandscape, ExportCheckLandscape, ExportDoneLandscape, ExportCheckDesktop, ExportDoneDesktop | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Download from the game menu: device, check and choose, rights blocked, not a handheld game, downloaded and the install guide (phone, landscape, desktop) (#2664) | handheld |
+| Export, ExportDone, ExportIncompatible, ExportMore, ExportCheckLandscape, ExportDeviceLandscape, ExportDoneLandscape | signed off by the Executor on 12-12 (#2664); ExportMore's entry point changed in the follow-up decision above | — | check and choose, install guide, incompatible state, original entry point, and landscape variants | handheld |
+| ExportBlocked | needs changes on 12-12 (#2664) | "just makes sure player can flag it is for personal use if there is a license conflict to get around issue." | Offer For my devices when the personal export passes its rights check. | handheld |
+| ExportDevice, ExportChecking, ExportCheckDesktop, ExportDoneDesktop | awaiting review in #2664; implementation authorised | — | phone picker and progress, desktop compatibility check and install guide | handheld |
 | Player, PlayerSettings, PlayerLibrary640, PlayerSettings640 | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Handheld player: library and settings, at 752×560 and 640×480 (#2657) | handheld |
 | PlayerMatch, PlayerOnline, PlayerNearby, PlayerWaiting, PlayerMatch640, PlayerOnline640, PlayerNearby640, PlayerWaiting640 | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Multiplayer: play online or nearby, rooms, Minis, waiting for players (752×560 and 640×480) (#2691) | handheld |
 | PlayerName, PlayerName640 | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now | — | Letter grid name entry (752×560 and 640×480) (#2711) | handheld |

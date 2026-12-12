@@ -91,8 +91,11 @@ from the tickets; the prod column was not re-audited.
 
 ## Handheld (Executor-designed 12-12)
 
-Kevin's morning look is pending, and implementation is authorised now. Nothing in prod builds these screens yet, as far as
-the tickets show; the prod column was not re-audited.
+Implementation was authorised at handoff. The prod column reflects that audit. See the linked tickets for later review
+decisions.
+
+For #2664, open export from the game-selection settings cog or top-level menu settings. ExportMore shows the initial
+in-game entry. See the [entry-point decision](https://github.com/its-everdred/open-game-maker/issues/2664#issuecomment-7654390236).
 
 | artboard | screen / feature | status | open tickets |
 |---|---|---|---|
