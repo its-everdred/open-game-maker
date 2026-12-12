@@ -193,7 +193,13 @@ export class GamepadPoller {
       const previous = this.previous.get(playerIndex);
       if (previous && this.sameActions(previous.actions, actions) && at - previous.sentAt < 250) continue;
       this.previous.set(playerIndex, { actions, sentAt: at });
-      const frame: ActionFrame = { playerIndex, tick: Math.max(0, Math.floor(at)), source: 'gamepad', actions };
+      const frame: ActionFrame = {
+        playerIndex,
+        tick: Math.max(0, Math.floor(at)),
+        source: 'gamepad',
+        browserGamepad: { deviceIndex: pad.index, bindings: { ...this.mapping } },
+        actions,
+      };
       for (const callback of this.frameCallbacks) callback(frame);
     }
   }

@@ -204,7 +204,7 @@ function reportBackScreen(): void {
 }
 const edges = new Map<string, Edge>();
 let cleanup: (() => void) | undefined;
-let heldDomPress: { padIndex: number; press: MenuPress } | undefined;
+let heldDomPress: { padIndex: number; press: MenuPress; binding: string } | undefined;
 
 function holdsPress(edge: Edge, press: MenuPress): boolean {
   return press === 'confirm' || press === 'back' ? edge[press] : edge.direction === press;
@@ -215,17 +215,17 @@ function holdsPress(edge: Edge, press: MenuPress): boolean {
  * with no menu open too, so a button still held from gameplay or from the press that closed the last menu does not
  * press the next one.
  */
-function apply(key: string, next: Edge, act: boolean, ignore?: MenuPress): MenuPress | undefined {
+function apply(key: string, next: Edge, act: boolean, ignore?: (press: MenuPress) => boolean): MenuPress | undefined {
   const previous = edges.get(key) ?? { confirm: false, back: false, direction: null };
   edges.set(key, next);
   const menu = stack.at(-1);
   if (!menu || !act) return;
   // One action per sample: a press may close this menu or open another, which must not take the rest.
   let press: MenuPress | undefined;
-  if (next.confirm && !previous.confirm) press = 'confirm';
-  else if (next.back && !previous.back) press = 'back';
-  else if (next.direction && next.direction !== previous.direction) press = next.direction;
-  if (!press || press === ignore) return;
+  if (next.confirm && !previous.confirm && !ignore?.('confirm')) press = 'confirm';
+  else if (next.back && !previous.back && !ignore?.('back')) press = 'back';
+  else if (next.direction && next.direction !== previous.direction && !ignore?.(next.direction)) press = next.direction;
+  if (!press) return;
   if (press === 'confirm') menu.confirm();
   else if (press === 'back') menu.back();
   else menu.move(press);
@@ -245,16 +245,28 @@ function onHostFrame(frame: ActionFrame, kinds: ActionKinds, act: boolean, bindi
   }
   const buttons = Object.keys(kinds).filter((action) => kinds[action] === 'button');
   const stick = bindings ? bindings.stick : Object.keys(kinds).find((action) => kinds[action] === 'stick');
+  const confirm = bindings ? bindings.confirm : buttons[CONFIRM_BUTTON];
+  const back = bindings ? bindings.back : buttons[BACK_BUTTON];
   const vector = stick ? frame.actions[stick] : undefined;
+  const held = browserGamepad ? heldDomPress : undefined;
+  const gamepad = frame.browserGamepad;
+  const ignore =
+    held && (!gamepad || gamepad.deviceIndex === held.padIndex)
+      ? (press: MenuPress) => {
+          if (!gamepad) return press === held.press;
+          const action = press === 'confirm' ? confirm : press === 'back' ? back : stick;
+          return action !== undefined && gamepad.bindings[action] === held.binding;
+        }
+      : undefined;
   apply(
     `${frame.source}:${frame.playerIndex}`,
     {
-      confirm: pressed(frame.actions[(bindings ? bindings.confirm : buttons[CONFIRM_BUTTON]) ?? '']),
-      back: pressed(frame.actions[(bindings ? bindings.back : buttons[BACK_BUTTON]) ?? '']),
+      confirm: pressed(frame.actions[confirm ?? '']),
+      back: pressed(frame.actions[back ?? '']),
       direction: typeof vector === 'object' ? directionOf(vector.x, vector.y) : null,
     },
     act,
-    browserGamepad ? heldDomPress?.press : undefined,
+    ignore,
   );
 }
 
@@ -298,7 +310,11 @@ function pollPads(act: boolean): void {
     const press = apply(`pad:${pad.index}`, edge, act && (menu.dom || !hosted));
     const next = stack.at(-1);
     // A press that opened a hosted Canvas menu can still arrive as a mapped host frame.
-    if (press && hosted && menu.dom && next && !next.dom) heldDomPress = { padIndex: pad.index, press };
+    if (press && hosted && menu.dom && next && !next.dom) {
+      const dpad = press === 'left' || press === 'right' ? dpadX : dpadY;
+      const binding = press === 'confirm' ? 'a' : press === 'back' ? 'b' : dpad ? 'dpad' : 'leftStick';
+      heldDomPress = { padIndex: pad.index, press, binding };
+    }
   }
 }
 
@@ -319,20 +335,20 @@ function onKeyDown(event: KeyboardEvent): void {
   const menu = stack.at(-1);
   if (!menu) return;
   if (event.code === 'Escape') {
-    if (!menu.options.onBack) return;
+    if (!menu.dom || !menu.options.onBack) return;
     event.preventDefault();
     if (!event.repeat) menu.back();
     return;
   }
   if (typing(event.target)) return;
   const direction = KEY_DIRECTIONS[event.code];
-  if (direction) {
+  if (direction && menu.dom) {
     event.preventDefault();
     menu.move(direction);
   } else if (event.code === 'Enter' || event.code === 'NumpadEnter' || event.code === 'Space') {
-    // Stops the browser's own click on the focused button, which would activate it a second time.
+    // Stop the native click, including on a legacy DOM button still focused under a Canvas menu.
     event.preventDefault();
-    if (!event.repeat) menu.confirm();
+    if (menu.dom && !event.repeat) menu.confirm();
   }
 }
 

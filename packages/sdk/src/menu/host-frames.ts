@@ -37,8 +37,10 @@ export function setMenuControlLayout(layout: ControlsLayout): void {
     bindings = sets ? {} : undefined;
     return;
   }
-  const confirm = set.buttons.find((button) => button.icon === 'confirm')?.action ?? set.buttons[0]?.action;
   const back = set.buttons.find((button) => button.icon === 'back')?.action;
+  const confirm =
+    set.buttons.find((button) => button.icon === 'confirm' && button.action !== back)?.action ??
+    set.buttons.find((button) => button.icon !== 'back' && button.action !== back)?.action;
   bindings = { stick: set.stick, confirm, back };
 }
 

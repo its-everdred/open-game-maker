@@ -226,6 +226,35 @@ describe('declarative menus', () => {
     expect(onSelect).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps browser key handlers on DOM layers', () => {
+    const root = document.createElement('div');
+    const button = document.createElement('button');
+    root.append(button);
+    document.body.append(root);
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const domSelect = vi.fn();
+    button.addEventListener('click', domSelect);
+    menus.push(createMenu({ root }));
+    const { root: canvas } = miniCanvas();
+    const onSelect = vi.fn();
+    const onBack = vi.fn();
+    const menu = open({ root: canvas, items: [{ label: 'OK', onSelect }], onBack });
+    const key = (type: string, code: string) =>
+      button.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true, cancelable: true }));
+
+    expect(document.activeElement).toBe(button);
+    expect(key('keydown', 'Enter')).toBe(false);
+    expect(key('keydown', 'Escape')).toBe(true);
+    expect(key('keyup', 'Space')).toBe(false);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onBack).not.toHaveBeenCalled();
+    expect(domSelect).not.toHaveBeenCalled();
+
+    menu.dispose();
+    expect(key('keydown', 'Enter')).toBe(false);
+    expect(domSelect).toHaveBeenCalledOnce();
+  });
+
   it('uses mapped host input on Canvas after a direct pad press opens it from DOM', () => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
@@ -277,6 +306,50 @@ describe('declarative menus', () => {
     expect(onSelect).toHaveBeenCalledTimes(2);
     vi.advanceTimersByTime(20);
     expect(openCanvas).toHaveBeenCalledOnce();
+  });
+
+  it('suppresses a remapped opener while accepting another pad on the Canvas menu', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const buttons = [{ pressed: false }];
+    const opener = { index: 3, connected: true, buttons, axes: [0, 0] } as unknown as Gamepad;
+    const root = document.createElement('div');
+    const button = document.createElement('button');
+    root.append(button);
+    document.body.append(root);
+    menus.push(createMenu({ root, getGamepads: () => [opener] }));
+    const { root: canvas } = miniCanvas();
+    const onSelect = vi.fn();
+    const onBack = vi.fn();
+    button.addEventListener('click', () => open({ root: canvas, items: [{ label: 'OK', onSelect }], onBack }));
+    const sendPad = (playerIndex: number, deviceIndex: number, actions: ActionFrame['actions']) => {
+      deliverMenuFrame({
+        source: 'gamepad',
+        playerIndex,
+        tick: 0,
+        browserGamepad: { deviceIndex, bindings: { cancel: 'a', accept: 'b' } },
+        actions,
+      });
+    };
+
+    buttons[0]!.pressed = true;
+    vi.advanceTimersByTime(20);
+
+    // The host can map the DOM's A button to Back and assign it a different player index.
+    sendPad(0, 3, back);
+    expect(onBack).not.toHaveBeenCalled();
+    sendPad(1, 5, confirm);
+    expect(onSelect).toHaveBeenCalledOnce();
+    sendPad(0, 3, { ...back, ...confirm });
+    expect(onSelect).toHaveBeenCalledTimes(2);
+
+    buttons[0]!.pressed = false;
+    vi.advanceTimersByTime(20);
+    sendPad(0, 3, {});
+    buttons[0]!.pressed = true;
+    vi.advanceTimersByTime(20);
+    sendPad(0, 3, back);
+    expect(onBack).toHaveBeenCalledOnce();
   });
 
   it('uses host input again after the last covered DOM menu is disposed', () => {
@@ -392,6 +465,26 @@ describe('declarative menus', () => {
     expect(title.focused).toBe(play);
     press(confirm);
     expect(play.onSelect).toHaveBeenCalledOnce();
+  });
+
+  it('uses Back without activating an item in a back-only control set', () => {
+    noDom();
+    setMenuControlInputs({
+      actions: { cancel: 'button' },
+      controls: {
+        menu: { layout: 'tap', buttons: [{ action: 'cancel', icon: 'back', label: 'Back', behavior: 'tap' }] },
+      },
+    });
+    setMenuControlLayout('menu');
+    const { root } = miniCanvas();
+    const onSelect = vi.fn();
+    const onBack = vi.fn();
+    open({ root, items: [{ label: 'View', onSelect }], onBack });
+
+    press(back);
+
+    expect(onBack).toHaveBeenCalledOnce();
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it('keeps the focused row on screen when the Mini menu scrolls', () => {

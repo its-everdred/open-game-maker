@@ -30,6 +30,10 @@ export const actionFrameSchema = z.looseObject({
     .max(MAX_PLAYERS - 1),
   tick: z.number().int().min(0),
   source: z.enum(['keyboard', 'pointer', 'touch', 'gamepad', 'network']),
+  /** Identifies the browser pad and its physical bindings when both frames can read the same device. */
+  browserGamepad: z
+    .strictObject({ deviceIndex: z.number().int().nonnegative(), bindings: z.record(z.string(), z.string()) })
+    .optional(),
   /** Release pending input when the host changes or hides a control set. */
   cancelPending: z.boolean().optional(),
   actions: z
