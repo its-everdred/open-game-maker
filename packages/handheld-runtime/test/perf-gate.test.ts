@@ -28,7 +28,7 @@ function writeCommand(path: string, script: string) {
   writeFileSync(path, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
 }
 
-function measurementFixture(scratch: string) {
+function measurementFixture(scratch: string, beforeSummary = '') {
   const config = JSON.parse(budgets);
   const budgetPath = join(scratch, 'budgets.json');
   const bin = join(scratch, 'ogmrt');
@@ -37,6 +37,7 @@ function measurementFixture(scratch: string) {
     String.raw`if [ "$1" = --version ]; then
   printf '%s\n' 'ogmrt 0.1.0 ${config.engine}'
 else
+  ${beforeSummary}
   printf 'summary ticks=%s boot_work_units=2 work_units=10 max_wu_per60=10 heap_peak_kb=1\n' "$3"
 fi`,
   );
@@ -64,7 +65,7 @@ it('updates the budget file through a symbolic link', () => {
   const scratch = scratchDirectory();
   const { bin, budgetPath, config } = measurementFixture(scratch);
   const alias = join(scratch, 'alias.json');
-  writeFileSync(budgetPath, JSON.stringify(config));
+  writeFileSync(budgetPath, JSON.stringify(config), { mode: 0o600 });
   symlinkSync(budgetPath, alias);
 
   // eslint-disable-next-line no-restricted-properties -- exercise the local update with Git on the runner's PATH
@@ -73,9 +74,32 @@ it('updates the budget file through a symbolic link', () => {
 
   expect(result.status, result.stdout + result.stderr).toBe(0);
   expect(lstatSync(alias).isSymbolicLink()).toBe(true);
+  expect(lstatSync(budgetPath).mode & 0o777).toBe(0o600);
   expect(JSON.parse(readFileSync(budgetPath, 'utf8')).games).toContainEqual(
     expect.objectContaining({ id: 'perf-work', maxWorkUnitsPer60: 13, maxBootWorkUnits: 5 }),
   );
+});
+
+it('preserves a budget edit made during measurement', () => {
+  const scratch = scratchDirectory();
+  const { bin, budgetPath, config } = measurementFixture(
+    scratch,
+    'cp "$PERF_TEST_EDIT" "$PERF_TEST_BUDGETS" || exit "$?"',
+  );
+  const editedPath = join(scratch, 'edited.json');
+  writeFileSync(budgetPath, JSON.stringify(config));
+  const otherGame = config.games.find((game: { id: string }) => game.id !== 'perf-work');
+  otherGame.maxBootWorkUnits += 1;
+  const edited = JSON.stringify(config);
+  writeFileSync(editedPath, edited);
+
+  // eslint-disable-next-line no-restricted-properties -- exercise the local update with Git on the runner's PATH
+  const env = { ...process.env, CI: '', PERF_TEST_EDIT: editedPath, PERF_TEST_BUDGETS: budgetPath };
+  const result = runGate(['--budgets', budgetPath, '--bin', bin, '--only', 'perf-work', '--update'], env);
+
+  expect(result.status, result.stdout + result.stderr).toBe(2);
+  expect(result.stderr).toContain('budgets changed during measurement');
+  expect(readFileSync(budgetPath, 'utf8')).toBe(edited);
 });
 
 it('accepts instruction growth exactly at the configured tolerance', () => {

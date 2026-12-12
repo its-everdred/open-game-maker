@@ -1,8 +1,18 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, extname, join, resolve } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
@@ -282,7 +292,7 @@ function printReport(rows, games, deviceId, device) {
   }
 }
 
-function updateBudgets(path, config, engine, games, rows) {
+function updateBudgets(path, original, config, engine, games, rows) {
   const at = run('git', ['rev-parse', 'HEAD'], 'git rev-parse HEAD').stdout.trim();
   for (const [index, game] of games.entries()) {
     const row = rows[index];
@@ -298,13 +308,21 @@ function updateBudgets(path, config, engine, games, rows) {
   config.engine = engine;
   validateBudgets(config);
 
-  const scratch = mkdtempSync(join(dirname(path), '.perf-budgets-'));
+  const lock = `${path}.lock`;
   try {
-    const pending = join(scratch, 'budgets.json');
-    writeFileSync(pending, JSON.stringify(config, null, 2) + '\n');
+    mkdirSync(lock, { mode: 0o700 });
+  } catch (error) {
+    if (error.code === 'EEXIST') throw new Error(`budget update locked by ${lock}`);
+    throw error;
+  }
+  try {
+    const pending = join(lock, 'budgets.json');
+    writeFileSync(pending, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
+    chmodSync(pending, statSync(path).mode & 0o777);
+    if (!readFileSync(path).equals(original)) throw new Error('budgets changed during measurement; rerun --update');
     renameSync(pending, path);
   } finally {
-    rmSync(scratch, { recursive: true, force: true });
+    rmSync(lock, { recursive: true, force: true });
   }
 }
 
@@ -332,10 +350,12 @@ function main() {
   if (values.update && process.env.CI === 'true') throw new Error('--update is local only');
 
   let path;
+  let original;
   let config;
   try {
     path = realpathSync(values.budgets);
-    config = JSON.parse(readFileSync(path, 'utf8'));
+    original = readFileSync(path);
+    config = JSON.parse(original.toString('utf8'));
     validateBudgets(config);
   } catch (error) {
     throw new Error(`budgets.json: ${error.message}`);
@@ -394,7 +414,7 @@ function main() {
       console.error(`See ${readme} for budget and calibration details.`);
       return 1;
     }
-    if (values.update) updateBudgets(path, config, engine, games, rows);
+    if (values.update) updateBudgets(path, original, config, engine, games, rows);
     return 0;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
