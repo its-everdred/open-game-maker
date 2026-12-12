@@ -163,6 +163,19 @@
     var(--ogm-resource-minerals-3)
   );
   --ogm-component-gas-gradient: linear-gradient(90deg, var(--ogm-resource-gas-1), var(--ogm-resource-gas-3));
+  --ogm-component-work-card-image-mask: linear-gradient(
+    90deg,
+    var(--ogm-ground-night) 34%,
+    color-mix(in srgb, var(--ogm-ground-night) 50%, transparent) 66%,
+    transparent
+  );
+  --ogm-component-work-card-game-shade: linear-gradient(
+    90deg,
+    transparent 18%,
+    color-mix(in srgb, var(--ogm-ground-night) 60%, transparent) 42%,
+    color-mix(in srgb, var(--ogm-ground-night) 30%, transparent) 70%,
+    transparent 90%
+  );
   --ogm-component-option-fill: rgba(255, 255, 255, 0.03);
   --ogm-component-option-selected-base: rgba(255, 255, 255, 0.02);
   --ogm-component-option-font: 700 calc(13px * var(--ogm-text-scale, 1))/1.1 var(--ogm-font-body);
