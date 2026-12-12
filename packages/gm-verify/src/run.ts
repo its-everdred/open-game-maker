@@ -171,6 +171,7 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
   let slot: Awaited<ReturnType<typeof acquireSlot>> | undefined;
   let timer: NodeJS.Timeout | undefined;
   try {
+    if (options.tier === 'mini') throw new Error('The browser verifier does not support the mini tier');
     slot = await acquireSlot(options.slots);
     timer = setTimeout(() => {
       timedOut = true;
