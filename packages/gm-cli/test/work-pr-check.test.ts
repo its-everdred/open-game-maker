@@ -13,6 +13,8 @@ it('warns about all missing related work while retaining the ticket link gate', 
     execFileSync('git', ['-C', root, '-c', 'user.name=test', '-c', 'user.email=test@example.test', ...args]);
   git('init', '-q');
   writeFileSync(join(root, 'README.md'), 'base');
+  mkdirSync(join(root, 'apps', 'web'), { recursive: true });
+  writeFileSync(join(root, 'apps', 'web', 'package.json'), '{}');
   git('add', '-A');
   git('commit', '-qm', 'base');
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');

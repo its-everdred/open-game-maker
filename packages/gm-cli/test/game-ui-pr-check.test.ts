@@ -518,3 +518,49 @@ it('does not mistake a numeric bitmask for a UI colour', async () => {
   f.file('pr.md', f.body.replace(/\n## UI review[\s\S]*/, ''));
   expect(await f.check()).toBe(1);
 });
+
+it('detects numeric colours passed to common drawing APIs', async () => {
+  const f = fixture();
+  f.file('games/cellar/src/ui/panel.ts', "import './kit.css';\nthis.add.rectangle(10, 10, 30, 20, 0xff0000);\n");
+  f.commit();
+  expect(await f.check()).toBe(1);
+  expect(f.errors.join('\n')).toContain('raw hex colour');
+});
+
+it('recognizes updates to existing elements bound to declared components', async () => {
+  const f = fixture();
+  f.file('games/cellar/src/ui/panel.ts', "const chip = document.querySelector('.gc-chip');\n");
+  f.git('add', 'games');
+  f.git('commit', '-qm', 'bind library element');
+  f.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  f.file(
+    'games/cellar/src/ui/panel.ts',
+    "const chip = document.querySelector('.gc-chip');\nchip.textContent = 'Health';\n",
+  );
+  f.commit();
+  expect(await f.check()).toBe(0);
+  f.file('pr.md', f.body.replace(/\n## UI review[\s\S]*/, ''));
+  expect(await f.check()).toBe(1);
+});
+
+it('fails closed for standalone source when ticket labels cannot be read', async () => {
+  const f = fixture(false);
+  f.file('engine/main.ts', 'export const game = true;\n');
+  f.git('add', 'engine');
+  f.git('commit', '-qm', 'external game source');
+  f.file('bin/gh', '#!/bin/sh\necho unavailable >&2\nexit 1\n');
+  expect(await f.check()).toBe(1);
+  expect(f.errors.join('\n')).toContain('Could not read linked ticket labels');
+});
+
+it('does not treat HTML style selectors as raw colours', async () => {
+  const f = fixture();
+  f.file(
+    'games/cellar/design/ui/gallery.html',
+    '<style>#dead { display: grid; }</style>\n<div class="gc-chip"></div>\n',
+  );
+  f.commit();
+  expect(await f.check()).toBe(0);
+  f.file('pr.md', f.body.replace(/\n## UI review[\s\S]*/, ''));
+  expect(await f.check()).toBe(1);
+});

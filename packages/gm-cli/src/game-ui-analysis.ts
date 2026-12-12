@@ -97,6 +97,12 @@ export function referencesLibrary(
     .split('\n')
     .filter((_, index) => added.has(index + 1))
     .join('\n');
+  const componentNames = components.flatMap((component) =>
+    component
+      .split('(')[0]!
+      .split(/[+,]/)
+      .map((name) => name.trim()),
+  );
   for (const component of components) {
     const names = component
       .split('(')[0]!
@@ -117,6 +123,13 @@ export function referencesLibrary(
       )
         return true;
     }
+  }
+  for (const binding of clean.matchAll(
+    /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*[^;\n]*?\bquerySelector(?:All)?(?:<[^>]*>)?\s*\(\s*["']\.([A-Za-z_][\w-]*)["']/g,
+  )) {
+    if (!componentNames.includes(binding[2]!)) continue;
+    const name = binding[1]!.replace(/[$]/g, '\\$&');
+    if (new RegExp(`(?<![\\w$])${name}\\s*(?:\\.|\\[)`).test(additions)) return true;
   }
   const declaredSource = (specifier: string) => {
     const target = posix.normalize(posix.join(posix.dirname(file), specifier));
@@ -181,19 +194,33 @@ export function hasAddedRawHex(file: string, text: string, diff: string, library
   const added = addedLineNumbers(diff);
   const lines = withoutComments(text, file).split('\n');
   const css = /\.(?:css|scss)$/i.test(file);
+  const html = /\.(?:html|svg)$/i.test(file);
   // Dedicated palette/token modules are the definitions consumed by components.
   if (librarySource && /\/(?:tokens?|palette|colou?rs?)\.[cm]?[jt]sx?$/i.test(file)) return false;
   let property = '';
+  let inStyle = false;
   for (const [index, original] of lines.entries()) {
     let line = original.replace(/url\(\s*(['"]?)#[a-f\d]{3,8}\1\s*\)/gi, '');
-    if (!css) {
+    const opensStyle = html && /<style\b[^>]*>/i.test(line);
+    const closesStyle = html && /<\/style\s*>/i.test(line);
+    const embeddedCss = html && (inStyle || opensStyle);
+    if (embeddedCss) {
+      if (opensStyle) line = line.replace(/^[\s\S]*?<style\b[^>]*>/i, '');
+      if (closesStyle) line = line.replace(/<\/style\s*>[\s\S]*$/i, '');
+      inStyle = !closesStyle;
+    }
+    if (!css && !embeddedCss) {
       line = line.replace(/\b(?:href|xlink:href)\s*=\s*(['"])#[a-f\d]{3,8}\1/gi, '');
       line = line.replace(/\b(?:querySelector(?:All)?|getElementById)\s*\(\s*(?:"[^"]*"|'[^']*')/gi, '');
       line = line.replace(/https?:\/\/[^\s'"`<>]*#[a-f\d]{3,8}(?![\w-])/gi, '');
+      if (html && !/\b(?:style|fill|stroke|color|colour|stop-color)\s*=/i.test(line)) continue;
       if (
         added.has(index + 1) &&
         (hashHex.test(line) ||
-          (numericHex.test(line) && /colou?r|tint|fill|stroke|background|shadow|palette/i.test(line)))
+          (numericHex.test(line) &&
+            /colou?r|tint|fill|stroke|background|shadow|palette|\b(?:rectangle|circle|ellipse|polygon|triangle|lineStyle)\s*\(/i.test(
+              line,
+            )))
       )
         return true;
       continue;

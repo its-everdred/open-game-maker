@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { gameUiPrCheck } from '../../game-ui-pr-check.js';
-import { hasGameMarker, isStandaloneGame } from '../../game-workspace.js';
+import { isStandaloneGame } from '../../game-workspace.js';
 import { workspaceRoot } from '../../outbox.js';
 import {
   docsOnly,
@@ -22,16 +22,13 @@ const refs = (body: string) =>
     (match) => [...match[0].matchAll(/#(\d+)\b/g)].map((id) => Number(id[1])),
   );
 
-function mightBeGameUi(file: string, standalone: boolean, marked: boolean): boolean {
+function mightBeGameUi(file: string, standalone: boolean): boolean {
   if (/(?:^|\/)(?:tests?|__tests__|fixtures?)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(file)) return false;
   const prefix = /^games\/[^/]+\//.exec(file)?.[0];
   if (!prefix && !standalone) return false;
   const local = prefix ? file.slice(prefix.length) : file;
   if (prefix) return /^(?:src\/|public\/|design\/|index\.html$)/.test(local);
-  if (marked || /^(?:public\/|design\/|index\.html$)/.test(local)) return true;
-  return /(?:^|\/)(?:ui|hud|menus?|screens?)(?:\/|[.\-_])|(?:button|panel|hud|menu|screen)[^/]*\.[^.]+$|\.(?:css|scss|html|svg)$/i.test(
-    local,
-  );
+  return !file.startsWith('games/');
 }
 
 /** CI-side check uses GitHub's feature label projection; no aiur daemon is required on the runner. */
@@ -63,7 +60,6 @@ export const command: GmCommand = {
     }
     const root = workspaceRoot(ctx.cwd);
     const standalone = isStandaloneGame(root);
-    const marked = hasGameMarker(root);
     const changed = (await invoke(ctx, 'git', ['-C', root, 'diff', '--name-only', '-z', `${flags.base}...HEAD`]))
       .split('\0')
       .filter(Boolean);
@@ -89,7 +85,7 @@ export const command: GmCommand = {
             ),
           );
         } catch (error) {
-          if (changed.some((file) => mightBeGameUi(file, standalone, marked)))
+          if (changed.some((file) => mightBeGameUi(file, standalone)))
             problems.push('Could not read linked ticket labels to check game UI work');
           throw error;
         }
