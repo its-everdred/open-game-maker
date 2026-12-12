@@ -45,8 +45,11 @@ const hello = (build: 'draft' | 'test' | 'published' = 'draft') =>
     playerIndex: 0,
   });
 
-async function start(options: { helloBuild?: 'draft' | 'test' | 'published'; migrate?: boolean } = {}) {
+async function start(
+  options: { helloBuild?: 'draft' | 'test' | 'published'; migrate?: boolean; manualSaveSlots?: boolean } = {},
+) {
   const fixture = createCounterGame(options);
+  if (options.manualSaveSlots) fixture.module.manifest = { ...fixture.module.manifest, manualSaveSlots: true };
   const pending = boot(fixture.module, { hostOrigin: 'https://app.test', headless: true });
   await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
   bridge.onMessage!(hello(options.helloBuild));
@@ -270,6 +273,35 @@ describe('boot', () => {
     );
     expect(bridge.send).not.toHaveBeenCalledWith(expect.objectContaining({ t: 'save.captured' }));
     runtime.dispose();
+  });
+
+  it('uses the manual capture for the next unsafe autosave', async () => {
+    const { runtime } = await start({ manualSaveSlots: true });
+    const previous = runtime.instance.serialize();
+    const captured = { ...previous, data: { ...previous.data, counter: 42 } };
+    try {
+      bridge.onMessage!(message('mode.set', { mode: 'play' }));
+      bridge.onMessage!(message('lifecycle.pause', {}));
+      runtime.instance.serialize = () => captured;
+      bridge.send.mockClear();
+
+      bridge.onMessage!(message('save.capture', {}));
+
+      expect(bridge.send).toHaveBeenCalledWith(
+        expect.objectContaining({ t: 'save.captured', payload: { save: captured } }),
+      );
+      expect(bridge.send).not.toHaveBeenCalledWith(expect.objectContaining({ t: 'save.write' }));
+      bridge.onMessage!(message('lifecycle.resume', {}));
+      runtime.instance.canSaveNow = () => false;
+      runtime.hooks.advanceTime(17);
+      bridge.onMessage!(message('lifecycle.pause', {}));
+
+      expect(bridge.send).toHaveBeenCalledWith(
+        expect.objectContaining({ t: 'save.write', payload: { ...captured, reason: 'pause' } }),
+      );
+    } finally {
+      runtime.dispose();
+    }
   });
 
   it('answers a screenshot request even when no canvas is available', async () => {

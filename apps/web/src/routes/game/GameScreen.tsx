@@ -1385,7 +1385,7 @@ export function GameScreen({
   useEffect(() => {
     if (snapshotRestored) markSnapshotOpen(snapshotId, 'restored');
   }, [snapshotId, snapshotRestored]);
-  const { onSavePersisted: onAwaySavePersisted, resetAway } = useAwayPause({
+  const { onSaveSnapshot, onSavePersisted, resetAway } = useAwayPause({
     /* A slice and a snapshot run keep no away save: reopening either starts from its link again. */
     frame: mode === 'play' && !isSlice && !snapshotId ? frameController : undefined,
     gameId: isSlice || snapshotId ? '' : gameId,
@@ -1605,7 +1605,8 @@ export function GameScreen({
             saveWritesDisabled={frameState.startupSaveError}
             manualLoadDisabled={frameState.startupRecoveryUnavailable}
             setCloseLocked={setCloseLocked}
-            onSavePersisted={onAwaySavePersisted}
+            onSaveSnapshot={onSaveSnapshot}
+            onSavePersisted={onSavePersisted}
             manualSaveSlots={frameState.manifest.manualSaveSlots}
             saveSchema={frameState.manifest.saveSchema}
             migratesFrom={frameState.manifest.migratesFrom}

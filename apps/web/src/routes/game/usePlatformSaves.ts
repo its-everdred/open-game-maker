@@ -25,7 +25,8 @@ type PlatformSavesOptions = {
   saveWritesDisabled: boolean;
   manualLoadDisabled: boolean;
   setCloseLocked?(locked: boolean): void;
-  onSavePersisted?(save: SaveData<unknown>, replaceLatest?: boolean): void;
+  onSaveSnapshot?(save: SaveData<unknown>): void;
+  onSavePersisted?(save: SaveData<unknown>): void;
   saveSchema?: number;
   migratesFrom?: number;
   saveContext: SaveContext;
@@ -39,7 +40,6 @@ type WriteAction = {
   slotId: SaveSlotId;
   phase: 'capturing' | 'captured' | 'persisted';
   expectedAutoHead?: number;
-  laterCheckpoint?: boolean;
 };
 type SaveAction = LoadAction | WriteAction;
 
@@ -62,6 +62,7 @@ export function usePlatformSaves({
   saveWritesDisabled,
   manualLoadDisabled,
   setCloseLocked,
+  onSaveSnapshot,
   onSavePersisted,
   saveSchema,
   migratesFrom,
@@ -109,9 +110,8 @@ export function usePlatformSaves({
               action?.kind === 'load' && (action.phase === 'reading' || action.phase === 'restoring')
                 ? action
                 : undefined;
-            const autoWrite = action?.kind === 'write' && action.slotId === 'auto' ? action : undefined;
-            const autoCapture = autoWrite?.phase === 'capturing' ? autoWrite : undefined;
-            if (autoWrite?.phase === 'captured') autoWrite.laterCheckpoint = true;
+            const autoCapture =
+              action?.kind === 'write' && action.slotId === 'auto' && action.phase === 'capturing' ? action : undefined;
             // The restore transaction persists the bridge's migration response itself.
             if (load?.phase === 'restoring' && (payload as { reason?: unknown }).reason === 'migration') return;
             const context = saveContextRef.current;
@@ -199,6 +199,7 @@ export function usePlatformSaves({
       action.phase = 'restoring';
       const restored = await frame.restoreSave(saved);
       action.phase = 'restored';
+      onSaveSnapshot?.(restored);
       const migrated = restored.saveSchemaVersion !== saved.saveSchemaVersion;
       const payload = migrated ? { ...restored, reason: 'migration' } : restored;
       // Revision numbers are local to each slot. Pin the raw source only for a migration within Auto.
@@ -206,7 +207,7 @@ export function usePlatformSaves({
       const latest = await saveApi.list(gameId, listQuery(saveSchema, migratesFrom));
       if (!latest.available) throw new Error('saves unavailable');
       await storeSaveWrite(gameId, 'auto', payload, latest.value.slots, saveApi.write, writeContext);
-      onSavePersisted?.(restored, true);
+      onSavePersisted?.(restored);
       frame.confirmSaveRecovery();
     });
   };
@@ -219,13 +220,14 @@ export function usePlatformSaves({
     void runSaveAction(action, async () => {
       const captured = await capture();
       action.phase = 'captured';
+      if (id === 'auto') onSaveSnapshot?.(captured);
       const snapshot = { ...captured, reason: 'manual' };
       // A manual slot must still have the head the player chose. Auto may advance in our own queue.
       const currentSlots = id === 'auto' ? (slotsRef.current ?? []) : slots;
       if (id === 'auto') action.expectedAutoHead = autoHead(currentSlots);
       await storeSaveWrite(gameId, id, snapshot, currentSlots, saveApi.write, context);
       action.phase = 'persisted';
-      if (id === 'auto') onSavePersisted?.(snapshot, !action.laterCheckpoint);
+      if (id === 'auto') onSavePersisted?.(snapshot);
     });
   };
 

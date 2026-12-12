@@ -56,7 +56,8 @@ type PlatformHudProps = {
   saveWritesDisabled?: boolean;
   manualLoadDisabled?: boolean;
   setCloseLocked?(locked: boolean): void;
-  onSavePersisted?(save: SaveData<unknown>, replaceLatest?: boolean): void;
+  onSaveSnapshot?(save: SaveData<unknown>): void;
+  onSavePersisted?(save: SaveData<unknown>): void;
   /** The running build's save schema; absent when the build did not report one. */
   saveSchema?: number;
   /** The one older schema the build still migrates; absent when it cannot migrate. */
@@ -132,6 +133,7 @@ export function PlatformHud({
   saveWritesDisabled = false,
   manualLoadDisabled = false,
   setCloseLocked,
+  onSaveSnapshot,
   onSavePersisted,
   saveSchema,
   migratesFrom,
@@ -200,6 +202,7 @@ export function PlatformHud({
     saveWritesDisabled,
     manualLoadDisabled,
     setCloseLocked,
+    onSaveSnapshot,
     onSavePersisted,
     saveSchema,
     migratesFrom,

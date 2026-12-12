@@ -623,23 +623,25 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           send('report.captured', { screenshot: reportScreenshot?.() }, envelope.id);
           return;
         case 'save.capture': {
-          /* A named snapshot (#2330): this moment, whether or not the game keeps player saves or runs a scenario. */
+          /* Capture this moment for a save slot or named snapshot. */
           if (active.instance.canSaveNow?.() === false) {
             send('error', { code: 'save_unavailable', message: 'the game cannot save at this moment' }, envelope.id);
             return;
           }
           const { thumbnail: suppliedThumbnail, ...save } = structuredClone(active.instance.serialize());
           const thumbnail = suppliedThumbnail ?? reportScreenshot?.();
-          if (thumbnail) {
-            try {
-              send('save.captured', { save: { ...save, thumbnail } }, envelope.id);
-              return;
-            } catch (error) {
-              // The bridge rejects an oversized envelope before sending it. Retry without the optional image.
-              if (!(error instanceof BridgeError) || error.code !== 'too_large') throw error;
-            }
+          let captured = thumbnail ? { ...save, thumbnail } : save;
+          try {
+            send('save.captured', { save: captured }, envelope.id);
+          } catch (error) {
+            // The bridge rejects an oversized envelope before sending it. Retry without the optional image.
+            if (!thumbnail || !(error instanceof BridgeError) || error.code !== 'too_large') throw error;
+            captured = save;
+            send('save.captured', { save: captured }, envelope.id);
           }
-          send('save.captured', { save }, envelope.id);
+          if (active.mode === 'play' && module.manifest.saves && module.manifest.manualSaveSlots) {
+            saveMachineState.current?.rememberSafe(captured);
+          }
           return;
         }
         case 'save.restore': {

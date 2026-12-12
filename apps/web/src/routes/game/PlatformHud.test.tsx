@@ -53,6 +53,18 @@ function frameHarness() {
 
 const saveContext = { branch: 'main', buildId: 'build_01BX5ZZKBKACTAV9WEVGEMMVRZ' };
 
+function HudWithAwayRecovery(props: Parameters<typeof PlatformHud>[0]) {
+  const { onSaveSnapshot, onSavePersisted } = useAwayPause({
+    frame: props.frame,
+    gameId: props.gameId,
+    buildId: props.saveContext.buildId,
+    solo: true,
+    menuOpen: true,
+    openMenu: () => undefined,
+  });
+  return <PlatformHud {...props} onSaveSnapshot={onSaveSnapshot} onSavePersisted={onSavePersisted} />;
+}
+
 /** Saves and credits live in More, not on the pause panel itself. */
 async function openSettingsSection(name: string) {
   fireEvent.click(screen.getByRole('button', { name: 'More' }));
@@ -808,32 +820,20 @@ describe('PlatformHud', () => {
         if (headRevision !== autoHead) throw new Error('Stale revision');
         autoHead += 1;
       });
-    function HudWithAwayRecovery() {
-      const { onSavePersisted } = useAwayPause({
-        frame: test.frame,
-        gameId: 'game',
-        buildId: saveContext.buildId,
-        solo: true,
-        menuOpen: true,
-        openMenu: () => undefined,
-      });
-      return (
-        <PlatformHud
-          build="draft"
-          frame={test.frame}
-          gameId="game"
-          paused
-          saveContext={saveContext}
-          saves
-          manualSaveSlots
-          saveApi={{ list, read: vi.fn(), write }}
-          toast={toast}
-          onSavePersisted={onSavePersisted}
-          onResume={vi.fn()}
-        />
-      );
-    }
-    render(<HudWithAwayRecovery />);
+    render(
+      <HudWithAwayRecovery
+        build="draft"
+        frame={test.frame}
+        gameId="game"
+        paused
+        saveContext={saveContext}
+        saves
+        manualSaveSlots
+        saveApi={{ list, read: vi.fn(), write }}
+        toast={toast}
+        onResume={vi.fn()}
+      />,
+    );
     await openSettingsSection('Saves');
     fireEvent.click(screen.getByRole('button', { name: 'Save to Auto save' }));
     await waitFor(() => expect(test.frame.captureSave).toHaveBeenCalledOnce());
@@ -841,6 +841,8 @@ describe('PlatformHud', () => {
     test.saveWrite(previous);
     if (failRefresh) test.saveWrite({ ...previous, data: { checkpoint: 'also previous' } });
     await act(async () => finishCapture(captured));
+    act(() => window.dispatchEvent(new Event('pagehide')));
+    expect(readAway('game', saveContext.buildId)?.save).toEqual(captured);
     if (laterCheckpoint) test.saveWrite(later);
     await act(async () => finishWrite());
 
@@ -857,13 +859,11 @@ describe('PlatformHud', () => {
     } else {
       expect(write).toHaveBeenCalledOnce();
     }
-    if (confirmed) {
-      expect(toast).toHaveBeenCalledWith('Saved');
-      act(() => window.dispatchEvent(new Event('pagehide')));
-      expect(readAway('game', saveContext.buildId)?.save).toEqual(
-        laterCheckpoint ? { saveSchemaVersion: later.saveSchemaVersion, data: later.data } : captured,
-      );
-    }
+    expect(toast).toHaveBeenCalledWith(confirmed ? 'Saved' : 'Save failed');
+    act(() => window.dispatchEvent(new Event('pagehide')));
+    expect(readAway('game', saveContext.buildId)?.save).toEqual(
+      laterCheckpoint ? { saveSchemaVersion: later.saveSchemaVersion, data: later.data } : captured,
+    );
   });
 
   it('returns to More if a refresh finds that the saves API is unavailable', async () => {
@@ -1123,7 +1123,7 @@ describe('PlatformHud', () => {
       })
       .mockResolvedValue(undefined);
     render(
-      <PlatformHud
+      <HudWithAwayRecovery
         build="draft"
         frame={test.frame}
         gameId="game"
@@ -1146,6 +1146,8 @@ describe('PlatformHud', () => {
     expect(write).toHaveBeenCalledExactlyOnceWith('game', 'auto', restored, 1, saveContext);
     expect(toast).toHaveBeenCalledWith('Game restored, but Auto save could not be confirmed');
     expect(onResume).not.toHaveBeenCalled();
+    act(() => window.dispatchEvent(new Event('pagehide')));
+    expect(readAway('game', saveContext.buildId)?.save).toEqual(restored);
   });
 
   it('refreshes the slot revision before a second save write', async () => {
