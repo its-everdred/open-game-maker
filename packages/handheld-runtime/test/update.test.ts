@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { posix } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { PairClaimRequestSchema, PairClaimResponseSchema, PairJsonSchema } from '../../contracts/src/devices.js';
-import { handheldGameStampSchema, handheldLibrarySchema } from '../../contracts/src/handheld.js';
+import { handheldGameStampSchema, handheldLibrarySchema, ogmPakManifestSchema } from '../../contracts/src/handheld.js';
 import { checkLibrary, parseClaim, parsePair, type Library } from '../js/player/library-check.js';
 import type { NetClient, NetResult } from '../js/player/net.js';
 import { createUpdater, type OgmFs } from '../js/player/update.js';
@@ -365,6 +365,29 @@ describe('Player updates', () => {
     expect(fs.list(`${root}/cache/downloads`)).toEqual([]);
   });
 
+  it('stages a game with a manifest within the native 1 MiB limit', async () => {
+    const { fs, platform, library, net } = harness();
+    library.runtime = null;
+    const manifest = ogmPakManifestSchema.parse(fixture('handheld/pak-manifest/ogm.json'));
+    manifest.slug = library.games[0].slug;
+    const sha256 = digest('x');
+    for (let index = 0; index < 5_000; index++) {
+      manifest.files[`media/extra-${index}.png`] = { size: 1, sha256 };
+      manifest.sizeBytes++;
+    }
+    const json = JSON.stringify(ogmPakManifestSchema.parse(manifest));
+    expect(Buffer.byteLength(json)).toBeGreaterThan(512 * 1024);
+    expect(Buffer.byteLength(json)).toBeLessThan(1024 * 1024);
+    net.unpak.mockImplementation(async (_in, out) => {
+      fs.put(`${out}/ogmpak.json`, json);
+      return done;
+    });
+
+    const updater = createUpdater(platform);
+    await updater.backgroundCheck();
+    expect(updater.state().items[0]).toMatchObject({ status: 'staged' });
+  });
+
   it('does not activate a runtime whose inner manifest claims another version', async () => {
     const { fs, platform, library, net } = harness();
     library.games = [];
@@ -389,6 +412,28 @@ describe('Player updates', () => {
       phase: 'ready',
       items: [{ status: 'failed', error: 'notfound' }, { status: 'staged' }],
     });
+  });
+
+  it('resumes an interrupted download on reconnect before the next scheduled library check', async () => {
+    const { fs, platform, library, net } = harness();
+    const [game] = library.games;
+    const download = `${root}/cache/downloads/${game.sha256}.ogmpak`;
+    const get = net.get.getMockImplementation()!;
+    net.get.mockImplementationOnce(get).mockImplementationOnce(async () => {
+      fs.put(`${download}.part`, 'game');
+      return { status: 'error', http: 0, curl: 28, code: 'timeout', bytes: 4 };
+    });
+    const updater = createUpdater(platform);
+    await updater.backgroundCheck();
+    expect(updater.state().items.map((item) => item.status)).toEqual(['failed', 'staged']);
+
+    net.get.mockImplementation(async (url, out, options) => {
+      if (url === game.url) expect(fs.readText(`${out}.part`)).toBe('game');
+      return get(url, out, options);
+    });
+    await updater.backgroundCheck();
+    expect(net.get).toHaveBeenLastCalledWith(game.url, download, expect.objectContaining({ resume: true }));
+    expect(updater.state().items.map((item) => item.status)).toEqual(['staged', 'staged']);
   });
 
   it('keeps bearer authorization on the paired origin', async () => {

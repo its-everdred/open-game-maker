@@ -8,6 +8,17 @@ parent=${2-}
 [ "${1-}" = daemon ] || exit 2
 case $parent in ''|0|*[!0-9]*) exit 2 ;; esac
 : "${OGM_ROOT:?}" "${OGM_RUN:?}" "${OGM_RUNTIME:?}"
+
+strip_trailing_slashes() {
+    while [ "$1" != / ] && [ "${1%/}" != "$1" ]; do
+        set -- "${1%/}"
+    done
+    printf '%s\n' "$1"
+}
+
+# Match the normalized absolute paths written by the Player.
+OGM_ROOT=$(strip_trailing_slashes "$OGM_ROOT")
+OGM_RUN=$(strip_trailing_slashes "$OGM_RUN")
 net="$OGM_RUN/net"
 mkdir -p "$net" || exit 1
 # BusyBox supports this ownership check on the private tmpfs directory.

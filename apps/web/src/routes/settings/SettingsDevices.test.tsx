@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useRoutes } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import type { DeviceSummary } from '@ogm/contracts/devices';
 
+import { devicesQueryKey } from '../../lib/api/devices';
 import { route } from './route';
 
 vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: 'test-owner' } } }) }));
@@ -46,6 +47,7 @@ function open(path = '/settings/devices') {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return query;
 }
 
 afterEach(() => {
@@ -124,4 +126,36 @@ it('confirms removal, permits cancellation, and lets a failed revocation be retr
     `/api/v1/me/devices/${handheld.deviceId}`,
     expect.objectContaining({ method: 'DELETE' }),
   );
+});
+
+it('keeps a revoked device removed when an older device list arrives late', async () => {
+  let finishRefresh!: (response: Response) => void;
+  const delayedRefresh = new Promise<Response>((resolve) => {
+    finishRefresh = resolve;
+  });
+  let reads = 0;
+  const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+    if (init.method === 'DELETE') return new Response(null, { status: 204 });
+    reads += 1;
+    return reads === 1 ? json({ devices: [handheld, deck] }) : delayedRefresh;
+  });
+  vi.stubGlobal('fetch', fetch);
+
+  const query = open();
+  const queryKey = devicesQueryKey('test-owner');
+  const remove = await screen.findByRole('button', { name: `Remove ${handheld.name}` });
+  const refetch = query.refetchQueries({ queryKey });
+  await waitFor(() => expect(reads).toBe(2));
+
+  fireEvent.click(remove);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove device' }));
+  await waitFor(() => expect(screen.queryByDisplayValue(handheld.name)).toBeNull());
+
+  await act(async () => {
+    finishRefresh(json({ devices: [handheld, deck] }));
+    await refetch;
+  });
+  expect(query.getQueryData(queryKey)).toEqual({ devices: [deck] });
+  expect(screen.queryByDisplayValue(handheld.name)).toBeNull();
+  expect(screen.getByDisplayValue(deck.name)).toBeVisible();
 });

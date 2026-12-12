@@ -61,7 +61,8 @@ select_runtime() {
             *)
                 next=1
                 [ "$attempts" != 1 ] || next=2
-                write_pointer pending "$(printf '%s\n%s' "$next" "$current")" || return 1
+                # A crash or power loss in the trial must still spend this attempt.
+                write_pointer pending "$(printf '%s\n%s' "$next" "$current")" && sync || return 1
                 # A missing run.sh is also a failed start.
                 return 0
                 ;;

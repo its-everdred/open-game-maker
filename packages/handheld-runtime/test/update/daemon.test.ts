@@ -24,7 +24,7 @@ let api: FakeApi;
 let daemon: ChildProcess;
 let sequence: number;
 
-async function setup(faults: Fault[] = [], tls = false) {
+async function setup(faults: Fault[] = [], tls = false, trailingSlashes = '') {
   scratch = await mkdtemp(join(tmpdir(), 'hx25-daemon-'));
   root = join(scratch, 'OGM');
   net = join(scratch, 'run', 'net');
@@ -70,17 +70,17 @@ async function setup(faults: Fault[] = [], tls = false) {
     writeFile(join(net, 'auth.origin'), api.url + '\n', { mode: 0o600 }),
     writeFile(join(net, 'auth.hdr'), `Authorization: Bearer ${token}\n`, { mode: 0o600 }),
   ]);
-  startDaemon(tls ? join(scratch, 'cert.pem') : undefined);
+  startDaemon(tls ? join(scratch, 'cert.pem') : undefined, trailingSlashes);
 }
 
-function startDaemon(ca?: string) {
+function startDaemon(ca?: string, trailingSlashes = '') {
   daemon = spawn('sh', [join(pkg, 'update.sh'), 'daemon', String(process.pid)], {
     stdio: 'ignore',
     env: {
       ...testEnv,
       OGM_ALLOW_HTTP: '1',
-      OGM_ROOT: root,
-      OGM_RUN: join(scratch, 'run'),
+      OGM_ROOT: root + trailingSlashes,
+      OGM_RUN: join(scratch, 'run') + trailingSlashes,
       OGM_RUNTIME: scratch,
       OGM_CA_FILE: ca ?? join(pkg, 'cacert.pem'),
     },
@@ -140,6 +140,15 @@ const curlAvailable =
 const opensslAvailable = spawnSync('openssl', ['version'], { stdio: 'ignore' }).status === 0;
 
 describe.skipIf(!curlAvailable)('Miyoo request daemon (requires curl)', () => {
+  it('accepts normalized request paths when configured roots have trailing slashes', async () => {
+    await setup([], false, '///');
+    expect(await request(runtimePath)).toMatchObject({ status: 'done', http: '200' });
+    expect(await readFile(join(root, 'cache', 'result'))).toEqual(fileBytes);
+    const out = join(net, 'result');
+    expect(await request(runtimePath, { out })).toMatchObject({ status: 'done', http: '200' });
+    expect(await readFile(out)).toEqual(fileBytes);
+  });
+
   it('retries a 500 response and distinguishes 404 and persistent 500', async () => {
     await setup([{ route: 'library', kind: '500', times: 2 }]);
     expect(await request(libraryPath, {}, 9_000)).toMatchObject({ status: 'done', http: '200' });

@@ -125,8 +125,8 @@ const noRestart = { restart: false };
 
 export function createUpdater(platform: UpdatePlatform, settings: Partial<UpdateSettings> = {}): Updater {
   const { fs, sys, net } = platform;
-  const root = (sys.env('OGM_ROOT') ?? '/mnt/SDCARD/OGM').replace(/\/$/, '');
-  const run = (sys.env('OGM_RUN') ?? '/tmp/ogm-run').replace(/\/$/, '');
+  const root = (sys.env('OGM_ROOT') ?? '/mnt/SDCARD/OGM').replace(/\/+$/, '');
+  const run = (sys.env('OGM_RUN') ?? '/tmp/ogm-run').replace(/\/+$/, '');
   const cache = `${root}/cache`;
   const staged = `${cache}/staged`;
   const games = `${root}/games`;
@@ -568,7 +568,8 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
   }
 
   function writeGameStamp(dir: string, game: LibraryGame): boolean {
-    const manifest = jsonObject(readJson(`${dir}/ogmpak.json`, 512 * 1024));
+    // Match the manifest limit in the native unpacker and game loader.
+    const manifest = jsonObject(readJson(`${dir}/ogmpak.json`, 1024 * 1024));
     if (manifest?.v !== 1 || manifest.slug !== game.slug || manifest.kind !== game.kind) return false;
     fs.writeAtomic(
       `${dir}/game.json`,
@@ -665,6 +666,7 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
     const items = state.items.filter((item) => item.status !== 'installed' && !alreadyStaged(item));
     if (!items.length || !credential) return;
     if (!sys.net().up) {
+      nextCheckAt = -Infinity;
       fail('offline');
       return;
     }
@@ -693,6 +695,9 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
       } catch {
         error = 'io';
       }
+      // A Wi-Fi reconnect should retry unfinished transfers even while the
+      // last successful library response is still fresh.
+      if (error === 'offline' || error === 'timeout') nextCheckAt = -Infinity;
       if (error) setItem(item, { status: 'failed', error });
     }
     const failed = state.items.find((item) => item.error);
