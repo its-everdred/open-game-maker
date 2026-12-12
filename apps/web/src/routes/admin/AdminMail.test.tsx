@@ -29,7 +29,7 @@ const alreadyOpened: AdminMailMessage = {
 };
 
 function renderMail(path = '/admin/mail') {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 10_000 } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
@@ -117,6 +117,55 @@ describe('admin mail', () => {
     expect(screen.getByRole('heading', { name: 'Game invitation' })).toBeVisible();
     expect(screen.getByText('Not yet')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Mark opened' })).toBeEnabled();
+  });
+
+  it('refreshes the message if it was reopened while the mark request was pending', async () => {
+    let row = message;
+    let finishMark!: (response: Response) => void;
+    const markResponse = new Promise<Response>((resolve) => (finishMark = resolve));
+    const fetchMail = vi.fn(async (path: string, init?: RequestInit) => {
+      if (init?.method === 'POST') return markResponse;
+      if (path === '/api/v1/admin/mail/m_1') return Response.json({ message: row });
+      return Response.json({ mail: [row] });
+    });
+    vi.stubGlobal('fetch', fetchMail);
+    renderMail('/admin/mail/m_1');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark opened' }));
+    await screen.findByRole('button', { name: 'Marking opened…' });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Game invitation/ }));
+    expect(await screen.findByText('Not yet')).toBeVisible();
+
+    row = { ...row, openedAt };
+    finishMark(new Response(null, { status: 204 }));
+
+    await waitFor(() => expect(screen.queryByText('Not yet')).not.toBeInTheDocument());
+    expect(screen.getByText('Opened').nextElementSibling?.querySelector('time')).toHaveAttribute('datetime', openedAt);
+  });
+
+  it('loads the Unopened list after marking a message opened from a direct link', async () => {
+    let saved = false;
+    const fetchMail = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/v1/admin/mail/m_1') return Response.json({ message });
+      if (init?.method === 'POST') {
+        saved = true;
+        return new Response(null, { status: 204 });
+      }
+      if (path === '/api/v1/admin/mail?unopened=1') {
+        return Response.json({ mail: saved ? [] : [message] });
+      }
+      throw new Error(`Unexpected mail request: ${path}`);
+    });
+    vi.stubGlobal('fetch', fetchMail);
+    renderMail('/admin/mail/m_1?unopened=1');
+
+    const markOpened = await screen.findByRole('button', { name: 'Mark opened' });
+    expect(fetchMail).not.toHaveBeenCalledWith('/api/v1/admin/mail?unopened=1', expect.anything());
+    fireEvent.click(markOpened);
+
+    expect(await screen.findByText('No unopened mail.')).toBeVisible();
+    expect(fetchMail).toHaveBeenCalledWith('/api/v1/admin/mail?unopened=1', expect.anything());
   });
 
   it('opens a message by link after it leaves the current list', async () => {

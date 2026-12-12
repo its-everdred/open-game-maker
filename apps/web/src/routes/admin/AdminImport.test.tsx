@@ -23,15 +23,13 @@ const userNames = [
 
 function renderImport(
   onImport: (init: RequestInit) => Response | Promise<Response>,
-  expiredProof?: 'budget' | 'users',
+  directory?: { endpoint: 'budget' | 'users'; response: Promise<Response> },
 ) {
   const request = vi.fn(onImport);
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init: RequestInit) => {
-      if (expiredProof && url === `/api/v1/admin/${expiredProof}`) {
-        return Response.json({ error: 'fresh_sign_in_required' }, { status: 401 });
-      }
+      if (directory && url === `/api/v1/admin/${directory.endpoint}`) return directory.response;
       if (url === '/api/v1/admin/budget') return Response.json({ accounts: ownerAccounts });
       if (url === '/api/v1/admin/users') return Response.json({ users: userNames });
       if (url === '/api/v1/admin/games/import') return request(init);
@@ -52,7 +50,8 @@ function renderImport(
   return request;
 }
 
-function fillImport(repo: string) {
+async function fillImport(repo: string) {
+  await screen.findByLabelText('Title');
   const valuesByField = {
     Title: 'Test Game',
     Repository: repo,
@@ -83,7 +82,7 @@ afterEach(() => vi.unstubAllGlobals());
 it('imports a GitHub URL with the selected owner and visibility and opens the registered game', async () => {
   let finishImport!: (response: Response) => void;
   const request = renderImport(() => new Promise<Response>((resolve) => (finishImport = resolve)));
-  fillImport('https://github.com/example/source.git');
+  await fillImport('https://github.com/example/source.git');
   await screen.findByRole('option', { name: 'Artist' });
   fireEvent.change(screen.getByRole('combobox', { name: 'Owner' }), { target: { value: 'u_artist' } });
   fireEvent.click(within(screen.getByRole('group', { name: 'Game' })).getByRole('button', { name: 'Private' }));
@@ -121,7 +120,7 @@ it('reports an invalid owner inline and retains the draft for retry with the def
       ? Response.json({ error: 'account_not_found' }, { status: 404 })
       : imported(),
   );
-  fillImport('example/source');
+  await fillImport('example/source');
   await screen.findByRole('option', { name: 'Player' });
   const owner = screen.getByRole('combobox', { name: 'Owner' });
   fireEvent.change(owner, { target: { value: 'u_player' } });
@@ -147,7 +146,7 @@ it('reports an invalid owner inline and retains the draft for retry with the def
 
 it('validates the repository URL and checkout before posting and reports registration conflicts', async () => {
   const request = renderImport(() => Response.json({ error: 'daemon_port_taken' }, { status: 409 }));
-  fillImport('https://other.example/source/game');
+  await fillImport('https://other.example/source/game');
   fireEvent.click(screen.getByRole('button', { name: 'Import' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Enter a GitHub repository URL or owner/repository.');
   expect(request).not.toHaveBeenCalled();
@@ -163,9 +162,15 @@ it('validates the repository URL and checkout before posting and reports registr
 });
 
 it.each(['budget', 'users'] as const)(
-  'prompts for sign-in when the %s lookup reports expired proof',
-  async (lookup) => {
-    const request = renderImport(() => imported(), lookup);
+  'waits for the %s lookup before accepting an import draft when proof is expired',
+  async (endpoint) => {
+    let finishLookup!: (response: Response) => void;
+    const response = new Promise<Response>((resolve) => (finishLookup = resolve));
+    const request = renderImport(() => imported(), { endpoint, response });
+
+    expect(screen.getByRole('status')).toHaveTextContent('Checking sign-in and loading owners…');
+    expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
+    finishLookup(Response.json({ error: 'fresh_sign_in_required' }, { status: 401 }));
 
     expect(await screen.findByRole('link', { name: 'Sign in again' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Import' })).not.toBeInTheDocument();

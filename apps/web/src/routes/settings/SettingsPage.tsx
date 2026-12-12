@@ -28,7 +28,8 @@ export function SettingsPage({
       if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || event.isComposing) return;
       const target = event.target;
       if (target instanceof Element && target !== document.body) {
-        if (!page.current?.contains(target)) return;
+        const closedMenu = target.matches('[aria-controls="studio-menu-panel"][aria-expanded="false"]');
+        if (!page.current?.contains(target) && !closedMenu) return;
         // Native Escape can dismiss a picker or cancel text editing. The gamepad sends a synthetic key.
         if (event.isTrusted && target.closest('input, select, textarea, [contenteditable="true"]')) return;
       }

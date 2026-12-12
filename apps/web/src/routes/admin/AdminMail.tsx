@@ -86,7 +86,13 @@ function MailMessage({ message, onMarked }: { message: AdminMailMessage; onMarke
   const mark = useMutation({
     mutationFn: markAdminMailOpened,
     networkMode: 'always',
-    onSuccess: () => client.invalidateQueries({ queryKey: adminKeys.mail() }),
+    onSuccess: async (_, id) => {
+      const list = { queryKey: adminKeys.mail() };
+      const detail = { queryKey: adminKeys.mailMessage(id) };
+      await Promise.all([client.cancelQueries(list), client.cancelQueries(detail)]);
+      void client.invalidateQueries(list);
+      void client.invalidateQueries(detail);
+    },
   });
   const lostAccess = mark.error instanceof ApiError && [401, 403, 404].includes(mark.error.status);
   if (lostAccess) return <p role="alert">This message is no longer available.</p>;
@@ -129,8 +135,8 @@ export function AdminMail() {
   const { messageId } = useParams();
   const [search, setSearch] = useSearchParams();
   const unopenedOnly = search.get('unopened') === '1';
-  const all = useAdminMail(false, !unopenedOnly);
-  const unopened = useAdminMail(true, unopenedOnly || !messageId);
+  const all = useAdminMail(false, !messageId && !unopenedOnly);
+  const unopened = useAdminMail(true, !messageId);
   const detail = useAdminMailMessage(messageId);
   const list = unopenedOnly ? unopened : all;
   const current = messageId ? detail : list;

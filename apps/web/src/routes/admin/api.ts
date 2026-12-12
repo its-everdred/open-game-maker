@@ -33,7 +33,7 @@ export const adminKeys = {
   gameplay: () => ['admin', 'gameplay'] as const,
   games: () => ['admin', 'games'] as const,
   mail: () => ['admin', 'mail'] as const,
-  mailMessage: () => ['admin', 'mail-message'] as const,
+  mailMessage: (id: string | undefined) => ['admin', 'mail-message', id] as const,
   intake: () => ['admin', 'intake'] as const,
   builds: () => ['admin', 'builds'] as const,
   timeline: (jobId: string) => ['admin', 'timeline', jobId] as const,
@@ -111,7 +111,10 @@ export function useAdminMe(enabled = true) {
 export function useAllowedUsers() {
   return useQuery({
     queryKey: adminKeys.users(),
-    queryFn: () => adminRequest<{ users: AdminAllowedUser[] }>('/admin/users'),
+    queryFn: ({ signal }) =>
+      withDeadline(signal, (requestSignal) =>
+        adminRequest<{ users: AdminAllowedUser[] }>('/admin/users', { signal: requestSignal }),
+      ),
     retry: false,
   });
 }
@@ -135,7 +138,8 @@ export function useAdminSettings() {
 export function useAdminBudget() {
   return useQuery({
     queryKey: adminKeys.budget(),
-    queryFn: () => adminRequest<AdminBudget>('/admin/budget'),
+    queryFn: ({ signal }) =>
+      withDeadline(signal, (requestSignal) => adminRequest<AdminBudget>('/admin/budget', { signal: requestSignal })),
     retry: false,
   });
 }
@@ -171,7 +175,7 @@ export function useAdminMail(unopened: boolean, enabled = true) {
 export function useAdminMailMessage(id: string | undefined) {
   const { data: session } = useSession();
   return useQuery({
-    queryKey: [...adminKeys.mailMessage(), session?.user.id, session?.session?.id, id],
+    queryKey: [...adminKeys.mailMessage(id), session?.user.id, session?.session?.id],
     queryFn: id
       ? ({ signal }) => readAdminMail<{ message: AdminMailMessage }>(`/admin/mail/${encodeURIComponent(id)}`, signal)
       : skipToken,

@@ -32,6 +32,20 @@ it('uses the page Back action for the Escape key sent by the controller', () => 
   expect(screen.getByRole('heading', { name: 'Outbox' })).toBeVisible();
 });
 
+it('goes back when the closed Studio Menu button holds focus', () => {
+  render(
+    mailPage(
+      <button aria-controls="studio-menu-panel" aria-expanded={false}>
+        Menu
+      </button>,
+    ),
+  );
+  const menu = screen.getByRole('button', { name: 'Menu' });
+  menu.focus();
+  fireEvent.keyDown(menu, { key: 'Escape' });
+  expect(screen.getByRole('heading', { name: 'Outbox' })).toBeVisible();
+});
+
 it.each([
   ['the studio menu', <span aria-controls="studio-menu-panel" aria-expanded="true" />],
   ['a dialog', <div role="dialog" aria-modal="true" />],

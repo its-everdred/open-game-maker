@@ -185,6 +185,17 @@ export function AdminImport() {
       </SettingsPage>
     );
   }
+  if (budget.isPending || allowedUsers.isPending) {
+    return (
+      <SettingsPage title="Import a game" back="/admin" layout="admin-tool">
+        <p role="status">
+          {budget.isPaused || allowedUsers.isPaused
+            ? 'Waiting for a connection to load owners…'
+            : 'Checking sign-in and loading owners…'}
+        </p>
+      </SettingsPage>
+    );
+  }
 
   return (
     <SettingsPage title="Import a game" back="/admin" layout="admin-tool">
