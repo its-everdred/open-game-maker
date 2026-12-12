@@ -13,6 +13,7 @@ const auth = vi.hoisted(() => ({
   readGitHubInstallState: vi.fn(),
   safeNext: (value: string | null, fallback: string) => value ?? fallback,
   setRepoVisibilityDefault: vi.fn(),
+  useSession: () => ({ data: { user: { id: 'creator' } } }),
 }));
 const assign = vi.fn();
 
@@ -39,6 +40,7 @@ function renderConnect(entry = '/connect/github') {
           }
         />
         <Route path="/all" element={<h1>Games destination</h1>} />
+        <Route path="/settings" element={<h1>Settings destination</h1>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -63,12 +65,12 @@ afterEach(() => {
 
 describe('ConnectGitHubScreen', () => {
   it('sends the creator to the GitHub App installation, carrying next', async () => {
-    renderConnect('/connect/github?next=%2Fall');
+    renderConnect('/connect/github?next=%2Fsettings');
 
     fireEvent.click(await screen.findByRole('button', { name: 'Connect GitHub' }));
 
-    expect(auth.gitHubInstallUrl).toHaveBeenCalledWith('/all');
-    expect(assign).toHaveBeenCalledWith('https://github.com/apps/ogm/installations/new?state=%2Fall');
+    expect(auth.gitHubInstallUrl).toHaveBeenCalledWith('/settings', 'creator');
+    expect(assign).toHaveBeenCalledWith('https://github.com/apps/ogm/installations/new?state=%2Fsettings');
   });
 
   it('preserves native Enter activation with spatial navigation enabled', async () => {
@@ -84,18 +86,19 @@ describe('ConnectGitHubScreen', () => {
     }
   });
 
-  it('connects the installation GitHub returns with and shows the login', async () => {
-    renderConnect('/connect/github?installation_id=4242&code=code-abc&setup_action=install&state=nonce%3A%2Fall');
+  it('connects the installation GitHub returns with and continues back to Settings', async () => {
+    auth.readGitHubInstallState.mockReturnValueOnce('/settings');
+    renderConnect('/connect/github?installation_id=4242&code=code-abc&setup_action=install&state=nonce%3A%2Fsettings');
 
     expect(await screen.findByText('@octocat')).toBeVisible();
-    expect(auth.readGitHubInstallState).toHaveBeenCalledWith('nonce:/all');
+    expect(auth.readGitHubInstallState).toHaveBeenCalledWith('nonce:/settings', 'creator');
     expect(auth.connectGitHubInstallation).toHaveBeenCalledTimes(1);
-    expect(auth.connectGitHubInstallation).toHaveBeenCalledWith('4242', 'code-abc');
+    expect(auth.connectGitHubInstallation).toHaveBeenCalledWith('4242', 'code-abc', 'creator');
     expect(auth.getGitHubStatus).not.toHaveBeenCalled();
-    expect(screen.getByTestId('location')).toHaveTextContent('/connect/github?next=%2Fall');
+    expect(screen.getByTestId('location')).toHaveTextContent('/connect/github?next=%2Fsettings');
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Games destination' })).toBeVisible());
+    expect(await screen.findByRole('heading', { name: 'Settings destination' })).toBeVisible();
   });
 
   it('refuses a callback GitHub returned without an OAuth code', async () => {
@@ -131,7 +134,7 @@ describe('ConnectGitHubScreen', () => {
     renderConnect('/connect/github?installation_id=4242&code=code-abc&state=nonce%3A%2Fall');
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not connect GitHub.');
-    expect(auth.connectGitHubInstallation).toHaveBeenCalledWith('4242', 'code-abc');
+    expect(auth.connectGitHubInstallation).toHaveBeenCalledWith('4242', 'code-abc', 'creator');
     fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub' }));
     expect(assign).toHaveBeenCalledTimes(1);
   });

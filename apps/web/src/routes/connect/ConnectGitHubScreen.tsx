@@ -7,6 +7,7 @@ import {
   gitHubInstallUrl,
   readGitHubInstallState,
   safeNext,
+  useSession,
 } from '../../lib/api/auth';
 import { GlassButton, GlassPane } from '../../components/glass/Glass';
 import { GlassOption } from '../../components/glass/GlassMedia';
@@ -16,6 +17,11 @@ import './connect.css';
 type Status = { kind: 'loading' | 'disconnected' | 'error' } | { kind: 'connected'; login?: string };
 
 export function ConnectGitHubScreen() {
+  const userId = useSession().data?.user.id;
+  return userId ? <GitHubConnection key={userId} userId={userId} /> : null;
+}
+
+function GitHubConnection({ userId }: { userId: string }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = safeNext(params.get('next'), '/all');
@@ -44,7 +50,7 @@ export function ConnectGitHubScreen() {
     }
   }, []);
 
-  const finishInstall = useCallback(async (id: string, code: string | null) => {
+  const finishInstall = useCallback(async (id: string, code: string | null, userId: string) => {
     setStatus({ kind: 'loading' });
     // A callback without a code means the App did not request user authorization, so ownership cannot be proven.
     if (code === null) {
@@ -53,7 +59,7 @@ export function ConnectGitHubScreen() {
       return;
     }
     try {
-      const account = await connectGitHubInstallation(id, code);
+      const account = await connectGitHubInstallation(id, code, userId);
       if (mounted.current) setStatus({ kind: 'connected', login: account.login });
     } catch {
       if (!mounted.current) return;
@@ -71,10 +77,10 @@ export function ConnectGitHubScreen() {
       if (callback.state !== null) {
         // GitHub came back (an org install awaiting approval brings no installation_id). Drop the one-shot
         // callback parameters so a reload never replays them.
-        const returnedNext = readGitHubInstallState(callback.state);
+        const returnedNext = readGitHubInstallState(callback.state, userId);
         navigate(`/connect/github?next=${encodeURIComponent(safeNext(returnedNext, '/all'))}`, { replace: true });
         void (callback.installationId && returnedNext !== null
-          ? finishInstall(callback.installationId, callback.code)
+          ? finishInstall(callback.installationId, callback.code, userId)
           : loadStatus());
       } else {
         void loadStatus();
@@ -83,7 +89,7 @@ export function ConnectGitHubScreen() {
     return () => {
       mounted.current = false;
     };
-  }, [callback, finishInstall, loadStatus, navigate]);
+  }, [callback, finishInstall, loadStatus, navigate, userId]);
 
   // Back from GitHub restores this page from the back/forward cache with the button still disabled.
   useEffect(() => {
@@ -96,7 +102,7 @@ export function ConnectGitHubScreen() {
 
   function connect() {
     setError('');
-    const url = gitHubInstallUrl(next);
+    const url = gitHubInstallUrl(next, userId);
     if (!url) {
       setError('Could not connect GitHub.');
       return;

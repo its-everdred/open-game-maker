@@ -73,6 +73,11 @@ const routes = new Hono<ApiBindings>()
   .post('/github/connect', async (c) => {
     const principal = requirePrincipal(c, ['user']);
     requireAuthorization(authorize(actorFromPrincipal(principal), 'game.create', {}));
+    // Check the client session against the authenticated principal before spending the OAuth code.
+    const expectedUserId = c.req.header('x-ogm-expected-user-id');
+    if (expectedUserId !== undefined && expectedUserId !== principal.userId) {
+      throw new HttpError(409, 'github_account_changed');
+    }
     const { installationId, code } = await parseBody(c, connectBody);
     const deps = c.get('deps');
     const lookup = deps.registry.githubInstallations;

@@ -76,6 +76,26 @@ describe('GitHub connect routes', () => {
     expect(response.status).toBe(400);
   });
 
+  it('refuses to spend a pending OAuth code under a different signed-in account', async () => {
+    const loginFor = vi.fn(async () => 'octocat');
+    const { app, deps } = await appWith(loginFor);
+    const connectPending = (who: TestUser) => {
+      const request = json(who, { installationId: '4242', code: 'code-abc' });
+      return app.request('/api/v1/github/connect', {
+        ...request,
+        headers: { ...request.headers, 'x-ogm-expected-user-id': creator.userId },
+      });
+    };
+
+    const response = await connectPending(other);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: 'github_account_changed' });
+    expect(loginFor).not.toHaveBeenCalled();
+    expect(deps.db.select().from(schema.githubConnections).all()).toEqual([]);
+
+    expect((await connectPending(creator)).status).toBe(200);
+  });
+
   it('requires the OAuth code GitHub appends to the setup URL', async () => {
     const proved: string[] = [];
     const { app } = await appWith(async (id) => {
