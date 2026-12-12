@@ -82,6 +82,31 @@ export type AdminGame = {
   delistedAt: string | null;
 };
 
+export type AdminImportGameInput = {
+  title: string;
+  ownerId?: string;
+  repo: { owner: string; name: string; path: string };
+  daemon: { port: number; checkoutPath: string };
+  visibility: AdminGame['visibility'];
+  repoVisibility: AdminGame['repoVisibility'];
+};
+
+export type AdminImportGameResult = AdminGame & {
+  slug: string;
+  repo: { owner: string; name: string; url: string } | null;
+  descriptionCheck: 'declared' | 'unchecked';
+  daemon: { slug: string; port: number; repo: string; checkoutPath: string };
+};
+
+export type AdminMailMessage = {
+  id: string;
+  to: string;
+  subject: string;
+  text: string;
+  createdAt: string;
+  openedAt: string | null;
+};
+
 export type IntakeDrop = {
   dropId: string;
   name: string;

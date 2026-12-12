@@ -39,6 +39,8 @@ const artwork: Record<string, string> = {
   'ng-other': newGame('<path d="M12 5v14M5 12h14"/>'),
   menu: line('<path d="M40 72h176M40 128h176M40 184h176"/>'),
   activity: mock('<path d="M3 12h4l3-7 4 14 3-7h4"/>'),
+  mail: newGame('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'),
+  download: newGame('<path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/>'),
   games: line(
     '<rect x="40" y="40" width="72" height="72" rx="12"/><rect x="144" y="40" width="72" height="72" rx="12"/><rect x="40" y="144" width="72" height="72" rx="12"/><rect x="144" y="144" width="72" height="72" rx="12"/>',
   ),

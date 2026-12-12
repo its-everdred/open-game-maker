@@ -137,9 +137,20 @@ export function GlassComposerChrome({ className, ...props }: HTMLAttributes<HTML
   return <div {...props} className={classes('ogm-glass-composer', className)} />;
 }
 
-export function GlassMenu({ label, className, ...props }: HTMLAttributes<HTMLDivElement> & { label: string }) {
+export function GlassMenu({
+  label,
+  layout = 'grid',
+  className,
+  ...props
+}: HTMLAttributes<HTMLDivElement> & { label: string; layout?: 'grid' | 'list' }) {
   return (
-    <GlassPane {...props} strong role="group" aria-label={label} className={classes('ogm-glass-menu', className)} />
+    <GlassPane
+      {...props}
+      strong
+      role="group"
+      aria-label={label}
+      className={classes('ogm-glass-menu', layout === 'list' ? 'ogm-menu-list' : undefined, className)}
+    />
   );
 }
 
