@@ -451,8 +451,10 @@ test('wraps landscape tags without replacing the game actions', async ({ page })
   await page.goto('/all?test&spotlight=g_2');
   const play = page.getByRole('button', { name: 'Play Goblin Cellar' });
   const edit = page.getByRole('button', { name: 'Edit Goblin Cellar' });
-  await expect(play.getByText('Play', { exact: true })).toBeVisible();
-  await expect(edit.getByText('Edit', { exact: true })).toBeVisible();
+  await expect(play.locator('svg')).toBeVisible();
+  await expect(edit.locator('svg')).toBeVisible();
+  await expect(play.getByText('Play', { exact: true })).toHaveCount(0);
+  await expect(edit.getByText('Edit', { exact: true })).toHaveCount(0);
 
   await page.setViewportSize({ width: 844, height: 390 });
   const tags = page.getByRole('list', { name: 'Tags' });
@@ -467,8 +469,6 @@ test('wraps landscape tags without replacing the game actions', async ({ page })
     .toEqual({ multipleRows: true, overflow: 0 });
   await expect(play.locator('svg')).toBeVisible();
   await expect(edit.locator('svg')).toBeVisible();
-  await expect(play.getByText('Play', { exact: true })).toBeHidden();
-  await expect(edit.getByText('Edit', { exact: true })).toBeHidden();
 
   await page.getByRole('button', { name: 'Goblin Cellar settings' }).click();
   await page
