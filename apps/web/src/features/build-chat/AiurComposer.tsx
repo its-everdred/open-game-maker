@@ -112,10 +112,15 @@ export function AiurComposer({
   const [voiceLive, setVoiceLive] = useState(false);
   /* A call that dropped and could not reconnect keeps its transcript on screen until the next call (#2285). */
   const [voiceDropped, setVoiceDropped] = useState(false);
+  const transcriptRef = useRef<HTMLElement>(null);
   const [voiceTranscript, setVoiceTranscript] = useState<VoiceTranscript>({
     captions: { you: [], builder: [] },
     order: [],
   });
+  useEffect(() => {
+    const transcript = transcriptRef.current;
+    if (editorStyle && voiceLive && transcript) transcript.scrollTop = transcript.scrollHeight;
+  }, [editorStyle, voiceLive, voiceTranscript]);
   useEffect(
     () => () => {
       voiceRef.current?.end();
@@ -694,6 +699,7 @@ export function AiurComposer({
   });
   const transcript = (voiceLive || voiceDropped) && (
     <section
+      ref={transcriptRef}
       slot={editor ? 'editor-transcript' : undefined}
       className="build-chat-messages build-chat-voice"
       aria-label="Live voice conversation"

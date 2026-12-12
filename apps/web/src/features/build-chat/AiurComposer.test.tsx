@@ -141,6 +141,17 @@ it('reveals live voice during editor dictation and closes it from the same compo
   expect(
     composer.shadowRoot!.querySelector<HTMLSlotElement>('slot[name="editor-transcript"]')?.assignedElements(),
   ).toEqual([transcript]);
+  Object.defineProperty(transcript, 'scrollHeight', { value: 160 });
+  act(() =>
+    fake.listeners.get('voice:agent_text')!({
+      type: 'agent_text',
+      turn_id: 'turn-1',
+      text: 'I’ll update the lighting.',
+      final: true,
+    }),
+  );
+  expect(transcript).toHaveTextContent('I’ll update the lighting.');
+  expect(transcript.scrollTop).toBe(160);
   mic.click();
   expect(fake.voiceMuted).toHaveBeenCalledWith(true);
   await act(async () => closeVoice.click());
