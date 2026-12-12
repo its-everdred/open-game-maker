@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, truncate, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -129,6 +129,15 @@ describe('Mini pak', () => {
     );
   });
 
+  it('fails a file beyond the hard Mini limit before writing an archive', async () => {
+    const largest = join(bundle, 'game', 'large.bin');
+    await writeFile(largest, 'fixture');
+    await truncate(largest, 30 * 1024 ** 2 + 1);
+    const pak = join(scratch, 'bad.ogmpak');
+    await expect(packPak(bundle, pak)).rejects.toThrow(/Largest files: large\.bin \(31457281 bytes\)/);
+    expect(existsSync(pak)).toBe(false);
+  });
+
   it('preserves ROM and raw SRAM bytes with no ogmrt invocation', async () => {
     await rm(join(bundle, 'game/game.js'));
     await editMetadata({ kind: 'rom', rom: { system: 'gba', file: 'Sample.gba', sram: 'srm' } });
@@ -156,6 +165,16 @@ describe('Mini pak', () => {
     const pak = join(scratch, 'test.ogmpak');
     await packPak(bundle, pak);
     await expect(smokePak(pak, ogmrt!)).rejects.toThrow('300 ticks');
+  });
+
+  it.skipIf(!ogmrt)('reports a native game breaching its Mini heap cap', async () => {
+    await writeFile(
+      join(bundle, 'game/game.js'),
+      'globalThis.state = {}; globalThis.tick = () => { globalThis.state.bytes = new ArrayBuffer(64 * 1024 * 1024); };',
+    );
+    const pak = join(scratch, 'test.ogmpak');
+    await packPak(bundle, pak);
+    await expect(smokePak(pak, ogmrt!)).rejects.toThrow(/OGM_MEM_KB=49152:[\s\S]*out of memory/i);
   });
 });
 
