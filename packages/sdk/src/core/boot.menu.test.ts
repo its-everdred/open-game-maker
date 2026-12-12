@@ -170,16 +170,23 @@ it('holds the game menu until its text-entry request returns', async () => {
     const request = bridge.send.mock.calls.find(([envelope]) => envelope.t === 'host.textEntry.open')?.[0];
     expect(request).toBeDefined();
     const key = (code: string) => window.dispatchEvent(new KeyboardEvent('keydown', { code, cancelable: true }));
+    const touch = (go: boolean) =>
+      bridge.onMessage!(message('input.frame', { playerIndex: 0, tick: 1, source: 'touch', actions: { go } }));
     expect(key('Enter')).toBe(false);
     bridge.onMessage!(message('navigation.back', {}));
-    bridge.onMessage!(message('input.frame', { playerIndex: 0, tick: 1, source: 'touch', actions: { go: true } }));
+    touch(true);
     expect(play).not.toHaveBeenCalled();
     expect(back).not.toHaveBeenCalled();
 
     bridge.onMessage!({ ...message('host.textEntry.result', { value: null }), replyTo: request!.id });
     await expect(answer).resolves.toBeNull();
-    key('Enter');
+    touch(true);
+    expect(play).not.toHaveBeenCalled();
+    touch(false);
+    touch(true);
     expect(play).toHaveBeenCalledOnce();
+    key('Enter');
+    expect(play).toHaveBeenCalledTimes(2);
   } finally {
     menu.dispose();
     runtime.dispose();

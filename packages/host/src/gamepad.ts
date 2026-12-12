@@ -158,17 +158,14 @@ export class GamepadPoller {
     delete this.captureGroup.capture;
   }
 
-  private blockHeldBindings(includeUnmapped = false): void {
-    const bindings: Binding[] = [];
-    for (const [action, kind] of Object.entries(this.actions)) {
-      const binding = this.mapping[action];
-      if (binding) bindings.push([binding, kind]);
-    }
-    // A startup prompt can finish before Ready provides the first game mapping.
-    if (includeUnmapped) {
-      const mapped = new Set(bindings.map(([binding]) => binding));
-      bindings.push(...PHYSICAL_BINDINGS.filter(([binding]) => !mapped.has(binding)));
-    }
+  private blockHeldBindings(allBindings = false): void {
+    // Dismissal can precede Ready or a control set with different binding kinds.
+    const bindings = allBindings
+      ? PHYSICAL_BINDINGS
+      : Object.entries(this.actions).flatMap(([action, kind]): Binding[] => {
+          const binding = this.mapping[action];
+          return binding ? [[binding, kind]] : [];
+        });
     for (const pad of this.getGamepads()) {
       if (!pad?.connected) continue;
       const held = bindings.filter(([binding, kind]) => this.bindingActive(pad, binding, kind));

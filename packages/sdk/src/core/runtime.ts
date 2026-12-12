@@ -113,12 +113,12 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
         for (const listener of this.hostInputListeners) listener(hostFrames, this.clock.tick, true);
         frames.push(...hostFrames);
       }
+      this.updateLocalActionReleases(frames);
       this.netController?.beforeStep(this.clock.tick, frames);
       if (this.netController && !this.netController.stepLocally) {
         this.netController.handleLocalFrames(frames);
         return;
       }
-      this.updateLocalActionReleases(frames);
       this.host.dispatchInput(frames);
       for (const listener of this.stepListeners) listener(this.clock.dt, frames);
       this.netController?.afterStep(this.clock.tick);
@@ -210,7 +210,10 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
 
   private updateLocalActionReleases(frames: ActionFrame[]): void {
     if (this.releaseLocalActions) {
-      const mergedIndex = this.inputMerger
+      // Network sampling takes the first frame for the local seat. Keep any fresh input in that frame.
+      const singleLocalFrame =
+        this.inputMerger || this.netController?.mode === 'per-seat' || this.netController?.stepLocally === false;
+      const mergedIndex = singleLocalFrame
         ? frames.findIndex(({ playerIndex }) => playerIndex === this.currentLocalPlayerIndex)
         : -1;
       if (mergedIndex >= 0) {

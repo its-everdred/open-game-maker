@@ -34,6 +34,7 @@ function harness(manifest: GameManifest) {
     {
       dispatchInput: (frames: ActionFrame[]) => dispatched.push([...frames]),
       settings: { onChange: () => () => undefined },
+      textEntry: { open: async () => null },
     } as unknown as SdkHostApi,
     'draft',
     'play',
@@ -92,6 +93,33 @@ describe('the runtime seam', () => {
     expect(steps).toEqual([]);
     expect(dispatched).toEqual([]);
     expect(runtime.clock.tick).toBeGreaterThan(0);
+  });
+
+  it('sends neutral input during peer text entry and preserves new input after dismissal', () => {
+    const { runtime, controller, sent } = harness(hostManifest);
+    runtime.setLocalPlayerIndex(1);
+    controller.handleMessage('net.role', { role: 'peer' });
+    const step = (move: number) => {
+      runtime.acceptHostFrame({ playerIndex: 1, tick: runtime.clock.tick + 1, source: 'gamepad', actions: { move } });
+      runtime.advance(STEP_MS);
+    };
+    step(1);
+
+    runtime.setLocalInputHeld(true, true);
+    runtime.advance(STEP_MS);
+
+    runtime.setLocalInputHeld(false);
+    step(1);
+    runtime.setLocalInputHeld(true, true);
+    runtime.setLocalInputHeld(false);
+    step(-1);
+
+    expect(sent.filter(({ type }) => type === 'net.input')).toEqual([
+      { type: 'net.input', payload: { f: { seq: 1, tick: 1, axes: [1], buttons: 0 } } },
+      { type: 'net.input', payload: { f: { seq: 2, tick: 2, axes: [0], buttons: 0 } } },
+      { type: 'net.input', payload: { f: { seq: 3, tick: 3, axes: [1], buttons: 0 } } },
+      { type: 'net.input', payload: { f: { seq: 4, tick: 4, axes: [-1], buttons: 0 } } },
+    ]);
   });
 
   it('lets every seat simulate in per-seat mode, whichever role it holds', () => {

@@ -9,8 +9,18 @@ describe('text entry', () => {
     const grid = createTextEntry({ kind: 'initials', maxLength: 3 });
     const press = (...buttons: TextEntryButton[]) => buttons.forEach((button) => grid.onButton(button));
 
-    press('down', 'confirm', 'up', 'right', 'right', 'right', 'right', 'confirm');
-    press('down', 'down', 'left', 'left', 'left', 'confirm');
+    const keys = grid.cells.filter((cell) => cell.action === 'type');
+    expect(
+      [0, 1, 2, 3].map((row) =>
+        keys
+          .filter((cell) => cell.row === row)
+          .map((cell) => cell.character)
+          .join(''),
+      ),
+    ).toEqual(['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM', '0123456789']);
+    press('down', ...Array<TextEntryButton>(7).fill('right'), 'confirm');
+    press('up', ...Array<TextEntryButton>(5).fill('left'), 'confirm');
+    press('down', 'down', 'right', 'confirm');
     expect(grid.value).toBe('KEV');
     expect(grid.onButton('start')).toBe('accept');
   });
@@ -36,8 +46,8 @@ describe('text entry', () => {
   it('navigates to the double-width Done cell from either column above it', () => {
     const grid = createTextEntry({ kind: 'code', maxLength: 4 });
 
-    for (const column of [8, 9]) {
-      grid.select(20 + column);
+    for (const digit of ['2', '3']) {
+      grid.select(grid.cells.findIndex((cell) => cell.action === 'type' && cell.character === digit));
       grid.onButton('down');
       expect(grid.cells[grid.selected]?.action).toBe('done');
     }
@@ -132,12 +142,12 @@ describe('text entry', () => {
       expect(first).toBeTruthy();
       expect(refused).toBeNull();
       expect(otherHost.children).toHaveLength(0);
-      press(13, true); // Down from A to K.
+      press(13, true); // Down from Q to A.
       press(13, false);
       press(0, true);
       press(0, false);
       press(9, true);
-      expect(firstResult).toHaveBeenCalledExactlyOnceWith('K');
+      expect(firstResult).toHaveBeenCalledExactlyOnceWith('A');
       expect(otherResult).not.toHaveBeenCalled();
 
       const second = mountTextEntry(otherHost, { kind: 'initials', maxLength: 2, initial: 'A' }, otherResult, {

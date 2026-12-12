@@ -82,7 +82,8 @@ export function createGlassTextEntry(
     const key = element('button', 'ogm-text-entry-key');
     key.type = 'button';
     key.tabIndex = -1;
-    key.style.gridColumn = `span ${cell.width}`;
+    key.style.gridRow = String(cell.row + 1);
+    key.style.gridColumn = `${cell.column + 1} / span ${cell.width}`;
     if (cell.action === 'type') {
       if (cell.character === ' ') {
         key.innerHTML = SPACE_ICON;

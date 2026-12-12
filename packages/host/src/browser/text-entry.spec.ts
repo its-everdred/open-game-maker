@@ -49,17 +49,18 @@ test('enters initials on the 640×480 Mini layout while the game menu is suspend
   const { dialog, entry, play, result } = await openFixture(page);
   const key = (name: string) => dialog.getByRole('button', { name, exact: true });
 
-  await expect(key('A')).toBeFocused();
+  await expect(key('Q')).toBeFocused();
   await pressPad(page, 'down');
+  for (let steps = 0; steps < 7; steps += 1) await pressPad(page, 'right');
   await expect(key('K')).toBeFocused();
   await pressPad(page, 'east');
   await pressPad(page, 'up');
-  for (let steps = 0; steps < 4; steps += 1) await pressPad(page, 'right');
+  for (let steps = 0; steps < 5; steps += 1) await pressPad(page, 'left');
   await expect(key('E')).toBeFocused();
   await pressPad(page, 'east');
   await pressPad(page, 'down');
   await pressPad(page, 'down');
-  for (let steps = 0; steps < 3; steps += 1) await pressPad(page, 'left');
+  await pressPad(page, 'right');
   await expect(key('V')).toBeFocused();
   await expect(dialog.getByRole('status')).toHaveText('Entered text: KE');
   const screenshot = testInfo.outputPath('player-name-640x480.png');
@@ -89,6 +90,7 @@ test('enters initials on the 640×480 Mini layout while the game menu is suspend
 test('accepts keyboard input and touch on the same grid', async ({ page }) => {
   const { dialog, result } = await openFixture(page);
   await page.keyboard.press('ArrowDown');
+  for (let steps = 0; steps < 7; steps += 1) await page.keyboard.press('ArrowRight');
   await expect(dialog.getByRole('button', { name: 'K', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await dialog.getByRole('button', { name: 'E', exact: true }).tap();

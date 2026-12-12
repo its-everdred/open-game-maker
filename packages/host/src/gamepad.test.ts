@@ -11,7 +11,7 @@ function pad(index: number, buttons: number[], axes = [0, 0, 0, 0]): Gamepad {
     timestamp: 0,
     axes,
     buttons: Array.from({ length: 16 }, (_, button) => ({
-      pressed: (buttons[button] ?? 0) > 0,
+      pressed: (buttons[button] ?? 0) > 0.5,
       touched: (buttons[button] ?? 0) > 0,
       value: buttons[button] ?? 0,
     })),
@@ -137,6 +137,29 @@ describe('GamepadPoller', () => {
     expect(frames).toHaveBeenLastCalledWith(
       expect.objectContaining({ actions: { jump: true, direction: { x: 0, y: 1 }, move: { x: 0.8, y: 0 } } }),
     );
+  });
+
+  it('blocks a partly held trigger when the mapping changes from a button to an axis after dismissal', () => {
+    const held = pad(0, [0, 0, 0, 0, 0, 0, 0.25]);
+    let current = pad(0, [1]);
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
+    const frames = vi.fn();
+    poller.onFrame(frames);
+    poller.setMapping({ brake: 'lt' }, { brake: 'button' });
+    poller.poll(10);
+
+    const release = poller.captureSnapshots(vi.fn());
+    current = held;
+    release();
+    poller.setMapping({ brake: 'lt' }, { brake: 'axis' });
+    poller.poll(20);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { brake: 0 } }));
+
+    current = pad(0, []);
+    poller.poll(30);
+    current = held;
+    poller.poll(40);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { brake: 0.25 } }));
   });
 
   it('claims pads in order and maps declared actions', () => {

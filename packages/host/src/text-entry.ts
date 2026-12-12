@@ -9,26 +9,35 @@ export interface TextEntryOsk {
 }
 
 export const TEXT_ENTRY_COLUMNS = 10;
-const LETTERS_AND_DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
 type CellAction = { action: 'type'; character: string } | { action: 'delete' | 'done' };
 export type TextEntryCell = CellAction & { row: number; column: number; width: number };
 
-function layout(characters: string[]): TextEntryCell[] {
-  const actions = characters.map((character): CellAction => ({ action: 'type', character }));
-  actions.push({ action: 'delete' }, { action: 'done' });
+function layout(rows: string[][]): TextEntryCell[] {
+  const cells: TextEntryCell[] = [];
   let row = 0;
   let column = 0;
-  return actions.map((action) => {
+
+  function append(action: CellAction): void {
     const width = action.action === 'type' ? 1 : 2;
     if (column + width > TEXT_ENTRY_COLUMNS) {
       row += 1;
       column = 0;
     }
-    const cell = { ...action, row, column, width };
+    cells.push({ ...action, row, column, width });
     column += width;
-    return cell;
-  });
+  }
+
+  for (const [index, characters] of rows.entries()) {
+    if (index > 0) {
+      row += 1;
+      column = 0;
+    }
+    for (const character of characters) append({ action: 'type', character });
+  }
+  append({ action: 'delete' });
+  append({ action: 'done' });
+  return cells;
 }
 
 function columnDistance(column: number, cell: TextEntryCell): number {
@@ -37,9 +46,13 @@ function columnDistance(column: number, cell: TextEntryCell): number {
 
 /** State and input for both the browser and native Player renderers. */
 export function createTextEntry(options: TextEntryOptions) {
-  const charset = options.charset ?? (options.kind === 'name' ? LETTERS_AND_DIGITS + " -'" : LETTERS_AND_DIGITS);
-  const characters = [...new Set(charset)];
-  const cells = layout(characters);
+  const letterRow = options.kind === 'name' ? "ZXCVBNM -'" : 'ZXCVBNM';
+  const rows =
+    options.charset === undefined
+      ? ['QWERTYUIOP', 'ASDFGHJKL', letterRow, '0123456789'].map((row) => [...row])
+      : [[...new Set(options.charset)]];
+  const characters = rows.flat();
+  const cells = layout(rows);
   let selected = 0;
   const value: string[] = [];
 

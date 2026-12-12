@@ -184,6 +184,13 @@ export class SdkHostApi implements HostApi {
       const requestId = id;
       return new Promise((resolve) => {
         const releaseMenu = holdMenuInput();
+        const gameDocument = globalThis.document;
+        const releasePointerLock = () => {
+          if (gameDocument?.pointerLockElement) gameDocument.exitPointerLock?.();
+        };
+        // Focus can move to the parent dialog while an existing or pending lock still belongs to the game.
+        gameDocument?.addEventListener('pointerlockchange', releasePointerLock);
+        releasePointerLock();
         // The peer can drop an envelope while rate limited. Retry the same request without timing out the player.
         const retry = setInterval(() => {
           try {
@@ -197,6 +204,7 @@ export class SdkHostApi implements HostApi {
           finish: (value) => {
             clearInterval(retry);
             this.textEntryRequest = undefined;
+            gameDocument?.removeEventListener('pointerlockchange', releasePointerLock);
             releaseMenu();
             this.updateInputHold();
             resolve(value);
