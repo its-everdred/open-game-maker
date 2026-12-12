@@ -55,7 +55,7 @@ import { join } from 'node:path';
 
 const [scratch, app, runtime, version] = process.argv.slice(2);
 const runtimeMembers = [
-  'bin/curl', 'bin/ogmrt', 'etc/cacert.pem', 'etc/licenses/curl.txt', 'etc/licenses/mbedtls.txt',
+  'bin/curl', 'bin/ogmrt', 'etc/cacert.pem', 'etc/licenses/Fredoka-OFL.txt', 'etc/licenses/curl.txt', 'etc/licenses/mbedtls.txt',
   'etc/profile.json', 'js/host.js', 'js/player.js', 'run.sh', 'update.sh',
 ];
 const pakMembers = [...runtimeMembers, 'runtime.json']

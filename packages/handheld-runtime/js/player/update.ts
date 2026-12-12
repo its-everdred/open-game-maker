@@ -89,6 +89,8 @@ export interface UpdateSettings {
 
 export interface Updater {
   state(): UpdateState;
+  invalidateCredential(token: string): void;
+  stagedUpdates(): { games: string[]; runtime?: string };
   onChange(cb: (state: UpdateState) => void): () => void;
   applyStagedOnStart(): Promise<{ restart: boolean }>;
   backgroundCheck(): Promise<void>;
@@ -293,28 +295,33 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
     };
   }
 
+  function gameStages(slug: string, current: string | null): GameStage[] {
+    const candidates: GameStage[] = [];
+    // A power cut can happen after the verified tree moves but before the pointer write completes.
+    for (const dir of [`${staged}/${slug}`, `${games}/${slug}`]) {
+      for (const buildId of fs.list(dir)) {
+        if (buildId === current || !buildIdPattern.test(buildId)) continue;
+        const path = `${dir}/${buildId}`;
+        if (!fs.stat(`${path}/.ok`)) continue;
+        const stage = inspectStage(path, slug, buildId);
+        if (stage) candidates.push(stage);
+      }
+    }
+    return candidates.sort((a, b) => b.installedAt.localeCompare(a.installedAt) || b.buildId.localeCompare(a.buildId));
+  }
+
+  function gameSlugs(): string[] {
+    return [...new Set([...fs.list(staged), ...fs.list(games)])].filter((slug) => slugPattern.test(slug));
+  }
+
   function installGames(): string[] {
     const installed: string[] = [];
-    const slugs = new Set([...fs.list(staged), ...fs.list(games)]);
-    for (const slug of slugs) {
-      if (!slugPattern.test(slug)) continue;
+    for (const slug of gameSlugs()) {
       const gameDir = `${games}/${slug}`;
       const stagedDir = `${staged}/${slug}`;
       const current = gameCurrent(gameDir);
       if (current && fs.stat(`${gameDir}/${current}/.ok`)) fs.remove(`${gameDir}/${current}/.ok`);
-      // Scan the installed directory too. A power cut can happen after the
-      // verified tree moves but before the pointer write completes.
-      const candidates: GameStage[] = [];
-      for (const dir of [stagedDir, gameDir]) {
-        for (const buildId of fs.list(dir)) {
-          if (buildId === current || !buildIdPattern.test(buildId)) continue;
-          const path = `${dir}/${buildId}`;
-          if (!fs.stat(`${path}/.ok`)) continue;
-          const stage = inspectStage(path, slug, buildId);
-          if (stage) candidates.push(stage);
-        }
-      }
-      candidates.sort((a, b) => b.installedAt.localeCompare(a.installedAt) || b.buildId.localeCompare(a.buildId));
+      const candidates = gameStages(slug, current);
       const selected = candidates[0];
       if (!selected) continue;
       const target = `${gameDir}/${selected.buildId}`;
@@ -756,6 +763,21 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
 
   return {
     state: snapshot,
+    invalidateCredential(token) {
+      if (parseCredential(readJson(credentialPath), allowHttp)?.deviceToken !== token) return;
+      revoke();
+      change({ phase: 'unpaired' });
+    },
+    stagedUpdates() {
+      try {
+        return {
+          games: gameSlugs().filter((slug) => gameStages(slug, gameCurrent(`${games}/${slug}`)).length > 0),
+          runtime: selectStagedRuntime(),
+        };
+      } catch {
+        return { games: [] };
+      }
+    },
     onChange(callback) {
       listeners.add(callback);
       return () => listeners.delete(callback);

@@ -111,8 +111,41 @@ static uint32_t read_be32(const uint8_t *bytes) {
          (uint32_t)bytes[2] << 8 | bytes[3];
 }
 
+/* Average premultiplied samples to keep transparent logo edges clean. */
+static uint32_t *resize_square(const uint32_t *source, size_t width,
+                               size_t target) {
+  uint32_t *pixels = decode_malloc(target * target * sizeof(*pixels));
+  if (!pixels)
+    return NULL;
+  for (size_t y = 0; y < target; y++) {
+    size_t top = y * width / target;
+    size_t bottom = (y + 1) * width / target;
+    for (size_t x = 0; x < target; x++) {
+      size_t left = x * width / target;
+      size_t right = (x + 1) * width / target;
+      uint32_t red = 0, green = 0, blue = 0, alpha = 0;
+      for (size_t sy = top; sy < bottom; sy++) {
+        for (size_t sx = left; sx < right; sx++) {
+          uint32_t pixel = source[sy * width + sx];
+          alpha += pixel >> 24;
+          red += (pixel >> 16) & 255;
+          green += (pixel >> 8) & 255;
+          blue += pixel & 255;
+        }
+      }
+      uint32_t count = (uint32_t)((bottom - top) * (right - left));
+      uint32_t round = count / 2;
+      pixels[y * target + x] = ((alpha + round) / count << 24) |
+                              ((red + round) / count << 16) |
+                              ((green + round) / count << 8) |
+                              ((blue + round) / count);
+    }
+  }
+  return pixels;
+}
+
 static JSValue decode_png(JSContext *ctx, const char *path,
-                          JSValueConst buffer) {
+                          JSValueConst buffer, uint32_t target) {
   static const uint8_t signature[] = {
       0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a,
       0,    0,   0,   13,  'I',  'H',  'D',  'R',
@@ -131,9 +164,12 @@ static JSValue decode_png(JSContext *ctx, const char *path,
                               "mini subset: loadImage %s is %" PRIu32
                               "x%" PRIu32 " and exceeds %d px",
                               path, width, height, OGM_MINI_MAX_IMAGE_EDGE);
+  if (target && (width != height || width < target))
+    return JS_ThrowRangeError(ctx, "Player logo must cover a %u px square", target);
 
   ogm_rt_t *rt = JS_GetContextOpaque(ctx);
-  size_t size = (size_t)width * height * sizeof(uint32_t);
+  size_t size = (size_t)(target ? target : width) *
+                (target ? target : height) * sizeof(uint32_t);
   if (size > rt->image_limit - rt->image_bytes)
     return JS_ThrowRangeError(
         ctx, "mini subset: image memory limit exceeded loading %s", path);
@@ -148,30 +184,58 @@ static JSValue decode_png(JSContext *ctx, const char *path,
         ctx, "mini subset: loadImage %s has invalid PNG pixels", path);
   }
 
-  JSValue bitmap = JS_NewObjectClass(ctx, rt->image_class);
-  if (JS_IsException(bitmap)) {
-    stbi_image_free(rgba);
-    return bitmap;
-  }
-  ogm_image_t *image = js_malloc(ctx, sizeof(*image));
-  if (!image) {
-    JS_FreeValue(ctx, bitmap);
-    stbi_image_free(rgba);
-    return JS_EXCEPTION;
-  }
   uint32_t *pixels = (uint32_t *)rgba;
   bool opaque = true;
-  for (size_t i = 0; i < size / sizeof(*pixels); i++) {
+  for (size_t i = 0; i < (size_t)w * h; i++) {
     const uint8_t *p = rgba + i * sizeof(*pixels);
     uint32_t argb = (uint32_t)p[3] << 24 | (uint32_t)p[0] << 16 |
                     (uint32_t)p[1] << 8 | p[2];
     opaque &= p[3] == 255;
     pixels[i] = ogm_gfx_premultiply(argb);
   }
+  if (target && target != width) {
+    pixels = resize_square(pixels, width, target);
+    stbi_image_free(rgba);
+    if (!pixels)
+      return JS_ThrowOutOfMemory(ctx);
+    w = h = (int)target;
+  }
+  JSValue bitmap = JS_NewObjectClass(ctx, rt->image_class);
+  if (JS_IsException(bitmap)) {
+    stbi_image_free(pixels);
+    return bitmap;
+  }
+  ogm_image_t *image = js_malloc(ctx, sizeof(*image));
+  if (!image) {
+    JS_FreeValue(ctx, bitmap);
+    stbi_image_free(pixels);
+    return JS_EXCEPTION;
+  }
   *image = (ogm_image_t){.fb = {w, h, pixels}, .opaque = opaque};
   rt->image_bytes += size;
   JS_SetOpaque(bitmap, image);
   return bitmap;
+}
+
+JSValue ogm_decode_player_image(JSContext *ctx, JSValueConst self, int argc,
+                                JSValueConst *argv) {
+  (void)self;
+  if (!argc || !JS_IsArrayBuffer(argv[0]))
+    return JS_ThrowTypeError(ctx, "Player image requires an ArrayBuffer");
+  size_t length;
+  if (!JS_GetArrayBuffer(ctx, &length, argv[0]))
+    return JS_EXCEPTION;
+  if (length > 1024 * 1024)
+    return JS_ThrowRangeError(ctx, "Player image exceeds 1 MiB");
+  uint32_t target = 0;
+  if (argc > 1 && !JS_IsUndefined(argv[1])) {
+    double size;
+    if (!JS_IsNumber(argv[1]) || JS_ToFloat64(ctx, &size, argv[1]) < 0 ||
+        (size != 16 && size != 32))
+      return JS_ThrowRangeError(ctx, "Player logo size must be 16 or 32 px");
+    target = (uint32_t)size;
+  }
+  return decode_png(ctx, "Player image", argv[0], target);
 }
 
 static JSValue read_bitmap(JSContext *ctx, JSValueConst value) {
@@ -192,7 +256,7 @@ static JSValue read_bitmap(JSContext *ctx, JSValueConst value) {
       result = JS_ThrowPlainError(
           ctx, "mini subset: loadImage %s failed with HTTP 404", path);
     else
-      result = JS_IsException(buffer) ? buffer : decode_png(ctx, path, buffer);
+      result = JS_IsException(buffer) ? buffer : decode_png(ctx, path, buffer, 0);
     JS_FreeValue(ctx, buffer);
   }
   JS_FreeCString(ctx, path);

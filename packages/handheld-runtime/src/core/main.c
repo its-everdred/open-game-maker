@@ -40,6 +40,7 @@ typedef struct {
   bool rotate180;
   bool state_json;
   bool explicit_size;
+  bool player;
   bool quiet;
   bool version;
   ogm_opts_t runtime;
@@ -60,7 +61,7 @@ static void usage(void) {
         "  --dump <T>:<path.png|.ppm>  --state-json  --trace <file.jsonl>  "
         "--stats-json <file>\n"
         "  --dump-screen <T>:<path.png|.ppm>  --screen 640x480|752x560  --rotate180\n"
-        "  --logical <W>x<H>  --seed <u32>  --pad-id <profile>\n"
+        "  --logical <W>x<H>  --player  --seed <u32>  --pad-id <profile>\n"
         "  --presenter fbdev|sdl2|none  --input <device>  --input-replay <file>\n"
         "  --test-api  --real-time  --worker-sync  --quiet  --version\n",
         stderr);
@@ -138,6 +139,7 @@ static const char *parse_args(cli_t *cli, int argc, char **argv) {
       {"--rotate180", &cli->rotate180},
       {"--worker-sync", &cli->runtime.worker_sync},
       {"--version", &cli->version},
+      {"--player", &cli->player},
   };
   const struct {
     const char *name;
@@ -196,6 +198,8 @@ static const char *parse_args(cli_t *cli, int argc, char **argv) {
     return argc == 2 ? NULL : "--version";
   if ((cli->bundle != NULL) == (cli->game_dir != NULL))
     return "specify a bundle path or --game";
+  if (cli->player && (cli->game_dir || cli->host))
+    return "--player requires a standalone Player bundle";
   if (!cli->presenter)
     cli->presenter = getenv("OGM_PRESENTER");
   if (!cli->presenter || !*cli->presenter)
@@ -326,9 +330,8 @@ static int run_ticks(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
 }
 
 static int run_game(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
-                    const char *entry) {
+                    const char *entry, cli_present_t *display) {
   ogm_replay_t replay = {0};
-  cli_present_t display = {0};
   ogm_input_t input;
   int status = ogm_input_open(&input, cli->input, cli->input_replay) < 0
                    ? OGM_ERROR
@@ -359,7 +362,7 @@ static int run_game(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
     }
   }
   if (!status)
-    status = cli_present_attach(&display, rt, cli->presenter, cli->rotate180);
+    status = cli_present_attach(display, rt, cli->presenter, cli->rotate180);
   if (!status)
     status = run_ticks(cli, stats, rt, &replay, trace);
   if (!status)
@@ -368,7 +371,6 @@ static int run_game(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
     perror(cli->trace);
     status = 1;
   }
-  cli_present_close(&display);
   ogm_replay_free(&replay);
   const char *state = NULL;
   if (!status && cli->state_json)
@@ -424,6 +426,16 @@ int main(int argc, char **argv) {
   ogm_cli_game_t game = {.w = cli.runtime.w, .h = cli.runtime.h};
   int status =
       ogm_cli_game_resolve(&game, cli.game_dir, cli.bundle, cli.explicit_size);
+  cli_present_t display = {0};
+  if (!status && cli.player && !cli.explicit_size) {
+    status = cli_present_open(&display, cli.presenter, cli.rotate180);
+    // Fill both supported panels at the same integer scale, including replays.
+    if ((!display.w && cli.screen_w == 752) ||
+        (display.w == 752 && display.h == 560)) {
+      game.w = 376;
+      game.h = 280;
+    }
+  }
   if (!status) {
     cli.runtime.bundle_dir = game.dir;
     if (cli.game_dir) {
@@ -436,12 +448,13 @@ int main(int argc, char **argv) {
     qsort(cli.dumps, cli.dump_count, sizeof(*cli.dumps), compare_dumps);
     ogm_rt_t *rt = ogm_rt_new(&cli.runtime);
     if (rt) {
-      status = run_game(&cli, &stats, rt, game.entry);
+      status = run_game(&cli, &stats, rt, game.entry, &display);
       ogm_rt_free(rt);
     } else {
       stats.outcome = status == OGM_OOM ? "oom" : "error";
     }
   }
+  cli_present_close(&display);
   ogm_cli_game_free(&game);
   free(cli.dumps);
   if (fflush(stdout) != 0 && !status) {

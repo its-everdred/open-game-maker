@@ -1,4 +1,5 @@
 #include "gfx.h"
+#include "image.h"
 #include "runtime.h"
 
 static JSValue set_fps(JSContext *ctx, JSValueConst self, int argc,
@@ -103,6 +104,7 @@ int ogm_install_player(JSContext *ctx, JSValueConst api) {
       JS_CFUNC_DEF("workUnits", 0, work_units),
       JS_CFUNC_DEF("peakHeapBytes", 0, peak_heap),
       JS_CFUNC_DEF("paintOverlay", 1, paint_overlay),
+      JS_CFUNC_DEF("decodePlayerImage", 2, ogm_decode_player_image),
   };
   static const JSCFunctionListEntry hooks[] = {
       JS_CFUNC_MAGIC_DEF("onUnhandledRejection", 1, host_listener, 1),

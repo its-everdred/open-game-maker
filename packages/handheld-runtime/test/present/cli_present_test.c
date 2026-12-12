@@ -44,14 +44,21 @@ ogm_fb_t *ogm_rt_fb(ogm_rt_t *rt) {
   return &logical;
 }
 
+const ogm_fb_t *ogm_rt_player_overlay(const ogm_rt_t *rt) {
+  (void)rt;
+  return NULL;
+}
+
 void ogm_rt_on_tick(ogm_rt_t *rt, void (*fn)(void *, uint32_t), void *user) {
   (void)rt;
   tick_attached = fn && user;
 }
 
-void ogm_present_rgb565(const ogm_fb_t *src, uint16_t *dst, int w, int h,
-                        int stride, int scale, int rotate180) {
+void ogm_present_rgb565_overlay(const ogm_fb_t *src, const ogm_fb_t *overlay,
+                                uint16_t *dst, int w, int h, int stride,
+                                int scale, int rotate180) {
   (void)src;
+  (void)overlay;
   (void)dst;
   (void)w;
   (void)h;

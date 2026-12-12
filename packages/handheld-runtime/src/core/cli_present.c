@@ -10,13 +10,29 @@ void cli_present_close(cli_present_t *display) {
   *display = (cli_present_t){0};
 }
 
-static int configure(cli_present_t *display, ogm_rt_t *rt, ogm_fb_t *logical,
-                     const char *kind, bool force_rotate) {
+int cli_present_open(cli_present_t *display, const char *kind,
+                     bool force_rotate) {
+  if (!strcmp(kind, "none"))
+    return OGM_OK;
   display->backend = present_open(kind);
   if (!display->backend)
     return OGM_OOM;
 
   present_info(display->backend, &display->w, &display->h, &display->rotate180);
+  display->fallback_fbdev = !strcmp(kind, "sdl2");
+  display->force_rotate = force_rotate;
+  if (force_rotate)
+    display->rotate180 = 1;
+  return OGM_OK;
+}
+
+static int configure(cli_present_t *display, ogm_rt_t *rt, ogm_fb_t *logical,
+                     const char *kind, bool force_rotate) {
+  if (!display->backend) {
+    int status = cli_present_open(display, kind, force_rotate);
+    if (status)
+      return status;
+  }
   if (!display->w || !display->h) {
     cli_present_close(display);
     return OGM_OK;
@@ -26,7 +42,7 @@ static int configure(cli_present_t *display, ogm_rt_t *rt, ogm_fb_t *logical,
     if (!strcmp(kind, "sdl2")) {
       fputs("present: logical frame exceeds SDL2 display, trying fbdev\n",
             stderr);
-      return configure(display, logical, "fbdev", force_rotate);
+      return configure(display, rt, logical, "fbdev", force_rotate);
     }
     fputs("present: logical frame exceeds display, using none\n", stderr);
     return OGM_OK;
@@ -34,12 +50,8 @@ static int configure(cli_present_t *display, ogm_rt_t *rt, ogm_fb_t *logical,
 
   display->logical = logical;
   display->runtime = rt;
-  display->fallback_fbdev = !strcmp(kind, "sdl2");
-  display->force_rotate = force_rotate;
   display->scale =
       logical->w <= display->w / 2 && logical->h <= display->h / 2 ? 2 : 1;
-  if (force_rotate)
-    display->rotate180 = 1;
   if ((size_t)display->w > SIZE_MAX / sizeof(*display->pixels) / display->h)
     return OGM_OOM;
   display->pixels =

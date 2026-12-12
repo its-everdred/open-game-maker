@@ -40,6 +40,7 @@ build/x86/ogmrt test/fixtures/dot-chase.js --test-api --logical 640x480 \
 OGMR v1 replays hold standard-gamepad button masks until the next record. Each text line contains a tick and an unsigned mask, with optional `#` comments. Use `bin2txt` to read a binary replay back as text. Replays ending in `.json` are exposed to a host shim as `ogm.replayRecord`.
 
 - `--game <dir>` resolves the entry and logical size from `portable.json` or `ogmpak.json`, with `game.js` as the default entry. With `--host <host.js> --game <dir>`, the host loads the game from the bundle-relative `ogm.entry`. With a positional bundle path, the runtime evaluates the host first and then the bundle.
+- `--player` runs the library bundle at 2× across the whole 640×480 or 752×560 panel. With the headless presenter, `--screen` chooses the panel size. An explicit `--logical` overrides that sizing.
 - `--ticks <N>` defaults to 600. Use `--ticks 0` to run until the bundle calls `ogm.exit(code)`.
 - `--dump <tick>:<path>` can be repeated. Use `.png` or `.ppm` and zero-based tick indices.
 - `--dump-screen <tick>:<path>` dumps the 2× RGB565 output as a PNG or PPM. Use `--screen 640x480` (the default) or `--screen 752x560`. Add `--rotate180` to turn the output by 180°.
@@ -47,6 +48,16 @@ OGMR v1 replays hold standard-gamepad button masks until the next record. Each t
 - `--seed <u32>` defaults to 1. `OGM_EPOCH_MS` overrides the virtual Date epoch. `--real-time` uses the host clock and QuickJS's default random generator.
 - `--worker-sync` runs each worker message inline in a separate JavaScript runtime. The worker's clock follows the simulation tick, and its random sequence uses the run seed. Use this mode for replay and parity checks.
 - `OGM_MEM_KB` sets the JavaScript heap cap in KiB. An uncaught out-of-memory error exits with status 3.
+
+After building `build/x86/ogmrt`, run `pnpm test:player` to compare the library
+and settings replays with their checked-in RGB565 frames and verify that each
+confirm mapping selects and launches the requested profile. Run
+`node test/player/goldens.mjs --refresh` after building the JS bundle to update
+the frames. For ARM, set `OGM_RUNTIME_TEST_BINARY` and
+`OGM_RUNTIME_TEST_EMULATOR` to the runtime and qemu executables. Set
+`OGM_RUNTIME_TEST_SYSROOT` when the ARM runtime needs shared libraries. Run `node test/player/browser.mjs`
+from this package to compare the same library and settings states in Chromium.
+Set `OGM_PLAYER_EVIDENCE` to retain the browser comparison images.
 
 ## Mini canvas
 

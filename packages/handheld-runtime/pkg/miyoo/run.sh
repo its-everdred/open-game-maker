@@ -112,6 +112,7 @@ game_build() {
     case $build in
         ''|.*|*.|*[!a-zA-Z0-9._+-]*) return 1 ;;
     esac
+    [ -z "$requested_build" ] || [ "$build" = "$requested_build" ] || return 1
     [ -f "$game/$build/ogmpak.json" ] && [ -f "$game/$build/game.json" ]
 }
 
@@ -122,7 +123,7 @@ while :; do
     rm -rf "$OGM_RUN/net"
     mkdir -m 700 "$OGM_RUN/net"
     daemon=
-    (run_runtime "$OGM_RUNTIME/js/player.js" "$@") &
+    (run_runtime --player "$OGM_RUNTIME/js/player.js" "$@") &
     player=$!
     trap 'stop_player' HUP INT TERM
     if [ -f "$OGM_RUNTIME/update.sh" ]; then
@@ -140,6 +141,7 @@ while :; do
         ''|.*|*.|*[!a-zA-Z0-9_-]*) printf 'OGM: invalid game slug\n' >&2; continue ;;
     esac
     game="$OGM_ROOT/games/$slug"
+    requested_build=$(sed -n '2p' "$OGM_RUN/next-game" 2>/dev/null) || requested_build=
     if ! game_build current && ! game_build previous; then
         printf 'OGM: invalid game build\n' >&2
         continue
