@@ -79,6 +79,7 @@ describe('game frame adapter', () => {
     });
     options?.onReady?.({ ...manifest, saves: true }, [], true);
     await vi.waitFor(() => expect(controller.state()).toMatchObject({ bridgeState: 'error', startupSaveError: true }));
+    controller.resume();
     expect(frame.send).not.toHaveBeenCalledWith('lifecycle.resume', {});
     controller.dispose();
   });
@@ -430,8 +431,12 @@ describe('game frame adapter', () => {
     applied();
     expect(controller.state().bridgeState).toBe('connecting');
     await vi.waitFor(() => expect(resolveSave).toBeTypeOf('function'));
+    controller.resume();
+    expect(frame.send).not.toHaveBeenCalledWith('lifecycle.resume', {});
     resolveSave(save);
     await vi.waitFor(() => expect(frame.send).toHaveBeenCalledWith('save.restore', save));
+    controller.resume();
+    expect(frame.send).not.toHaveBeenCalledWith('lifecycle.resume', {});
     expect(confirmed).not.toHaveBeenCalled();
     expect(controller.state().bridgeState).toBe('connecting');
     startupWrite(save);
@@ -893,6 +898,10 @@ describe('game frame adapter', () => {
       data: { room: 'crypt' },
     });
 
+    controller.applyDesign(6, changed, []);
+    frameOptions?.onError?.({ code: 'apply_failed', message: 'invalid design' });
+    expect(() => controller.captureDesign?.()).toThrow('Design update is not confirmed');
+
     controller.dispose();
     controller.dispose();
     expect(frame.dispose).toHaveBeenCalledOnce();
@@ -937,7 +946,7 @@ describe('game frame adapter', () => {
     controller.dispose();
   });
 
-  it('accepts the confirmed latest design when an earlier same-revision acknowledgment is lost', () => {
+  it('confirms only the latest design when same-revision acknowledgments are missing or delayed', () => {
     let frameOptions: GameFrameOptions | undefined;
     let applied!: (payload: { rev: number; result: 'live' }, replyTo?: string) => void;
     let sequence = 0;
@@ -970,8 +979,11 @@ describe('game frame adapter', () => {
     const skipped = { schemaVersion: 1, globals: { gravity: 1 }, entities: {} };
     const latest = { schemaVersion: 1, globals: { gravity: 2 }, entities: {} };
     controller.applyDesign(4, skipped, []);
+    controller.applyDesign(4, skipped, []);
     controller.applyDesign(4, latest, []);
     applied({ rev: 4, result: 'live' }, 'apply-3');
+    expect(() => controller.captureDesign?.()).toThrow('Design update is not confirmed');
+    applied({ rev: 4, result: 'live' }, 'apply-4');
     expect(controller.captureDesign?.()).toEqual({ rev: 4, buildId: 'build', doc: latest });
     controller.dispose();
   });

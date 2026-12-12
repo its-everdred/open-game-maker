@@ -131,8 +131,12 @@ snapshots.post('/', async (c) => {
         (playingDesign && canEdit
           ? { playableDesign: { ...playingDesign, private: true } }
           : await capturePlayableBuild(deps, gameId, body.data.buildId)));
-    if (body.data.editorDesign && !isDeepStrictEqual(body.data.editorDesign.doc, playable.playableDesign?.doc)) {
-      playable = { playableDesign: { ...body.data.editorDesign, private: true } };
+    if (
+      editorDesign &&
+      (editorDesign.rev !== playable.playableDesign?.rev ||
+        !isDeepStrictEqual(editorDesign.doc, playable.playableDesign.doc))
+    ) {
+      playable = { playableDesign: { ...editorDesign, private: true } };
     }
     if (!playable.playableDesign) throw new HttpError(409, 'snapshot_build_unavailable');
     return createPlaySnapshot(deps.sqlite, { ...body.data, gameId, authorId: userId, ...playable });

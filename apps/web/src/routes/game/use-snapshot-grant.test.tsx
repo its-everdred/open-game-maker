@@ -28,7 +28,7 @@ it('discards an in-flight renewal when the player restarts', async () => {
         frame,
         frameRef,
         ready: true,
-        mayResume: () => true,
+        resumeAfterCapture: () => true,
       }),
     { initialProps: { grant: 'old' } },
   );

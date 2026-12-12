@@ -14,15 +14,15 @@ export function useSnapshotGrant(options: {
   frame?: GameFrameController;
   frameRef: { current: GameFrameController | undefined };
   ready: boolean;
-  mayResume(): boolean;
+  resumeAfterCapture(): boolean;
 }) {
   const { grantKey, snapshotKey, grant, preserve, frame, frameRef, ready } = options;
   const mounted = useRef<{ key: string; token?: string }>({ key: grantKey });
   const continuation = useRef<Continuation | undefined>(undefined);
   const continuationKey = useRef(snapshotKey);
   const renewalEpoch = useRef(0);
-  const mayResume = useRef(options.mayResume);
-  mayResume.current = options.mayResume;
+  const resumeAfterCapture = useRef(options.resumeAfterCapture);
+  resumeAfterCapture.current = options.resumeAfterCapture;
   const [, refresh] = useState(0);
 
   if (mounted.current.key !== grantKey) {
@@ -43,7 +43,7 @@ export function useSnapshotGrant(options: {
     let releasePause: ((resume: boolean) => void) | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const release = () => {
-      releasePause?.(frameRef.current === frame && mayResume.current());
+      releasePause?.(frameRef.current === frame && resumeAfterCapture.current());
       releasePause = undefined;
     };
     const attempt = async () => {

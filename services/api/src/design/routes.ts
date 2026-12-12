@@ -710,11 +710,12 @@ const routes = new Hono<ApiBindings>()
   })
   /* One build's own design, so a link to a reviewed build plays that build rather than the branch head. */
   .get('/games/:gameId/builds/:buildId/design', async (c) => {
+    const snapshotId = c.req.query('snapshot');
+    if (snapshotId) c.header('Cache-Control', 'private, no-store');
     const game = readableGame(c);
     const issuedAt = Date.now();
     const buildId = stableRouteParam(c, 'buildId');
     const principal = requirePrincipal(c, ['user']);
-    const snapshotId = c.req.query('snapshot');
     if (snapshotId) {
       const deps = c.get('deps');
       const record = capturedSnapshotDesign(deps, game.id, buildId, snapshotId);

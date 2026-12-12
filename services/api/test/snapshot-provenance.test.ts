@@ -6,7 +6,7 @@ import { setAllowedRole } from '../src/auth/allow-list.js';
 import { getDesignRuntime } from '../src/design/routes.js';
 import { signIn } from './auth-helpers.js';
 import { asUser, makeApp } from './helpers.js';
-import { ids, insertBuild, publish, setup } from './release-fixtures.js';
+import { designDoc, ids, insertBuild, insertManualTransaction, publish, setup } from './release-fixtures.js';
 
 const save = { saveSchemaVersion: 1, data: { room: 'boss-door' } };
 
@@ -64,6 +64,32 @@ describe('snapshot provenance', () => {
     });
     expect(privateResponse.status).toBe(201);
     const { id } = (await privateResponse.json()) as { id: string };
+    expect((await app.request(`/api/v1/games/${ids.game}/snapshots/${id}`, { headers })).status).toBe(404);
+  });
+
+  it('preserves an editor revision when its document matches the published design', async () => {
+    const { app, deps, headers } = await playerGame();
+    deps.config.artifactReleaseGate = true;
+    expect((await publish(app, ids.build)).status).toBe(201);
+    insertManualTransaction(deps, { id: ids.tx1, rev: 1, label: 'No design change' });
+    deps.db.update(schema.branches).set({ headRev: 1 }).where(eq(schema.branches.id, ids.main)).run();
+    const editorHeaders = { ...asUser(ids.user), 'content-type': 'application/json' };
+    const editorDesign = await (
+      await app.request(`/api/v1/games/${ids.game}/branches/main/design`, { headers: editorHeaders })
+    ).json();
+    expect(editorDesign).toEqual({ rev: 1, buildId: ids.build, doc: designDoc() });
+    const response = await app.request(`/api/v1/games/${ids.game}/snapshots`, {
+      method: 'POST',
+      headers: editorHeaders,
+      body: JSON.stringify({ buildId: ids.build, name: 'Editor revision', save, editorDesign }),
+    });
+    expect(response.status).toBe(201);
+    const { id } = (await response.json()) as { id: string };
+    const designPath = `/api/v1/games/${ids.game}/builds/${ids.build}/design?snapshot=${id}`;
+    const reopened = await app.request(designPath, { headers: editorHeaders });
+    expect(await reopened.json()).toEqual(editorDesign);
+    expect(reopened.headers.get('cache-control')).toBe('private, no-store');
+    expect((await app.request(designPath, { headers })).status).toBe(404);
     expect((await app.request(`/api/v1/games/${ids.game}/snapshots/${id}`, { headers })).status).toBe(404);
   });
 

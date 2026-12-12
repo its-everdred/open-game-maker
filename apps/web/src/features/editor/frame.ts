@@ -192,17 +192,21 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   let wrongOriginDrops = 0;
   let disposed = false;
   let current: Omit<GameFrameState, 'dropped'> = { bridgeState: 'connecting' };
-  let appliedDesign: { rev: number; doc: DesignDoc; buildId: string } | undefined;
-  const pendingDesigns: Array<{ rev: number; doc: DesignDoc; buildId: string; id?: string }> = [];
+  type FrameDesign = { rev: number; doc: DesignDoc };
+  type PendingDesign = { design: FrameDesign; id?: string };
+  let appliedDesign: FrameDesign | undefined;
+  let pendingDesign: PendingDesign | undefined;
   let sentDesignCount = 0;
   let frame!: FrameLike;
   let pauseHolds = 0;
+  let startupRestorePending = options.startupRestore !== undefined;
   const resumeFrame = () => {
-    if (!disposed && pauseHolds === 0) frame.send('lifecycle.resume', {});
+    if (!disposed && !startupRestorePending && pauseHolds === 0) frame.send('lifecycle.resume', {});
   };
   const sendDesign = (rev: number, doc: DesignDoc, patches: readonly Patch[]) => {
-    const pending: (typeof pendingDesigns)[number] = { rev, doc, buildId: options.buildId };
-    pendingDesigns.push(pending);
+    const prior = pendingDesign;
+    const pending: PendingDesign = { design: { rev, doc } };
+    pendingDesign = pending;
     sentDesignCount += 1;
     try {
       if (frame.sendTracked) {
@@ -212,8 +216,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         throw new Error('Design update was not sent');
       }
     } catch (error) {
-      const index = pendingDesigns.indexOf(pending);
-      if (index >= 0) pendingDesigns.splice(index, 1);
+      if (pendingDesign === pending) pendingDesign = prior;
       throw error;
     }
   };
@@ -402,6 +405,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         sendDesign(options.design.rev, options.design.doc, []);
         const finish = () => {
           if (disposed || current.bridgeState === 'error') return;
+          startupRestorePending = false;
           if (startupHold && (options.resumeAfterStartup?.() ?? true)) resumeFrame();
           current = {
             ...current,
@@ -435,7 +439,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
             frame.send('save.restore', save);
           });
           if (restoring && !disposed && (currentMode === 'play' || options.onStartupRestored)) {
-            if (options.onStartupRestored && (!appliedDesign || pendingDesigns.length)) {
+            if (options.onStartupRestored && (!appliedDesign || pendingDesign)) {
               throw new Error('startup design was not confirmed');
             }
             options.onStartupRestored?.();
@@ -473,7 +477,8 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         /* The game declined an optional command (a camera mode, selection) or an HD-2D edit, and keeps running. */
         if (failure.code === 'unsupported' || failure.code === 'hd2d_rejected') return;
         if (failure.code === 'apply_failed') {
-          pendingDesigns.shift();
+          appliedDesign = undefined;
+          pendingDesign = undefined;
           pendingStartupRestore?.reject(new Error(failure.message));
           pendingStartupRestore = undefined;
         }
@@ -504,17 +509,10 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   if (options.gateEntryAudio) frame.iframe?.addEventListener('load', onEntryLoad);
 
   const stopDesignApplied = frame.on('design.applied', ({ rev }, replyTo) => {
-    const index = pendingDesigns.findIndex(
-      (design) =>
-        design.rev === rev &&
-        (design.id
-          ? design.id === replyTo || (!replyTo && sentDesignCount === 1 && pendingDesigns.length === 1)
-          : !replyTo),
-    );
-    if (index < 0) return;
-    const confirmed = pendingDesigns[index]!;
-    appliedDesign = { rev: confirmed.rev, doc: confirmed.doc, buildId: confirmed.buildId };
-    pendingDesigns.splice(0, index + 1);
+    if (!pendingDesign || pendingDesign.design.rev !== rev) return;
+    if (pendingDesign.id !== replyTo && (replyTo || sentDesignCount !== 1)) return;
+    appliedDesign = pendingDesign.design;
+    pendingDesign = undefined;
   });
   const stopStartupRestore = frame.on('save.restored', () => {
     if (pendingStartupRestore) pendingStartupRestore.resolve();
@@ -640,8 +638,8 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     captureReport: () => frame.captureReport?.() ?? Promise.resolve(undefined),
     captureSave: () => frame.captureSave?.() ?? Promise.reject(new Error('Snapshot capture unavailable')),
     captureDesign: () => {
-      if (!appliedDesign || pendingDesigns.length) throw new Error('Design update is not confirmed');
-      return structuredClone(appliedDesign);
+      if (!appliedDesign || pendingDesign) throw new Error('Design update is not confirmed');
+      return structuredClone({ ...appliedDesign, buildId: options.buildId });
     },
     captureDesignVersion: () => sentDesignCount,
     captureReplay: () => frame.captureReplay?.() ?? Promise.resolve(undefined),

@@ -362,6 +362,7 @@ describe('snapshot build access', () => {
     const designPath = `/api/v1/games/${ids.game}/builds/${ids.build}/design?snapshot=${saved}`;
     const design = await app.request(designPath, { headers });
     expect(design.status).toBe(200);
+    expect(design.headers.get('cache-control')).toBe('private, no-store');
     expect(await design.json()).toMatchObject({
       buildId: ids.build,
       snapshotPublic: true,
@@ -421,7 +422,9 @@ describe('snapshot build access', () => {
       body: JSON.stringify({ gameId: ids.game, buildId: ids.build, grant: token }),
     });
     expect(await revoked.json()).toMatchObject({ allowed: false });
-    expect((await app.request(designPath, { headers })).status).toBe(404);
+    const revokedDesign = await app.request(designPath, { headers });
+    expect(revokedDesign.status).toBe(404);
+    expect(revokedDesign.headers.get('cache-control')).toBe('private, no-store');
   });
 
   it('keeps editor overrides private while reopening the exact captured design for an editor', async () => {
