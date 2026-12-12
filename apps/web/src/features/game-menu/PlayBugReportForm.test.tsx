@@ -69,7 +69,9 @@ describe('Play bug report sheet', () => {
 
     expect(await screen.findByRole('button', { name: 'Close' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
-    expect(fileBug).toHaveBeenCalledWith('Frozen goblin', 'game g1', expect.any(String), captures.slice(1));
+    expect(fileBug).toHaveBeenCalledWith('Frozen goblin', 'game g1', expect.any(String), captures.slice(1), undefined, {
+      signal: expect.any(AbortSignal),
+    });
   });
 
   it('stops authorized dictation and keeps the final text', () => {

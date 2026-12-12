@@ -1093,7 +1093,7 @@ export function GameScreen({
   const signedIn = session?.user?.id !== undefined;
   /** Keeps this moment of play as a named snapshot (#2330) and returns its link; rejects when it cannot. */
   const keepMoment = useCallback(
-    async (name: string, omitThumbnail = false): Promise<string> => {
+    async (name: string, options?: { omitThumbnail?: boolean; signal?: AbortSignal }): Promise<string> => {
       const frame = frameRef.current;
       if (!frame?.captureSave || runningBuildId === undefined || runningBuildId === NO_BUILD_ID)
         throw new Error('snapshot_unavailable');
@@ -1101,19 +1101,21 @@ export function GameScreen({
         gameId,
         buildId: runningBuildId,
         name,
-        omitThumbnail,
+        ...options,
         capture: () => frame.captureSave!(),
       });
     },
     [gameId, runningBuildId],
   );
-  const fileBug = useCallback(
-    async (...[text, log, attempt, captures, replay, fromPlay]: [...Parameters<FileBug>, fromPlay?: boolean]) => {
+  const fileBug = useCallback<FileBug>(
+    async (text, log, attempt, captures, replay, play) => {
       if (!filesBugAsOwner) setBugContext({ gameId, buildHash: runningBuildId });
       /* The report and the fix request carry a link that reopens the game at the moment the bug describes. */
-      const moment = signedIn ? await keepMoment(`Bug: ${text}`, fromPlay).catch(() => undefined) : undefined;
+      const options = play && { omitThumbnail: true, signal: play.signal };
+      const moment = signedIn ? await keepMoment(`Bug: ${text}`, options).catch(() => undefined) : undefined;
+      play?.signal.throwIfAborted();
       const result = await fileBugRequest(
-        { admit: admitJob, report: fromPlay ? (input) => sendReport({ ...input, requireDelivery: true }) : sendReport },
+        { admit: admitJob, report: play ? (input) => sendReport({ ...input, requireDelivery: true }) : sendReport },
         { gameId, branchId: jobBranch, owner: filesBugAsOwner },
         {
           text,
@@ -1121,7 +1123,7 @@ export function GameScreen({
           attempt,
           captures,
           replay,
-          omitScreenshot: fromPlay,
+          omitScreenshot: Boolean(play),
         },
       );
       if (result.jobId) {
@@ -1617,7 +1619,7 @@ export function GameScreen({
             gameOptions={frameState.manifest.gameOptions}
             runOptions={frameState.runOptions}
             onRunOptionsClose={(play) => frameRef.current?.closeRunOptions?.(play)}
-            open={menuOpen || room.snapshot?.matchPause !== undefined}
+            open={isGameRoute && (menuOpen || room.snapshot?.matchPause !== undefined)}
             paused={
               roomId === undefined
                 ? menuOpen
@@ -1673,7 +1675,7 @@ export function GameScreen({
               )
             }
             onMoreHost={setMoreHost}
-            onFileBug={(text, log, attempt, captures, replay) => fileBug(text, log, attempt, captures, replay, true)}
+            onFileBug={fileBug}
             captureBugStills={captureBugStills}
             captureBugReplay={captureBugReplay}
             bugLog={readBugLog}

@@ -567,6 +567,14 @@ describe('StudioMenu', () => {
     expect(menu.querySelector('.menu-circle-ring')).toBeNull();
     expect(menu).not.toHaveAccessibleDescription(/build progress/);
   });
+  it('keeps the editor hamburger in Showcase Edit', () => {
+    renderMenu('/g/showcase/example?mode=edit');
+
+    const menu = screen.getByRole('button', { name: 'Menu' });
+    expect(menu.closest('.studio-menu-control')).not.toHaveAttribute('data-play-view');
+    expect(menu).not.toHaveClass('ogm-orb-over-artwork');
+  });
+
   it('draws the same menu button for every game, whatever look its controls ask for', () => {
     const view = render(
       <MemoryRouter>

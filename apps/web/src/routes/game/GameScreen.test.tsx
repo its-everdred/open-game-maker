@@ -629,6 +629,39 @@ describe('GameScreen', () => {
       expect(host.mountGameFrame).toHaveBeenCalledWith(expect.objectContaining({ draftGrant: 'replacement-grant' })),
     );
   });
+  it('dismisses the Play bug report when going back to Releases', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/g/:gameId',
+          element: (
+            <GameMenuProvider>
+              <GameMenuProbe />
+              <GameScreen />
+            </GameMenuProvider>
+          ),
+          children: [{ path: 'releases', element: <h1>Releases</h1> }],
+        },
+      ],
+      { initialEntries: ['/g/game/releases', '/g/game'] },
+    );
+    render(
+      <QueryClientProvider client={client}>
+        <App router={router} />
+      </QueryClientProvider>,
+    );
+    await readyPlayFrame();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
+    expect(screen.getByRole('dialog', { name: 'Report a bug' })).toBeVisible();
+
+    await act(async () => router.navigate(-1));
+
+    expect(screen.getByRole('heading', { name: 'Releases' })).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: 'Report a bug' })).not.toBeInTheDocument();
+  });
+
   it('includes the running build id in player bug reports', async () => {
     mockPublishedBuild();
     const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -742,6 +775,50 @@ describe('GameScreen', () => {
     } finally {
       Reflect.deleteProperty(host.controller, 'captureSave');
       vi.unstubAllGlobals();
+    }
+  });
+
+  it.each(['capture', 'upload'])('cancels a Play bug report during snapshot %s', async (phase) => {
+    mockPublishedBuild();
+    const fetchSpy = vi.fn(async () => Response.json({ reportId: 'r1' }, { status: 201 }));
+    vi.stubGlobal('fetch', fetchSpy);
+    let finishSnapshot!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finishSnapshot = resolve;
+    });
+    const captureSave = vi.fn(async () => {
+      if (phase === 'capture') await pending;
+      return { saveSchemaVersion: 2, data: { room: 4 } };
+    });
+    Object.assign(host.controller, { captureSave });
+    editorApi.createPlaySnapshot.mockImplementation(async () => {
+      if (phase === 'upload') await pending;
+      return { id: 'snap_1', gameId: 'game', buildId: 'build' };
+    });
+
+    try {
+      renderGame();
+      await readyPlayFrame();
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
+        target: { value: 'The door is stuck' },
+      });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      const start = phase === 'capture' ? captureSave : editorApi.createPlaySnapshot;
+      await waitFor(() => expect(start).toHaveBeenCalledOnce());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+      await act(async () => finishSnapshot());
+
+      expect(fetchSpy).not.toHaveBeenCalledWith('/api/v1/reports', expect.anything());
+      expect(fallbackAdmission.admitJob).not.toHaveBeenCalled();
+      if (phase === 'capture') expect(editorApi.createPlaySnapshot).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(host.controller, 'captureSave');
+      editorApi.createPlaySnapshot.mockReset();
     }
   });
 

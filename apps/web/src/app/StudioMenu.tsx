@@ -269,14 +269,15 @@ export function StudioMenu() {
   const menuSessions =
     gameId === undefined ? decisions.sessions : decisions.sessions.filter((session) => session.game_id === gameId);
   const menuBadge = pendingReviews + menuDecisions.length + menuSessions.length;
+  const editRequested = new URLSearchParams(location.search).get('mode') === 'edit';
   // In a game's editor the menu is the paused modal (#1326): its badge counts only what is ready for review.
   const isEdit =
     gameId !== undefined &&
-    new URLSearchParams(location.search).get('mode') === 'edit' &&
+    editRequested &&
     admin.attested !== false &&
     admin.data?.capability === 'creator' &&
     (controls?.editorGameId === gameId || ownedGames.some((game) => game.id === gameId));
-  const isPlayView = !isEdit && (isShowcase || Boolean(matchPath('/g/:gameId', location.pathname)));
+  const isPlayView = isShowcase ? !editRequested : !isEdit && Boolean(matchPath('/g/:gameId', location.pathname));
   useEffect(() => {
     if (isEdit) setGameMenuOpen(open);
   }, [isEdit, open, setGameMenuOpen]);

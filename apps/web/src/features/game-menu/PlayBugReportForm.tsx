@@ -46,8 +46,7 @@ export function PlayBugReportForm({
   const [typing, setTyping] = useState(false);
   const [state, setState] = useState<'compose' | 'sending' | 'failed' | 'sent'>('compose');
   const [sent, setSent] = useState<Report>();
-  const mounted = useRef(false);
-  const sending = useRef(false);
+  const submission = useRef<AbortController | null>(null);
   const sendingStatus = useRef<HTMLParagraphElement>(null);
   const [bugId] = useState(() => crypto.randomUUID());
   const [captures, setCaptures] = useState<BugCapture[]>([]);
@@ -69,12 +68,7 @@ export function PlayBugReportForm({
     setTyping(true);
   });
 
-  useLayoutEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  useLayoutEffect(() => () => submission.current?.abort(), []);
 
   useEffect(() => {
     let current = true;
@@ -100,21 +94,22 @@ export function PlayBugReportForm({
   }, [state]);
 
   const send = async (report: Report) => {
-    if (sending.current) return;
-    sending.current = true;
+    if (submission.current) return;
+    const request = new AbortController();
+    submission.current = request;
     setSent(report);
     setState('sending');
     try {
       const replay = await replayRequest.current;
-      if (!mounted.current) return;
-      const args = [report.text, log, bugId, report.captures] as const;
-      const result = replay ? await fileBug(...args, replay) : await fileBug(...args);
+      if (request.signal.aborted) return;
+      const result = await fileBug(report.text, log, bugId, report.captures, replay, { signal: request.signal });
+      if (request.signal.aborted) return;
       setSent({ ...report, jobId: result.jobId });
       setState('sent');
     } catch {
-      setState('failed');
+      if (!request.signal.aborted) setState('failed');
     } finally {
-      sending.current = false;
+      submission.current = null;
     }
   };
   const submit = (event: FormEvent) => {
