@@ -522,7 +522,7 @@
       "x": 0,
       "y": 0,
       "w": 390,
-      "h": 844,
+      "h": 970,
       "title": "Settings",
       "page": "settings",
       "radius": 38
@@ -578,7 +578,7 @@
       "y": 0,
       "w": 390,
       "h": 844,
-      "title": "Cloud saves",
+      "title": "Cloud saves (#2618)",
       "page": "future",
       "radius": 38
     },
@@ -1870,6 +1870,191 @@
       "title": "Activity · build order, desktop",
       "page": "review",
       "is_interactive": true
+    },
+    "VoiceLiveFull.dc.html": {
+      "x": 4230,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Two-way voice: full screen (#2617)",
+      "page": "edit",
+      "is_interactive": true
+    },
+    "VoiceLiveFullLandscape.dc.html": {
+      "x": 4700,
+      "y": 0,
+      "w": 844,
+      "h": 390,
+      "title": "Two-way voice: full screen, landscape",
+      "page": "edit",
+      "is_interactive": true
+    },
+    "VoiceLiveFullDesktop.dc.html": {
+      "x": 5624,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Two-way voice: full screen, desktop",
+      "page": "edit",
+      "is_interactive": true
+    },
+    "ComposerCost.dc.html": {
+      "x": 7144,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Composer: cost estimate (#2622)",
+      "page": "edit"
+    },
+    "ComposerCostOver.dc.html": {
+      "x": 7614,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Composer: over the balance",
+      "page": "edit"
+    },
+    "SavesSlot.dc.html": {
+      "x": 2350,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Cloud saves: a slot (#2618)",
+      "page": "future"
+    },
+    "SavesLandscape.dc.html": {
+      "x": 2820,
+      "y": 0,
+      "w": 844,
+      "h": 390,
+      "title": "Cloud saves, landscape",
+      "page": "future"
+    },
+    "SavesDesktop.dc.html": {
+      "x": 3744,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Cloud saves, desktop",
+      "page": "future"
+    },
+    "SettingsGithubOff.dc.html": {
+      "x": 8320,
+      "y": 0,
+      "w": 390,
+      "h": 970,
+      "title": "Settings: GitHub not connected (#2616)",
+      "page": "settings"
+    },
+    "AdminImport.dc.html": {
+      "x": 8790,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Admin: import a game (#2621)",
+      "page": "settings"
+    },
+    "AdminImportError.dc.html": {
+      "x": 9260,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Admin: import error",
+      "page": "settings"
+    },
+    "AdminImportDone.dc.html": {
+      "x": 9730,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Admin: game imported",
+      "page": "settings"
+    },
+    "AdminMail.dc.html": {
+      "x": 10200,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Admin: mail outbox",
+      "page": "settings"
+    },
+    "AdminMailOpen.dc.html": {
+      "x": 10670,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Admin: mail message",
+      "page": "settings"
+    },
+    "AdminImportDesktop.dc.html": {
+      "x": 11140,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Admin: import a game, desktop",
+      "page": "settings"
+    },
+    "AdminMailDesktop.dc.html": {
+      "x": 12660,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Admin: mail outbox, desktop",
+      "page": "settings"
+    },
+    "NgVibe.dc.html": {
+      "x": 5170,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "2 Vibe (#2580)",
+      "page": "newgame",
+      "is_interactive": true
+    },
+    "NgWorld.dc.html": {
+      "x": 5640,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "4 World (#2580)",
+      "page": "newgame",
+      "is_interactive": true
+    },
+    "NgPlayers.dc.html": {
+      "x": 6110,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "5 Players (#2580)",
+      "page": "newgame",
+      "is_interactive": true
+    },
+    "NgLogo.dc.html": {
+      "x": 6580,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "10 Logo (#2590)",
+      "page": "newgame",
+      "is_interactive": true
+    },
+    "NgLogoLandscape.dc.html": {
+      "x": 7050,
+      "y": 0,
+      "w": 844,
+      "h": 390,
+      "title": "10 Logo, landscape",
+      "page": "newgame",
+      "is_interactive": true
+    },
+    "NgLogoDesktop.dc.html": {
+      "x": 7974,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "10 Logo, desktop",
+      "page": "newgame",
+      "is_interactive": true
     }
   },
   "order": [
@@ -2075,7 +2260,29 @@
     "ResourcesAdminDesktop.dc.html",
     "ChatComposer.dc.html",
     "Themes.dc.html",
-    "ThemeOptions.dc.html"
+    "ThemeOptions.dc.html",
+    "VoiceLiveFull.dc.html",
+    "VoiceLiveFullLandscape.dc.html",
+    "VoiceLiveFullDesktop.dc.html",
+    "ComposerCost.dc.html",
+    "ComposerCostOver.dc.html",
+    "SavesSlot.dc.html",
+    "SavesLandscape.dc.html",
+    "SavesDesktop.dc.html",
+    "SettingsGithubOff.dc.html",
+    "AdminImport.dc.html",
+    "AdminImportError.dc.html",
+    "AdminImportDone.dc.html",
+    "AdminMail.dc.html",
+    "AdminMailOpen.dc.html",
+    "AdminImportDesktop.dc.html",
+    "AdminMailDesktop.dc.html",
+    "NgVibe.dc.html",
+    "NgWorld.dc.html",
+    "NgPlayers.dc.html",
+    "NgLogo.dc.html",
+    "NgLogoLandscape.dc.html",
+    "NgLogoDesktop.dc.html"
   ],
   "notes": {
     "prod-start-390": {

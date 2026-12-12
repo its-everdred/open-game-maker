@@ -19,7 +19,9 @@ the AB* and Resources* rows are new. Refreshed again for 1797047536-afb5 (design
 browser round 3): the chat, Activity timeline, sound and system rows changed, and Themes and ChatComposer are new. The
 prod column was not re-audited; core main is still read at f75469f5b. Refreshed for 1797062506-120d (themes wave 2,
 wave 3): Activity gains its board, build order and desktop artboards, Settings and admin share one header, and
-ThemeOptions is new; the prod column was again not re-audited. Refreshed for 1797064806-1ffe: Settings wave 4 (the user list) is approved. Kevin's words for each pick are in `signoff.md`.
+ThemeOptions is new; the prod column was again not re-audited. Refreshed for 1797064806-1ffe: Settings wave 4 (the user list) is approved. Refreshed for 1797066771-e729: the held-screens pass
+adds 22 artboards, all Executor-designed on 2026-12-12, with Kevin's morning look pending and implementation authorised now.
+They are listed under "Held screens" below; the prod column was not re-audited. Kevin's words for each pick are in `signoff.md`.
 
 ## Missing and differing, most central first
 
@@ -68,6 +70,22 @@ Order: create → edit → play, then chat and voice, review, settings and theme
 | AssetBrowser, ABCatalogue, ABCatalogueDesktop, ABNewGame, ABEditorPicks, ABChat, ABAllowlist, ABSound | One asset browser, hosted in the catalogue, New Game, editor picks, chat, allowlist and sound | `components/glass/Catalogue.tsx`, `EditorPicker.tsx`, `routes/game/allowlist/AllowlistScreen.tsx`, `routes/new/SoundStep.tsx` (separate pickers today) | missing | canvas | Kevin approved the browser on #2538; his changes to the tile states and selection bar are on the canvas, not yet re-reviewed | #2538, #2554, PR #2562 |
 | ResourcesDesktop, ResourcesGames, ResourcesGamesDesktop, ResourcesAdmin, ResourcesAdminDesktop | Resources: game editor, all games, admin | `/settings/energy`: `features/energy/EnergyScreen.tsx` | missing | canvas | Kevin approved the 17 stills on #2539. Work cards were added after his review. Header A or B is still open. | #2539, PR #2561 |
 | DevPanelKit | Dev panel kit (grouped controls, reset dots, Revert/Save) | `features/editor/DevPanel.tsx`, `DevPanelControls.tsx` | shipped-differs | canvas | controls exist. Panels still use the cream paper look (`--editor-panel`, ogm-glass/screens.md audit). | #2526 |
+
+## Held screens (Executor-designed 12-12)
+
+Kevin's morning look is pending, and implementation is authorised now (Kevin: nothing blocks tonight). Prod status comes
+from the tickets; the prod column was not re-audited.
+
+| artboard | screen / feature | status | open tickets |
+|---|---|---|---|
+| VoiceLiveFull, VoiceLiveFullLandscape, VoiceLiveFullDesktop | Two-way voice, full screen | missing | #2617 |
+| ComposerCost, ComposerCostOver (and ChatComposer, `chat.css`) | Composer: Minerals estimate beside Send, over the balance | missing | #2622 |
+| Saves, SavesSlot, SavesLandscape, SavesDesktop | Cloud saves | missing | #2618 |
+| SettingsGithubOff (and Settings) | Settings: GitHub row, not connected | missing | #2616 |
+| AdminImport, AdminImportError, AdminImportDone, AdminImportDesktop, AdminMail, AdminMailOpen, AdminMailDesktop (and Admin) | Admin: import a game; mail outbox | missing | #2621 |
+| NgVibe, NgWorld, NgPlayers (and NgGenre, NgLook) | New Game steps 2, 4 and 5 | shipped-differs | #2580 |
+| NgLogo, NgLogoLandscape, NgLogoDesktop | New Game step 10: logo | missing | #2590 |
+| Resources | Resources, game editor | shipped-differs | #2539 |
 
 ## Matching and concept rows
 

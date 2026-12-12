@@ -1,7 +1,7 @@
 # Canvas sign-off
 
 Kevin's verdict on each page and artboard of the canvas export (version 1797064806-1ffe), as of 2026-12-12. Sources:
-his Settings wave 4 approval (#2583, 2026-12-12), his wave review of 2026-12-12 (relayed by the coordinator),
+his Settings wave 4 approval (#2583, 2026-12-12), the Executor's held-screens pass (2026-12-12), his wave review of 2026-12-12 (relayed by the coordinator),
 his picks on the review page (relayed on #2502), his approvals of the menu rows (flat, like prod), Toast, orbs and
 pills, the New Game sound phone views and the effects view (relayed by the coordinator, 2026-12-11), the asset browser review (#2538), the Resources review (#2539),
 themes (#2489), the chat bar (#2490) and the UI library cards (#2422, #2423). The canvas had no comments.
@@ -12,6 +12,8 @@ States:
 - **changes requested**: his exact words, and what to change on the canvas. "Applied" means the change is on the
   canvas in this version and waits for Kevin's re-look; "open" means the canvas still has to change.
 - **awaiting his look**: a design pass changed it after his last verdict (round 2 of pass A, passes C and D, wave 3).
+- **Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight)**: the held-screens pass (#2617, #2618, #2621, #2622, #2616, #2580, #2590, #2539). Workers may build
+  these now; Kevin's verdict may still change them.
 - **superseded**: replaced on the canvas by the artboard named; do not build it.
 - **no verdict yet**: Kevin has not reviewed it.
 
@@ -28,6 +30,7 @@ The "design pass" column names the pass that last changed the artboard. All four
   menus; the asset browser; the settings and admin header.
 - **wave 4** (Settings, #2583): the one user list (`.ulist` in `glass.css`) on Users, UsersLandscape, Admin, Access,
   AccessLandscape and Components.
+- **held** (2026-12-12, Executor): the held-screens pass, listed under the state above.
 
 **Wave review, 2026-12-12.** Themes (#2489) wave 2 is approved in full, including the shared darker card tokens
 from wave 3 (`--card-fill`, `--card-fill-hi`, `--card-gloss` in `glass.css`). Activity (#2502), Games, sign-in and
@@ -62,8 +65,11 @@ A pick of **prod** means the canvas should match prod. Those artboards were chan
 
 | artboard | state | Kevin's words | canvas change | design pass |
 |---|---|---|---|---|
-| NgGenre | changes requested, applied | Canvas, "remove the text, but add the number of options as filled in circles above approve. as player selects, fill in up to 3. label text that says "Pick up to 3" above it." | applied: text removed, three circles above Approve that fill as he picks, "Pick up to 3" label | — |
-| NgLook, NgAdjust, NgAdjustPacks, NgAdjustAssets, NgSummary, NgFonts, NgFontsSearch, NgFontsFilter, NgFontsPicked, NewGameChat | no verdict yet | — | — | — |
+| NgGenre | changes requested, applied; changed again in the held pass (#2580): Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) | Canvas, "remove the text, but add the number of options as filled in circles above approve. as player selects, fill in up to 3. label text that says "Pick up to 3" above it." | applied: text removed, three circles above Approve that fill as he picks, "Pick up to 3" label | — |
+| NgVibe, NgWorld, NgPlayers (new) | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) | — | New Game steps 2, 4 and 5 (#2580) | held |
+| NgLogo, NgLogoLandscape, NgLogoDesktop (new) | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) | — | New Game step 10, the logo (#2590) | held |
+| NgLook | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) (#2580) | — | changed in the held pass | held |
+| NgAdjust, NgAdjustPacks, NgAdjustAssets, NgSummary, NgFonts, NgFontsSearch, NgFontsFilter, NgFontsPicked, NewGameChat | no verdict yet | — | — | — |
 | Prod* (6) | no verdict yet | — | prod stills | — |
 
 ## New Game: sound
@@ -92,6 +98,8 @@ The sound browser also follows the one asset browser (ABSound, below).
 | artboard | state | Kevin's words | canvas change | design pass |
 |---|---|---|---|---|
 | AgentChat, VoiceLive | changes requested, applied (chat bar, #2490); awaiting his look | Expanded: "send overflows, but generally like this. the two way chat should be a selection once the user clicks mic, so remove the chat bubble." Point: "i like the prod + button for new game". Pointed: Approve, "make sure to consolidate all chat UI/UX" | applied: one chat bar everywhere, the ChatComposer artboard (`chat.css`). Send appears only with text; the mic opens a Dictate / Talk live menu, so no separate chat bubble; + button as in prod | C |
+| VoiceLiveFull, VoiceLiveFullLandscape, VoiceLiveFullDesktop (new) | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) | — | two-way voice, full screen (#2617) | held |
+| ComposerCost, ComposerCostOver (new) | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) | — | the Minerals estimate beside Send, and over the balance (#2622); ChatComposer and `chat.css` changed with it | held |
 | EditMenu | no verdict yet; menu rows signed off (flat, like prod) | — | gas icon | A r2, C |
 | Editor, EditorPicks, Visuals, Arena, CatEditorAnim, CatEditorMusic | no verdict yet | — | Editor: ChatComposer and gas icon | C (Editor) |
 | Prod* (7) | no verdict yet | — | prod stills | — |
@@ -127,8 +135,10 @@ The sound browser also follows the one asset browser (ABSound, below).
 
 | artboard | state | Kevin's words | canvas change | design pass |
 |---|---|---|---|---|
-| Resources, ResourcesDesktop, ResourcesGames, ResourcesGamesDesktop, ResourcesAdmin, ResourcesAdminDesktop | changes requested, applied | Resources: Canvas, "prod has the correct icon fro gas, plz update the canvas with it. see claude for more details", details with coordinator. #2539: all 17 stills approved; the work-card note (see Activity); still 03: "see above image comment, but in this context use the game thumb+title" | applied: prod's gas icon; work cards; game thumbnail and title per game. Open for Kevin: header A or B. | C (gas icon) |
-| Settings, Admin, Users, UsersInvite, UserType | signed off (#2583, wave 4, 2026-12-12) | — | Settings: gas icon. Wave 3: one header on every settings and admin page (no GM logo, Back level with the menu orb, title centred). Wave 4: one user list (`.ulist`, role-coloured avatars) on Users and Admin | C (Settings), waves 3–4 |
+| Resources (held pass, #2539: Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight)), ResourcesDesktop, ResourcesGames, ResourcesGamesDesktop, ResourcesAdmin, ResourcesAdminDesktop | changes requested, applied | Resources: Canvas, "prod has the correct icon fro gas, plz update the canvas with it. see claude for more details", details with coordinator. #2539: all 17 stills approved; the work-card note (see Activity); still 03: "see above image comment, but in this context use the game thumb+title" | applied: prod's gas icon; work cards; game thumbnail and title per game. Open for Kevin: header A or B. | C (gas icon) |
+| Settings, Admin, Users, UsersInvite, UserType | signed off (#2583, wave 4, 2026-12-12); Settings (GitHub row, #2616) and Admin (#2621) changed in the held pass: Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) | — | Settings: gas icon. Wave 3: one header on every settings and admin page (no GM logo, Back level with the menu orb, title centred). Wave 4: one user list (`.ulist`, role-coloured avatars) on Users and Admin | C (Settings), waves 3–4 |
+| SettingsGithubOff (new) | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) | — | Settings with GitHub not connected (#2616) | held |
+| AdminImport, AdminImportError, AdminImportDone, AdminImportDesktop, AdminMail, AdminMailOpen, AdminMailDesktop (new) | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) | — | import a game, and the mail outbox (#2621) | held |
 | UsersLandscape | signed off by Executor default (#2583, 2026-12-12; Kevin away) | — | waves 3–4, as Users | waves 3–4 |
 | Prod* (12) | no verdict yet | — | prod stills | — |
 
@@ -136,7 +146,8 @@ The sound browser also follows the one asset browser (ABSound, below).
 
 | artboard | state | Kevin's words | canvas change | design pass |
 |---|---|---|---|---|
-| Saves, Forks, MapBrowse, ExternalGames, ModelSettings | no verdict yet | — | — | — |
+| Saves, SavesSlot, SavesLandscape, SavesDesktop | Executor-designed 12-12; Kevin's morning look pending; implementation authorised now (Kevin: nothing blocks tonight) | — | cloud saves (#2618); Saves is now "Cloud saves (#2618)" | held |
+| Forks, MapBrowse, ExternalGames, ModelSettings | no verdict yet | — | — | — |
 
 ## Landscape & desktop
 
