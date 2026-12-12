@@ -1108,30 +1108,65 @@
       "maximum": 8
     },
     "assetBudgets": {
-      "type": "object",
-      "properties": {
-        "lazy": {
+      "anyOf": [
+        {
           "type": "object",
-          "propertyNames": {
-            "type": "string"
+          "properties": {
+            "lazy": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "mobile": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "desktop": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": {}
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
           },
-          "additionalProperties": {
-            "type": "object",
-            "properties": {
-              "mobile": {
-                "type": "number",
-                "minimum": 0
-              },
-              "desktop": {
-                "type": "number",
-                "minimum": 0
-              }
-            },
-            "additionalProperties": {}
-          }
+          "additionalProperties": {}
+        },
+        {
+          "type": "null"
         }
-      },
-      "additionalProperties": {}
+      ]
     },
     "portable": {
       "type": "object",

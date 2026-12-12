@@ -1,6 +1,7 @@
 import { tierSchema, type Tier } from '@ogm/contracts/assets';
 
 export const TIER_STORAGE_KEY = 'gm.tier';
+const browserTierSchema = tierSchema.exclude(['mini']);
 
 export const DPR_CAP = {
   desktop: 2,
@@ -22,7 +23,7 @@ export interface TierSignals {
 type NavigatorWithDeviceMemory = Navigator & { readonly deviceMemory?: number };
 
 function parseTier(value: string | null): Tier | null {
-  const result = tierSchema.safeParse(value);
+  const result = browserTierSchema.safeParse(value);
   return result.success ? result.data : null;
 }
 

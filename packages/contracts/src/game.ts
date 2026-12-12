@@ -366,14 +366,16 @@ export const gameManifestSchema = z.looseObject({
       lazy: z
         .record(
           z.string(),
-          z.looseObject({
-            mobile: z.number().nonnegative().optional(),
-            desktop: z.number().nonnegative().optional(),
-          }),
+          z
+            .looseObject({
+              mobile: z.number().nonnegative().nullish(),
+              desktop: z.number().nonnegative().nullish(),
+            })
+            .nullable(),
         )
-        .optional(),
+        .nullish(),
     })
-    .optional(),
+    .nullish(),
   portable: portableManifestSchema.optional(),
   overrides: z.looseObject({
     aliases: z.record(z.string(), z.string()),

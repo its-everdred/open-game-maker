@@ -98,6 +98,19 @@ describe('browser tier signals', () => {
     expect(readSignals(win)).toMatchObject({ override: null, remembered: null });
   });
 
+  it('keeps Mini out of browser tier selection', () => {
+    const win = {
+      devicePixelRatio: 1,
+      location: { search: '?tier=mini' },
+      localStorage: { getItem: vi.fn(() => 'mini') },
+      matchMedia: vi.fn(() => ({ matches: false })),
+      navigator: { hardwareConcurrency: 8, maxTouchPoints: 0, userAgent: 'Desktop' },
+    } as unknown as Window;
+
+    expect(readSignals(win)).toMatchObject({ override: null, remembered: null });
+    expect(pickTier(readSignals(win))).toBe('desktop');
+  });
+
   it('remembers a computed tier but never the testing override', () => {
     const storage = { setItem: vi.fn() } as unknown as Storage;
 
