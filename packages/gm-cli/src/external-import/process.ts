@@ -29,7 +29,19 @@ export async function runRecipeStep(
     const child = spawn(command, args, { cwd, env, stdio: 'ignore', detached: true });
     let timedOut = false;
     let failedToStart = false;
+    let interrupted: NodeJS.Signals | undefined;
     let hardStop: NodeJS.Timeout | undefined;
+    const interrupt = (signal: NodeJS.Signals) => {
+      if (interrupted) return;
+      interrupted = signal;
+      if (child.pid && signalGroup(child.pid, 'SIGTERM')) {
+        hardStop = setTimeout(() => signalGroup(child.pid!, 'SIGKILL'), GRACE_MS);
+      }
+    };
+    const onSigint = () => interrupt('SIGINT');
+    const onSigterm = () => interrupt('SIGTERM');
+    process.on('SIGINT', onSigint);
+    process.on('SIGTERM', onSigterm);
     const deadline = setTimeout(() => {
       timedOut = true;
       if (child.pid && signalGroup(child.pid, 'SIGTERM')) {
@@ -43,14 +55,18 @@ export async function runRecipeStep(
       clearTimeout(deadline);
       if (hardStop) clearTimeout(hardStop);
       const finish = (leftChildren: boolean) => {
-        if (timedOut || failedToStart || code !== 0 || leftChildren) {
-          const reason = timedOut
-            ? 'timed out'
-            : failedToStart
-              ? 'could not start'
-              : leftChildren && code === 0
-                ? 'left processes running'
-                : `exited with ${code ?? 'a signal'}`;
+        process.off('SIGINT', onSigint);
+        process.off('SIGTERM', onSigterm);
+        if (interrupted || timedOut || failedToStart || code !== 0 || leftChildren) {
+          const reason = interrupted
+            ? `interrupted by ${interrupted}`
+            : timedOut
+              ? 'timed out'
+              : failedToStart
+                ? 'could not start'
+                : leftChildren && code === 0
+                  ? 'left processes running'
+                  : `exited with ${code ?? 'a signal'}`;
           reject(new CommandError(`recipe step failed: ${phase} step ${index + 1} (${reason})`));
         } else resolve();
       };

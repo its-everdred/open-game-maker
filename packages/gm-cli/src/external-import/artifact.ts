@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { closeSync, lstatSync, openSync, readSync, readdirSync } from 'node:fs';
+import { closeSync, cpSync, lstatSync, mkdirSync, openSync, readSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { CommandError } from '../command.js';
@@ -13,6 +13,7 @@ export function artifactDigest(checkout: string, artifact: string): string {
   }
   const hash = createHash('sha256');
   let files = 0;
+  let bytes = 0;
   const buffer = Buffer.allocUnsafe(64 * 1024);
   const visit = (absolute: string, relative: string) => {
     const stat = lstatSync(absolute);
@@ -31,12 +32,33 @@ export function artifactDigest(checkout: string, artifact: string): string {
     const fd = openSync(absolute, 'r');
     try {
       let read: number;
-      while ((read = readSync(fd, buffer, 0, buffer.length, null)) > 0) hash.update(buffer.subarray(0, read));
+      while ((read = readSync(fd, buffer, 0, buffer.length, null)) > 0) {
+        bytes += read;
+        hash.update(buffer.subarray(0, read));
+      }
     } finally {
       closeSync(fd);
     }
   };
   visit(path, '');
   if (!files) throw new CommandError('artifact contains no files');
+  if (!bytes) throw new CommandError('artifact contains no content');
   return hash.digest('hex');
+}
+
+/** Copy a verified artifact into a checkout without following existing parent symlinks. */
+export function copyArtifact(source: string, checkout: string, artifact: string): void {
+  const parts = artifact.split('/');
+  let parent = checkout;
+  for (const part of parts.slice(0, -1)) {
+    parent = join(parent, part);
+    try {
+      const stat = lstatSync(parent);
+      if (!stat.isDirectory() || stat.isSymbolicLink()) throw new CommandError('artifact parent is not a directory');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      mkdirSync(parent);
+    }
+  }
+  cpSync(join(source, artifact), join(checkout, artifact), { recursive: true, force: false, errorOnExist: true });
 }

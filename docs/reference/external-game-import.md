@@ -85,26 +85,29 @@ github.com. The checkout starts detached at that revision so the operator can cr
 or other original-source changes before building. The record retains the fork's initial remote head and the exact
 local commit used for the build. Push the chosen branch before registering or publishing it.
 
-The build refuses a dirty checkout, a changed origin, mismatched tracked evidence and an existing artifact path. Its
-install and build commands receive a limited environment and run sequentially on Unix. The sandbox must start for each
-step or the build fails. Their process group is stopped before the build lock is released, and a step leaving processes
-behind fails. It refuses to mark a build successful if those commands change the commit, leave
-uncommitted files outside the declared output, fail, or produce an empty, missing or symlinked artifact.
+The build refuses a dirty checkout, ignored local files or directories outside the output, a changed origin, mismatched
+tracked evidence and an existing artifact path. Submodules are not supported: use a self-contained source tree. Install
+and build commands run sequentially in a private checkout of the selected commit, with a limited environment and the
+original checkout blocked from the sandbox. Generated dependencies stay in that temporary checkout; only the verified
+artifact is copied back. The sandbox must start for each step or the build fails. Their process group is stopped before
+the import lock is released, including on SIGINT or SIGTERM; a step leaving processes behind fails. The build refuses
+success if commands change the snapshot, leave uncommitted files outside the declared output, fail, or produce an empty,
+missing or symlinked artifact.
 A failed attempt retains a `failed` status and the last successful source and artifact identity, if any; inspect it and
 remove any output from that attempt before retrying. Failures identify the install/build step and whether it timed out,
 could not start or exited unsuccessfully; command output is not retained. A transient provenance-check failure leaves
 status `verifying` and records the failed verification stage. Repeating the same import command resumes a matching,
 unchanged checkout. If cloning failed before the record was
 written, inspect the partial checkout before moving it aside or removing it and retrying. A lock prevents concurrent
-builds. If a process is interrupted and leaves `.git/ogm-import.lock`, first confirm no import build is still running
-before removing that lock.
+verification and builds. If a process is interrupted and leaves `.git/ogm-import.lock`, first confirm no import or
+build is still running before removing that lock.
 
 The import record is local to the checkout at `.git/ogm-import.json`, with mode `0600`; it is not committed or copied
 by Git. Export `gm games import-status --checkout <new-checkout> --json` to the operator's protected evidence store
 when the record must survive a fresh clone. It contains the recipe, upstream revision, initial and built fork heads,
 adapter and license evidence, capability claims, latest attempt and artifact digest, and the last successful build.
-For a built record, the command reports `freshness: current` only while the source commit, working tree, origin and
-artifact still match; otherwise it reports `stale`. `sha256-tree-v1` traverses directories depth-first, sorting each
+For a built record, the command reports `freshness: current` only while the source commit, working tree, ignored inputs,
+origin and artifact still match; otherwise it reports `stale`. `sha256-tree-v1` traverses directories depth-first, sorting each
 directory's entries by name in JavaScript code-unit order. It hashes each regular file as its UTF-8 path length, `:`,
 path, `:`, byte length, `:`, and raw bytes; a single file uses `.` as its relative path. Empty directories are omitted.
 The digest identifies the output, but does not establish a reproducible build: use a fresh isolated checkout and compare

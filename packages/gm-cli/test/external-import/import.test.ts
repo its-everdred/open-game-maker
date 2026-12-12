@@ -39,12 +39,13 @@ function fixture() {
     `#!${process.execPath}
 const {spawnSync} = require('node:child_process');
 const fs = require('node:fs');
+const path = require('node:path');
 const args = process.argv.slice(2);
 const config = fs.readFileSync(process.env.CODEX_HOME + '/config.toml', 'utf8');
 if (args[0] !== '-P' || !args.includes('--sandbox-state-disable-network') ||
-    !config.includes('\":slash_tmp\" = "deny"') ||
-    !config.includes(JSON.stringify(${JSON.stringify(destination)}) + ' = "write"') ||
-    !config.includes(JSON.stringify(${JSON.stringify(join(destination, '.git'))}) + ' = "deny"') ||
+    !config.includes('":slash_tmp" = "deny"') ||
+    !config.includes(JSON.stringify(process.cwd()) + ' = "write"') ||
+    !config.includes(JSON.stringify(path.join(process.cwd(), '.git')) + ' = "deny"') ||
     !config.includes(JSON.stringify(process.env.TMPDIR + '/codex') + ' = "read"') ||
     process.env.GH_TOKEN) process.exit(94);
 const split = args.indexOf('--');
@@ -70,7 +71,7 @@ process.exit(result.status ?? 1);
   const options = { sandboxBinary: join(bin, 'codex') };
   mkdirSync(upstream);
   git(upstream, 'init', '-q', '-b', 'main');
-  writeFileSync(join(upstream, '.gitignore'), 'dist/\n');
+  writeFileSync(join(upstream, '.gitignore'), 'dist/\nnode_modules/\n');
   writeFileSync(join(upstream, 'LICENSE'), 'fixture license\n');
   const adapterLock = JSON.stringify({ name: 'fixture-adapter', version: '1.0.0', revision: 'a'.repeat(40) });
   writeFileSync(join(upstream, 'adapter.lock'), adapterLock);
@@ -227,6 +228,40 @@ describe('external game import', () => {
     expect(existsSync(join(f.destination, 'dist'))).toBe(false);
   });
 
+  it('refuses ignored local inputs before running the recipe', async () => {
+    const f = fixture();
+    await forkImport(f.recipe, 'maker', f.destination, f);
+    writeFileSync(join(f.destination, '.git', 'info', 'exclude'), '.env.local\n');
+    writeFileSync(join(f.destination, '.env.local'), 'LOCAL_SETTING=unexpected\n');
+    await expect(buildImport(f.destination, f.env, f.options)).rejects.toThrow('ignored files');
+    expect(existsSync(join(f.destination, 'dist'))).toBe(false);
+  });
+
+  it('refuses an ignored empty directory before running the recipe', async () => {
+    const f = fixture();
+    await forkImport(f.recipe, 'maker', f.destination, f);
+    writeFileSync(join(f.destination, '.git', 'info', 'exclude'), 'node_modules/\n');
+    mkdirSync(join(f.destination, 'node_modules'));
+    await expect(buildImport(f.destination, f.env, f.options)).rejects.toThrow('ignored files');
+    expect(existsSync(join(f.destination, 'dist'))).toBe(false);
+  });
+
+  it('refuses source trees with unverified submodules', async () => {
+    const f = fixture();
+    writeFileSync(
+      join(f.upstream, '.gitmodules'),
+      '[submodule "vendor"]\n path = vendor\n url = ./vendor\n ignore = all\n',
+    );
+    git(f.upstream, 'add', '.gitmodules');
+    git(f.upstream, 'update-index', '--add', '--cacheinfo', `160000,${f.revision},vendor`);
+    git(f.upstream, 'commit', '-qm', 'Add submodule');
+    const revision = git(f.upstream, 'rev-parse', 'HEAD');
+    git(f.upstream, 'push', '--quiet', f.bare, 'HEAD:main');
+    const recipe = { ...f.recipe, upstream: { ...f.recipe.upstream, revision } };
+    await forkImport(recipe, 'maker', f.destination, f);
+    await expect(buildImport(f.destination, f.env, f.options)).rejects.toThrow('submodules are not supported');
+  });
+
   it('rejects unsafe paths before a fork can be requested', () => {
     const f = fixture();
     expect(() => parseRecipe({ ...f.recipe, build: { ...f.recipe.build, artifact: '../outside' } })).toThrow();
@@ -239,6 +274,43 @@ it('refuses a second build while the import is locked', async () => {
   await forkImport(f.recipe, 'maker', f.destination, f);
   mkdirSync(join(f.destination, '.git', 'ogm-import.lock'));
   await expect(buildImport(f.destination, f.env, f.options)).rejects.toThrow('import is locked');
+  expect(readImportStatus(f.destination).status).toBe('forked');
+});
+
+it('serializes a verification resume with other resumes and builds', async () => {
+  const f = fixture();
+  await expect(
+    forkImport(f.recipe, 'maker', f.destination, {
+      ...f,
+      fetchFork: async () => {
+        throw new Error();
+      },
+    }),
+  ).rejects.toThrow('fork fetch verification failed');
+  let release = () => {};
+  let entered = () => {};
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const started = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const first = forkImport(f.recipe, 'maker', f.destination, {
+    ...f,
+    createFork: async () => {
+      entered();
+      await waiting;
+      return { fullName: 'maker/original', parent: 'example/original', fork: true };
+    },
+  });
+  try {
+    await started;
+    await expect(forkImport(f.recipe, 'maker', f.destination, f)).rejects.toThrow('import is locked');
+    await expect(buildImport(f.destination, f.env, f.options)).rejects.toThrow('import is locked');
+  } finally {
+    release();
+    await first;
+  }
   expect(readImportStatus(f.destination).status).toBe('forked');
 });
 
@@ -280,6 +352,8 @@ it('creates a GitHub fork once and reuses it on a later import', async () => {
   const bin = join(f.root, 'bin');
   const calls = join(f.root, 'gh-calls');
   const created = join(f.root, 'gh-created');
+  const repositoryReady = join(f.root, 'gh-repository-ready');
+  const commitReady = join(f.root, 'gh-commit-ready');
   mkdirSync(bin);
   writeFileSync(
     join(bin, 'gh'),
@@ -288,11 +362,18 @@ printf '%s\\n' "$*" >> "$IMPORT_TEST_CALLS"
 case "$*" in
   'api --hostname github.com repos/maker/original')
     if [ -f "$IMPORT_TEST_CREATED" ]; then
+      if [ ! -f "$IMPORT_TEST_REPOSITORY_READY" ]; then
+        touch "$IMPORT_TEST_REPOSITORY_READY"; echo 'HTTP 404' >&2; exit 1
+      fi
       echo '{"full_name":"maker/original","parent":{"full_name":"example/original"},"fork":true}'
     else echo 'HTTP 404' >&2; exit 1; fi ;;
   'api --hostname github.com user --jq .login') echo maker ;;
   'api --hostname github.com -X POST repos/example/original/forks') touch "$IMPORT_TEST_CREATED" ;;
-  'api --hostname github.com repos/maker/original/commits/'*) echo '{}' ;;
+  'api --hostname github.com repos/maker/original/commits/'*)
+    if [ ! -f "$IMPORT_TEST_COMMIT_READY" ]; then
+      touch "$IMPORT_TEST_COMMIT_READY"; echo 'HTTP 404' >&2; exit 1
+    fi
+    echo '{}' ;;
   *) exit 1 ;;
 esac
 `,
@@ -303,6 +384,8 @@ esac
     GH_HOST: 'different.example',
     IMPORT_TEST_CALLS: calls,
     IMPORT_TEST_CREATED: created,
+    IMPORT_TEST_REPOSITORY_READY: repositoryReady,
+    IMPORT_TEST_COMMIT_READY: commitReady,
   };
   await forkImport(f.recipe, 'maker', f.destination, {
     env,
@@ -327,12 +410,47 @@ esac
   ).toBe(true);
 });
 
+it('passes GitHub credentials to git fetch without exposing them to the build', async () => {
+  const f = fixture();
+  writeFileSync(
+    join(f.bin, 'git'),
+    `#!${process.execPath}
+const {spawnSync} = require('node:child_process');
+const args = process.argv.slice(2);
+if (args[0] === '-C' && args[1] === ${JSON.stringify(f.root)} && args.includes('--show-toplevel')) process.exit(128);
+if (args.includes('fetch')) {
+  if (process.env.GH_TOKEN !== 'fixture-github-token' || process.env.GH_CONFIG_DIR !== ${JSON.stringify(f.root)}) process.exit(93);
+  const remote = args.indexOf('origin') >= 0 ? args.indexOf('origin') : args.indexOf('upstream');
+  args[remote] = ${JSON.stringify(f.bare)};
+}
+const result = spawnSync('/usr/bin/git', args, {stdio: 'inherit'});
+process.exit(result.status ?? 1);
+`,
+  );
+  chmodSync(join(f.bin, 'git'), 0o755);
+  const env = { ...f.env, GH_TOKEN: 'fixture-github-token', GH_CONFIG_DIR: f.root };
+  await forkImport(f.recipe, 'maker', f.destination, { env, createFork: f.createFork, cloneFork: f.cloneFork });
+  expect((await buildImport(f.destination, env, f.options)).status).toBe('built');
+  expect(readFileSync(join(f.destination, 'dist', 'result.txt'), 'utf8')).toBe('built');
+});
+
 it('rejects artifact symlinks instead of hashing files outside the checkout', () => {
   const root = tempDir('ogm-import-artifact-');
   mkdirSync(join(root, 'dist'));
   writeFileSync(join(root, 'outside'), 'outside');
   symlinkSync(join(root, 'outside'), join(root, 'dist', 'outside'));
   expect(() => artifactDigest(root, 'dist')).toThrow('symlink');
+});
+
+it('rejects artifact files and directories without content', () => {
+  const root = tempDir('ogm-import-empty-artifact-');
+  writeFileSync(join(root, 'empty'), '');
+  mkdirSync(join(root, 'dist'));
+  writeFileSync(join(root, 'dist', 'empty'), '');
+  expect(() => artifactDigest(root, 'empty')).toThrow('no content');
+  expect(() => artifactDigest(root, 'dist')).toThrow('no content');
+  writeFileSync(join(root, 'dist', 'output'), 'built');
+  expect(artifactDigest(root, 'dist')).toMatch(/^[a-f0-9]{64}$/);
 });
 
 it('refuses a revision that exists on the fork but not upstream', async () => {
@@ -399,6 +517,63 @@ it('marks the saved build stale when its artifact or source changes', async () =
   git(f.destination, 'add', 'original.txt');
   git(f.destination, 'commit', '-qm', 'Change source');
   expect(inspectImportStatus(f.destination, env).freshness).toBe('stale');
+});
+
+it('builds the pinned source even if the checkout changes briefly during a recipe', async () => {
+  const f = fixture();
+  const ready = join(f.root, 'step-ready');
+  const go = join(f.root, 'step-go');
+  const read = join(f.root, 'step-read');
+  const finish = join(f.root, 'step-finish');
+  const script = `const fs=require('fs');
+const wait=(path, done)=>fs.existsSync(path) ? done() : setTimeout(()=>wait(path,done),20);
+fs.mkdirSync('dist'); fs.writeFileSync(${JSON.stringify(ready)},'ready');
+wait(${JSON.stringify(go)},()=>{ fs.writeFileSync('dist/result.txt',fs.readFileSync('original.txt'));
+  fs.writeFileSync(${JSON.stringify(read)},'read'); wait(${JSON.stringify(finish)},()=>{}); });`;
+  const recipe = {
+    ...f.recipe,
+    build: { ...f.recipe.build, build: [{ command: process.execPath, args: ['-e', script] }] },
+  };
+  await forkImport(recipe, 'maker', f.destination, f);
+  const building = buildImport(f.destination, f.env, f.options);
+  try {
+    await vi.waitFor(() => expect(existsSync(ready)).toBe(true));
+    writeFileSync(join(f.destination, 'original.txt'), 'temporary edit\n');
+    writeFileSync(go, 'go');
+    await vi.waitFor(() => expect(existsSync(read)).toBe(true));
+  } finally {
+    writeFileSync(join(f.destination, 'original.txt'), 'updated original layout\n');
+    writeFileSync(finish, 'finish');
+  }
+  await building;
+  expect(readFileSync(join(f.destination, 'dist', 'result.txt'), 'utf8')).toBe('updated original layout\n');
+});
+
+it('keeps installation inputs private and marks new ignored checkout files stale', async () => {
+  const f = fixture();
+  const recipe = {
+    ...f.recipe,
+    build: {
+      ...f.recipe.build,
+      install: [
+        {
+          command: process.execPath,
+          args: [
+            '-e',
+            "require('fs').mkdirSync('node_modules'); require('fs').writeFileSync('node_modules/input','v1')",
+          ],
+        },
+      ],
+    },
+  };
+  await forkImport(recipe, 'maker', f.destination, f);
+  writeFileSync(join(f.destination, '.git', 'info', 'exclude'), 'node_modules/\n');
+  await buildImport(f.destination, f.env, f.options);
+  expect(inspectImportStatus(f.destination, f.env).freshness).toBe('current');
+  expect(existsSync(join(f.destination, 'node_modules'))).toBe(false);
+  mkdirSync(join(f.destination, 'node_modules'));
+  writeFileSync(join(f.destination, 'node_modules', 'input'), 'v2');
+  expect(inspectImportStatus(f.destination, f.env).freshness).toBe('stale');
 });
 
 it('retains GitHub provenance when a fork switches to SSH', async () => {
@@ -678,7 +853,7 @@ it('denies the account home even when the configured HOME is different', async (
   const sandbox = createImportSandbox(f.destination, f.env, f.options);
   try {
     const config = readFileSync(join(sandbox.env.CODEX_HOME!, 'config.toml'), 'utf8');
-    if (accountHome === '/tmp' || accountHome.startsWith('/tmp/')) expect(config).toContain('\":slash_tmp\" = "deny"');
+    if (accountHome === '/tmp' || accountHome.startsWith('/tmp/')) expect(config).toContain('":slash_tmp" = "deny"');
     else expect(config).toContain(`${JSON.stringify(accountHome)} = "deny"`);
   } finally {
     sandbox.cleanup();
