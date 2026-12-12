@@ -53,6 +53,10 @@ const sdkExports = {
     controls: { set: 1, glyph: 1 } satisfies Record<keyof NonNullable<HostApi['controls']>, 1>,
     editor: { setPanels: 1 } satisfies Record<keyof NonNullable<HostApi['editor']>, 1>,
     runOptions: 1,
+    worker: { start: 1, postMessage: 1, takeMessage: 1, terminate: 1 } satisfies Record<
+      keyof NonNullable<HostApi['worker']>,
+      1
+    >,
     scores: { submit: 1, best: 1, top: 1 } satisfies Record<keyof NonNullable<HostApi['scores']>, 1>,
   } satisfies Record<keyof HostApi, unknown>,
   GameInstance: {
