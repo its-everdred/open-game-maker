@@ -1,15 +1,18 @@
 # App screen parity
 
-`screens.json` connects each approved screen to its original HTML `source`, app `route`, deterministic `fixture`,
+`screens.json` connects each designed screen to its exported HTML `source`, app `route`, deterministic `fixture`,
 supported `viewports`, required `fonts`, and matching `parts` selectors. `implementation` and `resources` are workspace-relative paths;
 a trailing slash covers a directory. A screen using only system fonts records an empty `fonts` list. An entry without
-a source is not selected. Change selection compares individual
+a source is not selected. Colocated tests under implementation directories are excluded from selection. Change selection compares individual
 inventory entries and selects a screen when its source, a declared resource, or its implementation changes. It compares
 commits from the merge base of the supplied revision and HEAD, not uncommitted files. Add a screen only after its design is approved and its
 fixture and offline resources are reproducible.
 
-The initial entry uses the approved New Game artboard in `prototypes/ogm-glass/NewGame.html` (see the prototype README
-and `docs/design/ogm-glass/screens.md`). Its fixture signs in a synthetic creator, mocks the app APIs, visits `/new`,
+The New Game entry uses the exported genre canvas in `prototypes/ogm-glass/NgGenre.html`. Kevin approved this direction
+with a selection indicator and label on 2026-12-11; the updated canvas has not yet been exported into this repository
+(#2551). The inventory's `pendingDesignUpdate` records that limitation, and the report cannot pass until an updated
+source replaces it and the field is removed. The current export still produces an advisory comparison and a sheet; it
+must not be presented as the completed approved design. Its fixture signs in a synthetic creator, mocks the app APIs, visits `/new`,
 and chooses Adventure and RPG as in the artboard. It removes only the initial title-screen poster and its preloads from
 the served app shell; those are gone by the time this route is visible and need host-local title-town assets. The app's
 JavaScript, CSS and route are otherwise the built app. Unexpected API calls, failed resources, external requests and
@@ -21,7 +24,10 @@ The Fredoka and Nunito font files are from the Google Fonts repository at commit
 fonts stylesheet is redirected to these local files for both the artboard and app; no network access is needed.
 
 Install Playwright Chromium with `pnpm --filter @ogm/gm-verify exec playwright install chromium`. From a clean
-repository root, build the app and record its source revision before running parity:
+repository root, build the app and record its source revision before running parity. `app-build` archives the committed
+HEAD, installs the app's dependencies from the local pnpm store with the frozen lockfile, and builds in that isolated
+copy without host `VITE_*` overrides or ignored local files. Run `pnpm install --frozen-lockfile` first to populate the
+store:
 
 ```sh
 gm design changed origin/main --app
@@ -33,7 +39,7 @@ gm design parity --app --screen new-game --out /tmp/app-parity
 The report records the Git head, whether the checkout is dirty, source and design-resource hashes, a fingerprint of
 the supplied app build, frame and part scores, errors and `pass`. `app-build` runs the web build and records its HEAD
 and output fingerprint in the build directory. Parity cannot pass if that receipt is absent, stale, or does not match
-the captured build. A missing resource or capture error cannot pass. A dirty tree cannot pass either. The command
+the captured build. Design resources must be committed files. A `pendingDesignUpdate`, missing resource or capture error cannot pass. A dirty tree cannot pass either. The command
 returns 1 for visual differences and tool errors; a CI caller must keep both advisory:
 
 ```sh

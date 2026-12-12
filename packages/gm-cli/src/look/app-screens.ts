@@ -12,6 +12,7 @@ export type AppScreen = {
   fixture: string;
   implementation: string[];
   resources: string[];
+  pendingDesignUpdate?: string;
   viewports?: string[];
   fonts: string[];
   parts?: Record<string, { design: string; live: string }>;
@@ -60,6 +61,8 @@ function validateScreens(screens: Inventory): Record<string, AppScreen> {
       !entry.implementation.every(workspacePath) ||
       !Array.isArray(entry.resources) ||
       !entry.resources.every(workspacePath) ||
+      (entry.pendingDesignUpdate !== undefined &&
+        (typeof entry.pendingDesignUpdate !== 'string' || !entry.pendingDesignUpdate.trim())) ||
       !Array.isArray(entry.fonts) ||
       !entry.fonts.every((font) => typeof font === 'string' && font.length > 0)
     )
@@ -109,11 +112,16 @@ export function touchedAppScreens(root: string, base: string): { app: true; scre
   if (before && !after) throw new CommandError('app screen inventory was removed');
   const matches = (path: string, declared: string) =>
     path === declared || (declared.endsWith('/') && path.startsWith(declared));
+  const matchesImplementation = (path: string, declared: string) =>
+    matches(path, declared) &&
+    (path === declared || (!/(?:^|\/)__tests__\//.test(path) && !/\.(?:test|spec)\.[^/]+$/.test(path)));
   return Object.entries(screens)
     .filter(([name, entry]) => {
       if (changed.includes(APP_INVENTORY) && JSON.stringify(before?.[name]) !== JSON.stringify(entry)) return true;
-      return changed.some((path) =>
-        [entry.source, ...entry.resources, ...entry.implementation].some((declared) => matches(path, declared)),
+      return changed.some(
+        (path) =>
+          [entry.source, ...entry.resources].some((declared) => matches(path, declared)) ||
+          entry.implementation.some((declared) => matchesImplementation(path, declared)),
       );
     })
     .map(([screen]) => ({ app: true as const, screen }))

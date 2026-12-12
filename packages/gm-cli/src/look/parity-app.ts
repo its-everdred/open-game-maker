@@ -16,6 +16,19 @@ import { image } from './score.js';
 
 type Size = { width: number; height: number };
 
+function committedResource(root: string, head: string, path: string): boolean {
+  const name = decodeURIComponent(path).replace(/^\/+/, '');
+  const entries = execFileSync('git', ['--literal-pathspecs', 'ls-tree', '-z', head, '--', name], {
+    cwd: root,
+    encoding: 'utf8',
+  })
+    .split('\0')
+    .filter(Boolean);
+  if (entries.length !== 1) return false;
+  const [metadata, found] = entries[0]!.split('\t');
+  return found === name && /^100(?:644|755) blob /.test(metadata!);
+}
+
 /** Capture app pages separately from the game-frame path, but use the same pixel and part scores. */
 export async function appParity(
   ctx: GmContext,
@@ -62,6 +75,8 @@ export async function appParity(
       dirty = cleanHead(root) !== head;
       entry = appScreens(root)[screen];
       if (!entry) throw new Error('app screen has no approved design source');
+      if (entry.pendingDesignUpdate)
+        errors.add(`app design source needs an approved update: ${entry.pendingDesignUpdate}`);
       const parts = entry.parts;
       if (
         !parts ||
@@ -112,6 +127,7 @@ export async function appParity(
           for (const [path, digest] of Object.entries(mock.assets)) {
             if (path === '/assets-local' || path.startsWith('/assets-local/'))
               errors.add('app design depends on the host-local asset library');
+            if (!committedResource(root, head, path)) errors.add(`design resource is not committed: ${path}`);
             if (assets[path] && assets[path] !== digest) errors.add('design resource changed across viewports');
             assets[path] = digest;
           }

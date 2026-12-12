@@ -428,9 +428,9 @@ the animation because the metrics do not assess readability or motion quality. T
 For app screens, `gm design changed <base> --app` lists `app <screen>` for changed entries in
 `apps/web/design-parity/screens.json`; `--json` returns objects with `app: true` and `screen`. Build the app with
 `gm design app-build`, then run `gm design parity --app --screen <id>` for each result. The command captures
-the registered app route with offline fixtures and Chromium software rendering, compares it with the approved HTML,
+the registered app route with offline fixtures and Chromium software rendering, compares it with its registered design export,
 and writes a sheet and `parity.json` under `apps/web/look/parity/<screen>/` (or `--out`). It returns 1 for differences
-or capture errors, so CI must report either result without blocking the PR. The inventory, supported viewports, local
+or capture errors, so CI must report either result without blocking the PR. A pending approved update to an export is also reported as an error. The inventory, supported viewports, local
 fonts, report fields and an advisory caller example are described in [app parity](../../apps/web/design-parity/README.md).
 
 `gm look score <target.png> <candidate.png>` compares images locally and prints JSON. It writes `look-score.png` (or

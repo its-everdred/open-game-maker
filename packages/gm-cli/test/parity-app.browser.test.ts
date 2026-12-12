@@ -123,6 +123,26 @@ it('reports visual differences separately from tool errors', async () => {
   }
 });
 
+it('reports a pending approved design update even when the current export matches', async () => {
+  const root = setup();
+  try {
+    const path = join(root, 'apps/web/design-parity/screens.json');
+    const inventory = JSON.parse(readFileSync(path, 'utf8'));
+    inventory.screens['new-game'].pendingDesignUpdate = 'The approved capacity indicator is awaiting export.';
+    writeFileSync(path, JSON.stringify(inventory));
+    commit(root);
+    recordBuild(root);
+    const { result, report } = await run(root);
+    expect(result.code).toBe(1);
+    expect(report).toMatchObject({ pass: false, frames: [{ pass: true }] });
+    expect(report.errors).toContain(
+      'app design source needs an approved update: The approved capacity indicator is awaiting export.',
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 it('reports missing design assets instead of passing the image comparison', async () => {
   const root = setup('<img src="missing.png" alt="">');
   try {
@@ -130,6 +150,25 @@ it('reports missing design assets instead of passing the image comparison', asyn
     expect(result.code).toBe(1);
     expect(report.pass).toBe(false);
     expect(report.errors.join('\n')).toContain('design resource returned HTTP 404: /missing.png');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('does not attest a design resource that exists only in ignored local files', async () => {
+  const root = setup('<img src="/hidden.png" style="display:none" alt="">');
+  try {
+    const ignore = join(root, '.gitignore');
+    writeFileSync(ignore, `${readFileSync(ignore, 'utf8')}hidden.png\n`);
+    commit(root);
+    await sharp({ create: { width: 2, height: 2, channels: 3, background: '#ffffff' } })
+      .png()
+      .toFile(join(root, 'hidden.png'));
+    recordBuild(root);
+    const { result, report } = await run(root);
+    expect(result.code).toBe(1);
+    expect(report.pass).toBe(false);
+    expect(report.errors).toContain('design resource is not committed: /hidden.png');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -362,6 +401,10 @@ it('keeps game design capture responsive to a malformed escaped resource URL', a
     const capture = await captureDesign(browser, new URL('/design.html', server.url).href, 390, 844);
     expect(capture.assetsVerified).toBe(false);
     expect(capture.errors.join('\n')).toContain('design resource returned HTTP 404');
+    const strict = await captureDesign(browser, new URL('/design.html', server.url).href, 390, 844, undefined, {
+      strictResources: true,
+    });
+    expect(strict.errors).toContain('invalid design resource path');
   } finally {
     await browser.close();
     await server.close();
@@ -526,7 +569,7 @@ it('rejects inline images embedded in visible SVG artwork', async () => {
 
 const realRoot = fileURLToPath(new URL('../../..', import.meta.url));
 it.skipIf(!cleanHead(realRoot))(
-  'captures the registered app route and approved source with no fixture errors (requires a clean checkout)',
+  'captures the registered app route and records its pending approved design update (requires a clean checkout)',
   async () => {
     const root = realRoot;
     const out = mkdtempSync(join(tmpdir(), 'gm-real-app-parity-'));
@@ -541,12 +584,14 @@ it.skipIf(!cleanHead(realRoot))(
         screen: 'new-game',
         route: '/new',
         buildVerified: true,
-        errors: [],
+        errors: [
+          'app design source needs an approved update: The approved genre selection indicator and label are not in this export; see #2551.',
+        ],
         frames: [{ width: 390, height: 844 }],
       });
     } finally {
       rmSync(out, { recursive: true, force: true });
     }
   },
-  300_000,
+  900_000,
 );
