@@ -103,6 +103,7 @@ import {
 } from './play-snapshot';
 import { usePlayTelemetry } from './play-telemetry';
 import { useReadyBuild } from './use-ready-build';
+import { getRunningReleaseId } from './published-release';
 import { UpdateIndicator } from './UpdateIndicator';
 import { gameExtras, type GameExtraProps } from './extras';
 import './game.css';
@@ -1584,6 +1585,11 @@ export function GameScreen({
             build={build}
             frame={frameRef.current}
             gameId={gameId}
+            achievementReleaseId={
+              verified && !isSlice && !snapshotId
+                ? getRunningReleaseId(gameId, runningBuildId, design.data?.release, publishedRelease)
+                : undefined
+            }
             gameTitle={game.data?.title}
             actions={frameState.manifest.inputs.actions}
             controlBindings={frameState.manifest.controlBindings}
