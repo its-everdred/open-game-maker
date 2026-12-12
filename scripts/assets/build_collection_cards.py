@@ -465,6 +465,11 @@ def main(argv=None) -> int:
     rep = run(a.root, a.only, a.dry_run, source_backfill=a.source_backfill)
     if a.report:
         print(json.dumps(rep, indent=1))
+    else:
+        for pid, failures in rep['failures'].items():
+            for failure in failures:
+                message = json.dumps(f'{pid}: {failure}', ensure_ascii=True).replace('\x7f', r'\u007f')
+                print(message, file=sys.stderr)
     n = sum(v["written"] for v in rep["vendors"].values())
     print(f"{n} collection cards {'would be ' if a.dry_run else ''}written; {len(rep['failures'])} failed", file=sys.stderr)
     return 1 if rep["failures"] else 0

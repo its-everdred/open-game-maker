@@ -3,7 +3,9 @@
 Needs the contracts validator built: pnpm --filter @ogm/contracts build.
 Run: python3 -I scripts/assets/test_build_collection_cards.py
 """
+import contextlib
 import copy
+import io
 import json
 import subprocess
 import sys
@@ -133,6 +135,21 @@ class Library(unittest.TestCase):
                     self.assertIn('rebuild would change confirmed rights', report['failures'][pid][0])
                     self.assertEqual(path.read_bytes(), original)
                     if licence == 'CC-BY-4.0' and mismatch == 'attribution':
+                        stderr = io.StringIO()
+                        with contextlib.redirect_stderr(stderr):
+                            self.assertEqual(bcc.main(['--root', str(self.root), '--only', pid]), 1)
+                        self.assertIn(pid, stderr.getvalue())
+                        self.assertIn('rebuild would change confirmed rights', stderr.getvalue())
+                        self.assertEqual(path.read_bytes(), original)
+                        stderr = io.StringIO()
+                        unsafe_report = {'vendors': {}, 'failures': {'pack\x1b\x7f\u202e': ['bad\nname']}}
+                        with mock.patch.object(bcc, 'run', return_value=unsafe_report), contextlib.redirect_stderr(stderr):
+                            self.assertEqual(bcc.main(['--root', str(self.root)]), 1)
+                        self.assertNotIn('\x1b', stderr.getvalue())
+                        self.assertNotIn('\x7f', stderr.getvalue())
+                        self.assertNotIn('\u202e', stderr.getvalue())
+                        self.assertIn(r'\u001b\u007f\u202e', stderr.getvalue())
+                        self.assertEqual(len(stderr.getvalue().splitlines()), 2)
                         manifest_path = pack / 'pack.json'
                         manifest = json.loads(manifest_path.read_text())
                         manifest['versions']['2.0'] = manifest['versions']['1.0']
