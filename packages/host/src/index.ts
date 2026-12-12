@@ -18,8 +18,6 @@ export {
   HOST_BUTTONS,
   GamepadPoller,
   defaultGamepadMapping,
-  hostBindingSchema,
-  hostButtonSchema,
   type GamepadMapping,
   type GamepadPollerOptions,
   type HostBinding,
@@ -29,6 +27,7 @@ export {
   type PadSnapshot,
   type StandardPad,
 } from './gamepad.js';
+export { hostBindingSchema, hostButtonSchema } from '@ogm/contracts/input';
 export {
   INPUT_PROFILES,
   applyEvdevEvent,

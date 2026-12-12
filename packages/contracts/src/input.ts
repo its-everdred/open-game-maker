@@ -1,11 +1,9 @@
 import { z } from 'zod';
 
-import { HOST_BUTTONS } from './host-buttons.js';
+import { HOST_BUTTONS, MAX_PLAYERS } from './host-buttons.js';
 
-export { HOST_BUTTONS, type HostButton } from './host-buttons.js';
+export { HOST_BUTTONS, MAX_PLAYERS, type HostButton } from './host-buttons.js';
 
-/** Room ceiling is 8 players (D-ROOMS), so indexes run 0..7. */
-export const MAX_PLAYERS = 8;
 export const MAX_ACTIONS_PER_FRAME = 32;
 
 export const hostButtonSchema = z.enum(HOST_BUTTONS);
