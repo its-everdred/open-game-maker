@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 // One listener and one frame for every opted-in card. Measure all wrappers before writing any styles.
 const cards = new Set<HTMLElement>();
@@ -25,9 +25,14 @@ export function refreshScrollParallax() {
 }
 
 export function useScrollParallax(ref: RefObject<HTMLElement | null>, enabled: boolean) {
+  const wasDisabled = useRef(false);
   useEffect(() => {
     const card = ref.current;
-    if (!enabled || !card || typeof window.matchMedia !== 'function') return;
+    if (!enabled) {
+      wasDisabled.current = true;
+      return;
+    }
+    if (!card || typeof window.matchMedia !== 'function') return;
     if (!cards.size) {
       motion = window.matchMedia('(prefers-reduced-motion: reduce)');
       motion.addEventListener?.('change', refreshScrollParallax);
@@ -35,9 +40,11 @@ export function useScrollParallax(ref: RefObject<HTMLElement | null>, enabled: b
       window.addEventListener('resize', refreshScrollParallax);
     }
     cards.add(card);
+    if (wasDisabled.current) card.dataset.parallaxResuming = '';
     refreshScrollParallax();
     return () => {
       cards.delete(card);
+      delete card.dataset.parallaxResuming;
       card.style.removeProperty('--scroll-tilt');
       card.style.removeProperty('--scroll-art-shift');
       card.style.removeProperty('--scroll-art-scale');

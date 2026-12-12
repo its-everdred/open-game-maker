@@ -162,6 +162,7 @@ export function GamesScreen({
     : selected;
   const branchesQuery = useBranches(target?.id ?? null);
   const branches = branchesQuery.data ?? [];
+  const showRetry = gamesQuery.isError || branchesQuery.isError;
   const gridRef = useRef<HTMLDivElement>(null);
   const pendingRects = useRef<TileRects | null>(null);
   const pendingFocusId = useRef<string | null>(null);
@@ -364,6 +365,9 @@ export function GamesScreen({
     };
   }, [sortedGames, selectedId, gamesQuery.isPending, location.state]);
 
+  // A retry line above the grid can shift every card without resizing the grid.
+  useLayoutEffect(refreshScrollParallax, [showRetry]);
+
   useLayoutEffect(() => {
     gamesTestSnapshot.selected = selected?.id ?? null;
     gamesTestSnapshot.tiles = sortedGames.map((game) => game.id);
@@ -399,7 +403,7 @@ export function GamesScreen({
         <RetryLine onRetry={() => void gamesQuery.refetch()} />
       ) : (
         <>
-          {(gamesQuery.isError || branchesQuery.isError) && (
+          {showRetry && (
             <RetryLine
               onRetry={() => void Promise.all([gamesQuery.refetch(), jobsQuery.refetch(), branchesQuery.refetch()])}
             />
