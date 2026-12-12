@@ -1,12 +1,12 @@
 import { boot } from '../../../sdk/src/core/boot.js';
 import type { MiniCanvas } from '../../../sdk/src/mini/shim.js';
-import { createScores } from '../../../sdk/src/scores.js';
+import { createScores, type ScoreboardDef } from '../../../sdk/src/scores.js';
 import { createCounterGame } from '../../../sdk/src/test/fixtures/counter-game.js';
 
 const root = globalThis as typeof globalThis & { canvas: MiniCanvas; render_game_to_text?: () => string };
 const { module } = createCounterGame();
 const mount = module.mount;
-const boards = [{ key: 'high', order: 'desc' as const }];
+const boards: ScoreboardDef[] = [{ key: 'high', title: 'High score', order: 'desc', unit: 'points' }];
 let state: unknown;
 
 module.mount = async (host, design, save) => {

@@ -4,5 +4,5 @@
     "composite": false,
     "noEmit": true
   },
-  "include": ["js/host/**/*.ts", "test/**/*.test.ts", "test/host/sdk-fixture.ts"]
+  "include": ["js/host/**/*.ts", "test/**/*.test.ts", "test/host/*.ts"]
 }

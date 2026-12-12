@@ -40,7 +40,11 @@ async function fixture(name, source) {
     writeFile(join(game, 'game.json'), JSON.stringify({ v: 1, gameId, buildId: 'build-mini-fixture' })),
     writeFile(
       join(game, 'portable.json'),
-      JSON.stringify({ entry: 'game.js', logical: { w: 320, h: 240 }, scoreboards: [{ key: 'high', order: 'desc' }] }),
+      JSON.stringify({
+        entry: 'game.js',
+        logical: { w: 320, h: 240 },
+        scoreboards: [{ key: 'high', title: 'High score', order: 'desc', unit: 'points' }],
+      }),
     ),
     writeFile(join(card, 'data', 'player-settings.json'), JSON.stringify(settings)),
   ]);
