@@ -29,3 +29,7 @@ body {
   padding: 24px;
   text-align: center;
 }
+
+#menus button {
+  font: inherit;
+}

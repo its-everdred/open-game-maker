@@ -149,6 +149,8 @@ export async function runGame(presentation: Presentation, options?: { build?: Bu
               scoreNotice = '';
             },
           );
+        } else {
+          draw();
         }
         if (lit) host.events.emit('checkpoint', {});
       }
@@ -210,7 +212,6 @@ export async function runGame(presentation: Presentation, options?: { build?: Bu
   if (presentation.attachBrowserInput) runtime.attachInput(presentation.attachBrowserInput);
   runtime.onStep((_dt, frames) => {
     for (const frame of frames) advance(frame);
-    draw();
   });
   presentation.onResize?.(() => draw());
   presentation.signalFrame();

@@ -32,7 +32,7 @@ describe('renderRepoTemplate', () => {
         entries: { mini: { entry: 'src/main.mini.ts' } },
       },
     });
-    expect(JSON.parse(files.get('assets.lock.json')!)).toEqual({ v: 1, assets: [] });
+    expect(JSON.parse(files.get('assets.lock.json')!)).toMatchObject({ version: 1, assets: [] });
     expect(files.has('src/sim/relay.ts')).toBe(true);
     for (const profile of ['web', 'mini', 'deck']) expect(files.has(`qa/journeys/profile-${profile}.json`)).toBe(true);
     expect([...files.values()].some((content) => content.includes('@gm/pack-'))).toBe(false);

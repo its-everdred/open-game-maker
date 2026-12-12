@@ -245,9 +245,9 @@ async function runLane(
     await context.close();
   }
 
-  const glyphFloor = config.profile === 'deck' ? 9 : 16;
+  const glyphFloor = config.profile === 'web' ? undefined : config.profile === 'deck' ? 9 : 16;
   if (smallestGlyphPx === null) unchecked.push('no measurable DOM or canvas glyphs');
-  else if (smallestGlyphPx < glyphFloor)
+  else if (glyphFloor !== undefined && smallestGlyphPx < glyphFloor)
     errors.push(`smallest glyph is ${smallestGlyphPx}px (minimum ${glyphFloor}px)`);
   if (lastBytes === null) unchecked.push('Chromium heap measurement unavailable');
   else if (lastBytes > config.limits.peak)

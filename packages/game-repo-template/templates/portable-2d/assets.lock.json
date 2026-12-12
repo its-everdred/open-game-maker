@@ -1,4 +1,6 @@
 {
-  "v": 1,
+  "version": 1,
+  "family": "pixel-art",
+  "pov": "topdown",
   "assets": []
 }

@@ -20,6 +20,7 @@ const REF = /^game-(2d|3d|multiplayer|portable-2d)@1$/;
 export function portableScaffold(gameId: string): TemplateFile[] {
   const folder = 'portable-2d';
   const rootFiles = [
+    'CREDITS.md',
     'README.md',
     'assets.lock.json',
     'gm.manifest.json',

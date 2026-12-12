@@ -5,8 +5,9 @@
  * apps/web, so keep it in step with them.
  */
 import { createGameFrame } from '@gm/host';
-import { profileSchema, type GameManifest } from '@ogm/contracts';
-import type { ActionFrame, GmTestHooks } from '@ogm/contracts';
+import type { ActionFrame } from '@ogm/contracts/input';
+import type { GameManifest, GmTestHooks } from '@ogm/contracts/game';
+import { profileSchema } from '@ogm/contracts/portable';
 
 import '../../../apps/web/src/tokens.css';
 import '../../../apps/web/src/glass-tokens.css';

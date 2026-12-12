@@ -1,6 +1,8 @@
 import type { GameFrame } from '@gm/host';
 import { IndexedDbSaveStore, SaveClient } from '@gm/sdk/saves';
-import { ScoreRowSchema, type GameManifest, type Profile, type SaveData, type ScoreRow } from '@ogm/contracts';
+import type { GameManifest, SaveData } from '@ogm/contracts/game';
+import type { Profile } from '@ogm/contracts/portable';
+import { ScoreRowSchema, type ScoreRow } from '@ogm/contracts/scores';
 
 const identity = 'gm-profile-verification';
 
@@ -48,7 +50,9 @@ export function profileState(options: { profile: Profile; game: string; saves: b
     },
     async suspend(frame: GameFrame) {
       if (!client) return;
+      const previous = saving;
       await frame.bridge.suspend();
+      if (saving === previous) throw new Error('The game acknowledged suspend without sending its current save');
       await saving;
     },
     scores(frame: GameFrame) {
