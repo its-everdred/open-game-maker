@@ -72,3 +72,4 @@ export * from './portable.js';
 export * from './handheld.js';
 export * from './input-profile.js';
 export * from './portable-bundle.js';
+export * from './devices.js';
