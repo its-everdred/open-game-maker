@@ -1,7 +1,15 @@
 import type { GameManifest } from '@ogm/contracts/game';
-import { MAX_PLAYERS, type ActionFrame, type ActionValue } from '@ogm/contracts/input';
+import { HOST_BUTTONS, MAX_PLAYERS, type ActionFrame, type ActionValue, type HostBinding } from '@ogm/contracts/input';
 
-export type GamepadMapping = Record<string, string>;
+export {
+  HOST_BUTTONS,
+  hostBindingSchema,
+  hostButtonSchema,
+  type HostBinding,
+  type HostButton,
+} from '@ogm/contracts/input';
+
+export type GamepadMapping = Record<string, HostBinding>;
 export type ActionKinds = GameManifest['inputs']['actions'];
 export type PadSnapshot = {
   playerIndex: number;
@@ -22,23 +30,12 @@ export interface GamepadPollerOptions {
   onActivity?: (at: number) => void;
 }
 
-const BUTTONS: Record<string, number> = {
-  a: 0,
-  b: 1,
-  x: 2,
-  y: 3,
-  lb: 4,
-  rb: 5,
-  lt: 6,
-  rt: 7,
-  select: 8,
-  start: 9,
-};
+export const DEFAULT_GAMEPAD_BUTTONS = ['south', 'west', 'east', 'north', 'l1', 'r1'] as const;
 
 export function defaultGamepadMapping(actions: ActionKinds): GamepadMapping {
   const mapping: GamepadMapping = Object.create(null) as GamepadMapping;
-  const sticks = ['leftStick', 'rightStick'];
-  const buttons = ['a', 'x', 'b', 'y', 'lb', 'rb'];
+  const sticks = ['leftStick', 'rightStick'] as const;
+  const buttons = DEFAULT_GAMEPAD_BUTTONS;
   let stick = 0;
   let button = 0;
   for (const [action, kind] of Object.entries(actions)) {
@@ -54,7 +51,7 @@ export class GamepadPoller {
   private readonly frameCallbacks = new Set<FrameCallback>();
   private readonly snapshotCallbacks = new Set<SnapshotCallback>();
   private readonly claims = new Map<number, number>();
-  private readonly blocked = new Map<number, Map<string, Set<ActionKinds[string]>>>();
+  private readonly blocked = new Map<number, Map<HostBinding, Set<ActionKinds[string]>>>();
   private readonly previous = new Map<number, { actions: Record<string, ActionValue>; sentAt: number }>();
   private readonly getGamepads: () => readonly (Gamepad | null)[];
   private readonly raf: (callback: FrameRequestCallback) => number;
@@ -234,15 +231,15 @@ export class GamepadPoller {
     }
   }
 
-  private blockBinding(playerIndex: number, binding: string, kind: ActionKinds[string]): void {
-    const blocked = this.blocked.get(playerIndex) ?? new Map<string, Set<ActionKinds[string]>>();
+  private blockBinding(playerIndex: number, binding: HostBinding, kind: ActionKinds[string]): void {
+    const blocked = this.blocked.get(playerIndex) ?? new Map<HostBinding, Set<ActionKinds[string]>>();
     const kinds = blocked.get(binding) ?? new Set<ActionKinds[string]>();
     kinds.add(kind);
     blocked.set(binding, kinds);
     this.blocked.set(playerIndex, blocked);
   }
 
-  private bindingActive(pad: Gamepad, binding: string, kind: ActionKinds[string]): boolean {
+  private bindingActive(pad: Gamepad, binding: HostBinding, kind: ActionKinds[string]): boolean {
     if (binding === 'dpad') {
       return [12, 13, 14, 15].some((index) => {
         const button = pad.buttons[index];
@@ -260,7 +257,7 @@ export class GamepadPoller {
         : value.x !== 0 || value.y !== 0;
   }
 
-  private readBinding(pad: Gamepad, binding: string, kind: ActionKinds[string]): ActionValue {
+  private readBinding(pad: Gamepad, binding: HostBinding, kind: ActionKinds[string]): ActionValue {
     if (binding === 'leftStick' || binding === 'rightStick') {
       const offset = binding === 'leftStick' ? 0 : 2;
       const x = this.deadZone(pad.axes[offset] ?? 0);
@@ -273,7 +270,7 @@ export class GamepadPoller {
         y: Number(pad.buttons[13]?.pressed ?? false) - Number(pad.buttons[12]?.pressed ?? false),
       };
     }
-    const button = pad.buttons[BUTTONS[binding] ?? -1];
+    const button = pad.buttons[HOST_BUTTONS.indexOf(binding)];
     return kind === 'axis' ? (button?.value ?? 0) : (button?.pressed ?? false);
   }
 
