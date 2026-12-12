@@ -10,6 +10,23 @@ type PlayRequest = ReturnType<PlayResponse['request']>;
 // The SDK accepts a 404 for its cache plan and loads without it.
 export const OPTIONAL_BUILD_CACHE_PLAN = 'assets/cache-plan.json';
 
+/** Runs before a document's own scripts, including before the game connects its bridge. */
+export function observeGameFrameFaults(): void {
+  const host = window as Window & { __ogmQaGameFrameFault?: (message: string) => Promise<void> };
+  const report = (event: Event, message: unknown, fallback: string) => {
+    if (!event.isTrusted) return;
+    const description = typeof message === 'string' && message ? message : fallback;
+    void host.__ogmQaGameFrameFault?.(description.slice(0, 500)).catch(() => undefined);
+  };
+  window.addEventListener('error', (event) => {
+    if (event instanceof ErrorEvent && (event.error || event.filename))
+      report(event, event.message, 'uncaught JavaScript error');
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    report(event, event.reason instanceof Error ? event.reason.message : event.reason, 'unhandled promise rejection');
+  });
+}
+
 /** Only accept a scoped grant for the exact build under test. */
 export function playGrant(build: URL, gameId: string, buildId: string): string | undefined {
   const prefix = `/d/${encodeURIComponent(gameId)}/${encodeURIComponent(buildId)}/`;

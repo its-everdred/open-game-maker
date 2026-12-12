@@ -154,40 +154,50 @@ it('keeps source intact if a delayed health failure rules out the in-flight roll
   expect(operations.map(({ kind }) => kind)).toEqual(['release', 'release']);
 });
 
-it('restores a usable predecessor when a newer release tag still serves the failed snapshot', async () => {
-  const { deps, source } = setup();
-  insertBuild(deps, source);
-  const { app } = await makeApp(deps);
-  const first = await publish(app);
-  expect(first.status).toBe(201);
-  const { id: firstReleaseId } = (await first.json()) as { id: string };
-  deps.config.artifactReleaseGate = true;
-  deps.config.gameReleaseCheck = true;
-  queueCandidate({ deps, source });
+it.each(['release ID', 'candidate revision'])(
+  'restores a usable predecessor when a newer tag still serves the snapshot that failed by %s',
+  async (identity) => {
+    const { deps, source } = setup();
+    insertBuild(deps, source);
+    const { app } = await makeApp(deps);
+    const first = await publish(app);
+    expect(first.status).toBe(201);
+    const { id: firstReleaseId } = (await first.json()) as { id: string };
+    deps.config.artifactReleaseGate = true;
+    deps.config.gameReleaseCheck = true;
+    queueCandidate({ deps, source });
 
-  const report = (body: object) =>
-    app.request(releaseCheckPath(ids.build2), {
-      method: 'POST',
-      headers: operatorHeaders,
-      body: JSON.stringify(body),
+    const report = (body: object) =>
+      app.request(releaseCheckPath(ids.build2), {
+        method: 'POST',
+        headers: operatorHeaders,
+        body: JSON.stringify(body),
+      });
+    const passed = await report({ result: 'passed', designRev: 0 });
+    const observed = (await passed.json()) as { publishResult?: string; releaseId?: string };
+    expect(observed).toMatchObject({ publishResult: 'published', releaseId: expect.any(String) });
+    const retagged = await publish(app, ids.build2);
+    expect(retagged.status).toBe(201);
+    const { id: retaggedId } = (await retagged.json()) as { id: string };
+    expect(retaggedId).not.toBe(observed.releaseId);
+
+    const reportFailure = () =>
+      report(
+        identity === 'release ID'
+          ? { result: 'failed', releaseId: observed.releaseId }
+          : { result: 'failed', designRev: 0 },
+      );
+    const failing = await reportFailure();
+    expect(await failing.json()).toMatchObject({
+      publishResult: 'failed',
+      rolledBack: true,
+      releaseId: firstReleaseId,
     });
-  const passed = await report({ result: 'passed', designRev: 0 });
-  const observed = (await passed.json()) as { publishResult?: string; releaseId?: string };
-  expect(observed).toMatchObject({ publishResult: 'published', releaseId: expect.any(String) });
-  const retagged = await publish(app, ids.build2);
-  expect(retagged.status).toBe(201);
-  const { id: retaggedId } = (await retagged.json()) as { id: string };
-  expect(retaggedId).not.toBe(observed.releaseId);
-
-  const failing = await report({ result: 'failed', releaseId: observed.releaseId });
-  expect(await failing.json()).toMatchObject({
-    publishResult: 'failed',
-    rolledBack: true,
-    releaseId: firstReleaseId,
-  });
-  expect(deps.db.select().from(schema.games).get()?.publishedReleaseId).toBe(firstReleaseId);
-  expect(releaseFailed(deps, retaggedId)).toBe(true);
-});
+    expect(deps.db.select().from(schema.games).get()?.publishedReleaseId).toBe(firstReleaseId);
+    expect(releaseFailed(deps, retaggedId)).toBe(true);
+    expect(await (await reportFailure()).json()).toMatchObject({ publishResult: 'failed' });
+  },
+);
 
 it('restores an earlier release after a different design revision of its build fails candidate QA', async () => {
   const { deps, source } = setup();
@@ -305,6 +315,37 @@ it('retries recovery when checking the last good artifact encounters a storage e
   expect(pointer()).toBe(firstReleaseId);
   expect(releaseFailed(deps, secondReleaseId)).toBe(true);
 });
+
+it.each(['passed', 'failed'])(
+  'settles a superseded automatic candidate on a %s verdict and allows a later manual check',
+  async (result) => {
+    const { deps, source } = setup();
+    insertBuild(deps, source);
+    deps.config.artifactReleaseGate = true;
+    deps.config.gameReleaseCheck = true;
+    queueCandidate({ deps, source });
+    deps.db.update(schema.branches).set({ latestBuildId: ids.build }).where(eq(schema.branches.id, ids.main)).run();
+    const { app } = await makeApp(deps);
+
+    const report = (verdict: string) =>
+      app.request(releaseCheckPath(ids.build2), {
+        method: 'POST',
+        headers: operatorHeaders,
+        body: JSON.stringify({ result: verdict, designRev: 0 }),
+      });
+    const inventory = async () =>
+      (await app.request('/internal/operator/release-checks', { headers: operatorHeaders })).json();
+    expect(await (await report(result)).json()).toMatchObject({ publishResult: 'skipped' });
+    expect(await (await report(result)).json()).toMatchObject({ publishResult: 'skipped' });
+    expect(deps.db.select().from(schema.publishChecks).get()?.publishResult).toBe('skipped');
+    expect(await inventory()).toMatchObject({ candidates: [], rejected: [] });
+
+    expect(await (await publish(app, ids.build2)).json()).toEqual({ error: 'release_check_required' });
+    expect(await inventory()).toMatchObject({ candidates: [{ buildId: ids.build2, designRev: 0 }] });
+    expect(await (await report('passed')).json()).toMatchObject({ publishResult: 'skipped' });
+    expect((await publish(app, ids.build2)).status).toBe(201);
+  },
+);
 
 it.each(['cancelled', 'failed'] as const)('does not promote a staged build from a %s job', async (state) => {
   const { deps, source, operations } = setup();

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import { playerReleaseFailures } from './game-health-release.ts';
-import { ReleaseCheckHost, releaseChecksEnabled } from './release-check-host.ts';
+import { readApiEnv, ReleaseCheckHost, releaseChecksEnabled } from './release-check-host.ts';
 
 function attentionPath(): string | undefined {
   if (process.env.OGM_QA_ATTENTION) return process.env.OGM_QA_ATTENTION;
@@ -125,9 +125,9 @@ async function main(): Promise<number> {
     } catch {}
     const holds = (process.env.OGM_QA_HEALTH_HOLDS ?? hook.OGM_QA_HEALTH_HOLDS ?? '').split(/[\s,]+/u).filter(Boolean);
     if (holds.some((hold) => !/^[A-Za-z0-9_-]+$/u.test(hold))) throw new Error('invalid health hold');
-    let api: Record<string, string> = {};
+    let api: ReturnType<typeof readApiEnv> = {};
     try {
-      api = envFile(join(envDir, 'api.env'));
+      api = readApiEnv();
     } catch (error) {
       if (!args['--db']) throw error;
     }
@@ -394,9 +394,14 @@ async function main(): Promise<number> {
                   device,
                   row.releaseId,
                 );
-                if (retry.error || ![0, 1].includes(retry.status ?? -1) || !repeated) {
+                if (
+                  retry.error ||
+                  ![0, 1].includes(retry.status ?? -1) ||
+                  !repeated ||
+                  (retry.status === 1 && !evidence.some((failure) => repeated.includes(failure)))
+                ) {
                   releaseUnsettled = true;
-                } else if (retry.status === 1 && evidence.some((failure) => repeated.includes(failure))) {
+                } else if (retry.status === 1) {
                   const outcome = await releaseHost.failure({
                     gameId: row.id,
                     slug,

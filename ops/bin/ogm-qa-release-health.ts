@@ -6,20 +6,11 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { readApiEnv, releaseChecksEnabled } from './release-check-host.ts';
 
-function readEnv(path: string): Record<string, string> {
-  const values: Record<string, string> = {};
-  for (const line of readFileSync(path, 'utf8').split(/\r?\n/u)) {
-    const match = /^([A-Z][A-Z0-9_]*)=(.*)$/u.exec(line);
-    if (match) values[match[1]!] = match[2]!.replace(/^"(.*)"$/u, '$1');
-  }
-  return values;
-}
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   if (args.length !== 2 || args[0] !== '--repo' || !args[1]) throw new Error('usage: --repo <checkout>');
   const repo = args[1];
-  const envDir = process.env.OGM_ENV_DIR || join(homedir(), '.config/ogm/env');
-  const api = readEnv(join(envDir, 'api.env'));
+  const api = readApiEnv();
   if (!api.OGM_DATA_DIR) throw new Error('missing data directory');
   const root = process.env.OGM_QA_ROOT || join(homedir(), '.local/state/ogm/qa');
   mkdirSync(root, { recursive: true, mode: 0o700 });

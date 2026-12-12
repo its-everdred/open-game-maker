@@ -9,6 +9,9 @@ trap 'if [[ -n $server ]]; then kill "$server" 2>/dev/null || true; fi; rm -rf -
 export OGM_ENV_DIR=$scratch/env OGM_QA_ROOT=$scratch/state OGM_QA_GAME_PLAY=$scratch/play \
   OGM_QA_GAME_REPAIR=$scratch/repair STATE=$scratch SCOPED_CHECK_STATUS=75 OGM_QA_ATTENTION=$scratch/attention
 mkdir -p "$OGM_ENV_DIR" "$scratch/db"
+unset OGM_GAME_RELEASE_CHECK
+printf '  OGM_GAME_RELEASE_CHECK = "0"\n' > "$OGM_ENV_DIR/api.env"
+env -u OGM_INTERNAL_TOKEN node "$repo/ops/bin/ogm-qa-release-check.ts" --repo "$repo" --sweep
 cat > "$scratch/mock.cjs" <<'JS'
 const http = require('node:http');
 const { appendFileSync, existsSync, rmSync, writeFileSync } = require('node:fs');
@@ -82,7 +85,7 @@ JS
 node "$scratch/mock.cjs" &
 server=$!
 for _ in $(seq 1 100); do [[ -s $scratch/port ]] && break; sleep 0.02; done
-printf 'OGM_API_PORT=%s\nOGM_INTERNAL_TOKEN=test-operator\nOGM_GAME_RELEASE_CHECK=true\nOGM_ARTIFACT_RELEASE_GATE=true\nOGM_DATA_DIR=%s\n' \
+printf 'OGM_API_PORT=%s\nOGM_INTERNAL_TOKEN=test-operator\nOGM_GAME_RELEASE_CHECK=false\n  OGM_GAME_RELEASE_CHECK = "true" \nOGM_ARTIFACT_RELEASE_GATE=true\nOGM_DATA_DIR=%s\n' \
   "$(cat "$scratch/port")" "$scratch/db" > "$OGM_ENV_DIR/api.env"
 cat > "$scratch/play" <<'SH'
 #!/usr/bin/env bash
@@ -249,7 +252,8 @@ assert.deepEqual(playerReleaseFailures(join(out, 'health-check.json'), 'g1', 'fi
 JS
 rc=0
 HEALTH_FAILURE='the game frame reported an uncaught JavaScript error' GAME_FAULT=1 RETRY_GAME_FAULT=1 health > "$scratch/health-log" || rc=$?
-assert_eq 1 "$rc" 'different frame error fingerprints still alert'
+assert_eq 75 "$rc" 'different frame error fingerprints keep the release check queued'
+assert_grep 'P0 game health failed: example player/iphone: the game frame reported an uncaught JavaScript error' "$scratch/health-log"
 assert_eq fixed "$(live)" 'different frame errors cannot confirm a rollback'
 rc=0
 HEALTH_FAILURE='the game frame reported an uncaught JavaScript error' GAME_FAULT=1 health > "$scratch/health-log" || rc=$?

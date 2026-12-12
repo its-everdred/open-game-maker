@@ -113,8 +113,12 @@ chmod +x "$tmp/bin/node"
 cat >"$tmp/release-inventory.json" <<EOF
 {"enabled":true,"artifactReleaseGate":true,"live":[{"slug":"a","gitSha":"$c3"},{"slug":"b","gitSha":"$c3"}],"candidates":[],"rejected":[{"slug":"b","gitSha":"$c5"}]}
 EOF
+export OGM_ENV_DIR="$tmp/env"
+mkdir -p "$OGM_ENV_DIR"
+unset OGM_GAME_RELEASE_CHECK
+printf 'OGM_GAME_RELEASE_CHECK=false\n  OGM_GAME_RELEASE_CHECK = "true" \n' > "$OGM_ENV_DIR/api.env"
 assert_eq 'RECONCILE skip b release is staged, rejected or intentionally skipped at this game revision' \
-  "$(OGM_GAME_RELEASE_CHECK=true run)" 'the rejected commit is held while the older release stays live'
+  "$(run)" 'the final env assignment enables release inventory and holds the rejected commit'
 sed -i 's/"rejected":\[{"slug":"b","gitSha":"[^"]*"}\]/"rejected":[]/' "$tmp/release-inventory.json"
 assert_eq "RECONCILE publish b ${c3:0:9}->${c5:0:9}" \
   "$(OGM_GAME_RELEASE_CHECK=true run --dry-run)" 'the actual live SHA takes precedence over a success ledger entry'

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  observeGameFrameFaults,
   openScopedPlay,
   playGrant,
   releasePlayDesign,
@@ -17,6 +18,21 @@ type Predicate = Parameters<PlayPage['waitForResponse']>[0];
 afterEach(() => vi.unstubAllGlobals());
 
 describe('scoped candidate play', () => {
+  it('records trusted unhandled rejections even when the reason has no message', () => {
+    const listeners = new Map<string, (event: unknown) => void>();
+    const report = vi.fn(async () => undefined);
+    vi.stubGlobal('window', {
+      __ogmQaGameFrameFault: report,
+      addEventListener: (name: string, listener: (event: unknown) => void) => listeners.set(name, listener),
+    });
+    observeGameFrameFaults();
+    const reject = listeners.get('unhandledrejection')!;
+    reject({ isTrusted: false, reason: 'synthetic' });
+    reject({ isTrusted: true, reason: { code: 42 } });
+    reject({ isTrusted: true, reason: new Error('load failed') });
+    expect(report.mock.calls).toEqual([['unhandled promise rejection'], ['load failed']]);
+  });
+
   it('requires the folded candidate document from the exact requested revision', async () => {
     const doc = { check: 'folded' };
     const fetcher = vi

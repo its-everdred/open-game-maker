@@ -289,7 +289,11 @@ export function tapStateLine(tail: string | undefined): string | undefined {
   );
 }
 
-export function judgePlay(observation: PlayObservation, errors: readonly string[] = []): PlayVerdict {
+export function judgePlay(
+  observation: PlayObservation,
+  errors: readonly string[] = [],
+  { requireInputEvidence = false } = {},
+): PlayVerdict {
   const failures: string[] = [...errors];
   const unchecked: string[] = [];
   let unverifiedInput: string | undefined;
@@ -327,10 +331,12 @@ export function judgePlay(observation: PlayObservation, errors: readonly string[
     if (!moved && observation.input === 'swipe' && !observation.expectsStick) {
       unverifiedInput = `no host stick or move key to try, and a swipe changed nothing (${measured})`;
       unchecked.push(unverifiedInput);
-    } else if (!moved && observation.unsettled)
+    } else if (!moved && observation.unsettled) {
       // Not a movement failure, but no pass either: a moving scene with dead controls must not go green.
-      failures.push(`inconclusive: the frame never settled before the input, so movement was not judged (${measured})`);
-    else if (vetoed)
+      const reason = `the frame never settled before the input, so movement was not judged (${measured})`;
+      if (requireInputEvidence) unverifiedInput = reason;
+      else failures.push(`inconclusive: ${reason}`);
+    } else if (vetoed)
       failures.push(`one ${observation.input ?? 'input'} changed the frame but not the game state (${measured})`);
     else if (!moved) failures.push(`one ${observation.input ?? 'input'} did not change the frame (${measured})`);
   } else if (!failures.length) failures.push('no input was tried');

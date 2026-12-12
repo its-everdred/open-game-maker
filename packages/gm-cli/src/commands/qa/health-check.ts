@@ -36,7 +36,7 @@ import {
   type CaptureInterval,
 } from '../../qa-health-check.js';
 import { readEnvFile } from '../publish/index.js';
-import { OPTIONAL_BUILD_CACHE_PLAN } from '../../qa-play-route.js';
+import { observeGameFrameFaults, OPTIONAL_BUILD_CACHE_PLAN } from '../../qa-play-route.js';
 import { tapGameStep } from '../../qa-tap-path.js';
 import { healthChromiumDns } from '../../qa-health-dns.js';
 import { measureBlankFrameRate, measureRenderedFrameRate } from '../../qa-frame-control.js';
@@ -51,21 +51,6 @@ const USER_AGENTS = {
 } as const;
 
 type Device = keyof typeof USER_AGENTS;
-
-/** Runs before a document's own scripts, including failures before the game connects its bridge. */
-function observeGameFrameFaults(): void {
-  const host = window as Window & { __ogmQaGameFrameFault?: (message: string) => Promise<void> };
-  const report = (event: Event, message: unknown) => {
-    if (event.isTrusted && typeof message === 'string' && message)
-      void host.__ogmQaGameFrameFault?.(message.slice(0, 500)).catch(() => undefined);
-  };
-  window.addEventListener('error', (event) => {
-    if (event instanceof ErrorEvent && (event.error || event.filename)) report(event, event.message);
-  });
-  window.addEventListener('unhandledrejection', (event) => {
-    report(event, event.reason instanceof Error ? event.reason.message : event.reason);
-  });
-}
 
 async function bounded<T>(promise: Promise<T>, milliseconds: number, stage: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;

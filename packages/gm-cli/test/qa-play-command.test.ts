@@ -336,6 +336,8 @@ describe('qa play-check published build', () => {
     'scoped bridge stalled',
     'scoped game bridge error',
     'scoped game page error',
+    'scoped shell page error',
+    'scoped unrelated frame page error',
   ])('classifies %s failures and cleans up the browser', async (stage) => {
     const root = tempDir();
     try {
@@ -369,8 +371,11 @@ describe('qa play-check published build', () => {
         );
       };
       let stopSetup: ((error: Error) => void) | undefined;
+      let reportFrameFault: ((source: unknown, message: string) => void) | undefined;
+      const shellFrame = { parentFrame: () => null, url: () => 'https://app.example.test/g/game' };
       const listeners = new Map<string, (payload: unknown) => void>();
       const page = {
+        mainFrame: () => shellFrame,
         route: vi.fn(
           stage === 'route' || stage === 'setup crash' || stage === 'before navigation page error' ? fail : () => {},
         ),
@@ -387,8 +392,24 @@ describe('qa play-check published build', () => {
               headers: () => (stage === 'scoped module missing' ? { 'x-ogm-artifact-status': 'missing' } : {}),
               request: () => ({ url: () => `${buildUrl}entry.js` }),
             });
-          if (stage.endsWith('page error') || stage === 'scoped module unavailable' || stage === 'scoped module denied')
+          if (
+            stage.endsWith('page error') ||
+            stage === 'scoped module unavailable' ||
+            stage === 'scoped module denied'
+          ) {
             listeners.get('pageerror')?.(new Error('broken game'));
+            const frame =
+              stage === 'scoped shell page error'
+                ? shellFrame
+                : {
+                    parentFrame: () => shellFrame,
+                    url: () =>
+                      stage === 'scoped unrelated frame page error'
+                        ? 'https://other.example.test/frame.html'
+                        : `${buildUrl}index.html?protocol=1`,
+                  };
+            reportFrameFault?.({ frame, page }, 'broken game');
+          }
           if (
             [
               'navigation',
@@ -421,6 +442,7 @@ describe('qa play-check published build', () => {
       const context = {
         addCookies: vi.fn(stage === 'cookies' ? fail : () => {}),
         addInitScript: vi.fn(stage === 'init script' ? fail : () => {}),
+        exposeBinding: vi.fn((_name: string, callback: typeof reportFrameFault) => (reportFrameFault = callback)),
         newPage: vi.fn(stage === 'page' ? fail : () => page),
       };
       const newContext = vi.fn(() => {
@@ -504,6 +526,11 @@ describe('qa play-check published build', () => {
         expect(report.checks[0]).toMatchObject({ verdict: 'inconclusive-host', host: { frameCount: 30 } });
       } else if (stage === 'scoped game bridge error') {
         expect(report.failures[0]).toContain('game/shell problem: bridge error');
+      } else if (stage === 'scoped shell page error' || stage === 'scoped unrelated frame page error') {
+        expect(report.failures).toEqual([
+          'phone: check/host problem: a browser script outside the candidate game frame failed',
+        ]);
+        expect(report.checks[0].game).toBeUndefined();
       } else if (!gameFailure) {
         expect(report.checks[0]).toMatchObject({
           verdict: 'inconclusive-host',
@@ -545,6 +572,15 @@ describe('qa play-check published build', () => {
     { declared: true, failLandscape: false, requireReplay: false },
     { declared: true, failLandscape: false, requireReplay: false, releaseCheck: true },
     { declared: true, failLandscape: false, requireReplay: false, releaseCheck: true, unverifiedInput: true },
+    { declared: true, failLandscape: false, requireReplay: false, releaseCheck: true, unsettledInput: true },
+    {
+      declared: true,
+      failLandscape: false,
+      requireReplay: false,
+      releaseCheck: true,
+      unsettledInput: true,
+      noLeaveGame: true,
+    },
     { declared: true, failLandscape: false, requireReplay: false, releaseCheck: true, failedRequest: true },
     { declared: true, failLandscape: false, requireReplay: false, unrecorded: true },
     { declared: false, failLandscape: false, requireReplay: false },
@@ -568,7 +604,7 @@ describe('qa play-check published build', () => {
     // #2180: a declared screen that forgot Back.
     { declared: true, failLandscape: false, requireReplay: false, brokenScreen: true },
   ])(
-    'checks direct play after capture ($declared, landscape failure $failLandscape, replay required $requireReplay, unrecorded $unrecorded, release check $releaseCheck, unverified input $unverifiedInput, failed request $failedRequest)',
+    'checks direct play after capture ($declared, landscape failure $failLandscape, replay required $requireReplay, unrecorded $unrecorded, release check $releaseCheck, unverified input $unverifiedInput, unsettled input $unsettledInput, missing Leave game $noLeaveGame, failed request $failedRequest)',
     async ({
       declared,
       failLandscape,
@@ -585,6 +621,7 @@ describe('qa play-check published build', () => {
       unrecorded,
       releaseCheck,
       unverifiedInput,
+      unsettledInput,
       failedRequest,
     }) => {
       const root = tempDir();
@@ -738,13 +775,17 @@ describe('qa play-check published build', () => {
                       },
                     }),
                   },
-            screenshot: async () => (++shots === 6 && !unverifiedInput ? moved : before),
+            screenshot: async () => {
+              shots += 1;
+              return (unsettledInput ? shots % 2 === 0 : shots === 6 && !unverifiedInput) ? moved : before;
+            },
             keyboard: { down: vi.fn(), up: vi.fn() },
             mouse: { move: vi.fn(), down: vi.fn(), up: vi.fn() },
           };
           return {
             addCookies: vi.fn(),
             addInitScript: vi.fn(),
+            exposeBinding: vi.fn(),
             newPage: async () => page,
             newCDPSession: vi.fn(async () => ({})),
             close: vi.fn(),
@@ -791,6 +832,7 @@ describe('qa play-check published build', () => {
                 failLandscape ||
                 unrecorded ||
                 unverifiedInput ||
+                (unsettledInput && !noLeaveGame) ||
                 failedRequest
               ? 75
               : requireReplay || memoryExceeded || noLeaveGame || brokenScreen
@@ -897,6 +939,9 @@ describe('qa play-check published build', () => {
         else if (unverifiedInput) {
           expect(report.verdict).toBe('inconclusive-host');
           expect(report.failures).toEqual([expect.stringContaining('a swipe changed nothing')]);
+        } else if (unsettledInput) {
+          expect(report.verdict).toBe('inconclusive-host');
+          expect(report.failures).toEqual([expect.stringContaining('the frame never settled before the input')]);
         } else if (failedRequest) {
           expect(report.verdict).toBe('inconclusive-host');
           expect(report.failures).toEqual([expect.stringContaining('the scoped game returned HTTP 503')]);

@@ -69,11 +69,12 @@ export function classifyPlay(
   observation: PlayObservation,
   errors: readonly string[],
   frameCount?: number,
-  frameCheckFailed = false,
+  { frameCheckFailed = false, requireInputEvidence = false } = {},
 ): PlayVerdict & { verdict: PlayCheckVerdict } {
   const judged = judgePlay(
     observation,
     errors.filter((error) => error.startsWith('pageerror:')),
+    { requireInputEvidence },
   );
   const definitive = definitivePlayFailure(observation, errors);
   const stoppedByHost =
@@ -81,7 +82,9 @@ export function classifyPlay(
     (observation.stopped?.startsWith(RENDERER_STARVED) === true ||
       HOST_STOPS.some((stop) => observation.stopped?.startsWith(stop) === true));
   const hostFailure = !judged.failures.length
-    ? undefined
+    ? requireInputEvidence && judged.unverifiedInput
+      ? `inconclusive: ${judged.unverifiedInput}`
+      : undefined
     : stoppedByHost
       ? observation.stopped
       : classifyPlayFrameRate(frameCount, frameCheckFailed, definitive);

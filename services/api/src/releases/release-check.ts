@@ -134,12 +134,37 @@ function updatePublishResult(
   deps: AppDeps,
   buildId: string,
   result: 'published' | 'skipped' | 'skipped_private' | 'failed',
-): void {
-  deps.db
+): boolean {
+  const updated = deps.db
     .update(schema.publishChecks)
     .set({ publishResult: result })
     .where(and(eq(schema.publishChecks.buildId, buildId), eq(schema.publishChecks.publishResult, 'pending')))
     .run();
+  return updated.changes > 0;
+}
+
+function candidateCheck(deps: AppDeps, buildId: string) {
+  const check = releaseCheck(deps, buildId);
+  if (check) return check;
+  const skipped = deps.db
+    .select({ id: schema.publishChecks.id })
+    .from(schema.publishChecks)
+    .where(and(eq(schema.publishChecks.buildId, buildId), eq(schema.publishChecks.publishResult, 'skipped')))
+    .get();
+  if (skipped) return 'skipped';
+  throw new ReleaseError('release_check_not_requested', 409);
+}
+
+function skipSupersededCandidate(deps: AppDeps, gameId: string, branchId: string, buildId: string): boolean {
+  return deps.sqlite
+    .transaction(() => {
+      if (requireGameBranch(deps, gameId, branchId).latestBuildId === buildId) return false;
+      if (!updatePublishResult(deps, buildId, 'skipped')) return false;
+      // A future explicit publish can request a new check for this older build.
+      deps.sqlite.prepare("DELETE FROM app_meta WHERE key = ? AND value = 'pending'").run(releaseCheckPrefix + buildId);
+      return true;
+    })
+    .immediate();
 }
 
 type RollbackTarget = { releaseId: string; gameId: string; id: string; artifactPath: string; snapshotHash: string };
@@ -199,34 +224,32 @@ async function rejectRelease(
   build: typeof schema.builds.$inferSelect,
   input: { releaseId?: string; designRev?: number },
 ): Promise<Outcome> {
-  const { releaseId, designRev } = input;
+  const { releaseId: reportedReleaseId, designRev } = input;
   const { id: gameId } = game;
   const { id: buildId, branchId } = build;
   const skipped = { publishResult: 'skipped', buildId } as const;
   return withPublishLock(deps, gameId, async () => {
     const release = currentRelease(deps, gameId);
     const failure = { publishResult: 'failed', buildId } as const;
-    const knownRelease = releaseId
-      ? deps.sqlite
-          .prepare<[string, string, string], { sha256: string }>(
-            `SELECT s.sha256 FROM releases r
-             JOIN override_snapshots s ON s.id = r.snapshot_id AND s.game_id = r.game_id AND s.build_id = r.build_id
-             WHERE r.id = ? AND r.game_id = ? AND r.build_id = ?`,
-          )
-          .get(releaseId, gameId, buildId)
-      : undefined;
+    const check = reportedReleaseId ? undefined : candidateCheck(deps, buildId);
+    if (check === 'skipped') return skipped;
+    // Candidate QA can report a failure after that revision has already been promoted.
+    const knownRelease = deps.sqlite
+      .prepare<[string, string, string | null, number | null], { id: string; sha256: string }>(
+        `SELECT r.id, s.sha256 FROM releases r
+         JOIN override_snapshots s ON s.id = r.snapshot_id AND s.game_id = r.game_id AND s.build_id = r.build_id
+         WHERE r.game_id = ? AND r.build_id = ? AND (r.id = ? OR s.head_rev = ?) ORDER BY r.seq DESC LIMIT 1`,
+      )
+      .get(gameId, buildId, reportedReleaseId ?? null, reportedReleaseId ? null : (designRev ?? null));
+    const releaseId = knownRelease?.id;
+    if (reportedReleaseId && !releaseId) return skipped;
     // A later release tag may still serve the exact build and design that failed.
     const matchesFailure = (pointer: ReturnType<typeof currentRelease>) =>
       !!knownRelease && pointer?.buildId === buildId && pointer.snapshotHash === knownRelease.sha256;
     if (releaseId) {
-      if (!knownRelease) return skipped;
       if (releaseFailed(deps, releaseId) && !matchesFailure(release)) return failure;
-    } else if (
-      releaseCheck(deps, buildId) === 'failed' ||
-      (designRev !== undefined && candidateRevisionFailed(deps, buildId, designRev))
-    )
+    } else if (check === 'failed' || (designRev !== undefined && candidateRevisionFailed(deps, buildId, designRev)))
       return failure;
-    if (!releaseId && !releaseCheck(deps, buildId)) throw new ReleaseError('release_check_not_requested', 409);
     const restore =
       release && matchesFailure(release)
         ? await previousPlayableRelease(deps, runtime, game, release.id, buildId, release.snapshotHash)
@@ -235,7 +258,9 @@ async function rejectRelease(
       .transaction((): Outcome => {
         const live = currentRelease(deps, gameId);
         if (!releaseId) {
-          if (designRev === undefined || (live?.buildId === buildId && live.designRev === designRev)) return skipped;
+          if (designRev === undefined) return skipped;
+          if (live?.buildId === buildId && live.designRev === designRev) throw new ReleaseError('pointer_moved', 409);
+          if (skipSupersededCandidate(deps, gameId, branchId, buildId)) return skipped;
           if (requireGameBranch(deps, gameId, branchId).headRev !== designRev)
             return { publishResult: 'pending', buildId };
         } else if (live && matchesFailure(live)) {
@@ -270,21 +295,16 @@ async function rejectRelease(
               })
               .run();
         }
-        if (releaseId && knownRelease) recordFailedRelease(deps, releaseId, buildId, knownRelease.sha256);
-        if (!releaseId && designRev !== undefined) {
-          const priorReleases = deps.sqlite
-            .prepare<[string, string], { id: string; headRev: number; sha256: string }>(
-              `SELECT r.id, s.head_rev AS headRev, s.sha256 FROM releases r
-               JOIN override_snapshots s ON s.id = r.snapshot_id AND s.game_id = r.game_id AND s.build_id = r.build_id
-               WHERE r.game_id = ? AND r.build_id = ?`,
-            )
-            .all(gameId, buildId);
-          if (priorReleases.length) {
+        if (knownRelease) recordFailedRelease(deps, knownRelease.id, buildId, knownRelease.sha256);
+        if (!reportedReleaseId && designRev !== undefined) {
+          const hasPriorRelease =
+            knownRelease ||
+            deps.sqlite
+              .prepare('SELECT 1 FROM releases WHERE game_id = ? AND build_id = ? LIMIT 1')
+              .get(gameId, buildId);
+          if (hasPriorRelease) {
             // A newer design can fail even when an earlier release of the same build is usable.
             recordFailedCandidateRevision(deps, buildId, designRev);
-            for (const prior of priorReleases) {
-              if (prior.headRev === designRev) recordFailedRelease(deps, prior.id, buildId, prior.sha256);
-            }
           } else {
             recordReleaseCheck(deps, buildId, 'failed');
           }
@@ -307,15 +327,21 @@ export async function applyReleaseCheck(
   const { gameId, buildId, designRev, result } = input;
   const { build, game } = requireMainBuild(deps, gameId, buildId);
   if (result === 'failed') return rejectRelease(deps, runtime, game, build, input);
-  const check = releaseCheck(deps, buildId);
-  if (!check) throw new ReleaseError('release_check_not_requested', 409);
-  if (check === 'failed') return { publishResult: 'failed', buildId };
+  const check = candidateCheck(deps, buildId);
+  if (check === 'failed' || check === 'skipped') return { publishResult: check, buildId };
   const branch = requireGameBranch(deps, gameId, build.branchId);
+  const live = currentRelease(deps, gameId);
+  const alreadyLive = live?.buildId === buildId && live.designRev === designRev;
+  if (
+    !alreadyLive &&
+    branch.latestBuildId !== buildId &&
+    skipSupersededCandidate(deps, gameId, build.branchId, buildId)
+  )
+    return { publishResult: 'skipped', buildId };
   if (designRev === undefined || branch.headRev !== designRev) return { publishResult: 'pending', buildId };
   if (candidateRevisionFailed(deps, buildId, designRev)) return { publishResult: 'failed', buildId };
   recordReleasePass(deps, buildId, designRev);
-  const live = currentRelease(deps, gameId);
-  if (live?.buildId === buildId && live.designRev === designRev) {
+  if (alreadyLive) {
     updatePublishResult(deps, buildId, 'published');
     return { publishResult: 'published', buildId, releaseId: live.id };
   }

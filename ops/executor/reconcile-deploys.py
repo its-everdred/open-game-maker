@@ -86,8 +86,12 @@ def release_inventory():
     if enabled is None:
         try:
             with open(os.path.join(env_dir, 'api.env')) as f:
-                enabled = next((line.partition('=')[2].strip().strip('"') for line in f
-                                if line.startswith('OGM_GAME_RELEASE_CHECK=')), None)
+                for line in f:
+                    name, sep, value = line.partition('=')
+                    if sep and name.strip() == 'OGM_GAME_RELEASE_CHECK':
+                        enabled = value.strip()
+                        if len(enabled) >= 2 and enabled[0] in ('"', "'") and enabled[-1] == enabled[0]:
+                            enabled = enabled[1:-1]
         except FileNotFoundError:
             pass
     if enabled not in ('true', '1'):

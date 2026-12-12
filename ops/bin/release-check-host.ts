@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, wri
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { parseEnv } from 'node:util';
 
 export type ReleaseBuild = { gameId: string; slug: string | null; buildId: string; gitSha: string };
 type CandidateBuild = ReleaseBuild & { designRev: number };
@@ -36,19 +37,12 @@ type Backfill = {
   }[];
 };
 
-export function readApiEnv(): Record<string, string> {
+export function readApiEnv(): NodeJS.Dict<string> {
   const dir = process.env.OGM_ENV_DIR || join(homedir(), '.config', 'ogm', 'env');
-  return Object.fromEntries(
-    readFileSync(join(dir, 'api.env'), 'utf8')
-      .split(/\r?\n/u)
-      .flatMap((line) => {
-        const match = /^([A-Z][A-Z0-9_]*)=(.*)$/u.exec(line);
-        return match ? [[match[1]!, match[2]!.replace(/^"(.*)"$/u, '$1')]] : [];
-      }),
-  );
+  return parseEnv(readFileSync(join(dir, 'api.env'), 'utf8'));
 }
 
-export function releaseChecksEnabled(api: Record<string, string>): boolean {
+export function releaseChecksEnabled(api: NodeJS.Dict<string>): boolean {
   return ['true', '1'].includes(process.env.OGM_GAME_RELEASE_CHECK ?? api.OGM_GAME_RELEASE_CHECK ?? '');
 }
 
@@ -60,7 +54,7 @@ export class ReleaseCheckHost {
   private readonly api: URL;
   private readonly token: string;
 
-  constructor(repo: string, env: Record<string, string>, api?: string) {
+  constructor(repo: string, env: NodeJS.Dict<string>, api?: string) {
     this.repo = repo;
     this.state = join(process.env.OGM_QA_ROOT || join(homedir(), '.local/state/ogm/qa'), 'release-checks');
     const port = process.env.OGM_API_PORT || env.OGM_API_PORT;

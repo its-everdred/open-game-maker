@@ -58,6 +58,7 @@ import {
 import { recordPlayCheck } from '../../qa-play-report.js';
 import {
   installPlayRoutes,
+  observeGameFrameFaults,
   openScopedPlay,
   playGrant,
   releasePlayDesign,
@@ -288,7 +289,7 @@ async function runViewport(
   let replayPath: string | undefined;
   let replayVerification: ReplayRunnerResult | { skipped: string } | undefined;
   let renderer: string | null = null;
-  let networkProblem: string | undefined;
+  let observedHostProblem: string | undefined;
   let missingArtifact: string | undefined;
   const report = (observation: PlayObservation, errors: string[], frameCount?: number, frameCheckFailed = false) => {
     const redact = (value: string) =>
@@ -299,17 +300,17 @@ async function runViewport(
       verdict: judged,
       failures,
       unchecked,
-      unverifiedInput,
-    } = classifyPlay(safeObservation, safeErrors, frameCount, frameCheckFailed);
+    } = classifyPlay(safeObservation, safeErrors, frameCount, {
+      frameCheckFailed,
+      requireInputEvidence: releaseCheck,
+    });
     const hostStop =
       releaseCheck &&
       /^(?:check\/host problem:|inconclusive:)/u.test(safeObservation.stopped ?? '') &&
       !definitivePlayFailure(safeObservation, safeErrors)
         ? safeObservation.stopped
         : undefined;
-    const inputProblem =
-      releaseCheck && judged === 'pass' && unverifiedInput ? `inconclusive: ${unverifiedInput}` : undefined;
-    const hostProblem = networkProblem ?? hostStop ?? inputProblem;
+    const hostProblem = observedHostProblem ?? hostStop;
     const outcome = missingArtifact ? 'fail' : hostProblem ? 'inconclusive-host' : judged;
     const verdict = {
       failures: missingArtifact
@@ -483,6 +484,10 @@ async function runViewport(
   let stopWatchingNetwork: (() => void) | undefined;
   let frameCount: number | undefined;
   let frameCheckFailed = false;
+  /* While the Back walk reloads the page, WebKit fails the old page's in-flight API calls "due to access control
+     checks" (#2213): the check's own navigation, never the game, so only those are dropped. */
+  let reloading = false;
+  const keepFault = (message: string) => navigationStarted && keepPageError(reloading, message);
   try {
     const context = await browser.newContext({
       viewport: { width: viewport.width, height: viewport.height },
@@ -498,12 +503,28 @@ async function runViewport(
     await context.addInitScript(disableBackdropFilter);
     /* A reload must open the title as a first visit does, not resume the game this check just played. */
     await context.addInitScript(forgetAway);
+    if (releaseCheck) {
+      const entry = new URL('index.html', buildUrl);
+      await context.exposeBinding('__ogmQaGameFrameFault', ({ frame, page }, message: unknown) => {
+        if (page !== measuredPage || typeof message !== 'string' || !message || !keepFault(message)) return;
+        const frameUrl = frame.url();
+        const source = URL.canParse(frameUrl) ? new URL(frameUrl) : undefined;
+        if (
+          frame.parentFrame() === page.mainFrame() &&
+          source?.origin === entry.origin &&
+          source.pathname === entry.pathname
+        )
+          errors.push(`pageerror: ${message.slice(0, 300)}`);
+        else observedHostProblem ??= 'check/host problem: a browser script outside the candidate game frame failed';
+      });
+      await context.addInitScript(observeGameFrameFaults);
+    }
     const page = await context.newPage();
     measuredPage = page;
     if (releaseCheck)
       stopWatchingNetwork = watchScopedPlayNetwork(page, app, buildUrl, (kind, problem) => {
         if (kind === 'artifact') missingArtifact ??= problem;
-        else networkProblem ??= problem;
+        else observedHostProblem ??= problem;
       });
     crashWatch = verify.watchReviewCrash(page, browser);
     observation.peakJsHeapBytes = null;
@@ -533,13 +554,10 @@ async function runViewport(
       ...(grant ? { grant } : {}),
       ...(designRev === undefined ? {} : { designRev }),
     });
-    /* While the Back walk reloads the page, WebKit fails the old page's in-flight API calls "due to access control
-       checks" (#2213): the check's own navigation, never the game, so only those are dropped. */
-    let reloading = false;
-    page.on('pageerror', (error) => {
-      if (navigationStarted && keepPageError(reloading, error.message))
-        errors.push(`pageerror: ${error.message.slice(0, 300)}`);
-    });
+    if (!releaseCheck)
+      page.on('pageerror', (error) => {
+        if (keepFault(error.message)) errors.push(`pageerror: ${error.message.slice(0, 300)}`);
+      });
     if (webDist) await serveShell(page, app, webDist);
 
     const opened = Date.now();
@@ -845,7 +863,9 @@ async function runViewport(
       if (error instanceof BrowserStoppedError) {
         cleanup.stalled = true;
         cleanup.backstop =
-          cleanup.priorGameFailure || missingArtifact || (!networkProblem && definitivePlayFailure(observation, errors))
+          cleanup.priorGameFailure ||
+          missingArtifact ||
+          (!observedHostProblem && definitivePlayFailure(observation, errors))
             ? EXIT.failed
             : EXIT.host;
       }
