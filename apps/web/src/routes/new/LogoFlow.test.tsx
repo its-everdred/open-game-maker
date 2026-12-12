@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -47,6 +47,7 @@ vi.mock('../../features/scope-chat', () => ({
 
 afterEach(() => {
   cleanup();
+  focusManager.setFocused(undefined);
   vi.unstubAllGlobals();
 });
 
@@ -130,7 +131,7 @@ it('passes the regenerated logo pick and edited title through Talk to game creat
   });
 });
 
-it('skips a pending request without sending the non-default tile the creator previewed', async () => {
+it('pins the first visible option when skipping a pending request', async () => {
   const requests = visitLogo(() => Response.json(batch('logos', 'pending', false)));
   const third = await screen.findByRole('button', { name: 'Logo option 3' });
   expect(third).not.toHaveAccessibleDescription();
@@ -138,7 +139,7 @@ it('skips a pending request without sending the non-default tile the creator pre
   fireEvent.click(button('Skip'));
   fireEvent.click(button('Finish'));
   await screen.findByRole('heading', { name: 'Games' });
-  expect(requests.find(({ path }) => path === '/api/v1/games')?.body?.logo).toEqual({ requestId: 'logos' });
+  expect(requests.find(({ path }) => path === '/api/v1/games')?.body?.logo).toEqual({ requestId: 'logos', index: 0 });
 });
 
 it('keeps a wordmark pick unchanged when the generated options finish in the background', async () => {
@@ -170,12 +171,27 @@ it('lets Skip move on before a logo request returns and asks game creation for i
   expect(requests.find(({ path }) => path === '/api/v1/games')?.body).toMatchObject({ title: 'New game', logo: {} });
 });
 
-it('offers sign-in on the Logo step when creator proof needs renewing', async () => {
-  visitLogo(() => Response.json({ error: 'fresh_sign_in_required' }, { status: 401 }));
-
-  expect(await screen.findByRole('link', { name: 'Sign in again' })).toHaveAttribute(
-    'href',
-    '/signin?next=%2Fnew%3Fstep%3Dlogo&reauth=1',
+it('retries logo generation for the edited title when returning from sign-in', async () => {
+  let signedIn = false;
+  const requests = visitLogo(() =>
+    signedIn
+      ? Response.json(batch('renewed', 'ready', true))
+      : Response.json({ error: 'fresh_sign_in_required' }, { status: 401 }),
   );
+
+  const signInLink = () => screen.findByRole('link', { name: 'Sign in again in a new tab' });
+  expect(await signInLink()).toHaveAttribute('href', '/signin?reauth=1');
   expect(button('Skip')).toBeEnabled();
+  const title = screen.getByRole('textbox', { name: 'Game title' });
+  fireEvent.change(title, { target: { value: 'Lantern Hollow' } });
+  fireEvent.click(button('New logo options'));
+  expect(await signInLink()).toHaveAttribute('target', '_blank');
+
+  act(() => focusManager.setFocused(false));
+  signedIn = true;
+  act(() => focusManager.setFocused(true));
+
+  expect(await screen.findByRole('button', { name: 'Logo option 1' })).toBeEnabled();
+  expect(title).toHaveValue('Lantern Hollow');
+  expect(requests.at(-1)?.body).toMatchObject({ title: 'Lantern Hollow', refresh: true });
 });

@@ -1,7 +1,8 @@
 import { mkdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 
-import { buildPackIndex, loadFamilies, packOf, packsOfFamily } from '@ogm/asset-cards';
+import { buildPackIndex, loadFamilies, packOf, packsOfFamily, type ResolvedCard } from '@ogm/asset-cards';
+import { defaultProcessing } from '@ogm/contracts';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { safeMediaFile } from '../catalog/media.js';
@@ -9,6 +10,9 @@ import { safeMediaFile } from '../catalog/media.js';
 const inbox = '.gm-mock';
 const output = `${inbox}/new-game-logos`;
 const maxBytes = 16 * 1024 * 1024;
+const packBatchSize = 4;
+const minReferences = 2;
+const maxReferences = 4;
 export const logoOptionCount = 4;
 const resultSchema = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(true), model: z.literal('codex-cli'), cost_usd: z.literal(0) }),
@@ -17,34 +21,45 @@ const resultSchema = z.discriminatedUnion('ok', [
 
 export type LogoBrokerResult = { state: 'pending' | 'failed' } | { state: 'ready'; images: Buffer[]; source: string };
 
-/** Only pack thumbnails with explicit style-reference rights are suitable as generator inputs. */
+function allowsRemoteProcessing(card: ResolvedCard): boolean {
+  return card.rights?.processing !== 'local-only' && defaultProcessing(card.resolved.license, card.status) === 'any';
+}
+
+/** Use thumbnails with style-reference rights and permission for hosted processing. */
 export async function logoLookReferences(assetsRoot: string, lookId: string): Promise<string[]> {
   const families = loadFamilies();
   const set = families.flatMap(({ sets }) => sets).find(({ id }) => id === lookId);
   const family = families.find(({ id, creation_choice }) => id === lookId && creation_choice);
   const packs = set?.packs.map(({ id }) => id) ?? (family ? packsOfFamily(family) : []);
   if (packs.length === 0) return [];
-  const { cards, collections } = await buildPackIndex(assetsRoot, packs.slice(0, 4));
   const root = await realpath(join(assetsRoot, 'packs'));
   const references = new Set<string>();
-  for (const card of [...Object.values(collections), ...cards]) {
-    if (!card.resolved.rights.uses.includes('style-reference')) continue;
-    const collection = card.collection ? collections[card.collection] : undefined;
-    if (
-      card.status === 'quarantined' ||
-      card.status === 'rejected' ||
-      collection?.status === 'quarantined' ||
-      collection?.status === 'rejected'
-    )
-      continue;
-    const thumb = card.previews?.thumb;
-    const pack = packOf(card.id);
-    if (!pack || typeof thumb !== 'string' || !thumb.startsWith(`packs/${pack}/`)) continue;
-    const file = await safeMediaFile(root, thumb.slice(6));
-    if (file && file.bytes <= maxBytes && ['image/png', 'image/jpeg', 'image/webp'].includes(file.mime)) {
-      references.add(file.path);
+  for (let start = 0; start < packs.length; start += packBatchSize) {
+    const { cards, collections } = await buildPackIndex(assetsRoot, packs.slice(start, start + packBatchSize));
+    for (const card of [...Object.values(collections), ...cards]) {
+      if (!card.resolved.rights.uses.includes('style-reference')) continue;
+      const collection = card.collection ? collections[card.collection] : undefined;
+      if (
+        !allowsRemoteProcessing(card) ||
+        card.status === 'rejected' ||
+        (collection && (!allowsRemoteProcessing(collection) || collection.status === 'rejected'))
+      )
+        continue;
+      const thumb = card.previews?.thumb;
+      const pack = packOf(card.id);
+      if (!pack || typeof thumb !== 'string' || !thumb.startsWith(`packs/${pack}/`)) continue;
+      const file = await safeMediaFile(root, thumb.slice(6));
+      if (
+        file &&
+        file.path.startsWith(join(root, pack) + sep) &&
+        file.bytes <= maxBytes &&
+        ['image/png', 'image/jpeg', 'image/webp'].includes(file.mime)
+      ) {
+        references.add(file.path);
+      }
+      if (references.size === maxReferences) return [...references];
     }
-    if (references.size === 4) break;
+    if (references.size >= minReferences) break;
   }
   return [...references];
 }

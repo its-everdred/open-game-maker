@@ -1,5 +1,3 @@
-import { useLocation } from 'react-router';
-
 import {
   CatalogueIcon,
   GlassButton,
@@ -27,7 +25,6 @@ export function LogoStep({
   onBack(): void;
   onContinue(): void;
 }) {
-  const { pathname, search, hash } = useLocation();
   const advance = (index?: number) => {
     model.confirm(index);
     onContinue();
@@ -81,16 +78,17 @@ export function LogoStep({
             ))}
             {model.signInRequired ? (
               <p role="status">
-                <a href={`/signin?${new URLSearchParams({ next: `${pathname}${search}${hash}`, reauth: '1' })}`}>
-                  Sign in again
+                <a href="/signin?reauth=1" target="_blank" rel="noopener">
+                  Sign in again in a new tab
                 </a>
+                . Return here when you’re done.
               </p>
             ) : (
               model.status && <p role="status">{model.status}</p>
             )}
           </div>
           <footer className="new-logo-actions" data-part="logo-actions">
-            <GlassButton className="ogm-logo-skip" size="sm" onClick={() => advance()}>
+            <GlassButton className="ogm-logo-skip" size="sm" onClick={() => advance(model.options[0]?.index)}>
               Skip
             </GlassButton>
             <GlassButton

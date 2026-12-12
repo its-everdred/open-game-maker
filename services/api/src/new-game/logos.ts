@@ -68,13 +68,13 @@ function writeRequest(deps: AppDeps, ownerId: string, input: LogoInput, status: 
   return request;
 }
 
-function failRequest(deps: AppDeps, request: LogoRequest): LogoRequest {
+function finishPendingRequest(deps: AppDeps, request: LogoRequest, status: 'failed' | 'fallback'): LogoRequest {
   deps.db
     .update(table)
-    .set({ status: 'failed' })
+    .set({ status })
     .where(and(eq(table.id, request.id), eq(table.status, 'pending')))
     .run();
-  return findRequest(deps, request.id) ?? { ...request, status: 'failed' };
+  return findRequest(deps, request.id) ?? { ...request, status };
 }
 
 function recentRequest(deps: AppDeps, ownerId: string, input: LogoInput): LogoRequest | undefined {
@@ -124,11 +124,11 @@ export async function requestLogoOptions(deps: AppDeps, ownerId: string, input: 
     return settleLogoOptions(deps, request.request);
   try {
     const references = await logoLookReferences(assetsRoot, input.lookId);
-    if (references.length < 2) return failRequest(deps, request.request);
+    if (references.length < 2) return finishPendingRequest(deps, request.request, 'fallback');
     await enqueueLogoSheet(newGameLogoWorkspace, { id: request.request.id, title: input.title, references });
     return request.request;
   } catch {
-    return failRequest(deps, request.request);
+    return finishPendingRequest(deps, request.request, 'fallback');
   }
 }
 
@@ -168,7 +168,7 @@ export function settleLogoOptions(deps: AppDeps, request: LogoRequest): Promise<
 async function ingestLogoSheet(deps: AppDeps, request: LogoRequest): Promise<LogoRequest> {
   const workspace = deps.config.newGameLogoWorkspace;
   if (!workspace || Date.now() - Date.parse(request.createdAt) >= generationTimeoutMs)
-    return failRequest(deps, request);
+    return finishPendingRequest(deps, request, 'failed');
   const result = await readLogoSheet(workspace, request.id);
   if (result.state === 'ready') {
     const refs = await Promise.all(result.images.map((png) => deps.blobStore.put(png, 'image/png'))).catch(() => null);
@@ -177,7 +177,7 @@ async function ingestLogoSheet(deps: AppDeps, request: LogoRequest): Promise<Log
     deps.db.update(table).set({ status: 'ready', generated }).where(eq(table.id, request.id)).run();
     return { ...request, status: 'ready', generated };
   }
-  if (result.state === 'failed') return failRequest(deps, request);
+  if (result.state === 'failed') return finishPendingRequest(deps, request, 'failed');
   return request;
 }
 

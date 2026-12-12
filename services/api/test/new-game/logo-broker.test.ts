@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -50,6 +50,89 @@ it('excludes quarantined or rejected assets and assets from rejected collections
       join(activePack, 'icon.png'),
       join(activePack, 'wall-tagged.png'),
     ]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('uses later packs in the selected look when the initial packs have no usable artwork', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ogm-logo-refs-'));
+  try {
+    const collection = await readFile(new URL('collection.card.json', fixture), 'utf8');
+    const laterPacks = ['kenney-fantasy-town-kit', 'kenney-graveyard-kit'];
+    for (const pack of laterPacks) {
+      const directory = join(root, 'packs', pack);
+      await mkdir(directory, { recursive: true });
+      await writeFile(join(directory, 'collection.card.json'), collection.replaceAll('kenney-mini-dungeon', pack));
+      await writeFile(join(directory, 'icon.png'), 'synthetic collection image');
+    }
+    const packsRoot = join(await realpath(root), 'packs');
+    expect(await logoLookReferences(root, 'kenney-colormap')).toEqual(
+      laterPacks.map((pack) => join(packsRoot, pack, 'icon.png')),
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it.each([
+  {
+    title: 'an explicit asset restriction',
+    collectionProcessing: 'any',
+    assetProcessing: 'local-only',
+    keepCover: true,
+  },
+  { title: 'an explicit collection restriction', collectionProcessing: 'local-only', assetProcessing: 'any' },
+  { title: 'an inherited vendor license restriction', license: 'LicenseRef-kevin-owned' },
+])('excludes references with $title', async ({ collectionProcessing, assetProcessing, license, keepCover }) => {
+  const root = await mkdtemp(join(tmpdir(), 'ogm-logo-refs-'));
+  try {
+    const pack = 'kenney-mini-dungeon';
+    const directory = join(root, 'packs', pack);
+    const original = JSON.parse(await readFile(new URL('collection.card.json', fixture), 'utf8'));
+    const collection = {
+      ...original,
+      license: license ?? original.license,
+      rights: { ...original.rights, processing: collectionProcessing },
+    };
+    const asset = {
+      ...JSON.parse(await readFile(new URL('cards/wall.card.json', fixture), 'utf8')),
+      ...(assetProcessing ? { rights: { ...original.rights, processing: assetProcessing } } : {}),
+      previews: { thumb: `packs/${pack}/wall.png` },
+    };
+    await mkdir(join(directory, 'cards'), { recursive: true });
+    await writeFile(join(directory, 'collection.card.json'), JSON.stringify(collection));
+    await writeFile(join(directory, 'cards/wall.card.json'), JSON.stringify(asset));
+    await writeFile(join(directory, 'icon.png'), 'synthetic collection image');
+    await writeFile(join(directory, 'wall.png'), 'synthetic asset image');
+    const references = await logoLookReferences(root, 'kenney-colormap');
+    expect(references).toEqual(keepCover ? [join(await realpath(directory), 'icon.png')] : []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('allows a symlinked packs root but keeps each reference in its own pack', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ogm-logo-refs-'));
+  try {
+    const pack = 'kenney-mini-dungeon';
+    const packRoot = join(root, 'media');
+    const directory = join(packRoot, pack);
+    const otherPack = join(packRoot, 'other-pack');
+    const collection = await readFile(new URL('collection.card.json', fixture), 'utf8');
+    const asset = {
+      ...JSON.parse(await readFile(new URL('cards/wall.card.json', fixture), 'utf8')),
+      previews: { thumb: `packs/${pack}/linked/wall.png` },
+    };
+    await mkdir(join(directory, 'cards'), { recursive: true });
+    await mkdir(otherPack);
+    await symlink(packRoot, join(root, 'packs'), 'dir');
+    await symlink(otherPack, join(directory, 'linked'), 'dir');
+    await writeFile(join(directory, 'collection.card.json'), collection);
+    await writeFile(join(directory, 'cards/wall.card.json'), JSON.stringify(asset));
+    await writeFile(join(directory, 'icon.png'), 'synthetic collection image');
+    await writeFile(join(otherPack, 'wall.png'), 'synthetic asset image');
+    expect(await logoLookReferences(root, 'kenney-colormap')).toEqual([join(await realpath(directory), 'icon.png')]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

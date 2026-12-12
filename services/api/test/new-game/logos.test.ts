@@ -213,6 +213,11 @@ describe('New Game logos', () => {
     const workspace = (deps.config.newGameLogoWorkspace = join(deps.config.gamesRoot, 'logo-queue'));
     deps.config.assetsRoot = join(deps.config.gamesRoot, 'assets');
     await seedLogoPacks(deps.config.assetsRoot);
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const response = await post(wizard, { title, lookId: 'unavailable-look', refresh: true });
+      expect(response.status).toBe(200);
+      expect((await response.json()).options[0].meta).toEqual(wordmark);
+    }
     const request = { title, lookId: 'kenney-colormap', refresh: true };
     for (let attempt = 0; attempt < 6; attempt += 1) {
       expect((await post(wizard, request)).status).toBe(202);
