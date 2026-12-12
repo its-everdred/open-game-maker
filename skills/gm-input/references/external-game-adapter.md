@@ -36,10 +36,10 @@ variants using those Vite modes.
   Optional `input.gamepad` declares the physical binding for each action and control layout. A host must advertise
   `host.externalGamepadMappings` to use these mappings; the adapter reports an error instead of guessing on older hosts.
   A top-level standalone preview can use its keyboard; test physical gamepads inside an OGM host.
-- Optional `settings` and `viewport` hooks receive the latest host updates once startup has completed. The initial
-  scaffold does not implement saves or snapshots: set `manifest.saves` to false. Imported save integration is separate
-  work (#1386); a game requiring persistence needs that integration before use. Do not declare `deterministic` until
-  replay restoration exists. Multiplayer and named scenarios also require game-specific integrations. Optional `state()` returns JSON-safe
+- Optional `settings` and `viewport` hooks receive the latest host updates once startup has completed. Use `storage`
+  for supported imported saves. Leave `manifest.saves` false for adapters that have no save integration. Named
+  snapshots, replay restoration, multiplayer and scenarios require their respective game integrations. Optional
+  `state()` returns JSON-safe
   external simulation state with a finite numeric `tick` that advances during play. The SDK pause conformance check fails closed
   without this probe and checks that it freezes on pause and advances after resume. An idle probe fails the check as
   inconclusive; arrange an active simulation for the test build when verifying a turn-based game. Do not expose private game data.
@@ -49,8 +49,25 @@ adapter's first-frame callback. The scaffold declares `external-game` and an emp
 the preview and conversation rather than suggesting unsupported object controls. Later integrations can expose real
 editing capabilities through their own game module.
 
+## Scoped saves
+
+Set `adapter.storage.config` with a `saveSchemaVersion`, exact imported-save compatibility, and the allowlists for the backends
+this game uses. At `start()`, `context.storage` holds the selected save that the host restored while startup was held.
+Pass its `localStorage` or `indexedDB` and `indexedDBKeyRange` to the upstream module before evaluating it. Stage runtime
+imports or storage bindings through that provider. The games host keeps the opaque frame bootstrap and native globals
+in place, including for published frames.
+For Emscripten, call `context.storage.attachMemfs(FS)` after filesystem initialization and before invoking native main.
+Put the game's native flush in `adapter.storage.beforeCapture` and report unsafe checkpoints with `canCapture()`.
+Scenarios and editor reviews keep their existing host save eligibility. Reopen the selected build to restore native state.
+The adapter declines a same-frame Load after the engine has started.
+
+Declare IndexedDB names, versions, out-of-line string or number keys and object stores before first open. Stage a
+runtime export adapter for code that needs native upgrades, writable cursors, or structured-clone values outside the
+supported record codec. LocalStorage scratch keys stay in the frame. The default limits are 4 MiB of captured data and
+256 allowed entries across backends. In tests, check restored bytes before the first playable tick and preserve the
+previous durable revision when a capture or restore is rejected.
+
 A shim must be verified with its actual game: check that one controller press causes one action, Escape and Start open
 only the host pause, simulation and audio stay frozen while paused, resuming releases stale input, the first visible
 frame appears, and closing/reopening the game leaves no live workers or listeners. These are game-specific obligations;
-the scaffold cannot prove an arbitrary engine's hooks are correct. Pointer-driven strategy controls, native storage
-redirection, threaded runtimes and asynchronous world saves require their respective family/host integrations.
+the scaffold cannot prove an arbitrary engine's hooks are correct. Pointer-driven strategy controls and threaded runtimes require their respective family and host integrations.
