@@ -24,6 +24,12 @@ if ! printf '%s\n' "$header" | grep -Eq 'Type: +(EXEC|DYN) ' ||
     fail "$1" "expected an executable ELF"
 fi
 program_headers=$(LC_ALL=C "$reader" -lW -- "$1")
+# Require executable code backed by bytes in the file.
+if ! printf '%s\n' "$program_headers" | awk '
+    $1 == "LOAD" && index($(NF - 1), "E") && $5 !~ /^0x0+$/ { found = 1 }
+    END { exit !found }'; then
+    fail "$1" "no executable LOAD segment"
+fi
 interp=$(printf '%s\n' "$program_headers" |
     sed -n 's/.*\[Requesting program interpreter: \([^]]*\)\].*/\1/p')
 dynamic=$(LC_ALL=C "$reader" -d -- "$1")
