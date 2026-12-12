@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { AdminImport } from './AdminImport';
+import { adminKeys } from './api';
 
 vi.mock('../../lib/api/session', () => ({
   useSession: () => ({
@@ -23,20 +24,20 @@ const userNames = [
 
 function renderImport(
   onImport: (init: RequestInit) => Response | Promise<Response>,
-  directory?: { endpoint: 'budget' | 'users'; response: Promise<Response> },
+  directory?: { endpoint: 'budget' | 'users'; response: () => Response | Promise<Response> },
+  client = new QueryClient(),
 ) {
   const request = vi.fn(onImport);
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init: RequestInit) => {
-      if (directory && url === `/api/v1/admin/${directory.endpoint}`) return directory.response;
+      if (directory && url === `/api/v1/admin/${directory.endpoint}`) return directory.response();
       if (url === '/api/v1/admin/budget') return Response.json({ accounts: ownerAccounts });
       if (url === '/api/v1/admin/users') return Response.json({ users: userNames });
       if (url === '/api/v1/admin/games/import') return request(init);
       throw new Error(`Unexpected API request: ${url}`);
     }),
   );
-  const client = new QueryClient();
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/admin/import']}>
@@ -77,7 +78,14 @@ function imported() {
   );
 }
 
-afterEach(() => vi.unstubAllGlobals());
+function expiredProof() {
+  return Response.json({ error: 'fresh_sign_in_required' }, { status: 401 });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 it('imports a GitHub URL with the selected owner and visibility and opens the registered game', async () => {
   let finishImport!: (response: Response) => void;
@@ -161,19 +169,58 @@ it('validates the repository URL and checkout before posting and reports registr
   expect(screen.getByLabelText('Repository')).toHaveValue('example/source');
 });
 
-it.each(['budget', 'users'] as const)(
-  'waits for the %s lookup before accepting an import draft when proof is expired',
-  async (endpoint) => {
+it.each([
+  { endpoint: 'budget', cached: false },
+  { endpoint: 'users', cached: false },
+  { endpoint: 'budget', cached: true },
+  { endpoint: 'users', cached: true },
+] as const)(
+  'waits for the $endpoint lookup before accepting a draft when proof is expired (cached=$cached)',
+  async ({ endpoint, cached }) => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: 10_000 } } });
+    if (cached) {
+      client.setQueryData(adminKeys.budget(), { accounts: ownerAccounts });
+      client.setQueryData(adminKeys.users(), { users: userNames });
+    }
     let finishLookup!: (response: Response) => void;
     const response = new Promise<Response>((resolve) => (finishLookup = resolve));
-    const request = renderImport(() => imported(), { endpoint, response });
+    const request = renderImport(imported, { endpoint, response: () => response }, client);
 
     expect(screen.getByRole('status')).toHaveTextContent('Checking sign-in and loading owners…');
     expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
-    finishLookup(Response.json({ error: 'fresh_sign_in_required' }, { status: 401 }));
+    finishLookup(expiredProof());
 
     expect(await screen.findByRole('link', { name: 'Sign in again' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Import' })).not.toBeInTheDocument();
     expect(request).not.toHaveBeenCalled();
   },
 );
+
+it('keeps the draft when a directory refresh reports expired proof', async () => {
+  const client = new QueryClient();
+  const readBudget = vi.fn(expiredProof).mockImplementationOnce(() => Response.json({ accounts: ownerAccounts }));
+  const request = renderImport(imported, { endpoint: 'budget', response: readBudget }, client);
+  await fillImport('example/source');
+
+  void client.invalidateQueries({ queryKey: adminKeys.budget() });
+
+  expect(await screen.findByRole('link', { name: 'Sign in again' })).toBeVisible();
+  const submit = screen.getByRole('button', { name: 'Import' });
+  expect(submit).toBeDisabled();
+  expect(screen.getByLabelText('Title')).toHaveValue('Test Game');
+  fireEvent.submit(submit.closest('form')!);
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('keeps the draft and offers sign-in when submit reports expired proof', async () => {
+  const dispatch = vi.spyOn(window, 'dispatchEvent');
+  const request = renderImport(expiredProof);
+  await fillImport('example/source');
+  fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+
+  expect(await screen.findByRole('link', { name: 'Sign in again' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled();
+  expect(screen.getByLabelText('Repository')).toHaveValue('example/source');
+  expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'ogm:fresh-sign-in-required' }));
+  expect(request).toHaveBeenCalledTimes(1);
+});

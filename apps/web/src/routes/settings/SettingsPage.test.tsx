@@ -1,8 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
+import { GlassButton, GlassSelect } from '../../components/glass';
 import { SettingsPage } from './SettingsPage';
 
 function mailPage(overlay?: ReactNode) {
@@ -44,6 +45,37 @@ it('goes back when the closed Studio Menu button holds focus', () => {
   menu.focus();
   fireEvent.keyDown(menu, { key: 'Escape' });
   expect(screen.getByRole('heading', { name: 'Outbox' })).toBeVisible();
+});
+
+it('moves the controller through enabled form controls and changes the selected owner', () => {
+  const selectOwner = vi.fn();
+  render(
+    <MemoryRouter>
+      <SettingsPage title="Import a game" back="/admin" layout="admin-tool">
+        <GlassSelect aria-label="Owner" defaultValue="you" onChange={(event) => selectOwner(event.currentTarget.value)}>
+          <option value="you">You</option>
+          <option value="maker">Maker</option>
+        </GlassSelect>
+        <GlassButton disabled>Unavailable</GlassButton>
+        <GlassButton>Import</GlassButton>
+      </SettingsPage>
+    </MemoryRouter>,
+  );
+
+  fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+  const back = screen.getByRole('button', { name: 'Back' });
+  expect(back).toHaveFocus();
+
+  fireEvent.keyDown(back, { key: 'ArrowDown' });
+  const owner = screen.getByRole('combobox', { name: 'Owner' });
+  expect(owner).toHaveFocus();
+  fireEvent.keyDown(owner, { key: 'ArrowRight' });
+  expect(owner).toHaveValue('maker');
+  expect(selectOwner).toHaveBeenCalledWith('maker');
+  expect(owner).toHaveFocus();
+
+  fireEvent.keyDown(owner, { key: 'ArrowDown' });
+  expect(screen.getByRole('button', { name: 'Import' })).toHaveFocus();
 });
 
 it.each([

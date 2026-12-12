@@ -16,7 +16,7 @@ import { ApiError } from '../../lib/api/client';
 import { useSession } from '../../lib/api/session';
 import { SettingsPage } from '../settings/SettingsPage';
 import { importAdminGame, useAdminBudget, useAllowedUsers } from './api';
-import { AdminError, needsFreshSignIn } from './AdminError';
+import { FreshSignIn, needsFreshSignIn } from './AdminError';
 import type { AdminImportGameInput, AdminImportGameResult, AllowListRole } from './types';
 import './admin-import.css';
 
@@ -63,14 +63,24 @@ function apiCode(error: unknown): string | undefined {
 
 export function AdminImport() {
   const { data: session } = useSession();
-  const budget = useAdminBudget();
-  const allowedUsers = useAllowedUsers();
+  const budget = useAdminBudget('always');
+  const allowedUsers = useAllowedUsers('always');
+  const [formOpened, setFormOpened] = useState(false);
   const [chosenOwner, setChosenOwner] = useState<Owner | null>(null);
   const [visibility, setVisibility] = useState<AdminImportGameInput['visibility']>('listed');
   const [repoVisibility, setRepoVisibility] = useState<AdminImportGameInput['repoVisibility']>('private');
   const [validation, setValidation] = useState<string>();
   const submitting = useRef(false);
   const navigate = useNavigate();
+
+  const directoryChecked = budget.isFetchedAfterMount && allowedUsers.isFetchedAfterMount;
+  const directoryNeedsSignIn =
+    (budget.isFetchedAfterMount && needsFreshSignIn(budget.error)) ||
+    (allowedUsers.isFetchedAfterMount && needsFreshSignIn(allowedUsers.error));
+  useEffect(() => {
+    // Keep an open form mounted so a later refresh cannot discard the draft.
+    if (directoryChecked && !directoryNeedsSignIn) setFormOpened(true);
+  }, [directoryChecked, directoryNeedsSignIn]);
 
   const mutation = useMutation({
     mutationFn: ({ input }: Submission) => importAdminGame(input),
@@ -79,6 +89,7 @@ export function AdminImport() {
       submitting.current = false;
     },
   });
+  const signInRequired = directoryNeedsSignIn || needsFreshSignIn(mutation.error);
   const code = apiCode(mutation.error);
   const ownerError = code === 'account_not_found' ? "Players can't own a game. Pick a maker or admin." : undefined;
   const outcomeUncertain = !(mutation.error instanceof ApiError) || mutation.error.status >= 500;
@@ -106,7 +117,7 @@ export function AdminImport() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting.current) return;
+    if (submitting.current || signInRequired) return;
     mutation.reset();
     setValidation(undefined);
     const form = new FormData(event.currentTarget);
@@ -177,22 +188,18 @@ export function AdminImport() {
     );
   }
 
-  const directoryErrors = [budget.error, allowedUsers.error];
-  if (directoryErrors.some(needsFreshSignIn)) {
+  if (!formOpened) {
     return (
       <SettingsPage title="Import a game" back="/admin" layout="admin-tool">
-        <AdminError errors={directoryErrors} />
-      </SettingsPage>
-    );
-  }
-  if (budget.isPending || allowedUsers.isPending) {
-    return (
-      <SettingsPage title="Import a game" back="/admin" layout="admin-tool">
-        <p role="status">
-          {budget.isPaused || allowedUsers.isPaused
-            ? 'Waiting for a connection to load owners…'
-            : 'Checking sign-in and loading owners…'}
-        </p>
+        {directoryNeedsSignIn ? (
+          <FreshSignIn />
+        ) : (
+          <p role="status">
+            {budget.isPaused || allowedUsers.isPaused
+              ? 'Waiting for a connection to load owners…'
+              : 'Checking sign-in and loading owners…'}
+          </p>
+        )}
       </SettingsPage>
     );
   }
@@ -247,7 +254,7 @@ export function AdminImport() {
               </option>
             ))}
           </GlassSelect>
-          {budget.isError && <small role="status">Could not load other owners.</small>}
+          {budget.isError && !signInRequired && <small role="status">Could not load other owners.</small>}
         </GlassField>
         <div className="admin-import-daemon">
           <GlassField id="admin-import-port" label="Port">
@@ -295,10 +302,16 @@ export function AdminImport() {
             disabled={mutation.isPending}
           />
         </div>
-        {error && (
-          <p className="admin-import-error" role="alert">
-            {error}
-          </p>
+        {signInRequired ? (
+          <div role="alert">
+            <FreshSignIn />
+          </div>
+        ) : (
+          error && (
+            <p className="admin-import-error" role="alert">
+              {error}
+            </p>
+          )
         )}
         <GlassButton
           className="admin-import-submit"
@@ -306,7 +319,7 @@ export function AdminImport() {
           block
           tone="go"
           rim="tone"
-          disabled={mutation.isPending}
+          disabled={mutation.isPending || signInRequired}
         >
           {mutation.isPending ? 'Importing…' : 'Import'}
         </GlassButton>

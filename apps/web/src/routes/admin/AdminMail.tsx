@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, type ReactNode } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { GlassButton, GlassMenu, GlassMenuItem, GlassPane, GlassSegmented } from '../../components/glass';
 import { Icon } from '../../components/Icon';
@@ -131,6 +131,7 @@ function MailMessage({ message, onMarked }: { message: AdminMailMessage; onMarke
 }
 
 export function AdminMail() {
+  const location = useLocation();
   const navigate = useNavigate();
   const { messageId } = useParams();
   const [search, setSearch] = useSearchParams();
@@ -143,14 +144,32 @@ export function AdminMail() {
   const count = unopened.data?.mail.length;
   const filter = unopenedOnly ? '?unopened=1' : '';
   const backToList = `/admin/mail${filter}`;
+  const cameFromList = (location.state as { mailList?: string } | null)?.mailList === backToList;
+  const returnToList = useCallback(
+    () => (cameFromList ? navigate(-1) : navigate(backToList, { replace: true })),
+    [backToList, cameFromList, navigate],
+  );
   const messages = list.data?.mail ?? [];
   const message = detail.data?.message;
+  const status = current.error instanceof ApiError ? current.error.status : undefined;
+  const accessDenied = status === 401 || status === 403 || (Boolean(messageId) && status === 404);
+  const deniedData = useRef(new WeakSet<object>());
+  const { data, isSuccess } = current;
+  // A transient error after a denial must stay hidden until a read succeeds again.
+  useEffect(() => {
+    if (!data) return;
+    if (accessDenied) deniedData.current.add(data);
+    else if (isSuccess) deniedData.current.delete(data);
+  }, [accessDenied, data, isSuccess]);
+  const refreshFailed =
+    current.isRefetchError &&
+    !deniedData.current.has(current.data) &&
+    (status === undefined || status >= 500 || status === 408 || status === 429);
 
   let content: ReactNode;
   if (current.isPending) {
     content = <p role="status">{current.isPaused ? 'Waiting for a connection to load mail…' : 'Loading mail…'}</p>;
-  } else if (current.isError) {
-    const status = current.error instanceof ApiError ? current.error.status : undefined;
+  } else if (current.isError && !refreshFailed) {
     if (status === 401 || status === 403) {
       content = <AdminError errors={[current.error]} />;
     } else if (messageId && status === 404) {
@@ -167,7 +186,7 @@ export function AdminMail() {
     }
   } else if (messageId) {
     content = message ? (
-      <MailMessage key={message.id} message={message} onMarked={() => navigate(backToList, { replace: true })} />
+      <MailMessage key={message.id} message={message} onMarked={returnToList} />
     ) : (
       <p role="status">This message is no longer available.</p>
     );
@@ -178,7 +197,9 @@ export function AdminMail() {
           <MailRow
             key={row.id}
             message={row}
-            onOpen={() => navigate(`/admin/mail/${encodeURIComponent(row.id)}${filter}`)}
+            onOpen={() =>
+              navigate(`/admin/mail/${encodeURIComponent(row.id)}${filter}`, { state: { mailList: backToList } })
+            }
           />
         ))}
       </GlassMenu>
@@ -188,7 +209,7 @@ export function AdminMail() {
   }
 
   return (
-    <SettingsPage title="Mail" back={messageId ? backToList : '/admin'} layout="admin-tool">
+    <SettingsPage title="Mail" back={messageId ? returnToList : '/admin'} layout="admin-tool">
       {!messageId && (
         <GlassSegmented
           label="Show"
@@ -212,6 +233,14 @@ export function AdminMail() {
         />
       )}
       {content}
+      {refreshFailed && (
+        <>
+          <p role="alert">Could not refresh mail.</p>
+          <GlassButton block onClick={() => void current.refetch()}>
+            Try again
+          </GlassButton>
+        </>
+      )}
     </SettingsPage>
   );
 }

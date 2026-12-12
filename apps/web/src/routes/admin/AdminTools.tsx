@@ -1,13 +1,17 @@
+import { useRef } from 'react';
 import { Link } from 'react-router';
 import { Icon } from '../../components/Icon';
+import { useControllerNavigation } from '../../lib/input/controller-navigation';
 import kit from '../glass-kit.module.css';
 import { useAdminUnopenedMailCount } from './api';
 
 export function AdminTools() {
+  const tools = useRef<HTMLElement>(null);
+  useControllerNavigation(tools, true);
   const { data: unopened, isError } = useAdminUnopenedMailCount();
   const count = !isError && unopened ? (unopened === 50 ? '50+' : String(unopened)) : null;
   return (
-    <nav className="admin-tool-links" aria-label="Admin tools">
+    <nav ref={tools} className="admin-tool-links" aria-label="Admin tools">
       <Link className="ogm-glass-row" to="/admin/builds">
         <Icon name="activity" />
         <span>All agents</span>

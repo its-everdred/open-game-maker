@@ -4,7 +4,7 @@ import { useCallback, useEffect } from 'react';
 import type { BuildTimeline, Rollup } from '@ogm/contracts';
 
 import { queryClient } from '../../app/query';
-import { api, ApiError } from '../../lib/api/client';
+import { api, ApiError, type ApiInit } from '../../lib/api/client';
 import { withDeadline } from '../../lib/api/deadline';
 import { useSession } from '../../lib/api/session';
 import { applyViewAs, useViewAs } from '../../lib/api/view-as';
@@ -40,11 +40,11 @@ export const adminKeys = {
   rollups: (scope: 'game' | 'member', days: number) => ['admin', 'rollups', scope, days] as const,
 };
 
-export async function adminRequest<T>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
+export async function adminRequest<T>(path: string, init?: ApiInit): Promise<T> {
   try {
     return await api<T>(path, {
       ...init,
-      reauthenticate: Boolean(init?.method && init.method.toUpperCase() !== 'GET'),
+      reauthenticate: init?.reauthenticate ?? Boolean(init?.method && init.method.toUpperCase() !== 'GET'),
     });
   } catch (error) {
     if (error instanceof ApiError && error.status === 403) {
@@ -108,7 +108,7 @@ export function useAdminMe(enabled = true) {
   };
 }
 
-export function useAllowedUsers() {
+export function useAllowedUsers(refetchOnMount?: 'always') {
   return useQuery({
     queryKey: adminKeys.users(),
     queryFn: ({ signal }) =>
@@ -116,6 +116,7 @@ export function useAllowedUsers() {
         adminRequest<{ users: AdminAllowedUser[] }>('/admin/users', { signal: requestSignal }),
       ),
     retry: false,
+    ...(refetchOnMount && { refetchOnMount }),
   });
 }
 
@@ -135,18 +136,24 @@ export function useAdminSettings() {
   });
 }
 
-export function useAdminBudget() {
+export function useAdminBudget(refetchOnMount?: 'always') {
   return useQuery({
     queryKey: adminKeys.budget(),
     queryFn: ({ signal }) =>
       withDeadline(signal, (requestSignal) => adminRequest<AdminBudget>('/admin/budget', { signal: requestSignal })),
     retry: false,
+    ...(refetchOnMount && { refetchOnMount }),
   });
 }
 
 export async function importAdminGame(input: AdminImportGameInput): Promise<AdminImportGameResult> {
   const game = await withDeadline(undefined, (signal) =>
-    adminRequest<AdminImportGameResult>('/admin/games/import', { method: 'POST', json: input, signal }),
+    adminRequest<AdminImportGameResult>('/admin/games/import', {
+      method: 'POST',
+      json: input,
+      signal,
+      reauthenticate: false,
+    }),
   );
   void invalidateAdmin(adminKeys.builds(), adminKeys.games(), ['games']);
   return game;

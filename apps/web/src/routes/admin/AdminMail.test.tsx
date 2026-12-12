@@ -1,6 +1,6 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminMail } from './AdminMail';
@@ -28,12 +28,19 @@ const alreadyOpened: AdminMailMessage = {
   openedAt,
 };
 
-function renderMail(path = '/admin/mail') {
+function BrowserBack() {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate(-1)}>Browser Back</button>;
+}
+
+function renderMail(path = '/admin/mail', previous?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 10_000 } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter initialEntries={previous ? [previous, path] : [path]}>
+        {previous && <BrowserBack />}
         <Routes>
+          <Route path="/admin" element={<h1>Admin</h1>} />
           <Route path="/admin/mail" element={<AdminMail />} />
           <Route path="/admin/mail/:messageId" element={<AdminMail />} />
         </Routes>
@@ -183,6 +190,30 @@ describe('admin mail', () => {
     expect(await screen.findByText('No unopened mail.')).toBeVisible();
   });
 
+  it.each(['Back', 'Mark opened'])(
+    'returns through browser history via %s when opened from the outbox',
+    async (action) => {
+      let row = message;
+      vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          row = { ...message, openedAt };
+          return new Response(null, { status: 204 });
+        }
+        if (path === '/api/v1/admin/mail/m_1') return Response.json({ message: row });
+        return Response.json({ mail: [row] });
+      });
+      renderMail('/admin/mail', '/admin');
+
+      fireEvent.click(await screen.findByRole('button', { name: /Game invitation/ }));
+      expect(await screen.findByRole('heading', { name: message.subject })).toBeVisible();
+      fireEvent.click(screen.getByRole('button', { name: action }));
+      expect(await screen.findByRole('button', { name: /Game invitation/ })).toBeVisible();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Browser Back' }));
+      expect(screen.getByRole('heading', { name: 'Admin' })).toBeVisible();
+    },
+  );
+
   it('keeps the focused mail row in place while refreshing the list', async () => {
     let finishRefresh!: (response: Response) => void;
     const refresh = new Promise<Response>((resolve) => (finishRefresh = resolve));
@@ -206,6 +237,74 @@ describe('admin mail', () => {
     } finally {
       finishRefresh(Response.json({ mail: [message] }));
     }
+  });
+
+  it('keeps the focused mail row visible if refresh fails and lets the reader retry', async () => {
+    const fetchAll = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ mail: [message] }))
+      .mockResolvedValueOnce(Response.json({ error: 'unavailable' }, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ mail: [message, alreadyOpened] }));
+    vi.stubGlobal('fetch', (path: string) =>
+      path === '/api/v1/admin/mail' ? fetchAll() : Promise.resolve(Response.json({ mail: [message] })),
+    );
+    const client = renderMail();
+    const row = await screen.findByRole('button', { name: /Game invitation/ });
+    row.focus();
+
+    act(() => void client.invalidateQueries({ queryKey: adminKeys.mail() }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not refresh mail.');
+    expect(row).toBeVisible();
+    expect(row).toHaveFocus();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: /Sign-in link/ })).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      path: '/admin/mail',
+      queryKey: adminKeys.mail(),
+      data: { mail: [message] },
+      status: 403,
+      notice: 'Not allowed',
+    },
+    {
+      path: '/admin/mail/m_1',
+      queryKey: adminKeys.mailMessage(message.id),
+      data: { message },
+      status: 404,
+      notice: 'This message is no longer available.',
+    },
+  ])('hides cached mail when refresh returns $status', async ({ path, queryKey, data, status, notice }) => {
+    const fetchCurrent = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(data))
+      .mockResolvedValueOnce(Response.json({ error: 'unavailable' }, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ error: 'no_access' }, { status }))
+      .mockResolvedValueOnce(Response.json({ error: 'unavailable' }, { status: 503 }));
+    vi.stubGlobal('fetch', (url: string) =>
+      url === `/api/v1${path}` ? fetchCurrent() : Promise.resolve(Response.json({ mail: [] })),
+    );
+    const client = renderMail(path);
+    expect(await screen.findByText(message.subject)).toBeVisible();
+
+    act(() => void client.invalidateQueries({ queryKey }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not refresh mail.');
+    expect(screen.getByText(message.subject)).toBeVisible();
+
+    act(() => void client.invalidateQueries({ queryKey }));
+
+    expect(await screen.findByText(notice)).toBeVisible();
+    expect(screen.queryByText(message.subject)).not.toBeInTheDocument();
+
+    act(() => void client.invalidateQueries({ queryKey }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load mail.');
+    expect(screen.queryByText(message.subject)).not.toBeInTheDocument();
+    expect(screen.queryByText(message.text)).not.toBeInTheDocument();
   });
 
   it('explains that mail is waiting for a connection and loads on reconnect', async () => {
