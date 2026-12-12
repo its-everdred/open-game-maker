@@ -3,6 +3,7 @@ import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { toJSONSchema } from 'zod';
 
+import { DevicePatchSchema } from '../src/devices.js';
 import {
   comparePlayerVersions,
   deviceLibraryPath,
@@ -115,6 +116,13 @@ describe('handheld contract', () => {
   it('keeps the library readable when no Player release is available', () => {
     const fixture = loadJson<HandheldLibrary>('fixtures/handheld/library.json');
     const library = { ...fixture, runtime: null };
+    expect(handheldLibrarySchema.parse(library)).toEqual(library);
+  });
+
+  it('accepts device names allowed by pairing and Settings in the library', () => {
+    const fixture = loadJson<HandheldLibrary>('fixtures/handheld/library.json');
+    const { name } = DevicePatchSchema.parse({ name: 'M'.repeat(60) });
+    const library = { ...fixture, device: { ...fixture.device, name } };
     expect(handheldLibrarySchema.parse(library)).toEqual(library);
   });
 
