@@ -1,6 +1,8 @@
 import { dismissalDeadline } from './dismissal-deadline.js';
+import { homedir } from 'node:os';
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import type { AiurClient } from '@ogm/aiur-client';
+import { isRegisteredDaemon } from '@ogm/builder';
 import { schema, type Db, type Sqlite } from '@ogm/db';
 import { FidelityPhase, ReviewTrack, phaseEffort, type Notification } from '@ogm/contracts';
 import { aiurReworkDelivery } from './aiur-delivery.js';
@@ -24,6 +26,8 @@ import { isQaGame, isQaReviewTicket } from '../qa/state.js';
 import { markReviewAnswered } from './answer-guard.js';
 import { latestRoundForTicket, type ReviewRound } from './store.js';
 import { inboxDismissals, inboxMessageKey, settleInbox } from '../commands/dismissals.js';
+
+const OWNER_INSPECTION_INTERVAL_MS = 30_000;
 
 function isLiveRound(round: { id: string; media: string }): boolean {
   try {
@@ -61,7 +65,9 @@ export function createReviewSync(deps: {
 }) {
   const now = deps.now ?? Date.now;
   let delivering: Promise<void> | undefined;
+  let lastOwnerInspection: number | undefined;
   const lastAttempt = new Map<string, number>();
+  const verdictFailures = new Map<string, number>();
   const shouldAttempt = (key: string) => {
     if (!deps.backgroundDeliveries) return true;
     const last = lastAttempt.get(key);
@@ -248,7 +254,10 @@ export function createReviewSync(deps: {
     } else {
       await deliver();
     }
-    await syncCommandVerdicts(deps.db, deps.clientForGame, () => new Date(now()).toISOString(), deps.log);
+    await syncCommandVerdicts(deps.db, deps.clientForGame, () => new Date(now()).toISOString(), deps.log, {
+      failures: verdictFailures,
+      now,
+    });
     if (deps.sqlite) {
       for (const notification of queueReviewReminders(deps.db, deps.sqlite, now())) {
         void deps.publishReminder?.(notification).catch((error: unknown) => {
@@ -379,6 +388,7 @@ export function createReviewSync(deps: {
           const daemon = reviewDaemonForGame(deps.db, round.gameId);
           if (!game?.slug || !game.githubOwner || !game.githubRepo || game.githubPath == null)
             throw new Error('review_game_not_configured');
+          const gamePath = game.githubPath;
           const snapshot = liveTrackSnapshot(deps.db, round);
           const checkout = isLiveRound(round)
             ? await grantedLiveWorkspace(
@@ -389,7 +399,25 @@ export function createReviewSync(deps: {
             : daemon && (await reviewCheckout(daemon.checkoutPath, round.ticket, daemon.repo));
           if (!checkout && !snapshot) throw new Error('review_game_not_configured');
           const tracks = checkout ? await listTracks(checkout, game.githubPath, round.sha) : [];
-          const currentTracks = checkout ? await listTracks(checkout, game.githubPath) : [];
+          // A live workspace may be missing or behind the daemon checkout. Include both before acting on a
+          // shared ticket, even when the periodic owner inspection was deferred.
+          const currentCheckouts = new Set(checkout ? [checkout] : []);
+          if (isLiveRound(round) && daemon) {
+            try {
+              currentCheckouts.add(
+                await reviewCheckout(daemon.checkoutPath, round.ticket, daemon.repo, {
+                  managedFleet: !isRegisteredDaemon(homedir(), daemon),
+                }),
+              );
+            } catch (error) {
+              // A verified live workspace or saved track can be used when the fleet has no ticket checkout.
+              // Do not hide inaccessible or invalid existing checkouts: they may contain other ticket owners.
+              if (!(error instanceof Error) || error.message !== 'review_checkout_missing') throw error;
+            }
+          }
+          const currentTracks = (
+            await Promise.all([...currentCheckouts].map((current) => listTracks(current, gamePath)))
+          ).flat();
           for (const candidate of [...tracks, ...currentTracks]) {
             const first = candidate.phases[0];
             if (first) phaseOwner(deps.db, round.gameId, candidate, first.id);
@@ -447,12 +475,20 @@ export function createReviewSync(deps: {
     } catch (error) {
       deps.log({ event: 'preview_change_sync_error', error: (error as Error).name });
     }
-    await inspectReviewOwners({
-      db: deps.db,
-      clientForGame: deps.clientForGame,
-      log: deps.log,
-      now: () => new Date(now()).toISOString(),
-    });
+    const inspectionAt = now();
+    if (
+      lastOwnerInspection === undefined ||
+      inspectionAt < lastOwnerInspection ||
+      inspectionAt - lastOwnerInspection >= OWNER_INSPECTION_INTERVAL_MS
+    ) {
+      lastOwnerInspection = inspectionAt;
+      await inspectReviewOwners({
+        db: deps.db,
+        clientForGame: deps.clientForGame,
+        log: deps.log,
+        now: () => new Date(now()).toISOString(),
+      });
+    }
     recordReconcileHeartbeat(deps.db, now());
   };
 }

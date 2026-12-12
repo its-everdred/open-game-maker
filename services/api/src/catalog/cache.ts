@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdir, realpath, stat } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 
 import {
   INDEX_PATH,
@@ -14,7 +14,8 @@ import {
   type CatalogIndex,
 } from '@ogm/asset-cards';
 
-import { indexStamp, isSharedCardIndexCurrent, sharedCardIndex } from './card-index-cache.js';
+import { isSharedCardIndexCurrent, sharedCardIndex } from './card-index-cache.js';
+import { scanCardMetadata } from './card-scan.js';
 import { cardState } from './card-state.js';
 import { treeFingerprinter } from './tree-fingerprint.js';
 
@@ -25,38 +26,24 @@ async function fingerprint(
 ): Promise<{ value: string; content: string; indexStamp: string; usage: string; newestChange: number }> {
   const content = createHash('sha256');
   const indexPath = join(root, INDEX_PATH);
-  let stamp = '';
-  let newestChange = 0;
   const usage = await usageState(root);
-  newestChange = Math.max(newestChange, usage.newestChange);
   const usageKey = usage.key;
-  const hashFiles = async (files: readonly string[]) => {
-    for (let offset = 0; offset < files.length; offset += 32) {
-      const slice = files.slice(offset, offset + 32);
-      const info = await Promise.all(
-        slice.map((file) =>
-          stat(file).catch((error: NodeJS.ErrnoException) => {
-            if (error.code === 'ENOENT') return undefined;
-            throw error;
-          }),
-        ),
-      );
-      for (let at = 0; at < slice.length; at++) {
-        const value = info[at];
-        if (slice[at] === indexPath) {
-          stamp = indexStamp(value);
-          continue;
-        }
-        newestChange = Math.max(newestChange, value?.ctimeMs ?? Date.now());
-        content.update(
-          `${relative(root, slice[at]!)}\0${value?.ino ?? 'missing'}\0${value?.mtimeMs ?? 0}\0${value?.ctimeMs ?? 0}\0${value?.size ?? 0}\n`,
-        );
-      }
-    }
-  };
-  await hashFiles([join(root, 'catalog.json'), indexPath]);
-  for await (const group of cardFileGroups(root)) await hashFiles(group);
-  await hashFiles(current.packs.map((pack) => join(root, 'packs', pack.id, 'pack.json')));
+  const files = [join(root, 'catalog.json'), indexPath];
+  for await (const group of cardFileGroups(root)) for (const file of group) files.push(file);
+  for (const pack of current.packs) files.push(join(root, 'packs', pack.id, 'pack.json'));
+  const scan = await scanCardMetadata({
+    root,
+    indexPath,
+    files,
+    includeIndex: false,
+    state: false,
+    fingerprint: false,
+    catalog: true,
+  });
+  // The file digest is internal to this cache; tree digests are folded into the same stable content key.
+  content.update(scan.catalog!);
+  const stamp = scan.stamp;
+  let newestChange = Math.max(usage.newestChange, scan.newestChange!);
   const base = await realpath(root);
   const roots = new Set(current.uncardedRoots);
   for (const key of trees.keys()) if (!roots.has(key)) trees.delete(key);
