@@ -52,14 +52,22 @@ out_parent=$(dirname -- "$out")
 mkdir -p "$out_parent"
 out_parent=$(CDPATH= cd -- "$out_parent" && pwd)
 out="$out_parent/$(basename -- "$out")"
-[ ! -e "$out" ] && [ ! -L "$out" ] || fail "$out already exists"
 archive="ogm-player-miyoo-mini-$version"
-if "$pak" && { [ -e "$out_parent/$archive.ogmpak" ] || [ -L "$out_parent/$archive.ogmpak" ]; }; then
-    fail "$archive.ogmpak already exists"
-fi
-if "$zip" && { [ -e "$out_parent/$archive.zip" ] || [ -L "$out_parent/$archive.zip" ]; }; then
-    fail "$archive.zip already exists"
-fi
+pak_path="$out_parent/$archive.ogmpak"
+zip_path="$out_parent/$archive.zip"
+
+check_destinations() {
+    [ ! -e "$out" ] && [ ! -L "$out" ] || fail "$out already exists"
+    if "$pak"; then
+        [ "$out" != "$pak_path" ] || fail "card and pak destinations must differ"
+        [ ! -e "$pak_path" ] && [ ! -L "$pak_path" ] || fail "$archive.ogmpak already exists"
+    fi
+    if "$zip"; then
+        [ "$out" != "$zip_path" ] || fail "card and ZIP destinations must differ"
+        [ ! -e "$zip_path" ] && [ ! -L "$zip_path" ] || fail "$archive.zip already exists"
+    fi
+}
+check_destinations
 
 scratch=$(mktemp -d "$out_parent/.stage-miyoo.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
@@ -94,14 +102,18 @@ if "$zip"; then
     (CDPATH= cd -- "$card" && find App OGM -print | sort | zip -X -q "$scratch/$archive.zip" -@)
 fi
 
+# Serialize publication so two stages cannot split the same set of destinations.
+exec 9< "$out_parent"
+flock 9
+check_destinations
 mv -nT -- "$card" "$out"
 [ ! -d "$card" ] || fail "$out already exists"
 if "$pak"; then
-    mv -nT -- "$scratch/$archive.ogmpak" "$out_parent/$archive.ogmpak"
+    mv -nT -- "$scratch/$archive.ogmpak" "$pak_path"
     [ ! -f "$scratch/$archive.ogmpak" ] || fail "$archive.ogmpak already exists"
 fi
 if "$zip"; then
-    mv -nT -- "$scratch/$archive.zip" "$out_parent/$archive.zip"
+    mv -nT -- "$scratch/$archive.zip" "$zip_path"
     [ ! -f "$scratch/$archive.zip" ] || fail "$archive.zip already exists"
 fi
 printf 'Staged Miyoo Player %s at %s\n' "$version" "$out"

@@ -24,12 +24,43 @@ if ! printf '%s\n' "$header" | grep -Eq 'Type: +(EXEC|DYN) ' ||
     fail "$1" "expected an executable ELF"
 fi
 program_headers=$(LC_ALL=C "$reader" -lW -- "$1")
-# Require executable code backed by bytes in the file.
-if ! printf '%s\n' "$program_headers" | awk '
-    $1 == "LOAD" && index($(NF - 1), "E") && $5 !~ /^0x0+$/ { found = 1 }
-    END { exit !found }'; then
-    fail "$1" "no executable LOAD segment"
-fi
+file_size=$(wc -c < "$1")
+load_error=$(printf '%s\n' "$program_headers" | awk -v file_size="$file_size" '
+    function hex(value, number, i) {
+        if (value !~ /^0x[0-9a-fA-F]+$/)
+            return -1
+        value = tolower(substr(value, 3))
+        for (i = 1; i <= length(value); i++)
+            number = 16 * number + index("0123456789abcdef", substr(value, i, 1)) - 1
+        return number
+    }
+    $1 == "Entry" && $2 == "point" {
+        entry = hex($3)
+        # The low bit selects ARM Thumb mode, outside the address itself.
+        if (entry >= 0)
+            entry -= entry % 2
+        have_entry = entry >= 0
+    }
+    $1 == "LOAD" {
+        offset = hex($2)
+        address = hex($3)
+        size = hex($5)
+        if (offset < 0 || size < 0 || address < 0)
+            invalid = 1
+        else if (size > 0 && offset + size > file_size)
+            truncated = 1
+        else if (have_entry && index($(NF - 1), "E") && entry >= address && entry - address < size)
+            found = 1
+    }
+    END {
+        if (invalid)
+            print "invalid LOAD segment"
+        else if (truncated)
+            print "LOAD segment extends past end of file"
+        else if (!found)
+            print "no executable LOAD segment backs the entry point"
+    }')
+[ -z "$load_error" ] || fail "$1" "$load_error"
 interp=$(printf '%s\n' "$program_headers" |
     sed -n 's/.*\[Requesting program interpreter: \([^]]*\)\].*/\1/p')
 dynamic=$(LC_ALL=C "$reader" -d -- "$1")
