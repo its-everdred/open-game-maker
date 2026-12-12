@@ -67,24 +67,19 @@ function PickerPreview({ kind }: { kind: Kind }) {
       </div>
     );
   }
-  const initial = preview.data.find((asset) => asset.clip === example.initialClip) ?? preview.data[0]!;
-  return <PickerExample kind={kind} assets={preview.data} initial={initial} />;
+  return <PickerExample kind={kind} options={preview.data} />;
 }
 
-function PickerExample({
-  kind,
-  assets,
-  initial,
-}: {
-  kind: Kind;
-  assets: readonly EditorPickerAsset[];
-  initial: EditorAssetSelection;
-}) {
+function PickerExample({ kind, options }: { kind: Kind; options: readonly EditorPickerAsset[] }) {
+  // Keep the choices used by swap and undo stable until the preview is closed.
+  const [assets] = useState(options);
   const [history, setHistory] = useState<EditorAssetSelection[]>([]);
+  const example = examples[kind];
+  const initial = assets.find((asset) => asset.clip === example.initialClip) ?? assets[0]!;
   return (
     <div className="ui-demo-editor-picker">
       <EditorPicker
-        title={examples[kind].title}
+        title={example.title}
         kind={kind}
         assets={assets}
         current={history.at(-1) ?? initial}

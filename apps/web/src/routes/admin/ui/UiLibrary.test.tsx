@@ -73,15 +73,22 @@ describe('UI library catalogue', () => {
     expect(specimens.every((s) => s.classList.contains('is-light') && s.classList.contains('is-phone'))).toBe(true);
   });
 
-  it('opens the picker stories on demand and lets a specimen swap and undo', async () => {
+  it('opens the picker stories on demand and preserves swaps and undo during catalogue failures', async () => {
     vi.stubGlobal('AudioContext', undefined);
+    let unavailableTrack: string | undefined;
     const catalogueAsset = vi.spyOn(catalogueApi, 'catalogueAsset').mockImplementation(async (id) => {
-      const title = id.includes('/cluster-b') ? 'Cluster B' : id.includes('/silencia') ? 'Silencia' : undefined;
       const model = id.includes('/character-human');
-      if (!model && !title) throw new Error('Optional third track is unavailable');
+      const title = model
+        ? 'Hero'
+        : id.includes('/cluster-b')
+          ? 'Cluster B'
+          : id.includes('/silencia')
+            ? 'Silencia'
+            : 'Achieving Victory';
+      if (unavailableTrack === title || unavailableTrack === 'all') throw new Error('Track unavailable');
       return {
         id,
-        title: title ?? 'Hero',
+        title,
         kind: model ? 'model' : 'music',
         clips: model
           ? ['idle', 'attack-melee-right', 'attack-melee-left'].map((name) => ({ name, duration_s: 1 }))
@@ -122,26 +129,35 @@ describe('UI library catalogue', () => {
       expect(await music.findByRole('heading', { name: 'Arena · music' })).toBeVisible();
       expect(music.getByRole('button', { name: 'Add from the catalogue' })).toBeDisabled();
       expect(music.getByRole('button', { name: 'Swap to Cluster B' })).toBeDisabled();
+      expect(music.getByRole('button', { name: 'Play Achieving Victory' })).toBeVisible();
       fireEvent.click(music.getByRole('button', { name: 'Play Silencia' }));
       fireEvent.click(music.getByRole('button', { name: 'Swap to Silencia' }));
       expect(music.getByRole('button', { name: 'Swap to Silencia' })).toBeDisabled();
 
-      catalogueAsset.mockRejectedValue(new Error('Catalogue temporarily unavailable'));
       vi.useFakeTimers();
       try {
-        await act(async () => {
-          await queryClient.refetchQueries({ type: 'active' });
-          await vi.runOnlyPendingTimersAsync();
-        });
+        for (const track of ['Silencia', 'all']) {
+          unavailableTrack = track;
+          await act(async () => {
+            await queryClient.refetchQueries({ type: 'active' });
+            await vi.runOnlyPendingTimersAsync();
+          });
+          expect(music.getByRole('slider', { name: 'Scrub Silencia' })).toBeVisible();
+          expect(music.getByRole('button', { name: 'Swap to Silencia' })).toBeDisabled();
+        }
       } finally {
         vi.useRealTimers();
       }
-      expect(music.getByRole('button', { name: 'Swap to Silencia' })).toBeDisabled();
       fireEvent.click(music.getByRole('button', { name: 'Undo' }));
       expect(music.getByRole('button', { name: 'Swap to Cluster B' })).toBeDisabled();
 
       fireEvent.click(music.getByRole('button', { name: 'Close preview' }));
       expect(music.queryByRole('heading', { name: 'Arena · music' })).toBeNull();
+
+      unavailableTrack = 'Silencia';
+      fireEvent.click(music.getByRole('button', { name: 'Open preview' }));
+      expect(await music.findByRole('button', { name: 'Play Achieving Victory' })).toBeVisible();
+      expect(music.queryByRole('button', { name: 'Play Silencia' })).toBeNull();
     } finally {
       catalogueAsset.mockRestore();
       vi.unstubAllGlobals();
