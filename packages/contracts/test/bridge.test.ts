@@ -91,6 +91,54 @@ describe('bridge contract', () => {
     expect(hello.t === 'hello' && hello.payload.tier).toBe('mobile');
   });
 
+  it('accepts score submissions from the game', () => {
+    const submit = {
+      v: 1,
+      id: 'm1',
+      t: 'score.submit',
+      payload: { requestId: 'r1', board: 'high', value: 48_200, run: { durationMs: 312_000, futureField: true } },
+    };
+    expect(gameToHostSchema.parse(submit)).toEqual(submit);
+    expect(hostToGameSchema.safeParse(submit).success).toBe(false);
+    expect(bridgeJson(submit)).toBe(true);
+  });
+
+  it('accepts household score queries from the game', () => {
+    const query = {
+      v: 1,
+      id: 'm2',
+      t: 'score.query',
+      payload: { requestId: 'r2', board: 'high', kind: 'top', scope: 'household', limit: 10 },
+    };
+    expect(gameToHostSchema.parse(query)).toEqual(query);
+    expect(bridgeJson(query)).toBe(true);
+    const publicQuery = { ...query, payload: { ...query.payload, scope: 'everyone' } };
+    expect(issuePaths(gameToHostSchema, publicQuery)).toEqual(['payload.scope']);
+    expect(bridgeJson(publicQuery)).toBe(false);
+  });
+
+  it('returns the submission result for the matching request from the host', () => {
+    const result = {
+      v: 1,
+      id: 'm3',
+      t: 'score.result',
+      payload: {
+        requestId: 'r1',
+        ok: true,
+        submit: { id: 'web_01JF0000000000000000000000', status: 'accepted', personalBest: true, rank: 1, flags: [] },
+      },
+    };
+    expect(hostToGameSchema.parse(result)).toEqual(result);
+    expect(gameToHostSchema.safeParse(result).success).toBe(false);
+    expect(bridgeJson(result)).toBe(true);
+  });
+
+  it('rejects negative submissions at the score value', () => {
+    const submit = { v: 1, id: 'm1', t: 'score.submit', payload: { requestId: 'r1', board: 'high', value: -1 } };
+    expect(issuePaths(gameToHostSchema, submit)).toEqual(['payload.value']);
+    expect(bridgeJson(submit)).toBe(false);
+  });
+
   it('accepts load progress and completion messages from a game', () => {
     const progress = {
       v: 1,
