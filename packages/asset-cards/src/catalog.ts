@@ -506,16 +506,9 @@ export type CatalogQuery = {
 
 const generatedSets = new WeakMap<CatalogAsset, string>();
 const toolStyles = new WeakMap<CatalogAsset, readonly string[] | null>();
-function inGameLock(
-  query: CatalogQuery,
-  packId: string,
-  style: string | null,
-  ownSet?: string,
-  kind?: CatalogKind | null,
-): boolean {
+function inGameLock(query: CatalogQuery, packId: string, style: string | null, ownSet?: string): boolean {
   if (query.gameFamily && style !== query.gameFamily && style !== 'any') return false;
-  // Tools operate on assets in a set; they are not themselves members of that art-pack set.
-  if (!query.gameSets?.length || style === 'any' || kind === 'tool') return true;
+  if (!query.gameSets?.length || style === 'any') return true;
   const set = setFor(packId)?.id ?? ownSet;
   return (!!set && query.gameSets.includes(set)) || !!query.gamePacks?.includes(packId);
 }
@@ -716,9 +709,11 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
     if (query.use && !asset.rights.uses.some((use) => use === query.use)) return false;
     if (tagged && !tagged.has(asset.pack.id)) return false;
     if (query.aiGenerated !== undefined && asset.aiGenerated !== query.aiGenerated) return false;
-    if (tool && !toolFitsFamily(declaredToolStyles, query.gameFamily)) return false;
-    const lockStyle = tool && declaredToolStyles?.length ? 'any' : asset.style;
-    if (!inGameLock(query, asset.pack.id, lockStyle, generatedSets.get(asset), tool ? 'tool' : undefined)) return false;
+    // Tools work with art-pack sets. Their own compatibility comes from the declared tool styles.
+    const fitsGame = tool
+      ? toolFitsFamily(declaredToolStyles, query.gameFamily)
+      : inGameLock(query, asset.pack.id, asset.style, generatedSets.get(asset));
+    if (!fitsGame) return false;
     return tokensVerified || words.length === 0 || words.every((word) => textOf(asset).includes(` ${word} `));
   };
   if (!candidates) return index.assets.filter((asset) => matches(asset));

@@ -274,4 +274,46 @@ describe('tool discovery inside a game', () => {
     expect(excludedWithoutCatalogue.code, excludedWithoutCatalogue.err.join('\n')).toBe(0);
     expect([...excludedWithoutCatalogue.out, ...excludedWithoutCatalogue.err].join('\n')).not.toContain(TOOL);
   }, 180_000);
+
+  it('shows the preview of a recovered tool in results and in the tool hint', async () => {
+    const { root, game, env } = await setup();
+    const assets = env.OGM_ASSETS_ROOT;
+    const toolPath = join(assets, 'packs', 'ogm-tools', 'cards', 'xprite-phase.card.json');
+    const tool = JSON.parse(readFileSync(toolPath, 'utf8'));
+    tool.legacy_metadata = true;
+    tool.tool.capabilities = ['weather.blizzard'];
+    writeFileSync(toolPath, JSON.stringify(tool));
+    const artPath = join(assets, 'packs', 'kenney-mini-dungeon', 'cards', 'character-orc.card.json');
+    const art = JSON.parse(readFileSync(artPath, 'utf8'));
+    art.title = 'Blizzard';
+    writeFileSync(artPath, JSON.stringify(art));
+    const indexed = await gm(['packs', 'index'], { cwd: root, env });
+    expect(indexed.code, indexed.err.join('\n')).toBe(0);
+    expect((await gm(['assets', 'scope', 'include', 'pack', 'kenney-mini-dungeon'], { cwd: game, env })).code).toBe(0);
+
+    const preview = 'preview=tools/xprite-phase/preview.png';
+    const results = await gm(['assets', 'search', 'blizzard', '--kind', 'tool'], { cwd: game, env });
+    expect(results.code, results.err.join('\n')).toBe(0);
+    expect(results.out.find((line) => line.startsWith(TOOL))).toContain(preview);
+
+    const crowded = await gm(['assets', 'search', 'blizzard', '--limit', '1'], { cwd: root, env });
+    expect(crowded.code, crowded.err.join('\n')).toBe(0);
+    expect(crowded.out[0]).toContain(art.id);
+    expect(crowded.err.find((line) => line.startsWith(`tool: ${TOOL}`))).toContain(preview);
+  }, 60_000);
+
+  it('keeps ordinary scoped search usable when optional tool pack metadata is malformed', async () => {
+    const { game, env } = await setup();
+    writeFileSync(
+      join(env.OGM_ASSETS_ROOT, 'catalog.json'),
+      JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon' }] }),
+    );
+    writeFileSync(join(env.OGM_ASSETS_ROOT, 'packs', 'ogm-tools', 'pack.json'), 'null');
+    unlinkSync(join(game, 'assets.lock.json'));
+    expect((await gm(['assets', 'scope', 'include', 'pack', 'kenney-mini-dungeon'], { cwd: game, env })).code).toBe(0);
+
+    const result = await gm(['assets', 'search', 'orc', '--kind', 'model'], { cwd: game, env });
+    expect(result.code, result.err.join('\n')).toBe(0);
+    expect(result.out.join('\n')).toContain('t1:kenney-mini-dungeon/character-orc@2.0');
+  }, 60_000);
 });

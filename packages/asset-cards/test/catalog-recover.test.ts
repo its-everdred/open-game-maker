@@ -95,6 +95,45 @@ it('retains measured font metadata when a compatible older card is recovered', a
   }
 });
 
+it('recovers tool fields independently when other tool metadata is malformed', async () => {
+  const root = libraryCopy();
+  try {
+    const pack = 'kenney-mini-dungeon';
+    const path = join(root, 'packs', pack, 'cards', 'character-orc.card.json');
+    const source = JSON.parse(readFileSync(path, 'utf8'));
+    const card = {
+      ...source,
+      legacy_metadata: true,
+      kind: 'tool',
+      subkind: 'library',
+      describe: { ...source.describe, style_family: 'any' },
+    };
+    const unknownStyle = {
+      ...card,
+      tool: { capabilities: ['weather.snow'], styles: ['legacy-pixel'] },
+    };
+    const badIntegration = {
+      ...card,
+      id: `t1:${pack}/legacy-tool@2.0`,
+      tool: { capabilities: ['weather.snow'], styles: ['pixel-art'], integration: 'legacy entry point' },
+    };
+    writeFileSync(path, JSON.stringify(unknownStyle));
+    writeFileSync(join(root, 'packs', pack, 'cards', 'legacy-tool.card.json'), JSON.stringify(badIntegration));
+    writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: pack }] }));
+
+    const index = await loadCatalog(root);
+    const query = { words: 'snow', kind: 'tool' } as const;
+    expect(searchCatalog(index, query).map(({ id }) => id)).toEqual(
+      expect.arrayContaining([unknownStyle.id, badIntegration.id]),
+    );
+    expect(searchCatalog(index, { ...query, gameFamily: 'pixel-art' })).toEqual([
+      expect.objectContaining({ id: badIntegration.id, toolStyles: ['pixel-art'] }),
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 it('keeps recovered tool capabilities and style restrictions in memory and snapshots', async () => {
   const root = libraryCopy();
   try {

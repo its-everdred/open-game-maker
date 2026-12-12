@@ -63,14 +63,20 @@ const cardSchema = z.object({
   generation: z.object({ method: z.literal('ai') }).optional(),
   tool: z
     .object({
-      capabilities: z.array(z.string()).optional(),
-      styles: z.array(z.enum([...STYLE_FAMILY_IDS, 'any'])).optional(),
-      runtime: z.array(z.string()).optional(),
-      packs: z.array(z.string()).optional(),
-      integration: z.object({ npm: z.string().optional() }).optional(),
-      note: z.string().optional(),
+      capabilities: z.array(z.string()).optional().catch(undefined),
+      // Absent styles are allowed. Malformed styles leave compatibility unknown.
+      styles: z
+        .array(z.enum([...STYLE_FAMILY_IDS, 'any']))
+        .nullable()
+        .default([])
+        .catch(null),
+      runtime: z.array(z.string()).optional().catch(undefined),
+      packs: z.array(z.string()).optional().catch(undefined),
+      integration: z.object({ npm: z.string().optional() }).optional().catch(undefined),
+      note: z.string().optional().catch(undefined),
     })
-    .optional(),
+    .optional()
+    .catch(undefined),
   rig: z.object({ rig_id: z.string().optional() }).optional().catch(undefined),
   audio: z.object({ duration_s: z.number().nonnegative() }).optional().catch(undefined),
   sprite: z
@@ -264,7 +270,7 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
           card.tool?.integration?.npm,
           card.tool?.note,
         ].join(' '),
-        card.kind === 'tool' ? (card.tool ? (card.tool.styles ?? []) : null) : undefined,
+        card.kind === 'tool' ? (card.tool?.styles ?? null) : undefined,
       );
       catalogue.assets.push(asset);
       catalogue.recovered.set(card.id, {

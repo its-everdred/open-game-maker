@@ -49,7 +49,14 @@ type RowState = {
   rank?: Omit<PreparedSearchRank, 'names' | 'fields'> & { names: string[]; fields: [number, string][] };
 };
 type Row = { asset: CatalogAsset; state: RowState };
-export type CatalogHit = { asset: CatalogAsset; card?: ResolvedCard };
+type FullRow = [keys: string[], rest: Record<string, unknown>, recoveredToolPreview?: string];
+export type CatalogHit = { asset: CatalogAsset; card?: ResolvedCard; recoveredToolPreview?: string };
+
+function recoveredToolPreview(catalogue: CatalogIndex, asset: CatalogAsset): string | undefined {
+  if (asset.kind !== 'tool' || !asset.rights.uses.length) return;
+  const previews = catalogue.recovered.get(asset.id)?.previews;
+  return previews?.sheet ?? previews?.thumb;
+}
 
 const LEAN_REDUCED = ['tags', 'previews', 'usedIn', 'clips', 'pack'];
 /** Only what filtering and ranking read; media, clips and the card load for the final page alone. */
@@ -183,7 +190,10 @@ export function writeCatalogSnapshot(root: string, catalogue: CatalogIndex, inde
         asset.cardType === 'collection' ? '*' : (asset.kind ?? ''),
         JSON.stringify({ asset: lean, state: saved } satisfies Row),
       );
-      full.run(position, JSON.stringify([Object.keys(asset), rest]));
+      const fullRow: FullRow = [Object.keys(asset), rest];
+      const preview = recoveredToolPreview(catalogue, asset);
+      if (preview) fullRow.push(preview);
+      full.run(position, JSON.stringify(fullRow));
       word.run(position, text);
     });
     db.exec(`CREATE INDEX rows_unranked ON rows (collection, status DESC, position);
@@ -372,19 +382,18 @@ function searchSnapshot(
   return page.assets.map((hit) => {
     const position = positions.get(hit);
     let asset = hit;
+    let preview: string | undefined;
     if (position !== undefined) {
-      const [keys, rest] = JSON.parse((fullAsset.get(position) as { rest: string }).rest) as [
-        string[],
-        Record<string, unknown>,
-      ];
+      const [keys, rest, recoveredPreview] = JSON.parse((fullAsset.get(position) as { rest: string }).rest) as FullRow;
       const lean = hit as Record<string, unknown>;
       asset = Object.fromEntries(keys.map((key) => [key, key in rest ? rest[key] : lean[key]])) as CatalogAsset;
+      preview = recoveredPreview;
     }
     const card = fullCard.get(asset.id) as { data: string } | undefined;
     const resolved = card ? (JSON.parse(card.data) as ResolvedCard) : cardById(root, shell, asset.id);
     const styles = state.toolStyles.get(hit) ?? resolved?.tool?.styles;
     if (asset.kind === 'tool' && styles?.length && !asset.toolStyles) asset = { ...asset, toolStyles: [...styles] };
-    return { asset, card: resolved };
+    return { asset, card: resolved, ...(preview ? { recoveredToolPreview: preview } : {}) };
   });
 }
 
@@ -526,8 +535,12 @@ export async function searchCatalogue(
     for (const key of Object.keys(matches)) delete matches[key];
     Object.assign(matches, page.matches);
   }
-  return page.assets.map((asset) => ({
-    asset,
-    card: byId.get(asset.id) ?? cardById(root, index, asset.id),
-  }));
+  return page.assets.map((asset) => {
+    const preview = recoveredToolPreview(catalogue, asset);
+    return {
+      asset,
+      card: byId.get(asset.id) ?? cardById(root, index, asset.id),
+      ...(preview ? { recoveredToolPreview: preview } : {}),
+    };
+  });
 }

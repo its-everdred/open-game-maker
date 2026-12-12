@@ -6,6 +6,7 @@ import {
   CATALOG_KINDS,
   CATALOG_RIGHTS,
   familyFor,
+  formatCatalogRow,
   formatRow,
   packOf,
   scopeTags,
@@ -38,15 +39,19 @@ function withToolsPack(
 ): ReturnType<typeof catalogScopePacks> {
   if (packs.some((pack) => pack.id === TOOLS_PACK)) return packs;
   const path = join(root, 'packs', TOOLS_PACK, 'pack.json');
-  if (!existsSync(path)) return packs;
-  const pack = JSON.parse(readFileSync(path, 'utf8')) as {
+  let pack: {
     id?: unknown;
     vendor?: unknown;
     artist?: unknown;
     styles?: unknown;
     subpacks?: unknown;
-  };
-  if (pack.id !== TOOLS_PACK) return packs;
+  } | null;
+  try {
+    pack = JSON.parse(readFileSync(path, 'utf8')) as typeof pack;
+  } catch {
+    return packs;
+  }
+  if (pack?.id !== TOOLS_PACK) return packs;
   const strings = (value: unknown) =>
     Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : undefined;
   return [
@@ -256,12 +261,9 @@ export const command: GmCommand = {
       // A persisted snapshot: rebuilding the full projection per call took a minute on the real library (#1771).
       const matches: Record<string, number> = {};
       const hits = (await searchCatalogue(assetsRoot, query, offset + ctx.limit, matches)).slice(offset);
-      for (const { asset: hit, card } of hits) {
-        if (ctx.json) printJson(ctx, card ?? hit);
-        else
-          ctx.out(
-            card ? formatRow(card) : `${hit.id}  ${hit.kind}  ${hit.title}${hit.aiGenerated ? '  [AI-generated]' : ''}`,
-          );
+      for (const hit of hits) {
+        if (ctx.json) printJson(ctx, hit.card ?? hit.asset);
+        else ctx.out(formatCatalogRow(hit));
       }
       if (!hits.length && !ctx.json && offset === 0)
         ctx.err('no hits. Try: fewer words, --include-draft, or gm assets facets');
@@ -271,8 +273,7 @@ export const command: GmCommand = {
       // under every worded search; agents look here before building from scratch (#1617).
       if (worded && !ctx.json && offset === 0 && !query.kind && !hits.some(({ asset }) => asset.kind === 'tool')) {
         const tools = await searchCatalogue(assetsRoot, { ...query, kind: 'tool' }, 3);
-        for (const { asset, card } of tools)
-          if (asset.cardType !== 'collection') ctx.err(`tool: ${card ? formatRow(card) : asset.id}`);
+        for (const hit of tools) if (hit.asset.cardType !== 'collection') ctx.err(`tool: ${formatCatalogRow(hit)}`);
       }
       ctx.emit('assets.search', { args, flags: { ...flags, help: undefined }, hits: hits.length });
       return EXIT.ok;
