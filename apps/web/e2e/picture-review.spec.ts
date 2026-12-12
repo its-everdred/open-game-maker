@@ -91,7 +91,8 @@ test('keeps a picture-review draft across reload and Skip, then sends the select
   await expect
     .poll(() => drafts.get('review-1:1'))
     .toEqual({ picture: 'dusk', note: 'Keep the torch readable.', reReview: true, cards: [] });
-  await page.reload();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: first.question })).toBeVisible({ timeout: 15_000 });
   await expect(cooler).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('textbox', { name: 'Note (optional)' })).toHaveValue('Keep the torch readable.');
   await expect(page.getByRole('checkbox', { name: 'Re-review' })).toBeChecked();
