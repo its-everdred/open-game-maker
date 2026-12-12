@@ -10,6 +10,7 @@ const game: GameModule<unknown, null> = {
   designSchema: DesignDocSchema.catch({ schemaVersion: 1, globals: {}, entities: {} }),
   controls: [],
   async mount(host) {
+    document.body.dataset.scoreHost = host.capabilities.has('host.scores') ? 'persistent' : 'local';
     const scores = createScores(host, { boards: manifest.scoreboards });
     const value = document.querySelector<HTMLInputElement>('#score-value')!;
     const status = document.querySelector<HTMLOutputElement>('#score-status')!;
