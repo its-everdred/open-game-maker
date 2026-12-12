@@ -313,7 +313,7 @@ export function GameScreen({
   }, [editorPlaying, frameState.bridgeState, menuOpen, mode]);
   roomIdRef.current = roomId;
   const [canvasOptions, setCanvasOptions] = useState<{ prefab?: string; snap: SnapPrefs }>();
-  const map = useMapNavigation();
+  const map = useMapNavigation(gameId);
   const { jobs, ...conversation } = useEditConversation(
     gameId,
     jobBranch,

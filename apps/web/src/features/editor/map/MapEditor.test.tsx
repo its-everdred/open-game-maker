@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import type { SceneDoc } from '@ogm/contracts/browser';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -281,4 +281,26 @@ it('rebases edits and undo onto the merged revision returned while painting', as
       },
     },
   });
+});
+
+it('updates the reopened map when a save from its previous mount finishes', async () => {
+  let finishSave: (value: unknown) => void = () => {};
+  saveEditorScene.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishSave = resolve;
+    }),
+  );
+  const editor = render(<MapEditor gameId="map-reopen-during-save" scene="cellar" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'stone' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Paint cell 0' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save map' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Save map' })).getByRole('button', { name: 'Save' }));
+  const sent = saveEditorScene.mock.calls[0]?.[2] as { doc: SceneDoc };
+  editor.unmount();
+  render(<MapEditor gameId="map-reopen-during-save" scene="cellar" />);
+  const save = await screen.findByRole('button', { name: 'Save map' });
+  await act(async () => finishSave({ rev: 2, doc: sent.doc, saved: true }));
+  expect(save).toHaveAttribute('data-unchanged', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(save).toHaveAttribute('data-unchanged', 'false');
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { EditorLibrary, SceneDoc } from '@ogm/contracts/browser';
 
 import { Icon } from '../../../components/Icon';
@@ -37,6 +37,7 @@ type Draft = { rev: number; name?: string; saved: SceneDoc; history: History; sp
  * must find the edits where they were (edit → play → edit, as in the Goblin Cellar proof of concept).
  */
 const drafts = new Map<string, Draft>();
+const draftListeners = new Map<string, Set<() => void>>();
 
 type MapEditorProps = {
   gameId: string;
@@ -56,11 +57,23 @@ export function MapEditor(props: MapEditorProps) {
 
 function MapEditorScene({ gameId, scene, catalogue, suspendDialogs, onOpen, onSaved, onScenes }: MapEditorProps) {
   const key = `${gameId}/${scene}`;
-  const [draft, setDraftState] = useState<Draft | undefined>(() => drafts.get(key));
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const listeners = draftListeners.get(key) ?? new Set<() => void>();
+      listeners.add(listener);
+      draftListeners.set(key, listeners);
+      return () => {
+        listeners.delete(listener);
+        if (!listeners.size) draftListeners.delete(key);
+      };
+    },
+    [key],
+  );
+  const draft = useSyncExternalStore(subscribe, () => drafts.get(key));
   const [failed, setFailed] = useState(false);
   const setDraft = (next: Draft) => {
     drafts.set(key, next);
-    setDraftState(next);
+    for (const listener of draftListeners.get(key) ?? []) listener();
   };
 
   useEffect(() => {
@@ -71,8 +84,8 @@ function MapEditorScene({ gameId, scene, catalogue, suspendDialogs, onOpen, onSa
         if (!current) return;
         const held = drafts.get(key);
         /* Unsaved edits stay; otherwise the head (perhaps an agent's newer revision) is what opens. */
-        if (held && held.history.present !== held.saved) {
-          setDraft({ ...held, name: opened.name, sprites: opened.sprites });
+        if (held && (held.rev > opened.rev || held.history.present !== held.saved)) {
+          setDraft({ ...held, name: opened.name ?? held.name, sprites: opened.sprites });
           return;
         }
         setDraft({
@@ -274,15 +287,13 @@ function MapEditorReady({
           saved: result.doc,
           history: rebaseMapHistory(latest.history, doc, result.doc),
         };
-        if (mounted.current) {
-          if (stroke.current && !stroke.current.dragging) {
-            const head = next.history.present;
-            stroke.current.doc = rebaseMapDraft(stroke.current.start, stroke.current.doc, head);
-            stroke.current.start = head;
-            setStrokeDoc(stroke.current.doc);
-          }
-          setDraft(next);
-        } else drafts.set(key, next);
+        if (mounted.current && stroke.current && !stroke.current.dragging) {
+          const head = next.history.present;
+          stroke.current.doc = rebaseMapDraft(stroke.current.start, stroke.current.doc, head);
+          stroke.current.start = head;
+          setStrokeDoc(stroke.current.doc);
+        }
+        setDraft(next);
       }
       if (mounted.current) onSaved?.(id);
     } finally {
