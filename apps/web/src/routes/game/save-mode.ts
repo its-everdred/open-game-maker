@@ -1,6 +1,7 @@
 import { useCallback, type RefObject } from 'react';
 import type { SetURLSearchParams } from 'react-router';
 import type { RoomSession, RoomSessionSnapshot } from '../../features/room/session';
+import { pushToast } from '../../lib/notify/slice';
 
 /** Do not switch away from play until its final native checkpoint is durable. */
 export function useSaveAwareMode(options: {
@@ -15,6 +16,7 @@ export function useSaveAwareMode(options: {
   setSearchParams: SetURLSearchParams;
   setMenuOpen: (open: boolean) => void;
   suppressMenuStart: RefObject<boolean>;
+  scopePending: boolean;
   onPlay: () => void;
 }): { setMode: (next: 'play' | 'edit') => void; requestMode: (next: 'play' | 'edit') => Promise<boolean> } {
   const {
@@ -29,6 +31,7 @@ export function useSaveAwareMode(options: {
     setSearchParams,
     setMenuOpen,
     suppressMenuStart,
+    scopePending,
     onPlay,
   } = options;
   // Only creators may follow a room into edit mode; otherwise the access redirect can loop (open-games #1528).
@@ -45,6 +48,10 @@ export function useSaveAwareMode(options: {
     async (next: 'play' | 'edit') => {
       if (role === 'peer' || (next === 'edit' && !canEdit)) return false;
       if (next === 'edit' && mode === 'play' && !(await checkpoint())) return false;
+      if (next === 'play' && scopePending) {
+        pushToast('Saves are still loading');
+        return false;
+      }
       if (role === 'host') session?.send({ t: 'phase', to: next === 'play' ? 'playing' : 'editing' });
       if (next === 'play') onPlay();
       if (next === 'edit' && mode === 'play') {
@@ -54,7 +61,7 @@ export function useSaveAwareMode(options: {
       setMode(next);
       return true;
     },
-    [canEdit, mode, checkpoint, session, role, setMode, setMenuOpen, suppressMenuStart, onPlay],
+    [canEdit, mode, checkpoint, session, role, scopePending, setMode, setMenuOpen, suppressMenuStart, onPlay],
   );
   return { setMode, requestMode };
 }

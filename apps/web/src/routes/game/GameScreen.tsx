@@ -90,10 +90,11 @@ import { useEditConversation } from './useEditConversation';
 import { gameLoadActivity } from './load-analytics';
 import { readAway, useAwayPause, useEarlyAwayHold } from './away-pause';
 import { PlatformHud } from './PlatformHud';
-import { useSaveBranchScope } from './save-branch';
+import { frameSaveScope, playSaveScope, useSaveBranchScope } from './save-branch';
 import { useSaveAwareMode } from './save-mode';
 import { usePlayerSaves } from './use-player-saves';
 import { useFinalNativeCheckpoint, useLeaveRoom, useReloadWhenSolo, useReturnToRoot } from './leave-save';
+import { useCloseMenuAfterCheckpoint } from './save-navigation';
 import { roomFacts } from './room-facts';
 import { recordPlay } from './recordPlay';
 import { saveOptions, unavailableSaveOptions } from './startup-save';
@@ -263,7 +264,7 @@ export function GameScreen({
   const branches = useBranches(gameId === '' || !verified ? null : gameId);
   const {
     branch: saveBranch,
-    unavailable: saveBranchUnavailable,
+    unavailable: saveUnavailable,
     freeze: freezeSaveScope,
     reset: resetSaveScope,
   } = useSaveBranchScope({
@@ -378,6 +379,8 @@ export function GameScreen({
     snapshotId,
     scenario,
   });
+  const isolatedFrame = !!(isSlice || snapshotId || scenario || (noBuild && !linkedSnapshot));
+  const frameScope = frameSaveScope(isolatedFrame, saveBranch, saveUnavailable, playerSaves);
   const shippedDesign = useQuery({
     queryKey: ['build-design', gameId, runningBuildId],
     queryFn: () => getBuildDesign(gameId, runningBuildId!),
@@ -772,11 +775,9 @@ export function GameScreen({
       mode === 'play' &&
       !wantsEdit &&
       session?.user?.id &&
-      !isSlice &&
-      !snapshotId &&
-      !scenario &&
-      !saveBranch &&
-      !saveBranchUnavailable
+      !isolatedFrame &&
+      !frameScope.branch &&
+      !frameScope.unavailable
     )
       return;
     if (unavailableSliceBuild) {
@@ -814,8 +815,8 @@ export function GameScreen({
       !frameStage &&
       !framePreview &&
       snapshot.buildId !== NO_BUILD_ID &&
-      saveBranchUnavailable &&
-      !saveBranch
+      frameScope.unavailable &&
+      !frameScope.branch
     )
       freezeSaveScope();
     setFrameState(initialFrameState);
@@ -834,7 +835,7 @@ export function GameScreen({
         ? snapshotId
         : undefined;
     const away = restoreOnStart
-      ? readAway(gameId, snapshot.buildId, { userId: session?.user?.id ?? '', branch: saveBranch ?? branch })
+      ? readAway(gameId, snapshot.buildId, { userId: session?.user?.id ?? '', branch: frameScope.branch ?? branch })
       : undefined;
     if (away) {
       awayHold.current = true;
@@ -871,9 +872,9 @@ export function GameScreen({
                     },
                   }),
               ...(restoreOnStart
-                ? saveBranchUnavailable
+                ? frameScope.unavailable
                   ? unavailableSaveOptions(reportRestoreError)
-                  : saveOptions(gameId, roomIdRef, menuOpenRef, away, awayHold, reportRestoreError, playerSaves)
+                  : saveOptions(gameId, roomIdRef, menuOpenRef, away, awayHold, reportRestoreError, frameScope.saves)
                 : openSnapshot !== undefined
                   ? snapshotRestoreOptions(
                       gameId,
@@ -942,10 +943,11 @@ export function GameScreen({
     linkedSnapshot,
     frameGrant,
     grantError,
-    playerSaves,
+    frameScope.saves,
     session?.user?.id,
-    saveBranch,
-    saveBranchUnavailable,
+    frameScope.branch,
+    frameScope.unavailable,
+    isolatedFrame,
     freezeSaveScope,
   ]);
   /*
@@ -1082,9 +1084,11 @@ export function GameScreen({
       delete host.game;
     };
   }, [searchParams]);
+  const signedIn = session?.user?.id !== undefined;
+  const playScope = playSaveScope(saveBranch, saveUnavailable, frameState.manifest?.saves, signedIn && !isolatedFrame);
   const freezeUnscopedPlay = useCallback(() => {
-    if (!saveBranch) freezeSaveScope();
-  }, [saveBranch, freezeSaveScope]);
+    if (playScope.freeze) freezeSaveScope();
+  }, [playScope.freeze, freezeSaveScope]);
   const { setMode, requestMode } = useSaveAwareMode({
     mode,
     canCreate,
@@ -1097,11 +1101,11 @@ export function GameScreen({
     setSearchParams,
     setMenuOpen,
     suppressMenuStart,
+    scopePending: playScope.pending,
     onPlay: freezeUnscopedPlay,
   });
   const leaveRoom = useLeaveRoom(persistNativeBeforeClose, room.session, frameRef, navigate);
   const ownsGame = Boolean(canCreate && session && game.data && game.data.ownerId === session.user?.id);
-  const signedIn = session?.user?.id !== undefined;
   /** Keeps this moment of play as a named snapshot (#2330) and returns its link; rejects when it cannot. */
   const keepMoment = useCallback(
     async (name: string): Promise<string> => {
@@ -1157,12 +1161,7 @@ export function GameScreen({
       if (changed) useDock.getState().startEdit({ gameId, branchId: jobBranch, title: game.data?.title ?? '' });
     });
   }, [canEdit, game.data?.title, gameId, jobBranch, requestMode, room.snapshot?.role]);
-  const closeMenu = useCallback(() => {
-    if (checkpointInProgress.current) return false;
-    suppressMenuStart.current = menuOpenRef.current;
-    setMenuOpen(false);
-    return true;
-  }, [setMenuOpen]);
+  const closeMenu = useCloseMenuAfterCheckpoint(persistNativeBeforeClose, suppressMenuStart, menuOpenRef, setMenuOpen);
   const extraProps: GameExtraProps = useMemo(
     () => ({
       gameId,
@@ -1631,8 +1630,8 @@ export function GameScreen({
             saveContext={{ branch: saveBranch ?? branch, buildId: runningBuildId ?? activeSnapshot.buildId }}
             saveApi={playerSaves?.forManifest(frameState.manifest)}
             saves={!isSlice && !snapshotId && !scenario && frameState.manifest.saves}
-            saveWritesDisabled={frameState.startupSaveError || saveBranchUnavailable}
-            manualLoadDisabled={frameState.startupRecoveryUnavailable || saveBranchUnavailable}
+            saveWritesDisabled={frameState.startupSaveError || saveUnavailable}
+            manualLoadDisabled={frameState.startupRecoveryUnavailable || saveUnavailable}
             setCloseLocked={setCloseLocked}
             onSavePersisted={onAwaySavePersisted}
             manualSaveSlots={frameState.manifest.manualSaveSlots}

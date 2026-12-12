@@ -1,7 +1,29 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Branch = { id: string; name: string };
 const key = (gameId: string) => `ogm.save-main-branch.${gameId}`;
+const BRANCH_LOOKUP_TIMEOUT_MS = 10_000;
+
+/** Isolated frames do not consume player saves and must not restart when their scope changes. */
+export function frameSaveScope<T>(
+  isolated: boolean,
+  branch: string | undefined,
+  unavailable: boolean,
+  saves: T | undefined,
+): { branch: string | undefined; unavailable: boolean; saves: T | undefined } {
+  return isolated ? { branch: undefined, unavailable: false, saves: undefined } : { branch, unavailable, saves };
+}
+
+/** Preserve a no-save game's running session even if its branch lookup later recovers. */
+export function playSaveScope(
+  branch: string | undefined,
+  unavailable: boolean,
+  saves: boolean | undefined,
+  relevant: boolean,
+): { pending: boolean; freeze: boolean } {
+  if (!relevant || branch !== undefined) return { pending: false, freeze: false };
+  return { pending: saves !== false && !unavailable, freeze: saves === false || unavailable };
+}
 
 /** Persist only an API-verified main ID, so either URL spelling has the same offline outbox. */
 export function rememberMainSaveBranch(gameId: string, branches: readonly Branch[] | undefined): void {
@@ -46,10 +68,17 @@ export function useSaveBranchScope(options: {
   const { gameId, userId, branch, canInspect, branches, isError } = options;
   const key = JSON.stringify([gameId, userId, branch]);
   const frozen = useRef<string | undefined>(undefined);
+  const [timedOutKey, setTimedOutKey] = useState<string>();
   if (frozen.current !== key) frozen.current = undefined;
   const scope = frozen.current === key ? undefined : saveBranchScope(gameId, canInspect ? branch : 'main', branches);
-  const unavailable = frozen.current === key || (scope === undefined && (isError || branches !== undefined));
+  const unavailable =
+    frozen.current === key || (scope === undefined && (isError || branches !== undefined || timedOutKey === key));
   useEffect(() => rememberMainSaveBranch(gameId, branches), [gameId, branches]);
+  useEffect(() => {
+    if (scope !== undefined || isError || branches !== undefined) return;
+    const timer = setTimeout(() => setTimedOutKey(key), BRANCH_LOOKUP_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [key, scope, isError, branches]);
   const freeze = useCallback(() => {
     frozen.current = key;
   }, [key]);
