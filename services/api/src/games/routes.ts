@@ -29,7 +29,7 @@ import {
   provisionGame,
 } from './games.js';
 import { gameMedia } from './media.js';
-import { mainTrailer } from './main-trailer.js';
+import { mainTrailer, mainTrailers } from './main-trailer.js';
 import { authorizedGameById } from './authorize.js';
 import { gameStats } from './stats.js';
 import { assertGameListable } from './listing.js';
@@ -39,7 +39,13 @@ import { readQaState } from '../qa/state.js';
 import { budgetDefaults } from '../budget/accounts.js';
 import { getBudgetSettings } from '../budget/settings.js';
 import { newGameDailyUsage } from '../jobs/new-game-daily-limit.js';
-import { cardTrailerUrl, publicCardMedia, readPublicCardImage, viewerTrailerUrl } from './public-card.js';
+import {
+  cardTrailerUrl,
+  publicCardMedia,
+  readPublicCardImage,
+  testedTrailerBuilds,
+  viewerTrailerUrl,
+} from './public-card.js';
 import { gameAccesses, playGrants } from './access-batch.js';
 
 export const prefix = '/api/v1';
@@ -260,22 +266,38 @@ const routes = new Hono<ApiBindings>()
             .all()
             .map((row) => row.gameId),
     );
-    const responseGame = async (game: (typeof games)[number]) => {
-      const canPlay = authorize(actorFromPrincipal(principal), 'game.play', {
-        ownerId: game.ownerId,
-        visibility: game.visibility,
-        releaseState: game.releaseState,
-        granted: granted.has(game.id),
-        gameAccess: access.get(game.id),
-      }).ok;
+    const canPlayByGame = new Map(
+      games.map((game) => [
+        game.id,
+        authorize(actorFromPrincipal(principal), 'game.play', {
+          ownerId: game.ownerId,
+          visibility: game.visibility,
+          releaseState: game.releaseState,
+          granted: granted.has(game.id),
+          gameAccess: access.get(game.id),
+        }).ok,
+      ]),
+    );
+    const trailerGames = games.filter((game) => game.releaseState === 'coming_soon' && canPlayByGame.get(game.id));
+    const tested = testedTrailerBuilds(
+      c.get('deps'),
+      trailerGames.flatMap((game) => [cardMedia.get(game.id), media.get(game.id)]),
+    );
+    const trailers = new Map<string, string>();
+    const missing: string[] = [];
+    for (const game of trailerGames) {
+      const trailerUrl =
+        cardTrailerUrl(c.get('deps'), game.id, cardMedia.get(game.id), tested) ??
+        viewerTrailerUrl(c.get('deps'), game.id, media.get(game.id), tested);
+      if (trailerUrl) trailers.set(game.id, trailerUrl);
+      else missing.push(game.id);
+    }
+    for (const [gameId, trailer] of await mainTrailers(c.get('deps'), missing)) trailers.set(gameId, trailer.url);
+    const responseGames = games.map((game) => {
+      const canPlay = canPlayByGame.get(game.id) === true;
       const viewerMedia = media.get(game.id);
       const card = cardMedia.get(game.id);
-      const trailerUrl =
-        canPlay && game.releaseState === 'coming_soon'
-          ? (cardTrailerUrl(c.get('deps'), game.id, card) ??
-            viewerTrailerUrl(c.get('deps'), game.id, viewerMedia) ??
-            (await mainTrailer(c.get('deps'), game.id))?.url)
-          : undefined;
+      const trailerUrl = trailers.get(game.id);
       return {
         ...gameResponse(game),
         creatorName: creatorNames.get(game.id),
@@ -303,11 +325,7 @@ const routes = new Hono<ApiBindings>()
         lastPlayedAt: playedAt.get(game.id) ?? null,
         live: live.has(game.id),
       };
-    };
-    const responseGames: Awaited<ReturnType<typeof responseGame>>[] = [];
-    for (let index = 0; index < games.length; index += 8) {
-      responseGames.push(...(await Promise.all(games.slice(index, index + 8).map(responseGame))));
-    }
+    });
     return c.json({ games: responseGames });
   })
   .get('/games/:id', async (c) => {

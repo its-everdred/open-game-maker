@@ -1,4 +1,4 @@
-import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
@@ -6,11 +6,28 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { createApp as createGamesHost } from '../../games-host/src/server.js';
 import { setAllowedRole } from '../src/auth/allow-list.js';
+import { testedTrailerBuilds } from '../src/games/public-card.js';
 import { signIn } from './auth-helpers.js';
 import { INTERNAL_TOKEN, makeApp } from './helpers.js';
 import { ids, insertBuild, now, setup } from './release-fixtures.js';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+it('checks trailer candidate builds in one batch and excludes failed builds', () => {
+  const { deps, source } = setup();
+  insertBuild(deps, source);
+  insertBuild(deps, source, { id: ids.build2, status: 'failed' });
+  const prepare = vi.spyOn(deps.sqlite, 'prepare');
+  const candidates = [ids.build, ids.build2].map((id) => ({
+    trailerUrl: `/api/v1/artifacts/media/d/${ids.game}/${id}/media/trailer-landscape.mp4`,
+  }));
+  expect([...testedTrailerBuilds(deps, candidates)]).toEqual([[ids.build, ids.game]]);
+  const reads = prepare.mock.calls.filter(([sql]) => /from\s+"builds"/iu.test(String(sql)));
+  expect(reads).toHaveLength(1);
+});
 
 it.each(['list', 'detail'] as const)(
   'serves coming-soon trailers to authorized viewers through the %s and keeps them private',
@@ -149,6 +166,19 @@ it.each(['list', 'detail'] as const)(
     expect((await read(owner.session)).trailerUrl).toBe(expectedUrl);
     expect((await read(qa)).trailerUrl).toBe(expectedUrl);
     unlinkSync(trailer);
+    mkdirSync(trailer);
+    expect((await read(owner.session)).trailerUrl).toBe(draftUrl);
+    expect((await read(qa)).trailerUrl).toBe(draftUrl);
+    rmdirSync(trailer);
+    writeFileSync(trailer, 'trailer bytes');
+    const marker = join(directory, '.complete');
+    unlinkSync(marker);
+    mkdirSync(marker);
+    expect((await read(owner.session)).trailerUrl).toBe(draftUrl);
+    expect((await read(qa)).trailerUrl).toBe(draftUrl);
+    rmdirSync(marker);
+    writeFileSync(marker, 'complete');
+    unlinkSync(trailer);
     for (const session of [owner.session, qa]) {
       expect((await read(session)).trailerUrl).toBe(draftUrl);
       expect((await app.request(draftUrl, { headers: { cookie: session } })).status).toBe(200);
@@ -173,7 +203,15 @@ it.each(['list', 'detail'] as const)(
     expect(partial.headers.get('content-range')).toBe('bytes 0-6/13');
     expect(partial.headers.get('cache-control')).toBe('no-store');
     expect(await partial.text()).toBe('trailer');
-    expect((await app.request(expectedUrl, { headers: { cookie: player.session }, method: 'HEAD' })).status).toBe(200);
+    const head = await app.request(expectedUrl, { headers: { cookie: player.session }, method: 'HEAD' });
+    expect(head.status).toBe(200);
+    expect(head.headers.get('content-length')).toBe('13');
+    expect(await head.text()).toBe('');
+    const invalidRange = await app.request(expectedUrl, {
+      headers: { cookie: player.session, range: 'bytes=999-1000' },
+    });
+    expect(invalidRange.status).toBe(416);
+    expect(invalidRange.headers.get('content-range')).toBe('bytes */13');
     expect((await app.request(expectedUrl, { headers: { cookie: stranger.session } })).status).toBe(404);
     const otherMedia = expectedUrl.replace('trailer-landscape.mp4', 'thumbnail.png');
     expect((await app.request(otherMedia, { headers: { cookie: player.session } })).status).toBe(404);

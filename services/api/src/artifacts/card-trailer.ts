@@ -1,17 +1,14 @@
-import { stat } from 'node:fs/promises';
 import { schema } from '@ogm/db';
 import type { Principal } from '@ogm/contracts';
-import { buildDir, isComplete, resolveFile } from '@ogm/games-host/layout';
 import { authorize } from '@ogm/policy';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 import { actorFromPrincipal } from '../accounts/actor.js';
 import type { AppDeps } from '../app/types.js';
 import type { MediaFile } from '../catalog/byte-range.js';
 import { getGameAccess, hasGameGrant } from '../games/games.js';
-import { gameMedia } from '../games/media.js';
-import { mainTrailer } from '../games/main-trailer.js';
-import { cardTrailerUrl } from '../games/public-card.js';
+import { gameMediaBuilds } from '../games/media.js';
+import { buildTrailerFile, mainTrailer } from '../games/main-trailer.js';
 
 /** An early-access player may read the selected trailer, without receiving a grant for its build. */
 export async function authorizedCardTrailer(
@@ -31,22 +28,24 @@ export async function authorizedCardTrailer(
     gameAccess: getGameAccess(deps.db, gameId, principal.userId),
   }).ok;
   if (!canPlay) return null;
-  const media = (await gameMedia(deps, [gameId])).get(gameId);
+  const cardBuildId = gameMediaBuilds(deps, [gameId])[0]?.buildId;
+  if (cardBuildId) {
+    const cardBuild = deps.db
+      .select({ id: schema.builds.id })
+      .from(schema.builds)
+      .where(
+        and(
+          eq(schema.builds.id, cardBuildId),
+          eq(schema.builds.gameId, gameId),
+          eq(schema.builds.status, 'tested'),
+          eq(schema.builds.artifact, 'present'),
+        ),
+      )
+      .get();
+    const cardFile = cardBuild && (await buildTrailerFile(deps, gameId, cardBuild.id));
+    if (cardFile) return cardBuildId === buildId ? cardFile : null;
+  }
   const requested = `/api/v1/artifacts/media/d/${encodeURIComponent(gameId)}/${encodeURIComponent(buildId)}/media/trailer-landscape.mp4`;
-  const cardUrl = cardTrailerUrl(deps, gameId, media);
-  if (cardUrl !== requested) {
-    if (cardUrl) return null;
-    const main = await mainTrailer(deps, gameId);
-    return main?.url === requested ? main.file : null;
-  }
-  try {
-    const directory = buildDir(deps.config.gamesRoot, gameId, buildId);
-    if (!(await isComplete(directory))) return null;
-    const path = await resolveFile(directory, 'media/trailer-landscape.mp4');
-    if (!path) return null;
-    const info = await stat(path);
-    return info.isFile() ? { path, bytes: info.size, mime: 'video/mp4' } : null;
-  } catch {
-    return null;
-  }
+  const main = await mainTrailer(deps, gameId);
+  return main?.url === requested ? main.file : null;
 }
