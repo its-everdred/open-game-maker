@@ -605,7 +605,9 @@ export function PlatformHud({
           className="platform-pause-shade ogm-glass-scrim deck-export-scrim"
           data-gm-overlay-allowed
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) event.preventDefault();
+            if (event.target instanceof Element && !event.target.closest('button:not(:disabled), a[href]')) {
+              event.preventDefault();
+            }
           }}
         >
           <DeckExportSheet

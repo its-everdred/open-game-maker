@@ -82,7 +82,7 @@ describe('PlatformHud pause panel', () => {
     expect(await within(panel).findByText('ogm-deck-install.desktop')).toBeVisible();
     expect(within(panel).getByText('6 KB')).toBeVisible();
     expect(within(panel).getAllByRole('listitem')).toHaveLength(3);
-    expect(within(panel).getByRole('button', { name: 'Done' })).toHaveFocus();
+    await waitFor(() => expect(within(panel).getByRole('button', { name: 'Done' })).toHaveFocus());
     expect(rawControls(panel)).toEqual([]);
     fireEvent.click(within(panel).getByRole('button', { name: 'Done' }));
     expect(onResume).toHaveBeenCalledOnce();
@@ -93,7 +93,7 @@ describe('PlatformHud pause panel', () => {
     expect(screen.queryByRole('button', { name: 'Download' })).not.toBeInTheDocument();
   });
 
-  it('keeps keyboard focus in Download when interacting with unavailable devices or the backdrop', () => {
+  it('keeps keyboard focus in Download when pressing noninteractive content', () => {
     renderPaused({ build: 'published', playerOnly: true });
     openPage('Download');
     const panel = screen.getByRole('dialog', { name: 'Play on a handheld' });
@@ -104,6 +104,8 @@ describe('PlatformHud pause panel', () => {
     expect(deck).toHaveFocus();
 
     expect(fireEvent.mouseDown(panel.parentElement!)).toBe(false);
+    expect(fireEvent.mouseDown(within(panel).getByRole('heading', { name: 'Play on a handheld' }))).toBe(false);
+    expect(fireEvent.mouseDown(deck)).toBe(true);
     fireEvent.keyDown(deck, { key: 'ArrowLeft' });
     expect(within(panel).getByRole('button', { name: 'Close' })).toHaveFocus();
   });

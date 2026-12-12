@@ -68,18 +68,29 @@ describe.skipIf(process.platform !== 'linux')('Deck shortcuts.vdf writer', () =>
     expect(readFileSync(vdf)).toEqual(installed);
   });
 
-  it('restores the pre-install state while retaining shortcuts added after installation', () => {
+  it('restores the pre-install state while retaining later shortcuts and artwork changes', () => {
     const grid = join(config, 'grid');
     const priorArt = join(grid, `${appId}.png`);
+    const customArt = join(grid, `${appId}_hero.png`);
+    const removedArt = join(grid, `${appId}_logo.png`);
     mkdirSync(grid);
     writeFileSync(priorArt, 'prior artwork');
+    writeFileSync(removedArt, 'prior logo');
     writeFileSync(vdf, originalVdf);
     expect(install()).toMatchObject({ status: 0, stderr: '' });
     writeFileSync(vdf, Buffer.concat([readFileSync(vdf).subarray(0, -end.length), newEntry, end]));
+    writeFileSync(customArt, 'custom artwork');
+    rmSync(removedArt);
+
+    expect(install()).toMatchObject({ status: 0, stderr: '' });
+    expect(readFileSync(customArt, 'utf8')).toBe('custom artwork');
+    expect(existsSync(removedArt)).toBe(false);
 
     expect(uninstall()).toMatchObject({ status: 0, stderr: '' });
     expect(readFileSync(vdf)).toEqual(Buffer.concat([header, originalEntry, newEntry, end]));
     expect(readFileSync(priorArt, 'utf8')).toBe('prior artwork');
+    expect(readFileSync(customArt, 'utf8')).toBe('custom artwork');
+    expect(existsSync(removedArt)).toBe(false);
     expect(existsSync(join(grid, `${appId}p.png`))).toBe(false);
     expect(uninstall()).toMatchObject({ status: 0, stderr: '' });
     expect(readFileSync(vdf)).toEqual(Buffer.concat([header, originalEntry, newEntry, end]));
@@ -122,6 +133,26 @@ describe.skipIf(process.platform !== 'linux')('Deck shortcuts.vdf writer', () =>
     expect(readFileSync(join(backup, 'original', 'shortcuts.vdf'))).toEqual(originalVdf);
   });
 
+  it('preserves both live and backed-up artwork when an older backup cannot identify the installed art', () => {
+    const grid = join(config, 'grid');
+    const filename = `${appId}.png`;
+    const wide = join(grid, filename);
+    mkdirSync(grid);
+    writeFileSync(wide, 'prior artwork');
+    writeFileSync(vdf, originalVdf);
+    expect(install()).toMatchObject({ status: 0, stderr: '' });
+    const original = join(backup, 'original');
+    rmSync(join(original, `${filename}.sha256`), { force: true });
+    writeFileSync(wide, 'custom artwork');
+
+    const result = uninstall();
+    expect(result).toMatchObject({ status: 1 });
+    expect(result.stderr).toContain(original);
+    expect(readFileSync(vdf)).toEqual(originalVdf);
+    expect(readFileSync(wide, 'utf8')).toBe('custom artwork');
+    expect(readFileSync(join(original, filename), 'utf8')).toBe('prior artwork');
+  });
+
   it('keeps the library and earlier artwork unchanged when a later artwork copy fails', () => {
     const grid = join(config, 'grid');
     const portrait = join(grid, `${appId}p.png`);
@@ -140,6 +171,31 @@ describe.skipIf(process.platform !== 'linux')('Deck shortcuts.vdf writer', () =>
     expect(readFileSync(vdf)).toEqual(originalVdf);
     expect(readFileSync(portrait, 'utf8')).toBe('prior portrait');
     expect(existsSync(backup)).toBe(false);
+  });
+
+  it('rolls back published artwork if replacing the VDF fails, then can retry', () => {
+    const grid = join(config, 'grid');
+    const portrait = join(grid, `${appId}p.png`);
+    mkdirSync(grid);
+    writeFileSync(portrait, 'prior portrait');
+    writeFileSync(vdf, originalVdf);
+    const tools = join(home, 'bin');
+    mkdirSync(tools);
+    writeFileSync(
+      join(tools, 'mv'),
+      '#!/usr/bin/env bash\ncase "${!#}" in */shortcuts.vdf) exit 1;; esac\nexec /usr/bin/mv "$@"\n',
+      { mode: 0o700 },
+    );
+
+    expect(install(url, { PATH: `${tools}:/usr/bin:/bin` })).toMatchObject({ status: 1 });
+    expect(readFileSync(vdf)).toEqual(originalVdf);
+    expect(readFileSync(portrait, 'utf8')).toBe('prior portrait');
+    expect(existsSync(join(grid, `${appId}.png`))).toBe(false);
+
+    expect(install()).toMatchObject({ status: 0, stderr: '' });
+    expect(readFileSync(portrait, 'utf8')).toBe('portrait');
+    expect(uninstall()).toMatchObject({ status: 0, stderr: '' });
+    expect(readFileSync(portrait, 'utf8')).toBe('prior portrait');
   });
 
   it('preserves a large library with long emulation shortcut options byte for byte', () => {

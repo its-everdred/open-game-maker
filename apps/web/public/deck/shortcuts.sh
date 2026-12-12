@@ -171,15 +171,18 @@ write_record() {
 }
 
 save_original() {
+  local index filename
   mkdir -p -- "$backup"
   pending_backup=$(mktemp -d "$backup/.original.XXXXXX")
   if [[ -f $file ]]; then
     cp -- "$file" "$pending_backup/shortcuts.vdf"
   fi
-  for filename in "${art_files[@]}"; do
+  for index in "${!art_sources[@]}"; do
+    filename=${art_files[index]}
     if [[ -f $grid/$filename ]]; then
       cp -- "$grid/$filename" "$pending_backup/$filename"
     fi
+    sha256sum < "$art/${art_sources[index]}" > "$pending_backup/$filename.sha256"
   done
   mv -T -- "$pending_backup" "$original"
   pending_backup=''
@@ -188,12 +191,45 @@ save_original() {
 stage_file() {
   local source=$1 destination=$2 source_hash destination_hash
   if [[ -f $destination ]]; then
-    source_hash=$(sha256sum <"$source")
-    destination_hash=$(sha256sum <"$destination")
+    source_hash=$(sha256sum <"$source") || return
+    destination_hash=$(sha256sum <"$destination") || return
     [[ $source_hash != "$destination_hash" ]] || return 0
   fi
-  pending_file=$(mktemp "${destination%/*}/.ogm.XXXXXX")
+  pending_file=$(mktemp "${destination%/*}/.ogm.XXXXXX") || return
   cp -- "$source" "$pending_file"
+}
+
+matches_installed_art() {
+  local path=$1 fingerprint=$original/$2.sha256 checksum expected
+  [[ -f $path && -f $fingerprint ]] || return 1
+  if ! checksum=$(sha256sum < "$path") || ! expected=$(< "$fingerprint"); then
+    fail "Could not verify Steam artwork at $path. The backup is at $original."
+  fi
+  [[ $checksum == "$expected" ]]
+}
+
+matches_original_art() {
+  local filename=$1
+  if [[ -f $original/$filename ]]; then
+    cmp -s -- "$original/$filename" "$grid/$filename"
+  else
+    [[ ! -e $grid/$filename ]]
+  fi
+}
+
+restore_art() {
+  local filename=$1
+  if [[ ! -f $original/$filename ]]; then
+    rm -f -- "$grid/$filename"
+    return
+  fi
+  if ! stage_file "$original/$filename" "$grid/$filename" ||
+    ! { [[ ! $pending_file ]] || mv -T -- "$pending_file" "$grid/$filename"; }; then
+    if [[ $pending_file ]]; then rm -f -- "$pending_file"; fi
+    pending_file=''
+    return 1
+  fi
+  pending_file=''
 }
 
 stage_vdf() {
@@ -225,20 +261,23 @@ publish_vdf() {
 install_shortcut() {
   local expected_launch source index filename
   expected_launch=$(printf '%s' "$launch" | to_hex)
-  for source in "${art_sources[@]}"; do
-    [[ -s $art/$source && -f $art/$source ]] || fail "Missing Deck artwork: $source."
-  done
-  # Prepare every write before replacing live artwork or the shortcut file.
-  mkdir -p -- "$grid"
-  for index in "${!art_sources[@]}"; do
-    filename=${art_files[index]}
-    stage_file "$art/${art_sources[index]}" "$grid/$filename"
-    if [[ $pending_file ]]; then
-      pending_art[$filename]=$pending_file
-      pending_file=''
-    fi
-  done
   if ((managed_start == -1)); then
+    # Add the artwork with the shortcut. A retry may finish an earlier install,
+    # provided the bundle and the live slot still match the saved snapshots.
+    mkdir -p -- "$grid"
+    for index in "${!art_sources[@]}"; do
+      source=$art/${art_sources[index]}
+      filename=${art_files[index]}
+      [[ -s $source && -f $source ]] || fail "Missing Deck artwork: ${art_sources[index]}."
+      if [[ -d $original ]] && { ! matches_installed_art "$source" "$filename" || ! matches_original_art "$filename"; }; then
+        continue
+      fi
+      stage_file "$source" "$grid/$filename"
+      if [[ $pending_file ]]; then
+        pending_art[$filename]=$pending_file
+        pending_file=''
+      fi
+    done
     stage_vdf "$insert_at" "$insert_at" write_record
   elif [[ $launch_hex != "$expected_launch" ]]; then
     stage_vdf "$launch_start" "$launch_end" write_launch
@@ -248,11 +287,13 @@ install_shortcut() {
   fi
   for filename in "${!pending_art[@]}"; do
     mv -T -- "${pending_art[$filename]}" "$grid/$filename"
+    published_art+=("$filename")
   done
   pending_art=()
   if [[ $pending_vdf ]]; then
     publish_vdf
   fi
+  published_art=()
 }
 
 write_launch() {
@@ -260,6 +301,7 @@ write_launch() {
 }
 
 uninstall_shortcut() {
+  local filename keep_backup=0
   if ((managed_start != -1)); then
     if [[ ! -f $original/shortcuts.vdf && $shortcut_count == 1 ]]; then
       rm -- "$file"
@@ -269,17 +311,15 @@ uninstall_shortcut() {
     fi
   fi
   for filename in "${art_files[@]}"; do
-    if [[ -f $original/$filename ]]; then
-      mkdir -p -- "$grid"
-      stage_file "$original/$filename" "$grid/$filename"
-      if [[ $pending_file ]]; then
-        mv -T -- "$pending_file" "$grid/$filename"
-        pending_file=''
-      fi
-    else
-      rm -f -- "$grid/$filename"
+    if matches_installed_art "$grid/$filename" "$filename"; then
+      restore_art "$filename"
+    elif [[ ! -f $original/$filename.sha256 && -f $original/$filename ]] && ! matches_original_art "$filename"; then
+      keep_backup=1
     fi
   done
+  if ((keep_backup)); then
+    fail "Could not identify artwork from an older installer. To restore the saved artwork manually, see $original."
+  fi
   rm -r -- "$original"
 }
 
@@ -332,12 +372,17 @@ read_vdf
 
 pending_file='' pending_vdf='' pending_backup=''
 declare -A pending_art=()
+published_art=()
 cleanup() {
-  local path
+  local path filename
   if [[ $pending_file ]]; then rm -f -- "$pending_file"; fi
+  pending_file=''
   if [[ $pending_vdf ]]; then rm -f -- "$pending_vdf"; fi
   if [[ $pending_backup ]]; then rm -rf -- "$pending_backup"; fi
   for path in "${pending_art[@]}"; do rm -f -- "$path"; done
+  for filename in "${published_art[@]}"; do
+    restore_art "$filename" || printf 'Could not restore %s. The backup is at %s.\n' "$grid/$filename" "$original" >&2
+  done
 }
 trap cleanup EXIT
 case $operation in
