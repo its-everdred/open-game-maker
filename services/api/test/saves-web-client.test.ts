@@ -56,7 +56,7 @@ afterEach(() => {
 });
 
 describe('web save client against the API', () => {
-  it('saves a slot, lists it, overwrites it and loads the latest save back', async () => {
+  it('saves a slot, lists it, overwrites it and loads both revisions through the web client', async () => {
     const { app, deps } = await setup();
     vi.stubGlobal('fetch', browserFetch(app));
     const context = { branch: 'main', buildId: ids.build };
@@ -92,6 +92,24 @@ describe('web save client against the API', () => {
       putSave(ids.game, '2', { saveSchemaVersion: 3, data: { room: 'vault' } }, 1, context),
     ).resolves.toEqual({ revision: 2 });
     await expect(getSave(ids.game, '2')).resolves.toEqual({ saveSchemaVersion: 3, data: { room: 'vault' } });
+    await expect(getOptionalSaves(ids.game, { schema: 3 })).resolves.toMatchObject({
+      available: true,
+      value: {
+        slots: [
+          expect.objectContaining({
+            slotId: '2',
+            buildId: ids.build,
+            headRevision: 2,
+            earlierRevisions: [{ revision: 1, buildId: ids.build, status: 'ok', savedAt: expect.any(String) }],
+          }),
+        ],
+      },
+    });
+    await expect(getSave(ids.game, '2', 1)).resolves.toEqual({
+      saveSchemaVersion: 3,
+      data: { room: 'crypt' },
+      thumbnail: 'data:image/webp;base64,YWJj',
+    });
 
     const mainBranch = deps.sqlite
       .prepare<[string], { id: string }>("SELECT id FROM branches WHERE game_id = ? AND name = 'main'")

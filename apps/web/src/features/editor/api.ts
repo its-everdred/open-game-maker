@@ -317,8 +317,13 @@ export function getOptionalSaves(
 export type SaveContext = { branch: string; buildId: string };
 
 /** The browser has already gunzipped the body: the API serves the bytes with `content-encoding: gzip`. */
-export async function getSave(gameId: string, slotId: SaveSlot['slotId']): Promise<SaveData<unknown>> {
-  const response = await apiFetch(savesPath(gameId, slotId));
+export async function getSave(
+  gameId: string,
+  slotId: SaveSlot['slotId'],
+  revision?: number,
+): Promise<SaveData<unknown>> {
+  const path = savesPath(gameId, slotId);
+  const response = await apiFetch(revision === undefined ? path : `${path}?revision=${revision}`);
   if (!response.ok) throw new ApiError(response.status, undefined);
   return JSON.parse(await response.text()) as SaveData<unknown>;
 }

@@ -20,8 +20,23 @@ function setFocusInput(input: 'keyboard' | 'pointer'): void {
   document.documentElement.dataset.focusInput = input;
 }
 
-export function FocusZone({ id, children, className }: { id: string; children: ReactNode; className?: string }) {
-  const { ref, focusKey } = useFocusable({ focusKey: id, trackChildren: true, saveLastFocusedChild: true });
+export function FocusZone({
+  id,
+  children,
+  className,
+  boundary,
+}: {
+  id: string;
+  children: ReactNode;
+  className?: string;
+  boundary?: boolean;
+}) {
+  const { ref, focusKey } = useFocusable({
+    focusKey: id,
+    trackChildren: true,
+    saveLastFocusedChild: true,
+    isFocusBoundary: boundary,
+  });
   return (
     <FocusContext.Provider value={focusKey}>
       <div ref={ref} className={className} data-focus-zone={id}>

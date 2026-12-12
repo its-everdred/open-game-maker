@@ -13,6 +13,9 @@ export function GlassDialog({
   className,
   backdropClassName,
   role,
+  heading,
+  inline,
+  part,
   children,
 }: {
   title: ReactNode;
@@ -20,6 +23,9 @@ export function GlassDialog({
   className?: string;
   backdropClassName?: string;
   role?: 'dialog' | 'alertdialog';
+  heading?(titleId: string): ReactNode;
+  inline?: boolean;
+  part?: string;
   children?: ReactNode;
 }) {
   return (
@@ -29,6 +35,9 @@ export function GlassDialog({
       className={['ogm-glass-pane ogm-strong ogm-glass-sheet ogm-dialog', className].filter(Boolean).join(' ')}
       backdropClassName={['ogm-glass-scrim', backdropClassName].filter(Boolean).join(' ')}
       role={role}
+      heading={heading}
+      inline={inline}
+      part={part}
     >
       {children}
     </Dialog>

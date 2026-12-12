@@ -12,6 +12,9 @@ export function Dialog({
   className,
   backdropClassName,
   onClose,
+  heading,
+  inline,
+  part,
   children,
   role = 'dialog',
 }: {
@@ -19,6 +22,11 @@ export function Dialog({
   className: string;
   backdropClassName: string;
   onClose(): void;
+  /** Custom dialog heading. Put the provided id on its title for the accessible name. */
+  heading?(titleId: string): ReactNode;
+  /** Keep a dialog inside its overlay host's stacking context. */
+  inline?: boolean;
+  part?: string;
   children?: ReactNode;
   /** `alertdialog` for a question that interrupts (a destructive confirm). */
   role?: 'dialog' | 'alertdialog';
@@ -69,21 +77,22 @@ export function Dialog({
     }
   };
 
-  return createPortal(
-    <div className={backdropClassName}>
+  const content = (
+    <div className={backdropClassName} data-gm-overlay-allowed={inline || undefined}>
       <section
         ref={dialogRef}
         aria-labelledby={titleId}
         aria-modal="true"
         className={className}
+        data-part={part}
         role={role}
         tabIndex={-1}
         onKeyDown={onKeyDown}
       >
-        <h2 id={titleId}>{title}</h2>
+        {heading ? heading(titleId) : <h2 id={titleId}>{title}</h2>}
         {children}
       </section>
-    </div>,
-    document.body,
+    </div>
   );
+  return inline ? content : createPortal(content, document.body);
 }

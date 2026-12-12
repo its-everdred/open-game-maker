@@ -1,36 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-import type {
-  CreditsDocument,
-  GameManifest,
-  PlayerSettings,
-  SaveData,
-  SaveListQuery,
-  SaveSlot,
-} from '@ogm/contracts/browser';
+import type { CreditsDocument, GameManifest, PlayerSettings, SaveData } from '@ogm/contracts/browser';
 
-import {
-  getOptionalSaves,
-  getSave,
-  putSave,
-  type OptionalCapability,
-  type SaveContext,
-} from '../../features/editor/api';
+import type { SaveContext } from '../../features/editor/api';
 import type { GameFrameController } from '../../features/editor/frame';
 import { handleGameEvent } from '../../features/editor/hud/achievements';
-import {
-  saveSlotLabel,
-  saveSlotLoadable,
-  saveSlotOptions,
-  storeSaveWrite,
-  type SaveSlotId,
-  type SaveWrite,
-} from '../../features/editor/hud/saves';
+import type { SaveSlotId } from '../../features/editor/hud/saves';
 import { loadSettings, saveSettings } from '../../features/editor/hud/settings';
 import { pushToast } from '../../lib/notify/slice';
 import { Icon } from '../../components/Icon';
 import { useOptionalGameMenu } from '../../app/GameMenu';
 import { CreditsList } from './CreditsList';
+import { SaveSlotsSheet } from './SaveSlotsSheet';
+import { usePlatformSaves, type PlatformSaveApi } from './usePlatformSaves';
 import { getCredits } from './credits';
 import { loadBindings } from './control-bindings';
 import { MenuPanel } from '../../features/game-menu/family/MenuPanel';
@@ -44,12 +26,6 @@ import {
 import '../../features/game-menu/game-menu.css';
 import './pause-menu.css';
 import { BugComposer, type BugCapture, type BugReplay, type FileBug } from '../../features/game-menu/BugComposer';
-
-export type PlatformSaveApi = {
-  list(gameId: string, query?: SaveListQuery): Promise<OptionalCapability<{ slots: SaveSlot[] }>>;
-  read(gameId: string, slotId: SaveSlotId): Promise<SaveData<unknown>>;
-  write: SaveWrite;
-};
 
 type Page = 'pause' | 'more' | 'controls' | 'a11y' | 'options' | 'saves' | 'credits' | 'bug';
 
@@ -105,7 +81,6 @@ type PlatformHudProps = {
   onResume(): void;
 };
 
-const defaultSaveApi: PlatformSaveApi = { list: getOptionalSaves, read: getSave, write: putSave };
 const defaultCreditsApi = (gameId: string, buildId: string) => getCredits(gameId, buildId);
 
 function loadGameOptions(gameId: string, options: NonNullable<GameManifest['gameOptions']>) {
@@ -134,12 +109,6 @@ function loadGameOptions(gameId: string, options: NonNullable<GameManifest['game
   );
 }
 
-/** The list request facts for the running build; without its schema the API compares each slot with its own head. */
-function listQuery(saveSchema: number | undefined, migratesFrom: number | undefined): SaveListQuery | undefined {
-  if (saveSchema === undefined) return undefined;
-  return migratesFrom === undefined ? { schema: saveSchema } : { schema: saveSchema, migratesFrom };
-}
-
 export function PlatformHud({
   build,
   frame,
@@ -166,7 +135,7 @@ export function PlatformHud({
   onSavePersisted,
   saveSchema,
   migratesFrom,
-  saveApi = defaultSaveApi,
+  saveApi,
   toast = pushToast,
   creditsApi = defaultCreditsApi,
   onLeave,
@@ -196,11 +165,7 @@ export function PlatformHud({
     setPausePanelVisible?.(visible);
     return () => setPausePanelVisible?.(false);
   }, [setPausePanelVisible, visible]);
-  const [slots, setSlots] = useState<SaveSlot[]>();
-  const [savesAvailable, setSavesAvailable] = useState(false);
-  const [loadingSave, setLoadingSave] = useState(false);
-  const loadingSaveRef = useRef(false);
-  const [selectedSlot, setSelectedSlot] = useState<SaveSlotId>('auto');
+  const [detailSlot, setDetailSlot] = useState<SaveSlotId>();
   const [settings, setSettings] = useState<PlayerSettings>(() => loadSettings());
   const [page, setPage] = useState<Page>('pause');
   const [log, setLog] = useState('');
@@ -222,39 +187,36 @@ export function PlatformHud({
   const resumeRef = useRef<HTMLButtonElement>(null);
   const playRef = useRef<HTMLButtonElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
-  const slotsRef = useRef(slots);
-  const selectedSlotRef = useRef(selectedSlot);
-  const saveContextRef = useRef(saveContext);
-  const saveQueueRef = useRef(Promise.resolve());
-  slotsRef.current = slots;
-  selectedSlotRef.current = selectedSlot;
-  saveContextRef.current = saveContext;
+
+  const {
+    slots,
+    busy: saveBusy,
+    load,
+    save,
+  } = usePlatformSaves({
+    frame,
+    gameId,
+    paused,
+    saves,
+    saveWritesDisabled,
+    manualLoadDisabled,
+    setCloseLocked,
+    onSavePersisted,
+    saveSchema,
+    migratesFrom,
+    saveContext,
+    saveApi,
+    toast,
+  });
 
   useEffect(() => {
-    if (!manualSaveSlots) setSelectedSlot('auto');
-  }, [manualSaveSlots]);
-
-  useEffect(() => {
-    if (!saves) {
-      setSavesAvailable(false);
-      setSlots(undefined);
-      return;
-    }
-    let active = true;
-    void saveApi
-      .list(gameId, listQuery(saveSchema, migratesFrom))
-      .then((result) => {
-        if (!active) return;
-        setSavesAvailable(result.available);
-        setSlots(result.available ? result.value.slots : undefined);
-      })
-      .catch(() => {
-        if (active) toast('Saves unavailable');
-      });
+    const stopEvent = frame.onEvent((kind, payload) => handleGameEvent(kind, payload, build, toast));
+    const stopLoadError = frame.onSaveLoadError(() => toast('Load failed'));
     return () => {
-      active = false;
+      stopEvent();
+      stopLoadError();
     };
-  }, [gameId, migratesFrom, saveApi, saveSchema, saves, toast]);
+  }, [build, frame, toast]);
 
   useEffect(() => {
     setOptionValues(loadGameOptions(gameId, gameOptions ?? []));
@@ -272,55 +234,6 @@ export function PlatformHud({
       ...(controlBindings ? { keyboardBindings: bindings } : {}),
     });
   }, [frame, settings, gameOptions, optionValues, controlBindings, bindings]);
-
-  useEffect(() => {
-    let active = true;
-    const stopSave =
-      savesAvailable && !saveWritesDisabled
-        ? frame.onSaveWrite((payload) => {
-            const selected = selectedSlotRef.current;
-            const context = saveContextRef.current;
-            saveQueueRef.current = saveQueueRef.current
-              .then(async () => {
-                try {
-                  for (const slot of selected === 'auto' ? (['auto'] as const) : (['auto', selected] as const)) {
-                    await storeSaveWrite(gameId, slot, payload, slotsRef.current ?? [], saveApi.write, context);
-                  }
-                  onSavePersisted?.(payload);
-                } finally {
-                  // A write whose response was lost may still have landed: reread the heads either way.
-                  const result = await saveApi.list(gameId, listQuery(saveSchema, migratesFrom));
-                  if (active) {
-                    setSavesAvailable(result.available);
-                    const nextSlots = result.available ? result.value.slots : undefined;
-                    slotsRef.current = nextSlots;
-                    setSlots(nextSlots);
-                  }
-                }
-              })
-              .catch(() => toast('Save failed'));
-          })
-        : () => undefined;
-    const stopEvent = frame.onEvent((kind, payload) => handleGameEvent(kind, payload, build, toast));
-    const stopLoadError = frame.onSaveLoadError(() => toast('Load failed'));
-    return () => {
-      active = false;
-      stopSave();
-      stopEvent();
-      stopLoadError();
-    };
-  }, [
-    build,
-    frame,
-    gameId,
-    migratesFrom,
-    onSavePersisted,
-    saveApi,
-    saveSchema,
-    savesAvailable,
-    saveWritesDisabled,
-    toast,
-  ]);
 
   useEffect(() => {
     /* The bug page focuses its own text box. */
@@ -345,8 +258,11 @@ export function PlatformHud({
   }, [page, visible]);
 
   useEffect(() => {
-    if (!visible) setPage('pause');
-  }, [visible]);
+    if (!visible || (page === 'saves' && slots === undefined)) {
+      setPage(visible ? 'more' : 'pause');
+      setDetailSlot(undefined);
+    }
+  }, [page, slots, visible]);
 
   /* Requested ids in the game's order; ids the manifest does not declare are dropped. */
   const runOptionList = runOptions
@@ -389,42 +305,8 @@ export function PlatformHud({
     };
   }, [credits, creditsApi, page, gameId, saveContext.buildId]);
 
-  const load = async () => {
-    if (loadingSaveRef.current) return;
-    const slot = slots?.find((candidate) => candidate.slotId === selectedSlot);
-    if (!saveSlotLoadable(slot)) return;
-    loadingSaveRef.current = true;
-    setCloseLocked?.(true);
-    setLoadingSave(true);
-    const transaction = saveQueueRef.current.then(async () => {
-      const restored = await frame.restoreSave(await saveApi.read(gameId, selectedSlot));
-      const latest = await saveApi.list(gameId, listQuery(saveSchema, migratesFrom));
-      if (!latest.available) throw new Error('saves unavailable');
-      await storeSaveWrite(gameId, 'auto', restored, latest.value.slots, saveApi.write, saveContextRef.current);
-      onSavePersisted?.(restored, true);
-      const refreshed = await saveApi.list(gameId, listQuery(saveSchema, migratesFrom));
-      if (refreshed.available) {
-        slotsRef.current = refreshed.value.slots;
-        setSlots(refreshed.value.slots);
-      }
-      frame.confirmSaveRecovery();
-    });
-    saveQueueRef.current = transaction.catch(() => undefined);
-    try {
-      await transaction;
-      setCloseLocked?.(false);
-      onResume();
-    } catch {
-      toast('Load failed');
-    } finally {
-      loadingSaveRef.current = false;
-      setCloseLocked?.(false);
-      setLoadingSave(false);
-    }
-  };
-
   const back = () => {
-    if (loadingSaveRef.current) return;
+    if (saveBusy) return;
     setPage(page === 'pause' || page === 'more' || page === 'bug' ? 'pause' : 'more');
   };
   const store = (key: string, value: object | null) => {
@@ -452,7 +334,7 @@ export function PlatformHud({
       title: 'Saves',
       icon: 'publish',
       color: 'var(--green-b)',
-      shown: manualSaveSlots && savesAvailable && slots !== undefined,
+      shown: manualSaveSlots && slots !== undefined,
     },
     { page: 'credits', title: 'Credits', icon: 'credits', color: 'var(--yellow-b)', shown: true },
   ];
@@ -506,43 +388,6 @@ export function PlatformHud({
         }}
       />
     );
-  else if (page === 'saves' && slots !== undefined)
-    body = (
-      <>
-        <div className="mf-rows" role="group" aria-label="Save slots">
-          {saveSlotOptions(slots).map(({ id, slot }) => (
-            <button
-              className="mf-row mf-slot"
-              type="button"
-              key={id}
-              disabled={loadingSave}
-              aria-pressed={selectedSlot === id}
-              onClick={() => setSelectedSlot(id)}
-            >
-              {slot?.thumbnail ? <img src={slot.thumbnail} alt="" /> : null}
-              <span className="mf-grow">
-                {slot?.label ?? saveSlotLabel(id)}
-                {slot?.savedAt ? (
-                  <time className="mf-sub" dateTime={slot.savedAt}>
-                    {new Date(slot.savedAt).toLocaleString()}
-                  </time>
-                ) : null}
-              </span>
-            </button>
-          ))}
-        </div>
-        <button
-          className="mf-btn mf-glass"
-          type="button"
-          disabled={
-            loadingSave || manualLoadDisabled || !saveSlotLoadable(slots.find((slot) => slot.slotId === selectedSlot))
-          }
-          onClick={() => void load()}
-        >
-          {manualLoadDisabled ? 'Update game to load' : 'Load'}
-        </button>
-      </>
-    );
   else if (page === 'credits')
     body = (
       <>
@@ -579,7 +424,28 @@ export function PlatformHud({
           </MenuPanel>
         </div>
       ) : null}
-      {visible ? (
+      {visible && page === 'saves' && slots !== undefined ? (
+        <SaveSlotsSheet
+          slots={slots}
+          detailSlot={detailSlot}
+          busy={saveBusy}
+          loadDisabled={manualLoadDisabled}
+          saveDisabled={saveWritesDisabled || !frame.captureSave}
+          onOpenSlot={setDetailSlot}
+          onLoad={(id, revision) => {
+            void load(id, revision).then((loaded) => {
+              if (loaded) onResume();
+            });
+          }}
+          onSave={save}
+          onBack={() => setDetailSlot(undefined)}
+          onEscape={() => setPage('more')}
+          onClose={() => {
+            setDetailSlot(undefined);
+            setPage('pause');
+          }}
+        />
+      ) : visible ? (
         <div
           className="platform-pause-shade mf mf-shade"
           data-gm-overlay-allowed

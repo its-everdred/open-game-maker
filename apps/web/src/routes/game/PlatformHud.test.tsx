@@ -2,13 +2,16 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 
-import type { GameManifest, SaveSlot } from '@ogm/contracts/browser';
+import type { GameManifest, SaveData, SaveSlot } from '@ogm/contracts/browser';
+import { BridgeError } from '@ogm/iframe-bridge';
 
 import type { GameFrameController } from '../../features/editor/frame';
 import { PlatformHud } from './PlatformHud';
 
+type FrameSave = SaveData<unknown> & { reason?: string };
+
 function frameHarness() {
-  let saveWrite: ((payload: { saveSchemaVersion: number; data: unknown }) => void) | undefined;
+  let saveWrite: ((payload: FrameSave) => void) | undefined;
   let event: ((kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown) => void) | undefined;
   let saveLoadError: ((message: string) => void) | undefined;
   const frame = {
@@ -27,6 +30,7 @@ function frameHarness() {
     pause: vi.fn(),
     restoreSave: vi.fn(async (save) => save),
     confirmSaveRecovery: vi.fn(),
+    captureSave: vi.fn(async () => ({ saveSchemaVersion: 1, data: { checkpoint: 'captured' } })),
     resume: vi.fn(),
     setSettings: vi.fn(),
   } as unknown as GameFrameController;
@@ -34,7 +38,7 @@ function frameHarness() {
     event: (kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown) => event?.(kind, payload),
     frame,
     saveLoadError: (message: string) => saveLoadError?.(message),
-    saveWrite: (payload: { saveSchemaVersion: number; data: unknown }) => saveWrite?.(payload),
+    saveWrite: (payload: FrameSave) => saveWrite?.(payload),
   };
 }
 
@@ -420,7 +424,7 @@ describe('PlatformHud', () => {
       />,
     );
     await openSettingsSection('Saves');
-    expect(await screen.findByRole('button', { name: 'Load' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'Load Auto save' })).toBeEnabled();
     await act(async () => {
       test.saveWrite({ saveSchemaVersion: 1, data: {} });
       await Promise.resolve();
@@ -448,7 +452,8 @@ describe('PlatformHud', () => {
       />,
     );
     await openSettingsSection('Saves');
-    expect(await screen.findByRole('button', { name: 'Update game to load' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Load Auto save' })).toBeDisabled();
+    expect(screen.getByText('Update game to load')).toBeVisible();
   });
 
   // A slot the running build cannot read must not offer Load: the SDK would refuse the restore and the host used to
@@ -476,17 +481,20 @@ describe('PlatformHud', () => {
       />,
     );
     await openSettingsSection('Saves');
-    const load = await screen.findByRole('button', { name: 'Load' });
+    expect(await screen.findByRole('button', { name: 'Load Auto save' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Load Slot 1' })).toBeEnabled();
+    expect(screen.getByText('Updates on load')).toBeVisible();
 
-    expect(load).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Save slot 1' }));
-    expect(load).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Save slot 2' }));
-    expect(load).toBeDisabled();
-    fireEvent.click(load);
+    for (const [id, status] of [
+      ['2', 'Too old'],
+      ['3', 'Newer version'],
+    ]) {
+      expect(screen.getByText(status)).toBeVisible();
+      const load = screen.getByRole('button', { name: `Load Slot ${id}` });
+      expect(load).toBeDisabled();
+      fireEvent.click(load);
+    }
     expect(read).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Save slot 3' }));
-    expect(load).toBeDisabled();
   });
 
   it('sends the running build save facts on the list request', async () => {
@@ -529,7 +537,7 @@ describe('PlatformHud', () => {
     await waitFor(() => expect(list).toHaveBeenCalledWith('game', undefined));
   });
 
-  it('reports a save the build refused as a failed load while the game keeps running', async () => {
+  it('loads the displayed slot head into the live frame and reports bridge load errors', async () => {
     const test = frameHarness();
     const toast = vi.fn();
     const slots = [{ slotId: 'auto', headRevision: 2, status: 'ok' }] as SaveSlot[];
@@ -555,68 +563,28 @@ describe('PlatformHud', () => {
       />,
     );
     await openSettingsSection('Saves');
-    fireEvent.click(await screen.findByRole('button', { name: 'Load' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Load Auto save' }));
 
     await waitFor(() => expect(test.frame.restoreSave).toHaveBeenCalledWith(save));
-    expect(onResume).toHaveBeenCalledOnce();
+    await waitFor(() => expect(onResume).toHaveBeenCalledOnce());
+    expect(saveApi.read).toHaveBeenCalledWith('game', 'auto', 2);
     expect(toast).not.toHaveBeenCalledWith('Load failed');
 
     test.saveLoadError('save version is not supported');
     expect(toast).toHaveBeenCalledWith('Load failed');
   });
 
-  it('renders all contract slots and writes game saves into the selected host slot', async () => {
+  it('saves a fresh capture to the slot revision shown when the player clicked', async () => {
     const test = frameHarness();
     const slots = [
       {
         slotId: 'auto',
         headRevision: 4,
         savedAt: '2026-11-01T16:00:00.000Z',
-        thumbnail: 'data:image/webp;base64,YWJj',
+        buildId: 'v14',
+        status: 'ok',
       },
     ] as SaveSlot[];
-    const write = vi.fn().mockResolvedValue(undefined);
-    render(
-      <PlatformHud
-        build="draft"
-        frame={test.frame}
-        gameId="game"
-        paused
-        saveContext={saveContext}
-        saves
-        manualSaveSlots
-        saveApi={{ list: vi.fn().mockResolvedValue({ available: true, value: { slots } }), read: vi.fn(), write }}
-        onResume={vi.fn()}
-      />,
-    );
-
-    await openSettingsSection('Saves');
-    expect(await screen.findByRole('button', { name: /Auto save/ })).toBeVisible();
-    expect(document.querySelector('time')).toHaveAttribute('datetime', '2026-11-01T16:00:00.000Z');
-    expect(screen.getByRole('button', { name: /Auto save/ }).querySelector('img')).toHaveAttribute(
-      'src',
-      'data:image/webp;base64,YWJj',
-    );
-    expect(screen.getByRole('button', { name: 'Save slot 1' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Save slot 2' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Save slot 3' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Save slot 3' }));
-    test.saveWrite({ saveSchemaVersion: 1, data: { checkpoint: 2 } });
-
-    await waitFor(() => expect(write).toHaveBeenCalledWith('game', 'auto', expect.anything(), 4, saveContext));
-    await waitFor(() =>
-      expect(write).toHaveBeenCalledWith(
-        'game',
-        '3',
-        { saveSchemaVersion: 1, data: { checkpoint: 2 } },
-        undefined,
-        saveContext,
-      ),
-    );
-  });
-
-  it('writes to the slot selected when the save event arrived', async () => {
-    const test = frameHarness();
     let finishAuto!: () => void;
     const write = vi
       .fn()
@@ -627,6 +595,84 @@ describe('PlatformHud', () => {
           }),
       )
       .mockResolvedValue(undefined);
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ available: true, value: { slots } })
+      .mockResolvedValue({ available: true, value: { slots: [...slots, { slotId: '3', headRevision: 1 }] } });
+    render(
+      <PlatformHud
+        build="draft"
+        frame={test.frame}
+        gameId="game"
+        paused
+        saveContext={saveContext}
+        saves
+        manualSaveSlots
+        saveApi={{ list, read: vi.fn(), write }}
+        onResume={vi.fn()}
+      />,
+    );
+
+    await openSettingsSection('Saves');
+    expect(await screen.findByRole('button', { name: 'Open Auto save' })).toBeVisible();
+    expect(document.querySelector('time')).toHaveAttribute('datetime', '2026-11-01T16:00:00.000Z');
+    expect(screen.getByText(/v14/)).toBeVisible();
+    for (const id of ['1', '2', '3']) {
+      expect(screen.getByRole('button', { name: `Open Slot ${id}` })).toBeVisible();
+    }
+    expect(screen.getAllByText('Empty')).toHaveLength(3);
+    test.saveWrite({ saveSchemaVersion: 1, data: { checkpoint: 'auto' } });
+    await waitFor(() => expect(write).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole('button', { name: 'Save to Slot 3' }));
+    finishAuto();
+
+    await waitFor(() =>
+      expect(write).toHaveBeenNthCalledWith(
+        2,
+        'game',
+        '3',
+        { saveSchemaVersion: 1, data: { checkpoint: 'captured' }, reason: 'manual' },
+        undefined,
+        saveContext,
+      ),
+    );
+    expect(test.frame.captureSave).toHaveBeenCalledOnce();
+  });
+
+  it('keeps autosaves in Auto save while browsing a manual slot', async () => {
+    const test = frameHarness();
+    const write = vi.fn().mockResolvedValue(undefined);
+    const list = vi.fn().mockResolvedValue({ available: true, value: { slots: [] } });
+    render(
+      <PlatformHud
+        build="draft"
+        frame={test.frame}
+        gameId="game"
+        paused
+        saveContext={saveContext}
+        saves
+        manualSaveSlots
+        saveApi={{ list, read: vi.fn(), write }}
+        onResume={vi.fn()}
+      />,
+    );
+
+    await openSettingsSection('Saves');
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Slot 1' }));
+    expect(screen.getByRole('heading', { name: 'Slot 1' })).toBeVisible();
+    test.saveWrite({ saveSchemaVersion: 1, data: { checkpoint: 1 } });
+
+    await waitFor(() =>
+      expect(write).toHaveBeenCalledExactlyOnceWith('game', 'auto', expect.anything(), undefined, saveContext),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('heading', { name: 'Saves' })).toBeVisible();
+  });
+
+  it('can save a legacy build using the current pause write after capture times out', async () => {
+    const test = frameHarness();
+    vi.mocked(test.frame.captureSave!).mockRejectedValue(new BridgeError('timeout'));
+    const write = vi.fn().mockResolvedValue(undefined);
     const list = vi.fn().mockResolvedValue({ available: true, value: { slots: [] } });
     render(
       <PlatformHud
@@ -642,20 +688,49 @@ describe('PlatformHud', () => {
       />,
     );
     await openSettingsSection('Saves');
-    fireEvent.click(await screen.findByRole('button', { name: 'Save slot 1' }));
-    await waitFor(() => expect(test.frame.onSaveWrite).toHaveBeenCalledOnce());
-    test.saveWrite({ saveSchemaVersion: 1, data: { checkpoint: 1 } });
-    await waitFor(() => expect(write).toHaveBeenCalledOnce());
-    fireEvent.click(screen.getByRole('button', { name: 'Save slot 2' }));
-    finishAuto();
-    await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
-    expect(write.mock.calls[1]?.[1]).toBe('1');
+    const payload = { saveSchemaVersion: 1, data: { checkpoint: 2 } };
+    test.saveWrite({ ...payload, reason: 'pause' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save to Slot 1' }));
+    await waitFor(() =>
+      expect(write).toHaveBeenNthCalledWith(2, 'game', '1', { ...payload, reason: 'manual' }, undefined, saveContext),
+    );
+    expect(write.mock.calls[0]?.[1]).toBe('auto');
   });
 
-  it('persists the confirmed manual restore to auto before resuming', async () => {
+  it('returns to More if a refresh finds that the saves API is unavailable', async () => {
+    const test = frameHarness();
+    const toast = vi.fn();
+    const write = vi.fn().mockResolvedValue(undefined);
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ available: true, value: { slots: [] } })
+      .mockResolvedValue({ available: false });
+    render(
+      <PlatformHud
+        build="draft"
+        frame={test.frame}
+        gameId="game"
+        paused
+        saveContext={saveContext}
+        saves
+        manualSaveSlots
+        saveApi={{ list, read: vi.fn(), write }}
+        toast={toast}
+        onResume={vi.fn()}
+      />,
+    );
+    await openSettingsSection('Saves');
+    fireEvent.click(screen.getByRole('button', { name: 'Save to Slot 1' }));
+    expect(await screen.findByRole('heading', { name: 'More' })).toBeVisible();
+    expect(screen.queryByText('Saves')).not.toBeInTheDocument();
+    expect(toast).toHaveBeenCalledWith('Saves unavailable');
+  });
+
+  it('loads a specific earlier revision and persists the confirmed restore before resuming', async () => {
     const test = frameHarness();
     const old = { saveSchemaVersion: 1, data: { checkpoint: 'old' } };
-    const loaded = { saveSchemaVersion: 1, data: { checkpoint: 'loaded' } };
+    const source = { saveSchemaVersion: 1, data: { checkpoint: 'loaded' } };
+    const loaded = { ...source, saveSchemaVersion: 2 };
     let finishOld!: () => void;
     const write = vi
       .fn()
@@ -668,7 +743,14 @@ describe('PlatformHud', () => {
       .mockResolvedValue(undefined);
     const slots = [
       { slotId: 'auto', headRevision: 1, status: 'ok' },
-      { slotId: '1', headRevision: 1, status: 'ok' },
+      {
+        slotId: '1',
+        headRevision: 3,
+        status: 'ok',
+        earlierRevisions: [
+          { revision: 2, buildId: 'v13', savedAt: '2026-11-01T16:00:00.000Z', status: 'needs_migration' },
+        ],
+      },
     ] as SaveSlot[];
     let finishList!: (result: { available: true; value: { slots: SaveSlot[] } }) => void;
     const list = vi
@@ -680,7 +762,7 @@ describe('PlatformHud', () => {
           }),
       )
       .mockResolvedValue({ available: true, value: { slots } });
-    const read = vi.fn().mockResolvedValue(loaded);
+    const read = vi.fn().mockResolvedValue(source);
     const onResume = vi.fn();
     const setCloseLocked = vi.fn();
     let finishRestore!: (save: typeof loaded) => void;
@@ -711,21 +793,23 @@ describe('PlatformHud', () => {
     await waitFor(() => expect(test.frame.onSaveWrite).toHaveBeenCalledOnce());
     test.saveWrite(old);
     await waitFor(() => expect(write).toHaveBeenCalledOnce());
-    fireEvent.click(screen.getByRole('button', { name: /Save slot 1/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Slot 1' }));
+    expect(screen.getByText(/revision 2/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /load.*revision 2/i }));
     expect(setCloseLocked).toHaveBeenCalledWith(true);
-    expect(screen.getByRole('button', { name: 'Save slot 2' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save here' })).toBeDisabled();
     expect(read).not.toHaveBeenCalled();
     finishOld();
-    await waitFor(() => expect(test.frame.restoreSave).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole('button', { name: 'Save slot 2' }));
+    await waitFor(() => expect(test.frame.restoreSave).toHaveBeenCalledWith(source));
+    expect(read).toHaveBeenCalledWith('game', '1', 2);
+    fireEvent.click(screen.getByRole('button', { name: 'Save here' }));
     test.saveWrite(loaded);
     finishRestore(loaded);
     await waitFor(() => expect(onResume).toHaveBeenCalledOnce());
     expect(setCloseLocked).toHaveBeenLastCalledWith(false);
-    await waitFor(() => expect(write.mock.calls.filter((call) => call[1] === 'auto').at(-1)?.[2]).toEqual(loaded));
-    await waitFor(() => expect(write.mock.calls.some((call) => call[1] === '1')).toBe(true));
-    expect(write.mock.calls.some((call) => call[1] === '2')).toBe(false);
+    expect(write.mock.calls.at(-1)?.[2]).toEqual({ ...loaded, reason: 'migration' });
+    expect(write.mock.calls.map((call) => call[1])).toEqual(['auto', 'auto']);
+    expect(test.frame.captureSave).not.toHaveBeenCalled();
   });
 
   it('keeps recovery protected when saving the restored state fails', async () => {
@@ -754,7 +838,7 @@ describe('PlatformHud', () => {
       />,
     );
     await openSettingsSection('Saves');
-    fireEvent.click(await screen.findByRole('button', { name: 'Load' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Load Auto save' }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('Load failed'));
     expect(test.frame.confirmSaveRecovery).not.toHaveBeenCalled();
     expect(onResume).not.toHaveBeenCalled();

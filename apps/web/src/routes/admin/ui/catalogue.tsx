@@ -27,6 +27,9 @@ import {
   GlassResourceChip,
   GlassResourceMeter,
   GlassRow,
+  GlassSaveHistory,
+  GlassSaveSheet,
+  GlassSaveSlot,
   GlassSegmented,
   GlassSelect,
   GlassSheet,
@@ -184,6 +187,84 @@ function DialogDemo() {
             </GlassButton>
           </Row>
         </GlassDialog>
+      )}
+    </>
+  );
+}
+
+function SaveSheetDemo() {
+  const [open, setOpen] = useState(false);
+  const [slot, setSlot] = useState(false);
+  const sampleAction = (label: string, disabled?: boolean) => ({ label, disabled, run: () => undefined });
+  const close = () => {
+    setSlot(false);
+    setOpen(false);
+  };
+  return (
+    <>
+      <GlassButton onClick={() => setOpen(true)}>Open saves</GlassButton>
+      {open && (
+        <GlassSaveSheet
+          title={slot ? 'Slot 1' : 'Saves'}
+          onBack={slot ? () => setSlot(false) : undefined}
+          onClose={close}
+        >
+          {slot ? (
+            <>
+              <GlassSaveSlot
+                marker="1"
+                title="Today, 09:10"
+                detail="v14 · revision 6"
+                save={sampleAction('Save here')}
+                load={sampleAction('Load Slot 1')}
+                expanded
+                spatial
+              />
+              <GlassSaveHistory
+                entries={[
+                  {
+                    id: 5,
+                    title: 'Yesterday, 21:44',
+                    detail: 'v14 · revision 5',
+                    load: sampleAction('Load revision 5'),
+                  },
+                ]}
+                spatial
+              />
+            </>
+          ) : (
+            <div data-part="slots">
+              <GlassSaveSlot
+                marker="1"
+                title="Slot 1"
+                detail="Today, 09:10 · v14"
+                open={{ label: 'Open Slot 1', run: () => setSlot(true) }}
+                save={sampleAction('Save to Slot 1')}
+                load={sampleAction('Load Slot 1')}
+                spatial
+              />
+              <GlassSaveSlot
+                marker="2"
+                title="Slot 2"
+                detail="Mon, 21:05 · v13"
+                status="Updates on load"
+                save={sampleAction('Save to Slot 2')}
+                load={sampleAction('Load Slot 2')}
+                spatial
+              />
+              <GlassSaveSlot
+                marker="3"
+                title="Slot 3"
+                detail="2 Nov · v9"
+                status="Too old"
+                state="unavailable"
+                save={sampleAction('Save to Slot 3')}
+                load={sampleAction('Load Slot 3', true)}
+                spatial
+              />
+            </div>
+          )}
+        </GlassSaveSheet>
       )}
     </>
   );
@@ -402,6 +483,16 @@ export const COLLECTIONS: Collection[] = [
             </GlassSheet>
           </div>
         ),
+      },
+      {
+        id: 'glass-save-slots',
+        name: 'GlassSaveSheet + GlassSaveSlot + GlassSaveHistory',
+        status: 'use',
+        rule: 'Show the current save slots over a playing game. A slot opens its current save and earlier revisions.',
+        importLine: lib('GlassSaveSheet', 'GlassSaveSlot', 'GlassSaveHistory'),
+        exports: ['GlassSaveSheet', 'GlassSaveSlot', 'GlassSaveHistory'],
+        material: 'glass',
+        demo: () => <SaveSheetDemo />,
       },
       {
         id: 'glass-menu',
