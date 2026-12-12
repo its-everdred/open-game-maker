@@ -4,7 +4,14 @@ import { loadPhaseSchema, tierSchema } from './assets.js';
 import { GameFault } from './telemetry.js';
 import { REPORT_CAPTURE_MAX_CHARS } from './reports.js';
 export { REPORT_CAPTURE_MAX_CHARS, REPORT_CAPTURE_MAX_DIMENSION } from './reports.js';
-import { arenaPlacementSchema, gameManifestSchema, ownedDataSchema, poseSchema, targetRefSchema, wasmRuntimeSchema } from './game.js';
+import {
+  arenaPlacementSchema,
+  gameManifestSchema,
+  ownedDataSchema,
+  poseSchema,
+  targetRefSchema,
+  wasmRuntimeSchema,
+} from './game.js';
 import {
   actionFrameSchema,
   controlsLayoutSchema,

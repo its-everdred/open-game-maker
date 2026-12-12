@@ -197,11 +197,13 @@ import { GameScreen } from './GameScreen';
 
 function GameMenuProbe() {
   const { controls, open, setOpen, globalOpen, setGlobalOpen } = useGameMenu();
+  const navigate = useNavigate();
   return (
     <aside data-testid="game-menu-probe">
       {controls ? <span data-testid="menu-controls">{Object.keys(controls).join(',')}</span> : null}
       <button type="button" aria-label="Menu" onClick={() => setOpen(!open)} />
       <button type="button" aria-label="Global menu" onClick={() => setGlobalOpen(!globalOpen)} />
+      <button type="button" aria-label="Open catalogue" onClick={() => navigate('/g/game/assets?mode=edit')} />
       {open && controls ? (
         <div role="group" aria-label="Menu">
           {controls.actions.map((action) => (
@@ -1495,6 +1497,23 @@ describe('GameScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
     expect(host.controller.pause).toHaveBeenCalledTimes(2);
     expect(host.controller.resume).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps editor play paused when returning from the catalogue with the global menu open', async () => {
+    renderGame('/g/game?mode=edit');
+    await readyPlayFrame(undefined, false, ['select'], false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open catalogue' }));
+    await screen.findByTestId('catalogue-child');
+    fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+    host.controller.resume.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Return to editor' }));
+    await waitFor(() => expect(screen.queryByTestId('catalogue-child')).not.toBeInTheDocument());
+    expect(host.controller.resume).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+    expect(host.controller.resume).toHaveBeenCalledOnce();
   });
 
   it('opens the menu without pausing a room game', async () => {

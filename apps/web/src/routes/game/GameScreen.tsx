@@ -287,12 +287,15 @@ export function GameScreen({
   const [audioStartedAttempt, setAudioStartedAttempt] = useState<number | null>(null);
   const skipRestore = useRef(false);
   const menuOpenRef = useRef(menuOpen);
+  const editMenuOpen = menuOpen || globalOpen;
+  const editMenuOpenRef = useRef(editMenuOpen);
+  editMenuOpenRef.current = editMenuOpen;
   const previousMenuOpen = useRef(menuOpen);
   const menuNeedsStart = useRef(false);
   const suppressMenuStart = useRef(false);
   const roomIdRef = useRef(roomId);
   const [editorPlaying, setEditorPlaying] = useState(true);
-  const arena = useArena(frameController, gameId, setEditorPlaying, menuOpen || globalOpen);
+  const arena = useArena(frameController, gameId, setEditorPlaying, editMenuOpen);
   const arenaRef = useRef(arena);
   arenaRef.current = arena;
   const [replayViewerOpen, setReplayViewerOpen] = useState(false);
@@ -960,12 +963,11 @@ export function GameScreen({
     if (mode !== 'edit' || isGameRoute || !frameController || roomId !== undefined) return;
     frameController.pause();
     return () => {
-      if (!menuOpenRef.current && !awayHold.current) frameController.resume();
+      if (!editMenuOpenRef.current && !awayHold.current) frameController.resume();
     };
   }, [frameController, isGameRoute, mode, roomId]);
 
   // Both editor menus pause a solo game; a room pauses through the match instead.
-  const editMenuOpen = menuOpen || globalOpen;
   useEffect(() => {
     if (mode !== 'edit' || !editMenuOpen || !frameController || roomId !== undefined) return;
     frameController.pause();

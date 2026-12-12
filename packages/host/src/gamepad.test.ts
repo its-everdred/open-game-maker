@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { MAX_PLAYERS } from '@ogm/contracts/input';
 
 import { GamepadPoller } from './gamepad.js';
 
@@ -281,6 +282,33 @@ describe('GamepadPoller', () => {
     pads = [pad(2, [1])];
     poller.poll(4);
     expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { jump: true } }));
+  });
+
+  it('blocks a held stick on an unclaimed controller when a player slot opens', () => {
+    const occupied = Array.from({ length: MAX_PLAYERS }, (_, index) => pad(index + 1, [1]));
+    const waitingIndex = MAX_PLAYERS + 1;
+    let pads = occupied;
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => pads, now: () => 1 });
+    poller.setMapping({ move: 'leftStick', jump: 'a' }, { move: 'stick', jump: 'button' });
+    poller.onFrame(frames);
+    poller.poll();
+    poller.setMode('edit');
+    pads = [...pads, pad(waitingIndex, [], [0.8, 0, 0, 0])];
+    poller.setMode('play');
+
+    pads = [...occupied.slice(1), pad(waitingIndex, [1], [0.8, 0, 0, 0])];
+    poller.poll(2);
+    expect(frames).toHaveBeenLastCalledWith(
+      expect.objectContaining({ playerIndex: 0, actions: { move: { x: 0, y: 0 }, jump: true } }),
+    );
+    pads = [...occupied.slice(1), pad(waitingIndex, [1])];
+    poller.poll(3);
+    pads = [...occupied.slice(1), pad(waitingIndex, [1], [0.8, 0, 0, 0])];
+    poller.poll(4);
+    expect(frames).toHaveBeenLastCalledWith(
+      expect.objectContaining({ playerIndex: 0, actions: { move: { x: 0.8, y: 0 }, jump: true } }),
+    );
   });
 
   it('blocks held sticks and axes on an unclaimed controller until they are released', () => {
