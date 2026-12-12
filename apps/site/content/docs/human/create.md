@@ -6,6 +6,10 @@ order: 1
 kicker: Get started
 pair: assets
 ---
+## Set the default repository visibility
+
+Open **Settings → GitHub** to connect your account. Once connected, **New games** sets the default repository visibility for future games. The default is **Private**.
+
 ## Say what you want
 
 Start a new game and describe it out loud or in writing. Talk through your idea, choose a style and sound, and agree the scope with your agents.

@@ -114,7 +114,11 @@ export function readGitHubInstallState(state: string | null): string | null {
 }
 
 export function getRepoVisibilityDefault(): RepoVisibility {
-  return localStorage.getItem(visibilityKey) === 'public' ? 'public' : 'private';
+  try {
+    return localStorage.getItem(visibilityKey) === 'public' ? 'public' : 'private';
+  } catch {
+    return 'private';
+  }
 }
 
 export function setRepoVisibilityDefault(value: RepoVisibility): void {
