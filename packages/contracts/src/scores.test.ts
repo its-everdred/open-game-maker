@@ -98,6 +98,14 @@ describe('device record parsing', () => {
     expect(parseDeviceRecord(record)).toEqual({ status: 'ok', record });
   });
 
+  it.each(['score-record/basic', 'save-record', 'sync-header'])('rejects noncanonical signature text on %s', (path) => {
+    const record = fixture(`scores/${path}`) as Record<string, unknown>;
+    expect(parseDeviceRecord({ ...record, sig: `${'A'.repeat(85)}B` })).toMatchObject({
+      status: 'invalid',
+      issues: expect.arrayContaining([expect.objectContaining({ path: ['sig'] })]),
+    });
+  });
+
   it('preserves game save JSON for signature verification', () => {
     const save = fixture('scores/save-record') as Record<string, unknown>;
     const data: unknown = JSON.parse('{"__proto__":{"level":2},"position":[3,4.5]}');

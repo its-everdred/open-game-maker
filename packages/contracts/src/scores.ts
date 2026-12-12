@@ -10,9 +10,10 @@ const artifactId = z.string().min(1).max(200);
 const nonnegativeInt = z.number().int().nonnegative();
 const rank = z.number().int().positive();
 const playerName = z.string().min(1).max(24);
+// Record hashes include the signature text, so require canonical unpadded base64url for 64 bytes.
 const signature = z
   .string()
-  .regex(/^[A-Za-z0-9_-]{86}$/u)
+  .regex(/^[A-Za-z0-9_-]{85}[AQgw]$/u)
   .optional();
 
 export const ScoreboardDefSchema = z.strictObject({
