@@ -31,15 +31,40 @@ export function uiLibraryUse(diff: string): UiLibraryUse {
   const used = new Set<string>();
   const outside = new Set<string>();
   let file = '';
+  let hunk: { lines: { added: boolean; source: string }[] } | undefined;
+  const scanHunk = () => {
+    if (!hunk) return;
+    // Keep context lines so block and HTML comments opened before an added line are stripped too.
+    const clean = stripComments(hunk.lines.map(({ source }) => source).join('\n')).split('\n');
+    hunk.lines.forEach(({ added }, index) => {
+      if (!added) return;
+      const line = clean[index] ?? '';
+      for (const match of line.matchAll(/<([A-Z]\w*)\b/g)) if (libraryComponents.has(match[1]!)) used.add(match[1]!);
+      if (lineRules(file, line).length) outside.add(file);
+    });
+    hunk = undefined;
+  };
   for (const line of diff.split('\n')) {
+    if (line.startsWith('diff --git ')) {
+      scanHunk();
+      file = '';
+      continue;
+    }
     if (line.startsWith('+++ ')) {
+      scanHunk();
       file = line.replace(/^\+\+\+ (?:b\/)?/, '').trim();
       continue;
     }
-    if (!line.startsWith('+') || !isGatedSource(file)) continue;
-    const added = stripComments(line.slice(1));
-    for (const match of added.matchAll(/<([A-Z]\w*)\b/g)) if (libraryComponents.has(match[1]!)) used.add(match[1]!);
-    if (lineRules(file, added).length) outside.add(file);
+    if (line.startsWith('@@')) {
+      scanHunk();
+      hunk = { lines: [] };
+      continue;
+    }
+    if (!hunk && line.startsWith('+') && !line.startsWith('+++')) hunk = { lines: [] };
+    if (!hunk || !isGatedSource(file)) continue;
+    if (line.startsWith('+') && !line.startsWith('+++')) hunk.lines.push({ added: true, source: line.slice(1) });
+    else if (line.startsWith(' ')) hunk.lines.push({ added: false, source: line.slice(1) });
   }
+  scanHunk();
   return { used: [...used].sort(), outside: [...outside].sort() };
 }

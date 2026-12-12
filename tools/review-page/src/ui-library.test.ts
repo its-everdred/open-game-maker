@@ -43,3 +43,25 @@ it('lists library components a UI PR adds and files that style outside the libra
   });
   expect(uiLibraryUse('+++ b/apps/web/src/a.tsx\n+<GlassMadeUp />')).toEqual({ used: [], outside: [] });
 });
+
+it('ignores added source inside multiline block and HTML comments', () => {
+  expect(
+    uiLibraryUse(
+      [
+        'diff --git a/apps/web/src/commented.tsx b/apps/web/src/commented.tsx',
+        '+++ b/apps/web/src/commented.tsx',
+        '@@ -1,2 +1,4 @@',
+        ' {/*',
+        '+<GlassButton />',
+        '+<button className="example">',
+        ' */}',
+        'diff --git a/apps/site/factory/example.html b/apps/site/factory/example.html',
+        '+++ b/apps/site/factory/example.html',
+        '@@ -0,0 +1,3 @@',
+        '+<!--',
+        '+<button class="example">',
+        '+-->',
+      ].join('\n'),
+    ),
+  ).toEqual({ used: [], outside: [] });
+});

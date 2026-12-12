@@ -72,6 +72,24 @@ it('carries a UI summary onto a choice Command and drops it when there is no Com
   expect(oneCardPerRound([choice, ticket])).toMatchObject([{ key: 'dec_a', ui }]);
 });
 
+it('attaches a UI summary only to a Command that survives reviewability filtering', () => {
+  const ui = { used: ['GlassInput'], outside: [], available: true };
+  const unreviewable = command('dec_unreviewable', {
+    title: 'Which layout?',
+    at: '2026-12-07T12:00:00Z',
+  });
+  const reviewable = command('dec_reviewable', {
+    title: 'Which palette?',
+    shared: [{ kind: 'img', src: 'm/palette.png' }],
+    at: '2026-12-07T11:00:00Z',
+  });
+  const cards = oneCardPerRound([unreviewable, reviewable, card('ticket-core-12', { ui })]);
+
+  expect(cards.find((item) => item.key === 'dec_unreviewable')?.ui).toBeUndefined();
+  expect(cards.find((item) => item.key === 'dec_reviewable')?.ui).toEqual(ui);
+  expect(cards.some((item) => item.key === 'ticket-core-12')).toBe(false);
+});
+
 // Evidence the creator has not seen must reach him even after he answered the Command it joins.
 it('brings an answered Command back when the ticket adds new evidence to it', () => {
   const answered = command('dec_a', { shared: [{ kind: 'img', src: 'm/a.png' }] });

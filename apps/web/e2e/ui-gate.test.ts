@@ -49,11 +49,21 @@ describe('UI library gate', () => {
     expect(lineRules('a.tsx', '<div style={{ borderTopColor: "var(--rim)" }}>')).toEqual(['glass-recipe']);
     expect(lineRules('a.css', '  border-bottom-color: var(--rim);')).toEqual(['glass-recipe']);
     expect(lineRules('a.ts', "control.style.border = '0';")).toEqual([]);
-    expect(lineRules('a.css', '.card { color: rebeccapurple; }')).toEqual(['colour-literal']);
+    expect(lineRules('a.css', '.banner { color: rebeccapurple; }')).toEqual(['colour-literal']);
     expect(lineRules('a.tsx', '<div style={{ backgroundColor: "red" }}>')).toEqual(['colour-literal']);
     expect(lineRules('a.ts', "const red = { name: 'blue' };")).toEqual([]);
     expect(lineRules('a.ts', "const label = { color: 'var(--fg)', mood: 'blue' };")).toEqual([]);
-    expect(lineRules('a.css', ".card { background: url('red flag.png'); }")).toEqual([]);
+    expect(lineRules('a.css', ".banner { background: url('red flag.png'); }")).toEqual([]);
+  });
+
+  it('gates local card and modal selectors even when their declarations use tokens', () => {
+    expect(lineRules('screen.css', '.notice-card { background: var(--surface); padding: var(--space); }')).toEqual([
+      'card-modal-styling',
+    ]);
+    expect(lineRules('overlay.ts', '.pause-modal__body { border-radius: var(--radius); }')).toEqual([
+      'card-modal-styling',
+    ]);
+    expect(lineRules('screen.css', '.scorecard { margin: var(--space); }')).toEqual([]);
   });
 
   it('ignores ticket numbers in comments', () => {
@@ -81,7 +91,7 @@ describe('UI library gate', () => {
     expect(current).toEqual({
       'apps/site/factory/index.html': { 'raw-button': 1 },
       'apps/site/public/factory/factory.css': { 'element-styling': 1 },
-      'apps/site/src/site.css': { 'glass-recipe': 1 },
+      'apps/site/src/site.css': { 'card-modal-styling': 1, 'glass-recipe': 1 },
       'apps/web/src/screen.tsx': { 'raw-button': 2 },
       'packages/host/src/overlay.ts': { 'raw-button': 1 },
     });

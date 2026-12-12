@@ -51,10 +51,10 @@ export function oneCardPerRound(cards: Card[], blockedKeys: ReadonlySet<string> 
       .filter((command) => ticketOf(command) === ticketOf(card))
       .sort((a, b) => time(b) - time(a))
       .find((command) => {
+        if (summaryOnly) return isReviewable(command);
         const existing = mediaPaths(command);
         return (
           command.mode === 'review' ||
-          summaryOnly ||
           (card.shared.length > 0 && card.shared.every((item) => existing.has(item.src))) ||
           (!!card.play && card.play === command.play)
         );

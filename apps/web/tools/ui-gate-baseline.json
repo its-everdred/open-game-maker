@@ -4,10 +4,12 @@
     "raw-button": 2
   },
   "apps/site/public/factory/factory.css": {
+    "card-modal-styling": 10,
     "colour-literal": 35,
     "glass-recipe": 8
   },
   "apps/site/public/factory/responsive.css": {
+    "card-modal-styling": 4,
     "colour-literal": 16,
     "glass-recipe": 12
   },
@@ -17,6 +19,7 @@
     "glass-recipe": 17
   },
   "apps/site/src/docs.css": {
+    "card-modal-styling": 7,
     "colour-literal": 19,
     "element-styling": 2,
     "glass-recipe": 13
@@ -88,6 +91,7 @@
     "glass-recipe": 1
   },
   "apps/web/src/features/build-chat/AiurComposer.tsx": {
+    "card-modal-styling": 1,
     "element-styling": 6,
     "glass-recipe": 1
   },
@@ -163,11 +167,13 @@
     "glass-recipe": 2
   },
   "apps/web/src/features/commands-inbox/review-deck.css": {
+    "card-modal-styling": 2,
     "colour-literal": 1,
     "element-styling": 2,
     "glass-recipe": 10
   },
   "apps/web/src/features/commands-inbox/review-glass.css": {
+    "card-modal-styling": 4,
     "glass-recipe": 4
   },
   "apps/web/src/features/editor/DevPanelControls.tsx": {
@@ -420,6 +426,7 @@
     "glass-recipe": 2
   },
   "apps/web/src/features/worker-builds/review-inbox.css": {
+    "card-modal-styling": 2,
     "element-styling": 3,
     "glass-recipe": 5
   },
@@ -439,6 +446,7 @@
     "raw-button": 3
   },
   "apps/web/src/routes/activity/activity.css": {
+    "card-modal-styling": 6,
     "glass-recipe": 1
   },
   "apps/web/src/routes/admin/Budgets.tsx": {
@@ -478,6 +486,7 @@
     "glass-recipe": 3
   },
   "apps/web/src/routes/admin/admin.css": {
+    "card-modal-styling": 1,
     "element-styling": 5,
     "glass-recipe": 15
   },
@@ -497,12 +506,14 @@
     "raw-toast": 1
   },
   "apps/web/src/routes/admin/ui/ui-library.css": {
+    "card-modal-styling": 1,
     "glass-recipe": 2
   },
   "apps/web/src/routes/audio-debug/route.tsx": {
     "raw-button": 2
   },
   "apps/web/src/routes/auth.css": {
+    "card-modal-styling": 2,
     "glass-recipe": 6
   },
   "apps/web/src/routes/catalogue-detail/FlagForGame.tsx": {
@@ -515,12 +526,14 @@
     "raw-button": 8
   },
   "apps/web/src/routes/catalogue/catalogue-screen.css": {
+    "card-modal-styling": 5,
     "glass-recipe": 14
   },
   "apps/web/src/routes/connect/ConnectGitHubScreen.tsx": {
     "raw-button": 5
   },
   "apps/web/src/routes/connect/connect.css": {
+    "card-modal-styling": 3,
     "glass-recipe": 3
   },
   "apps/web/src/routes/game/EditWorkspace.tsx": {
@@ -555,10 +568,12 @@
     "glass-recipe": 4
   },
   "apps/web/src/routes/game/game-prototype.css": {
+    "card-modal-styling": 2,
     "element-styling": 23,
     "glass-recipe": 32
   },
   "apps/web/src/routes/game/game.css": {
+    "card-modal-styling": 9,
     "element-styling": 10,
     "glass-recipe": 31
   },
@@ -623,6 +638,7 @@
     "raw-chip-tag": 2
   },
   "apps/web/src/routes/games/game-access.css": {
+    "card-modal-styling": 1,
     "element-styling": 3,
     "glass-recipe": 8
   },

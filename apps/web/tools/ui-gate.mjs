@@ -49,16 +49,19 @@ const NAMED_COLOURS = new Set(
   ),
 );
 const ELEMENT = /(?:^|[\s,>+~(])(?:button|input|select|textarea|dialog|progress)(?![\w-])/i;
+const CARD_OR_MODAL = /[.#](?:[\w-]*[-_])?(?:card|modal)(?![a-z\d])/i;
 const EMBEDDED_SELECTOR = /^(?:[.#:[*]|(?:button|input|select|textarea|dialog|progress)(?![\w-]))/i;
 
-function stylesElement(line, css) {
+function selectorRules(line, css) {
+  const rules = new Set();
   for (const [, candidate, ending] of line.matchAll(/(?:^|[{}])\s*([^{};]+?)\s*(?=(\{|,\s*$))/g)) {
     if (candidate.startsWith('@')) continue;
     const selector = candidate.replace(/\[[^\]]*\]/g, '');
     if (!css && (ending !== '{' || !EMBEDDED_SELECTOR.test(selector) || /['"`=?]|:(?:\s|$)/.test(selector))) continue;
-    if (ELEMENT.test(selector)) return true;
+    if (ELEMENT.test(selector)) rules.add('element-styling');
+    if (CARD_OR_MODAL.test(selector)) rules.add('card-modal-styling');
   }
-  return false;
+  return rules;
 }
 
 /** The rules one source line breaks. Line-based on purpose: the baseline counts per file, so a miss is cheap. */
@@ -70,7 +73,7 @@ export function lineRules(file, line) {
     const own = OWN.find(([, pattern]) => pattern.test(line));
     if (own) rules.push(`raw-${own[0].replace(/ \/ /g, '-').replace(/ /g, '-')}`);
   }
-  if (stylesElement(html ? line.replace(/<\/?style\b[^>]*>/gi, '') : line, css)) rules.push('element-styling');
+  rules.push(...selectorRules(html ? line.replace(/<\/?style\b[^>]*>/gi, '') : line, css));
   let recipe = false;
   let colour = COLOUR.test(line);
   for (const match of line.matchAll(STYLE_PROPERTY)) {
@@ -112,6 +115,14 @@ export function isGatedSource(file) {
   );
 }
 
+function scanSource(file, source, result) {
+  stripComments(source)
+    .split('\n')
+    .forEach((line, index) => {
+      for (const rule of lineRules(file, line)) ((result[file] ??= {})[rule] ??= []).push(index + 1);
+    });
+}
+
 /** { file: { rule: [line, ...] } } for every UI source file outside the library. */
 export function scanSources(root = repo) {
   const result = {};
@@ -119,11 +130,7 @@ export function scanSources(root = repo) {
     for (const path of walk(join(root, dir)).sort()) {
       const file = relative(root, path).split(sep).join('/');
       if (!isGatedSource(file)) continue;
-      stripComments(readFileSync(path, 'utf8'))
-        .split('\n')
-        .forEach((line, index) => {
-          for (const rule of lineRules(file, line)) ((result[file] ??= {})[rule] ??= []).push(index + 1);
-        });
+      scanSource(file, readFileSync(path, 'utf8'), result);
     }
   }
   return result;
@@ -191,24 +198,58 @@ function git(args) {
   return execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: 'pipe' });
 }
 
-function baseBaseline() {
-  let mainRef;
+function githubBase() {
+  const { GITHUB_EVENT_NAME: eventName, GITHUB_EVENT_PATH: eventPath } = process.env;
+  if (!['pull_request', 'merge_group', 'push'].includes(eventName)) return null;
+  if (!eventPath) throw new Error(`UI library gate needs the GitHub event payload for ${eventName}`);
+  const event = JSON.parse(readFileSync(eventPath, 'utf8'));
+  const base = {
+    pull_request: event.pull_request?.base?.sha,
+    merge_group: event.merge_group?.base_sha,
+    push: event.before,
+  }[eventName];
+  if (!/^[\da-f]{40}$/.test(base) || /^0+$/.test(base)) {
+    throw new Error(`UI library gate needs the base commit for ${eventName}`);
+  }
+  return git(['rev-parse', '--verify', `${base}^{commit}`]).trim();
+}
+
+function originMain() {
   try {
-    mainRef = git(['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main']).trim();
+    return git(['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main']).trim();
   } catch (error) {
     if (error.status !== 1) throw error;
     if (process.env.CI) throw new Error('UI library gate needs origin/main in CI', { cause: error });
-    return { main: null }; // A local checkout may omit origin/main.
+    return null;
   }
-  if (!git(['ls-tree', mainRef, '--', BASELINE]).trim()) return { main: null }; // Initial rollout.
-  const main = assertTable(JSON.parse(git(['show', `${mainRef}:${BASELINE}`])), `origin/main:${BASELINE}`);
+}
+
+function initialBaseline(base) {
+  const result = {};
+  const files = git(['ls-tree', '-r', '--name-only', '-z', base, '--', ...ROOTS]).split('\0');
+  for (const file of files) {
+    if (isGatedSource(file)) scanSource(file, git(['show', `${base}:${file}`]), result);
+  }
+  return counts(result);
+}
+
+function baseBaseline() {
+  const eventBase = githubBase();
+  let baseRef = eventBase ?? originMain();
+  if (!baseRef) return { main: null }; // A local checkout may omit origin/main.
+  const hasBaseline = git(['ls-tree', baseRef, '--', BASELINE]).trim();
+  // During initial rollout, check what already existed before the PR introduced the gate.
+  if (!hasBaseline && !eventBase) baseRef = git(['merge-base', 'HEAD', baseRef]).trim();
+  const main = hasBaseline
+    ? assertTable(JSON.parse(git(['show', `${baseRef}:${BASELINE}`])), `${baseRef}:${BASELINE}`)
+    : initialBaseline(baseRef);
   const paths = git([
     'diff',
     '--name-status',
     '-z',
     '--find-renames',
     '--diff-filter=R',
-    mainRef,
+    baseRef,
     '--',
     ...ROOTS,
   ]).split('\0');
@@ -235,7 +276,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.error(`  ${file}: ${rule} ${count} (allowed ${allowed}) at lines ${found[file][rule].join(', ')}`);
     for (const { file, rule, count, allowed } of raised)
       console.error(
-        `  ${update ? 'this change' : BASELINE} raises ${rule} in ${file} to ${count} (${base.main ? 'origin/main' : 'current baseline'} ${allowed})`,
+        `  ${update ? 'this change' : BASELINE} raises ${rule} in ${file} to ${count} (${base.main ? 'base allowance' : 'current baseline'} ${allowed})`,
       );
     console.error(fix);
     process.exit(1);
