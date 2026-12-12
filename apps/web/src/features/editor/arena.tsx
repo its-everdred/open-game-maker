@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { BRIDGE_MAX_BYTES, type ArenaPlacement, type GameManifest } from '@ogm/contracts/browser';
 import { GlassButton } from '../../components/glass';
 import { GlassDevControlGroup } from '../../components/glass/GlassDevPanel';
@@ -18,6 +18,7 @@ export type ArenaControls = {
   playing: boolean;
   pending: number;
   available: boolean;
+  focusSuspended?: boolean;
   recoveryRequired: boolean;
   error?: string;
   select(enemy: Enemy): void;
@@ -155,16 +156,9 @@ export function useArena(
               pushToast('Could not reset the arena. Try again.');
               return;
             }
-            const wasPlaying = state.playing;
-            if (wasPlaying) {
-              state.frame?.setMode('edit');
-              state.playing = false;
-              setArenaPlaying(false);
-              setPlaying(false);
-            }
             const message = 'Could not reset the arena. Try again.';
             setError(message);
-            if (!state.active || wasPlaying) pushToast(message);
+            if (!state.active || state.playing) pushToast(message);
             return;
           }
           if (failure.phase === 'close') {
@@ -387,6 +381,7 @@ export function useArena(
     playing,
     pending: pending + (closePending ? 1 : 0),
     available,
+    focusSuspended: menuOpen,
     recoveryRequired,
     error,
     select(enemy) {
@@ -464,7 +459,15 @@ export function useArena(
       const enemy = state.selected;
       const activeFrame = state.frame;
       const generation = state.generation;
-      if (!available || !enemy || !activeFrame || state.playing || state.recoveryRequired || state.layout.length >= 500)
+      if (
+        !available ||
+        menuOpen ||
+        !enemy ||
+        !activeFrame ||
+        state.playing ||
+        state.recoveryRequired ||
+        state.layout.length >= 500
+      )
         return;
       current.current.pending += 1;
       setPending(current.current.pending);
@@ -472,13 +475,16 @@ export function useArena(
         .project(point.x, point.y, enemy.id)
         .then((position) => {
           if (
-            !position ||
             current.current.generation !== generation ||
             current.current.frame !== activeFrame ||
             current.current.layout.length >= 500 ||
             current.current.playing
           )
             return;
+          if (!position) {
+            reportPlacementError('Could not place the enemy. Try again.');
+            return;
+          }
           commit([
             ...current.current.layout,
             {
@@ -507,6 +513,23 @@ export function useArena(
   };
 }
 
+export function useArenaButtonFocus(focusable: boolean, forceFocus = false) {
+  const { ref, focusSelf } = useFocusable({
+    focusable,
+    forceFocus,
+    onEnterPress: () => {
+      const button = ref.current as HTMLButtonElement | null;
+      if (button && document.activeElement === button) button.click();
+    },
+  });
+  return { ref, onFocus: () => focusable && focusSelf() };
+}
+
+function ArenaButton({ disabled, ...props }: ComponentProps<typeof GlassButton>) {
+  const focus = useArenaButtonFocus(!disabled);
+  return <GlassButton {...props} {...focus} disabled={disabled} />;
+}
+
 export function ArenaPanel({
   enemies,
   arena,
@@ -516,20 +539,22 @@ export function ArenaPanel({
   arena: ArenaControls;
   disabled: boolean;
 }) {
-  const resetButton = useRef<HTMLButtonElement>(null);
+  const resetDisabled = disabled || !arena.active || arena.pending > 0 || arena.recoveryRequired;
+  const resetFocus = useArenaButtonFocus(!resetDisabled);
+  const resetButton = resetFocus.ref;
   const wasPlaying = useRef(arena.playing);
   useEffect(() => {
     const button = resetButton.current;
     if (wasPlaying.current && !arena.playing && arena.active && button && !button.closest('[hidden], [inert]'))
       button.focus();
     wasPlaying.current = arena.playing;
-  }, [arena.active, arena.playing]);
+  }, [arena.active, arena.playing, resetButton]);
   return (
     <>
       {arena.error ? <p role="alert">{arena.error}</p> : null}
       <GlassDevControlGroup label="Enemies">
         {enemies.map((enemy) => (
-          <GlassButton
+          <ArenaButton
             key={enemy.id}
             size="sm"
             disabled={disabled || !arena.available || arena.playing || arena.recoveryRequired}
@@ -537,11 +562,11 @@ export function ArenaPanel({
             onClick={() => arena.select(enemy)}
           >
             {enemy.label}
-          </GlassButton>
+          </ArenaButton>
         ))}
       </GlassDevControlGroup>
       {arena.layout.map((entry) => (
-        <GlassButton
+        <ArenaButton
           key={entry.id}
           size="sm"
           disabled={disabled || !arena.available || arena.playing || arena.recoveryRequired}
@@ -549,10 +574,10 @@ export function ArenaPanel({
         >
           Remove {enemies.find((enemy) => enemy.id === entry.enemy)?.label ?? entry.enemy} (
           {entry.position.map((n) => Number(n.toFixed(2))).join(', ')})
-        </GlassButton>
+        </ArenaButton>
       ))}
       <GlassDevControlGroup label="Arena playtest" showLabel={false}>
-        <GlassButton
+        <ArenaButton
           size="sm"
           disabled={
             disabled ||
@@ -565,13 +590,8 @@ export function ArenaPanel({
           onClick={arena.play}
         >
           Play
-        </GlassButton>
-        <GlassButton
-          ref={resetButton}
-          size="sm"
-          disabled={disabled || !arena.active || arena.pending > 0 || arena.recoveryRequired}
-          onClick={arena.reset}
-        >
+        </ArenaButton>
+        <GlassButton {...resetFocus} size="sm" disabled={resetDisabled} onClick={arena.reset}>
           Reset
         </GlassButton>
       </GlassDevControlGroup>
@@ -581,14 +601,14 @@ export function ArenaPanel({
 
 export function ArenaSurface({ arena }: { arena: ArenaControls }) {
   return (
-    <FocusZone id={EDITOR_FOCUS_ZONES.canvas} className="editor-canvas-overlay">
+    <FocusZone id={EDITOR_FOCUS_ZONES.canvas} className="editor-canvas-overlay" focusable={!arena.focusSuspended}>
       <ArenaPlacementSurface arena={arena} />
     </FocusZone>
   );
 }
 
 function ArenaPlacementSurface({ arena }: { arena: ArenaControls }) {
-  const { ref } = useFocusable();
+  const { ref } = useFocusable({ focusable: !arena.focusSuspended });
   const [cursor, setCursor] = useState({ x: 0.5, y: 0.5 });
   const [focused, setFocused] = useState(false);
   return (
@@ -597,7 +617,7 @@ function ArenaPlacementSurface({ arena }: { arena: ArenaControls }) {
       className="editor-canvas-surface"
       aria-label="Arena placement"
       role="application"
-      tabIndex={0}
+      tabIndex={arena.focusSuspended ? -1 : 0}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       onKeyDown={(event) => {

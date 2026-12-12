@@ -148,12 +148,32 @@ it('keeps transient arena state out of saved games and the last safe snapshot', 
   bridge.send.mockClear();
   bridge.onMessage!(message('lifecycle.pause', {}));
   expect(bridge.send.mock.calls.filter(([envelope]) => envelope.t === 'save.write')).toHaveLength(0);
+  const duringArena = message('save.capture', {});
+  bridge.onMessage!(duringArena);
+  expect(bridge.send).toHaveBeenCalledWith(
+    expect.objectContaining({
+      t: 'error',
+      replyTo: duringArena.id,
+      payload: expect.objectContaining({ code: 'save_unavailable' }),
+    }),
+  );
   bridge.onMessage!(message('lifecycle.resume', {}));
 
   bridge.onMessage!(message('mode.set', { mode: 'edit' }));
   bridge.onMessage!(message('editor.arena', { phase: 'reset', layout: [] }));
   bridge.onMessage!(message('editor.arena', { phase: 'close', layout: [] }));
   expect(value).toBe(0);
+  const afterArena = message('save.capture', {});
+  bridge.onMessage!(afterArena);
+  expect(bridge.send).toHaveBeenCalledWith(
+    expect.objectContaining({
+      t: 'save.captured',
+      replyTo: afterArena.id,
+      payload: expect.objectContaining({
+        save: expect.objectContaining({ data: expect.objectContaining({ counter: 0 }) }),
+      }),
+    }),
+  );
   bridge.onMessage!(message('mode.set', { mode: 'play' }));
   safe = false;
   runtime.hooks.advanceTime(17);
@@ -377,7 +397,7 @@ it('defers room membership until a failed arena rollback can be retried', async 
   runtime.dispose();
 });
 
-it('keeps saves on hold until a failed arena rollback can be retried', async () => {
+it.each([false, true])('keeps play and saves on hold during failed rollback (game paused: %s)', async (gamePaused) => {
   const game = createCounterGame().module;
   const mount = game.mount;
   let failRestore = true;
@@ -405,22 +425,31 @@ it('keeps saves on hold until a failed arena rollback can be retried', async () 
   await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
   bridge.onMessage!(message('hello', { protocol: 1, capabilities: [], mode: 'edit', build: 'draft', playerIndex: 0 }));
   const runtime = await pending;
+  const step = vi.fn();
+  runtime.onStep(step);
   bridge.onMessage!(message('editor.arena', { phase: 'edit', layout: [] }));
+  if (gamePaused) runtime.clock.pause();
   bridge.onMessage!(message('editor.arena', { phase: 'close', layout: [], operationId: 'failed-close' }));
+  runtime.hooks.advanceTime(17);
+  expect(step).not.toHaveBeenCalled();
   bridge.onMessage!(message('editor.arena', { phase: 'edit', layout: [], operationId: 'blocked-edit' }));
   expect(edit).toHaveBeenCalledTimes(1);
   expect(bridge.send).toHaveBeenCalledWith(
     expect.objectContaining({ t: 'error', payload: expect.objectContaining({ code: 'editor_arena_close_failed' }) }),
   );
-  runtime.hooks.advanceTime(17);
   bridge.send.mockClear();
   bridge.onMessage!(message('lifecycle.pause', {}));
   expect(bridge.send.mock.calls.filter(([envelope]) => envelope.t === 'save.write')).toHaveLength(0);
   bridge.onMessage!(message('lifecycle.resume', {}));
+  runtime.hooks.advanceTime(17);
+  expect(step).not.toHaveBeenCalled();
   failRestore = false;
   bridge.onMessage!(message('editor.arena', { phase: 'close', layout: [] }));
   expect(close).toHaveBeenCalledTimes(1);
+  expect(runtime.clock.paused).toBe(gamePaused);
+  if (gamePaused) runtime.clock.resume();
   runtime.hooks.advanceTime(17);
+  expect(step).toHaveBeenCalledTimes(1);
   bridge.onMessage!(message('lifecycle.pause', {}));
   expect(bridge.send.mock.calls.filter(([envelope]) => envelope.t === 'save.write')).toHaveLength(1);
   runtime.dispose();
@@ -497,7 +526,7 @@ it.each(['edit', 'play', 'reset', 'close'] as const)(
       }),
     );
     bridge.onMessage!(message('input.frame', { playerIndex: 0, tick: 0, source: 'gamepad', actions: { go: true } }));
-    expect(accepts).toHaveBeenCalledTimes(phase === 'close' ? 1 : 0);
+    expect(accepts).not.toHaveBeenCalled();
     runtime.dispose();
   },
 );

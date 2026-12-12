@@ -585,7 +585,7 @@ describe('before/after split', () => {
   });
 });
 
-it('closes the active arena when the game hides it or editing becomes read-only', () => {
+it('closes the active arena when collapsed, hidden by the game, or made read-only', () => {
   const close = vi.fn();
   const arena = {
     selected: 'slime',
@@ -617,6 +617,13 @@ it('closes the active arena when the game hides it or editing becomes read-only'
   };
   const view = render(<DevPanelHost {...props} />);
   fireEvent.click(screen.getByRole('button', { name: 'Arena' }));
+  expect(screen.getByRole('button', { name: 'Slime' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse panel' }));
+  expect(close).toHaveBeenCalledExactlyOnceWith();
+  expect(screen.queryByRole('button', { name: 'Slime' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Expand panel' }));
+  expect(close).toHaveBeenCalledExactlyOnceWith();
+  close.mockClear();
   view.rerender(<DevPanelHost {...props} panelState={{ arena: { visible: false } }} />);
   expect(close).toHaveBeenCalled();
   close.mockClear();

@@ -328,6 +328,28 @@ describe('GamepadPoller', () => {
     expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { steer: 0.6, jump: false } }));
   });
 
+  it('observes a stick release from an unclaimed controller', () => {
+    const occupied = Array.from({ length: MAX_PLAYERS }, (_, index) => pad(index, [1]));
+    const waiting = MAX_PLAYERS;
+    let pads = occupied;
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => pads, now: () => 1 });
+    poller.setMapping({ move: 'leftStick', jump: 'a' }, { move: 'stick', jump: 'button' });
+    poller.onFrame(frames);
+    poller.poll();
+    poller.setMode('edit');
+    pads = [...occupied, pad(waiting, [], [0.8, 0, 0, 0])];
+    poller.setMode('play');
+
+    pads = [...occupied, pad(waiting, [])];
+    poller.poll(2);
+    pads = [...occupied.slice(1), pad(waiting, [1], [0.8, 0, 0, 0])];
+    poller.poll(3);
+    expect(frames).toHaveBeenLastCalledWith(
+      expect.objectContaining({ playerIndex: 0, actions: { move: { x: 0.8, y: 0 }, jump: true } }),
+    );
+  });
+
   it('blocks held sticks and axes on an unclaimed controller until they are released', () => {
     let pads: Gamepad[] = [];
     const frames = vi.fn();

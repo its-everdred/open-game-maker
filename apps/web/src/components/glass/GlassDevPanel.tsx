@@ -41,6 +41,7 @@ type DevPanelProps = Omit<DevPanelActionsProps, 'revertDisabled'> & {
   error?: string;
   headerControls?: ReactNode;
   className?: string;
+  onCollapse?(): void;
 };
 
 export function GlassDevPanel({
@@ -52,6 +53,7 @@ export function GlassDevPanel({
   headerControls,
   className,
   saveDisabled,
+  onCollapse,
   ...actions
 }: DevPanelProps) {
   const [expanded, setExpanded] = useState(true);
@@ -77,7 +79,10 @@ export function GlassDevPanel({
           aria-label={expanded ? 'Collapse panel' : 'Expand panel'}
           aria-expanded={expanded}
           aria-controls={bodyId}
-          onClick={() => setExpanded((open) => !open)}
+          onClick={() => {
+            if (expanded) onCollapse?.();
+            setExpanded(!expanded);
+          }}
         >
           <Chevron up={!expanded} />
         </GlassOrb>

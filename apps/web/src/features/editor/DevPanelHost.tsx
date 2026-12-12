@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import type { ControlDecl, DesignDoc, EditorCommand, GameManifest } from '@ogm/contracts/browser';
 import { Icon } from '../../components/Icon';
 import { GlassOrb } from '../../components/glass';
@@ -8,9 +8,11 @@ import {
   GlassEditorPick,
   GlassEditorPicks,
 } from '../../components/glass/GlassDevPanel';
+import { FocusZone } from '../../lib/input';
 import { DevPanel } from './DevPanel';
-import { ArenaPanel, type ArenaControls } from './arena';
+import { ArenaPanel, useArenaButtonFocus, type ArenaControls } from './arena';
 import { DevPanelControls } from './DevPanelControls';
+import { EDITOR_FOCUS_ZONES } from './focus';
 import { SplitCompare } from './SplitCompare';
 import { usePanelNavigation } from './panel-navigation';
 import { controlContext, type ControlContext } from './Inspector';
@@ -64,6 +66,11 @@ const labels: Record<Panel['id'], string> = {
   audio: 'Audio',
 };
 const order: Panel['id'][] = ['map', 'arena', 'visuals', 'characters', 'tuning', 'audio'];
+
+function ArenaPick({ focusable, ...props }: ComponentProps<typeof GlassEditorPick> & { focusable: boolean }) {
+  const focus = useArenaButtonFocus(focusable, true);
+  return <GlassEditorPick {...props} {...focus} />;
+}
 
 export function DevPanelHost({
   panels,
@@ -219,8 +226,8 @@ export function DevPanelHost({
     actionGroups.set(group, [...(actionGroups.get(group) ?? []), action]);
   }
   if (available.length === 0) return null;
-  return (
-    <div className="dev-panel-host">
+  const content = (
+    <>
       <GlassEditorPicks className="dev-panel-picks">
         <GlassOrb
           aria-label={railOpen ? 'Minimize editor panels' : 'Show editor panels'}
@@ -238,12 +245,11 @@ export function DevPanelHost({
           <Icon name={railOpen ? 'caretLeft' : 'caretRight'} />
         </GlassOrb>
         {railOpen &&
-          available.map((item) => (
-            <GlassEditorPick
-              key={item.id}
-              id={item.id}
-              selected={item.id === panel?.id}
-              onClick={() => {
+          available.map((item) => {
+            const pick = {
+              id: item.id,
+              selected: item.id === panel?.id,
+              onClick: () => {
                 if (item.id !== 'arena' || selected === 'arena') arena?.close();
                 navigation.closeChat();
                 if (item.id === 'map') {
@@ -253,9 +259,14 @@ export function DevPanelHost({
                   navigation.closeMap();
                   setSelected(item.id === selected ? undefined : item.id);
                 }
-              }}
-            />
-          ))}
+              },
+            };
+            return item.id === 'arena' && item.arena && arena ? (
+              <ArenaPick key={item.id} {...pick} focusable={!arena.focusSuspended} />
+            ) : (
+              <GlassEditorPick key={item.id} {...pick} />
+            );
+          })}
         {railOpen && (
           <GlassEditorPick
             id="chat"
@@ -276,6 +287,7 @@ export function DevPanelHost({
           saving={readOnly || saving}
           saveDisabled={saveDisabled}
           error={error}
+          onCollapse={panel.id === 'arena' && panel.arena ? arena?.close : undefined}
           onRevert={() => onRevert(changed)}
           onSave={() => onSave(changed)}
           compare={savedLook && compareRoot ? { on: split, onChange: setSplit } : undefined}
@@ -290,7 +302,11 @@ export function DevPanelHost({
             />
           </fieldset>
           {panel.id === 'arena' && panel.arena && arena ? (
-            <ArenaPanel enemies={panel.arena.enemies} arena={arena} disabled={readOnly} />
+            <ArenaPanel
+              enemies={panel.arena.enemies}
+              arena={arena}
+              disabled={readOnly || Boolean(arena.focusSuspended)}
+            />
           ) : null}
           {[...actionGroups].map(([group, actions]) => (
             <GlassDevControlGroup label={group} key={group}>
@@ -308,7 +324,14 @@ export function DevPanelHost({
       {panel && split && unsaved && savedLook && compareRoot ? (
         <SplitCompare before={savedLook} root={compareRoot} />
       ) : null}
-    </div>
+    </>
+  );
+  return arena && panels.some((candidate) => candidate.id === 'arena' && candidate.arena) ? (
+    <FocusZone id={EDITOR_FOCUS_ZONES.arena} className="dev-panel-host" focusable={!arena.focusSuspended}>
+      {content}
+    </FocusZone>
+  ) : (
+    <div className="dev-panel-host">{content}</div>
   );
 }
 

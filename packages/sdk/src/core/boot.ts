@@ -104,6 +104,8 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   let reportInputHeld = false;
   let arenaInputHeld = false;
   let arenaSessionActive = false;
+  let arenaRecoveryRequired = false;
+  let arenaRecoveryNeedsResume = false;
   let arenaSnapshot: SaveData<S> | undefined;
   let arenaCloseCompleted = false;
   let arenaRng: RngState | undefined;
@@ -263,7 +265,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
         now: () => performance.timeOrigin + performance.now(),
         pauseClock: () => runtime.clock.pause(),
         resumeClock: () => {
-          if (!lifecyclePaused && !networkPaused) runtime.clock.resume();
+          if (!lifecyclePaused && !networkPaused && !arenaRecoveryRequired) runtime.clock.resume();
         },
         resetClock: (tick) => runtime.clock.reset(tick),
       }),
@@ -475,7 +477,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
               reportCapturesPending -= 1;
               if (reportCapturesPending === 0) {
                 reportViewHold = undefined;
-                if (!lifecyclePaused && !networkPaused) reportCache?.resume();
+                if (!lifecyclePaused && !networkPaused && !arenaRecoveryRequired) reportCache?.resume();
               }
             });
           return;
@@ -488,11 +490,13 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           return;
         case 'navigation.menuResume':
           menuResumePending = true;
-          if (!lifecyclePaused && !networkPaused && !cancelPausePreparation) deliverMenuResume();
+          if (!lifecyclePaused && !networkPaused && !arenaRecoveryRequired && !cancelPausePreparation)
+            deliverMenuResume();
           return;
         case 'lifecycle.pause':
           if (lifecyclePaused) return;
           lifecyclePaused = true;
+          if (arenaRecoveryRequired) return;
           announcePause(true);
           if (networkPaused || cancelPausePreparation) return;
           captureCache?.pause();
@@ -503,9 +507,9 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           events.push(++eventCursor, 'pause');
           return;
         case 'lifecycle.resume':
-          if (lifecyclePaused) announcePause(false);
+          if (lifecyclePaused && !arenaRecoveryRequired) announcePause(false);
           lifecyclePaused = false;
-          if (networkPaused) return;
+          if (networkPaused || arenaRecoveryRequired) return;
           captureCache?.resume();
           active.discardPendingInput();
           active.instance.resume();
@@ -585,8 +589,28 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
             active.releaseLocalActions(actions);
           };
           const reportArenaFailure = (error: unknown, holdInput = true) => {
-            if (phase === 'close' || !holdInput) arenaInputHeld = false;
-            else holdArenaInput();
+            if (phase === 'close' && arenaSessionActive) {
+              if (!arenaRecoveryRequired) {
+                arenaRecoveryRequired = true;
+                arenaRecoveryNeedsResume = !active.clock.paused || lifecyclePaused || networkPaused;
+                announcePause(true);
+                if (!active.clock.paused) {
+                  captureCache?.pause();
+                  active.clock.pause();
+                  try {
+                    active.instance.pause();
+                  } catch {
+                    // The fixed clock is paused even if the game's pause hook fails.
+                  }
+                }
+              }
+              try {
+                holdArenaInput();
+              } catch {
+                // The input hold is set before notifying game listeners of the release.
+              }
+            } else if (phase !== 'close' && holdInput) holdArenaInput();
+            else arenaInputHeld = false;
             active.setLocalInputHeld(arenaInputHeld || reportInputHeld);
             send(
               'error',
@@ -602,7 +626,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
             reportArenaFailure('arena is unavailable in a room', arenaSessionActive);
             return;
           }
-          if (phase !== 'close' && arenaCloseCompleted) {
+          if (phase !== 'close' && arenaRecoveryRequired) {
             reportArenaFailure('arena recovery must finish before editing', true);
             return;
           }
@@ -656,6 +680,15 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
                     structuredClone(arenaDesignPatches),
                   );
                 active.hooks.resetHistory();
+                if (arenaRecoveryRequired && !lifecyclePaused && !networkPaused) {
+                  if (arenaRecoveryNeedsResume && !replayMode) {
+                    active.instance.resume();
+                    active.clock.resume();
+                    captureCache?.resume();
+                  }
+                  announcePause(false);
+                  if (!cancelPausePreparation) deliverMenuResume();
+                }
               }
             } catch (error) {
               reportArenaFailure(error);
@@ -667,6 +700,8 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
               arenaDesignPatches = [];
               arenaCloseCompleted = false;
               arenaSessionActive = false;
+              arenaRecoveryRequired = false;
+              arenaRecoveryNeedsResume = false;
             }
             arenaInputHeld = phase === 'edit' || phase === 'reset';
             active.setLocalInputHeld(arenaInputHeld || reportInputHeld);
@@ -768,6 +803,14 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           return;
         case 'save.capture': {
           /* A named snapshot (#2330): this moment, whether or not the game keeps player saves or runs a scenario. */
+          if (arenaSessionActive) {
+            send(
+              'error',
+              { code: 'save_unavailable', message: 'close the arena before capturing a save' },
+              envelope.id,
+            );
+            return;
+          }
           if (active.instance.canSaveNow?.() === false) {
             send('error', { code: 'save_unavailable', message: 'the game cannot save at this moment' }, envelope.id);
             return;
@@ -810,7 +853,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           networkResumeTimer = undefined;
           deferredRecoveries.length = 0;
           active.handleNet(envelope.t, envelope.payload);
-          if (wasNetworkPaused && !lifecyclePaused) {
+          if (wasNetworkPaused && !lifecyclePaused && !arenaRecoveryRequired) {
             captureCache?.resume();
             active.discardPendingInput();
             active.instance.resume();

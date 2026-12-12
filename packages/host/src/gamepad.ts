@@ -118,6 +118,7 @@ export class GamepadPoller {
       // Keep the editor's controller claims while blocking held controls on every connected device.
       for (const pad of this.getGamepads()) {
         if (!pad?.connected) continue;
+        this.releaseInactiveBindings(pad);
         if (!this.claims.has(pad.index)) {
           const held = Object.entries(this.actions).some(([action, kind]) => {
             const binding = this.mapping[action];
@@ -182,6 +183,7 @@ export class GamepadPoller {
     }
     for (const pad of pads) {
       if (!pad?.connected) continue;
+      this.releaseInactiveBindings(pad);
       if (!this.claims.has(pad.index) && this.anyButtonPressed(pad)) this.claim(pad.index);
       const playerIndex = this.claims.get(pad.index);
       if (playerIndex === undefined) continue;
@@ -216,9 +218,6 @@ export class GamepadPoller {
   private mapActions(pad: Gamepad): Record<string, ActionValue> {
     const values: Record<string, ActionValue> = Object.create(null) as Record<string, ActionValue>;
     const blocked = this.blocked.get(pad.index);
-    for (const binding of blocked ?? []) {
-      if (!this.bindingActive(pad, binding)) blocked!.delete(binding);
-    }
     for (const [action, kind] of Object.entries(this.actions)) {
       const binding = this.mapping[action];
       if (!binding) continue;
@@ -228,6 +227,15 @@ export class GamepadPoller {
       } else values[action] = value;
     }
     return values;
+  }
+
+  private releaseInactiveBindings(pad: Gamepad): void {
+    const blocked = this.blocked.get(pad.index);
+    if (!blocked) return;
+    for (const binding of blocked) {
+      if (!this.bindingActive(pad, binding)) blocked.delete(binding);
+    }
+    if (!blocked.size) this.blocked.delete(pad.index);
   }
 
   private bindingActive(pad: Gamepad, binding: string): boolean {

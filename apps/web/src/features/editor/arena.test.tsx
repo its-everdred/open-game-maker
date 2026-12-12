@@ -2,9 +2,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { BRIDGE_MAX_BYTES } from '@ogm/contracts/browser';
 import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { FocusZone, initFocus } from '../../lib/input';
 import * as gamepad from '../../lib/input/gamepad';
 import * as notify from '../../lib/notify/slice';
 import { ArenaPanel, ArenaSurface, useArena } from './arena';
+import { DevPanelHost } from './DevPanelHost';
 import type { GameFrameController } from './frame';
 
 afterEach(cleanup);
@@ -52,18 +54,35 @@ it('places projected enemies, plays and resets the unchanged authored layout, th
   expect(send).toHaveBeenLastCalledWith({ phase: 'edit', layout: [] });
 });
 
-it('places enemies at controller-selected positions on the arena surface', async () => {
+it('opens the Arena, chooses an enemy, places it and starts play using only the controller', async () => {
   const frame = {
     editorArena: vi.fn(),
     setMode: vi.fn(),
     project: vi.fn(async (x: number, y: number) => [x, 0, y]),
   } as unknown as GameFrameController;
-  function Harness() {
-    const arena = useArena(frame, 'game', vi.fn());
+  const doc = { schemaVersion: 1 as const, globals: {}, entities: {} };
+  function Harness({ menuOpen = false }: { menuOpen?: boolean }) {
+    const arena = useArena(frame, 'game', vi.fn(), menuOpen);
     return (
       <>
-        <ArenaPanel arena={arena} disabled={false} enemies={[{ id: 'slime', label: 'Slime' }]} />
-        <ArenaSurface arena={arena} />
+        {menuOpen ? <button>Close menu</button> : null}
+        <DevPanelHost
+          panels={[{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }]}
+          controls={[]}
+          doc={doc}
+          shipped={doc}
+          selectedIds={[]}
+          readOnly={false}
+          onCommand={vi.fn()}
+          onAction={vi.fn()}
+          onRevert={vi.fn()}
+          onSave={vi.fn()}
+          arena={arena}
+        />
+        <FocusZone id="editor-tools-test">
+          <div />
+        </FocusZone>
+        {arena.selected && !arena.playing ? <ArenaSurface arena={arena} /> : null}
       </>
     );
   }
@@ -77,30 +96,61 @@ it('places enemies at controller-selected positions on the arena surface', async
   Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => ((nextFrame = callback), 1));
   vi.stubGlobal('cancelAnimationFrame', () => undefined);
+  initFocus();
   const stop = gamepad.startGamepadPoller();
-  const poll = (time: number) => act(() => nextFrame(time));
+  let time = 0;
+  const poll = () => act(() => nextFrame((time += 16)));
+  const press = (button: number) => {
+    pad.buttons[button] = { pressed: true, value: 1 };
+    poll();
+    pad.buttons[button] = { pressed: false, value: 0 };
+    poll();
+  };
+  const position = (element: HTMLElement, left: number, top: number) => {
+    Object.defineProperties(element, {
+      offsetLeft: { value: left },
+      offsetTop: { value: top },
+      offsetWidth: { value: 20 },
+      offsetHeight: { value: 20 },
+    });
+  };
   try {
-    render(<Harness />);
-    fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+    const view = render(<Harness menuOpen />);
+    const menu = screen.getByRole('button', { name: 'Close menu' });
+    menu.focus();
+    press(15);
+    expect(menu).toHaveFocus();
+    view.rerender(<Harness />);
+    const pick = screen.getByRole('button', { name: 'Arena' });
+    position(pick, 0, 0);
+    press(15);
+    expect(pick).toHaveFocus();
+    press(0);
+    const slime = screen.getByRole('button', { name: 'Slime' });
+    position(slime, 100, 0);
+    press(15);
+    expect(slime).toHaveFocus();
+    press(0);
     const surface = screen.getByLabelText('Arena placement');
-    surface.focus();
+    press(5);
+    press(5);
     expect(surface).toHaveFocus();
-    pad.axes[0] = 1;
-    poll(0);
-    pad.axes[0] = 0;
-    poll(16);
-    pad.buttons[0] = { pressed: true, value: 1 };
-    poll(32);
+    press(15);
+    press(0);
     await waitFor(() => expect(frame.project).toHaveBeenCalledWith(0.55, 0.5, 'slime'));
 
-    pad.buttons[0] = { pressed: false, value: 0 };
-    pad.axes[1] = 1;
-    poll(48);
-    pad.axes[1] = 0;
-    poll(64);
-    pad.buttons[0] = { pressed: true, value: 1 };
-    poll(80);
+    press(13);
+    press(0);
     await waitFor(() => expect(frame.project).toHaveBeenCalledWith(0.55, 0.55, 'slime'));
+    const play = screen.getByRole('button', { name: 'Play' });
+    position(play, 100, 50);
+    for (const button of screen.getAllByRole('button', { name: /Remove Slime|^Reset$/ })) position(button, 100, 100);
+    press(5);
+    expect(slime).toHaveFocus();
+    press(13);
+    expect(play).toHaveFocus();
+    press(0);
+    expect(frame.setMode).toHaveBeenLastCalledWith('play');
   } finally {
     stop();
     vi.unstubAllGlobals();
@@ -225,11 +275,13 @@ it('rejects an oversized placement before updating the game or authored layout',
   expect(screen.queryByRole('button', { name: /Remove Slime/ })).not.toBeInTheDocument();
 });
 
-it('reports a failed projection and permits another attempt', async () => {
+it.each([false, true])('reports a failed projection and permits another attempt (rejected: %s)', async (rejected) => {
+  const project = vi.fn().mockResolvedValue(null);
+  if (rejected) project.mockRejectedValue(new Error('timeout'));
   const frame = {
     editorArena: vi.fn(),
     setMode: vi.fn(),
-    project: vi.fn().mockRejectedValue(new Error('timeout')),
+    project,
   } as unknown as GameFrameController;
   function Harness() {
     const arena = useArena(frame, 'game', vi.fn());
@@ -568,6 +620,33 @@ it('reports an earlier reset failure even after a new edit starts', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
   act(() => receive({ phase: 'reset', operationId: reset, message: 'failed' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Could not reset the arena');
+});
+
+it('keeps a newer playtest running when an earlier reset in the same session fails', () => {
+  let receive!: (failure: { phase: 'reset'; operationId: string; message: string }) => void;
+  let sequence = 0;
+  const send = vi.fn(() => `arena-${++sequence}`);
+  const setMode = vi.fn();
+  const frame = {
+    editorArena: send,
+    onArenaError: (callback: typeof receive) => ((receive = callback), vi.fn()),
+    setMode,
+  } as unknown as GameFrameController;
+  function Harness() {
+    const arena = useArena(frame, 'game', vi.fn());
+    return <ArenaPanel arena={arena} disabled={false} enemies={[{ id: 'slime', label: 'Slime' }]} />;
+  }
+  render(<Harness />);
+  fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+  const reset = send.mock.results.at(-1)!.value;
+  fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+  act(() => receive({ phase: 'reset', operationId: reset, message: 'failed' }));
+
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not reset the arena');
+  expect(setMode).toHaveBeenLastCalledWith('play');
+  expect(screen.getByRole('button', { name: 'Play' })).toBeDisabled();
 });
 
 it('does not stop a new playtest for a delayed reset failure from a closed session', () => {
