@@ -46,7 +46,9 @@ function ready(id = 'ready-1'): Envelope<'ready', unknown> {
 
 function harness(
   role: () => 'owner' | 'editor' | 'player' | 'watcher',
-  options: Partial<Pick<HostBridgeOptions, 'monitorIntervalMs' | 'now' | 'onFatal' | 'readyTimeoutMs'>> = {},
+  options: Partial<
+    Pick<HostBridgeOptions, 'monitorIntervalMs' | 'now' | 'onFatal' | 'onTextEntry' | 'readyTimeoutMs'>
+  > = {},
   captureUnavailable = false,
   captureResponse?: unknown,
 ) {
@@ -154,6 +156,37 @@ function harness(
 }
 
 afterEach(() => vi.useRealTimers());
+
+it('replies to a startup text-entry request immediately and resumes waiting for ready', () => {
+  vi.useFakeTimers();
+  const onTextEntry = vi.fn<NonNullable<HostBridgeOptions['onTextEntry']>>();
+  const onFatal = vi.fn();
+  const { bridge, inbound, sent } = harness(() => 'owner', { onTextEntry, onFatal, readyTimeoutMs: 10 });
+  const pause = vi.fn();
+  bridge.on('host.pause', pause);
+  const request = { v: 1, id: 'name', t: 'host.textEntry.open', payload: { kind: 'name', maxLength: 12 } };
+  inbound(request);
+  expect(onTextEntry).toHaveBeenCalledWith({ kind: 'name', maxLength: 12 }, expect.any(Function));
+  inbound({ v: 1, id: 'pause-during-entry', t: 'host.pause', payload: {} });
+  expect(pause).not.toHaveBeenCalled();
+
+  vi.advanceTimersByTime(60_000);
+  expect(onFatal).not.toHaveBeenCalled();
+  inbound(request);
+  expect(onTextEntry).toHaveBeenCalledOnce();
+  onTextEntry.mock.calls[0]![1]('KEV');
+  inbound(request);
+  expect(onTextEntry).toHaveBeenCalledOnce();
+  const replies = sent.filter((envelope) => envelope.t === 'host.textEntry.result');
+  const result = expect.objectContaining({ replyTo: 'name', payload: { value: 'KEV' } });
+  expect(replies).toEqual([result, result]);
+  inbound({ v: 1, id: 'pause-after-entry', t: 'host.pause', payload: {} });
+  expect(pause).toHaveBeenCalledOnce();
+
+  vi.advanceTimersByTime(10);
+  expect(onFatal).toHaveBeenCalledWith(expect.objectContaining({ code: 'ready-timeout' }));
+  bridge.close();
+});
 
 describe('HostBridge', () => {
   it('allows mutations only for owner and editor roles', () => {

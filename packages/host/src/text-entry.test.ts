@@ -1,0 +1,163 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { GamepadPoller } from './gamepad.js';
+import { createTextEntry, type TextEntryButton } from './text-entry.js';
+import { mountTextEntry } from './text-entry-view.js';
+
+describe('text entry', () => {
+  it('enters KEV using the D-pad and accepts with Start', () => {
+    const grid = createTextEntry({ kind: 'initials', maxLength: 3 });
+    const press = (...buttons: TextEntryButton[]) => buttons.forEach((button) => grid.onButton(button));
+
+    press('down', 'confirm', 'up', 'right', 'right', 'right', 'right', 'confirm');
+    press('down', 'down', 'left', 'left', 'left', 'confirm');
+    expect(grid.value).toBe('KEV');
+    expect(grid.onButton('start')).toBe('accept');
+  });
+
+  it('filters an initial value against the custom charset and cancels only after deleting the last character', () => {
+    const grid = createTextEntry({ kind: 'name', maxLength: 2, charset: 'Éx🙂x', initial: 'éQ🙂x' });
+
+    expect(grid.cells.map((cell) => ('character' in cell ? cell.character : cell.action))).toEqual([
+      'É',
+      'x',
+      '🙂',
+      'delete',
+      'done',
+    ]);
+    expect(grid.value).toBe('É🙂');
+    expect(grid.type('x')).toBeUndefined();
+    expect(grid.onButton('back')).toBe('delete');
+    expect(grid.value).toBe('É');
+    expect(grid.onButton('back')).toBe('delete');
+    expect(grid.onButton('back')).toBe('cancel');
+  });
+
+  it('navigates to the double-width Done cell from either column above it', () => {
+    const grid = createTextEntry({ kind: 'code', maxLength: 4 });
+
+    for (const column of [8, 9]) {
+      grid.select(20 + column);
+      grid.onButton('down');
+      expect(grid.cells[grid.selected]?.action).toBe('done');
+    }
+  });
+
+  it('caps the accepted wire value without splitting a surrogate pair', () => {
+    const grid = createTextEntry({ kind: 'name', maxLength: 256, charset: '🙂', initial: '🙂'.repeat(255) });
+
+    expect(grid.full).toBe(false);
+    expect(grid.type('🙂')).toBe('type');
+    expect(grid.full).toBe(true);
+    expect(grid.type('🙂')).toBeUndefined();
+    expect(grid.value).toBe('🙂'.repeat(256));
+  });
+
+  it('lets a player type an astral character into the last available slot', () => {
+    const grid = createTextEntry({ kind: 'name', maxLength: 1, charset: '𠮷' });
+
+    expect(grid.onButton('confirm')).toBe('type');
+    expect(grid.full).toBe(true);
+    expect(grid.value).toBe('𠮷');
+  });
+
+  it('accepts keyboard and touch activation and restores focus when the view closes', () => {
+    const host = document.createElement('div');
+    const previous = document.createElement('button');
+    host.append(previous);
+    document.body.append(host);
+    previous.focus();
+    const result = vi.fn();
+    const view = mountTextEntry(host, { kind: 'code', maxLength: 3, charset: 'K7V' }, result);
+    try {
+      const dialog = host.querySelector('[data-gm-text-entry]')!;
+      const buttons = [...dialog.querySelectorAll('button')];
+      expect(document.activeElement).toBe(buttons[0]);
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      buttons[1]!.click();
+      buttons[2]!.click();
+      buttons.at(-1)!.click();
+
+      expect(result).toHaveBeenCalledExactlyOnceWith('K7V');
+      expect(dialog.isConnected).toBe(false);
+      expect(document.activeElement).toBe(previous);
+    } finally {
+      view?.dispose();
+      host.remove();
+    }
+  });
+
+  it('types a space in a name and accepts on Control+Enter', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const result = vi.fn();
+    const view = mountTextEntry(host, { kind: 'name', maxLength: 3, initial: 'S' }, result);
+    try {
+      for (const key of [' ', 't']) {
+        document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      }
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
+      );
+      expect(result).toHaveBeenCalledExactlyOnceWith('S T');
+    } finally {
+      view?.dispose();
+      host.remove();
+    }
+  });
+
+  it('assigns the pad to one dialog per document and waits for a new Start press after transfer', () => {
+    const host = document.createElement('div');
+    const otherHost = document.createElement('div');
+    document.body.append(host, otherHost);
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false }));
+    const pad = { index: 0, connected: true, buttons, axes: [] } as unknown as Gamepad;
+    const gamepads = new GamepadPoller({ getGamepads: () => [pad] });
+    const otherGamepads = new GamepadPoller({ getGamepads: () => [pad] });
+    const poll = () => {
+      gamepads.poll();
+      otherGamepads.poll();
+    };
+    const press = (index: number, down: boolean) => {
+      buttons[index] = { pressed: down, value: Number(down), touched: down };
+      poll();
+    };
+    const firstResult = vi.fn();
+    const otherResult = vi.fn();
+    const first = mountTextEntry(host, { kind: 'initials', maxLength: 2 }, firstResult, { gamepads });
+    const refused = mountTextEntry(otherHost, { kind: 'initials', maxLength: 2 }, otherResult, {
+      gamepads: otherGamepads,
+    });
+    try {
+      expect(first).toBeTruthy();
+      expect(refused).toBeNull();
+      expect(otherHost.children).toHaveLength(0);
+      press(13, true); // Down from A to K.
+      press(13, false);
+      press(0, true);
+      press(0, false);
+      press(9, true);
+      expect(firstResult).toHaveBeenCalledExactlyOnceWith('K');
+      expect(otherResult).not.toHaveBeenCalled();
+
+      const second = mountTextEntry(otherHost, { kind: 'initials', maxLength: 2, initial: 'A' }, otherResult, {
+        gamepads: otherGamepads,
+      });
+      try {
+        expect(second).toBeTruthy();
+        poll();
+        expect(otherResult).not.toHaveBeenCalled();
+        press(9, false);
+        press(9, true);
+        expect(otherResult).toHaveBeenCalledExactlyOnceWith('A');
+      } finally {
+        second?.dispose();
+      }
+    } finally {
+      refused?.dispose();
+      first?.dispose();
+      host.remove();
+      otherHost.remove();
+    }
+  });
+});

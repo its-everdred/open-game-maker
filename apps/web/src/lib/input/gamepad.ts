@@ -9,7 +9,7 @@ export type GamepadSnapshot = {
 };
 
 type Dir = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight';
-type PadState = { buttons: boolean[]; held: Partial<Record<Dir, { since: number; last: number }>> };
+type PadState = { buttons: boolean[]; held: Partial<Record<Dir, { since: number; last: number; blocked?: true }>> };
 
 const DEAD_ZONE = 0.5;
 const REPEAT_AFTER = 400;
@@ -48,8 +48,10 @@ export function startGamepadPoller(): () => void {
 }
 
 function poll(t: number): void {
+  let textEntryOpen: boolean | undefined;
   for (const pad of navigator.getGamepads?.() ?? []) {
     if (!pad) continue;
+    textEntryOpen ??= document.querySelector('dialog[data-gm-text-entry][open]') !== null;
     const snapshot: GamepadSnapshot = {
       index: pad.index,
       axes: [...pad.axes],
@@ -61,21 +63,20 @@ function poll(t: number): void {
     const state = pads.get(pad.index) ?? { buttons: [], held: {} };
     pads.set(pad.index, state);
     const pressed = snapshot.buttons.map((b) => b.pressed);
-    if (!playMode) {
+    if (!playMode && !textEntryOpen) {
       pressed.forEach((down, i) => {
         if (!down || state.buttons[i]) return;
         if (BUTTON_KEYS[i]) press(BUTTON_KEYS[i]);
         else if (ZONE_BUTTONS[i]) window.dispatchEvent(new CustomEvent(ZONE_EVENT, { detail: ZONE_BUTTONS[i] }));
       });
-      directions(snapshot, pressed, state, t);
-    } else {
-      state.held = {};
     }
+    if (playMode) state.held = {};
+    else directions(snapshot, pressed, state, t, textEntryOpen);
     state.buttons = pressed;
   }
 }
 
-function directions(snapshot: GamepadSnapshot, pressed: boolean[], state: PadState, t: number): void {
+function directions(snapshot: GamepadSnapshot, pressed: boolean[], state: PadState, t: number, blocked: boolean): void {
   const [x = 0, y = 0] = snapshot.axes;
   const active: Record<Dir, boolean> = {
     ArrowUp: !!pressed[12] || y < -DEAD_ZONE,
@@ -87,10 +88,13 @@ function directions(snapshot: GamepadSnapshot, pressed: boolean[], state: PadSta
     const held = state.held[dir];
     if (!active[dir]) {
       delete state.held[dir];
+    } else if (blocked) {
+      state.held[dir] = { since: t, last: t, blocked: true };
     } else if (!held) {
       state.held[dir] = { since: t, last: t };
       press(dir);
     } else if (
+      !held.blocked &&
       t - held.since >= REPEAT_AFTER &&
       t - held.last >= (held.last === held.since ? REPEAT_AFTER : REPEAT_EVERY)
     ) {

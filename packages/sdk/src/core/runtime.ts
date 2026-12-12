@@ -1,4 +1,4 @@
-import type { ActionFrame, GameInstance, GmTestHooks, HostApi } from '@ogm/contracts';
+import type { ActionFrame, ActionValue, GameInstance, GmTestHooks, HostApi } from '@ogm/contracts';
 
 import { FixedClock, type Clock, type StepListener } from './clock.js';
 import { EventRing } from './events.js';
@@ -68,6 +68,9 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
   private keyboardBindings: Record<string, string> | undefined;
   private defaultKeyboardBindings: Record<string, string> = {};
   private replayingInput = false;
+  private localInputHeld = false;
+  private releaseLocalActions = false;
+  private readonly localActionReleases = new Map<string, { source: ActionFrame['source']; value: ActionValue }>();
   private currentLocalPlayerIndex = 0;
   private readonly pendingHostFrames: ActionFrame[] = [];
   private netController: NetController | undefined;
@@ -115,6 +118,7 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
         this.netController.handleLocalFrames(frames);
         return;
       }
+      this.updateLocalActionReleases(frames);
       this.host.dispatchInput(frames);
       for (const listener of this.stepListeners) listener(this.clock.dt, frames);
       this.netController?.afterStep(this.clock.tick);
@@ -173,6 +177,7 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
     this.inputMerger = merger;
     this.defaultKeyboardBindings = { ...options.mapping.keyboard };
     if (this.keyboardBindings) merger.setKeyboardMapping(this.keyboardBindings);
+    if (this.localInputHeld) merger.setLocalInputHeld(true);
     return merger;
   }
 
@@ -188,7 +193,9 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
     this.inputMerger?.discardTransient();
   }
 
-  setLocalInputHeld(held: boolean): void {
+  setLocalInputHeld(held: boolean, releaseActions = false): void {
+    this.localInputHeld = held;
+    this.releaseLocalActions ||= releaseActions && this.localActionReleases.size > 0;
     const discarded: ActionFrame[] = [];
     for (let i = this.pendingHostFrames.length - 1; i >= 0; i--) {
       const frame = this.pendingHostFrames[i]!;
@@ -201,7 +208,55 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
     this.inputMerger?.setLocalInputHeld(held);
   }
 
+  private updateLocalActionReleases(frames: ActionFrame[]): void {
+    if (this.releaseLocalActions) {
+      const mergedIndex = this.inputMerger
+        ? frames.findIndex(({ playerIndex }) => playerIndex === this.currentLocalPlayerIndex)
+        : -1;
+      if (mergedIndex >= 0) {
+        const frame = frames[mergedIndex]!;
+        const neutral = Object.fromEntries(
+          Array.from(this.localActionReleases, ([action, { value }]) => [action, value]),
+        );
+        frames[mergedIndex] = { ...frame, actions: { ...neutral, ...frame.actions } };
+      } else {
+        const releases = new Map<ActionFrame['source'], Record<string, ActionValue>>();
+        for (const [action, { source, value }] of this.localActionReleases) {
+          const actions = releases.get(source) ?? (Object.create(null) as Record<string, ActionValue>);
+          actions[action] = value;
+          releases.set(source, actions);
+        }
+        // Deliver releases on a fixed step, before any fresh input from this step.
+        frames.unshift(
+          ...Array.from(releases, ([source, actions]) => ({
+            playerIndex: this.currentLocalPlayerIndex,
+            tick: this.clock.tick,
+            source,
+            actions,
+          })),
+        );
+      }
+      this.localActionReleases.clear();
+      this.releaseLocalActions = false;
+    }
+    if (!this.host.textEntry) return;
+    for (const { playerIndex, source, actions } of frames) {
+      if (playerIndex !== this.currentLocalPlayerIndex || source === 'network') continue;
+      for (const [action, value] of Object.entries(actions)) {
+        if (typeof value === 'object') {
+          if (value.x !== 0 || value.y !== 0) this.localActionReleases.set(action, { source, value: { x: 0, y: 0 } });
+          else this.localActionReleases.delete(action);
+        } else if (value) {
+          this.localActionReleases.set(action, { source, value: typeof value === 'boolean' ? false : 0 });
+        } else {
+          this.localActionReleases.delete(action);
+        }
+      }
+    }
+  }
+
   setLocalPlayerIndex(playerIndex: number): void {
+    if (playerIndex !== this.currentLocalPlayerIndex) this.localActionReleases.clear();
     this.currentLocalPlayerIndex = playerIndex;
     this.inputMerger?.setLocalPlayerIndex(playerIndex);
   }
