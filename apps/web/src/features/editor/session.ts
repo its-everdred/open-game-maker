@@ -4,17 +4,12 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import { ApiError } from '../../lib/api/client';
 import { withDeadline } from '../../lib/api/deadline';
 import { pushToast } from '../../lib/notify/slice';
+import { replayChecked, selectsCatalogueAsset } from './asset-selection';
 import { previewInstanceReset } from './preview-instance-reset';
 import { intentSfx, type EditorSfx } from './sfx';
 
 import type { DesignSnapshot, InstanceResetRequest, TransactionBody, TransactionPostResult } from './api';
-import {
-  coalesceIntents,
-  replayIntent,
-  toTransactionBody,
-  type EditorIntent,
-  type TransactionContext,
-} from './transactions';
+import { coalesceIntents, toTransactionBody, type EditorIntent, type TransactionContext } from './transactions';
 
 export type SavedState = 'saved' | 'saving' | 'retrying' | 'not-saved' | 'read-only';
 
@@ -89,7 +84,24 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
     tool: 'select',
     submit: (intent) => {
       cueIntent(intent);
-      return enqueue(() => persist(intent, { kind: 'normal' }));
+      return enqueue(async () => {
+        if (get().readOnly) return;
+        let current: EditorIntent;
+        try {
+          current = intent.beforeDoc === get().doc ? intent : replayChecked(intent, get().doc);
+        } catch {
+          if (selectsCatalogueAsset(intent.commands, intent.patches, intent.beforeDoc, intent.doc)) {
+            fenceAsset('Could not save this asset. Reload and try again.');
+            return;
+          }
+          const message = 'Could not apply this change. Please try again.';
+          set({ error: message });
+          options.applyDesign?.(get().doc, [], get().headRev);
+          pushToast(message);
+          return;
+        }
+        await persist(current, { kind: 'normal' });
+      });
     },
     commitStroke: (intents, label) => {
       cueIntent({ commands: intents.flatMap((intent) => intent.commands) });
@@ -98,8 +110,16 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         let stroke: EditorIntent;
         try {
           const combined = coalesceIntents(intents, label);
-          stroke = combined.beforeDoc === get().doc ? combined : replayIntent(combined, get().doc);
+          stroke = combined.beforeDoc === get().doc ? combined : replayChecked(combined, get().doc);
         } catch {
+          if (
+            intents.some((intent) =>
+              selectsCatalogueAsset(intent.commands, intent.patches, intent.beforeDoc, intent.doc),
+            )
+          ) {
+            fenceAsset('Could not save this asset. Reload and try again.');
+            return;
+          }
           const message = 'Could not apply this change. Please try again.';
           set({ error: message });
           options.applyDesign?.(get().doc, [], get().headRev);
@@ -212,8 +232,12 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         try {
           if (entry.strictBuildId !== undefined && get().buildId !== entry.strictBuildId)
             throw new Error('The build changed. Review it before redoing.');
-          await persist(replayIntent(entry, get().doc), { kind: 'redo', entry });
+          await persist(replayChecked(entry, get().doc), { kind: 'redo', entry });
         } catch (error) {
+          if (selectsCatalogueAsset(entry.commands, entry.patches, entry.beforeDoc, entry.doc)) {
+            fenceAsset('Could not save this asset. Reload and try again.');
+            return;
+          }
           set({ saved: 'not-saved', error: error instanceof Error ? error.message : 'Could not redo.' });
         }
       });
@@ -255,6 +279,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
   async function persist(initialIntent: EditorIntent, mode: HistoryMode): Promise<void> {
     if (!isActive() || store.getState().readOnly) return;
     let intent = initialIntent;
+    let beforeDoc = store.getState().doc;
     let baseRev = store.getState().headRev;
     let conflictRetried = false;
     let transportRetries = 0;
@@ -270,7 +295,8 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         sessionId: options.sessionId,
       };
       const body = toTransactionBody(intent, context);
-      const result = selectsCatalogueAsset(intent.commands)
+      const selectsAsset = selectsCatalogueAsset(intent.commands, intent.patches, beforeDoc, intent.doc);
+      const result = selectsAsset
         ? await postAssetTransaction(options.api, body)
         : await options.api.postTransaction(body);
       if (!isActive() || store.getState().readOnly) return;
@@ -298,9 +324,15 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         conflictRetried = true;
         let snapshot: DesignSnapshot;
         try {
-          snapshot = await options.api.getSnapshot();
+          snapshot = selectsAsset
+            ? await withDeadline(new AbortController().signal, (signal) => options.api.getSnapshot(signal))
+            : await options.api.getSnapshot();
         } catch (error) {
           if (!isActive() || store.getState().readOnly) return;
+          if (selectsAsset) {
+            fenceAsset('Could not save this asset. Reload and try again.');
+            return;
+          }
           pending = undefined;
           store.setState({
             saved: 'not-saved',
@@ -309,6 +341,10 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
           return;
         }
         if (!isActive() || store.getState().readOnly) return;
+        if (selectsAsset && snapshot.rev < Math.max(result.headRev, store.getState().headRev)) {
+          fenceAsset('Could not save this asset. Reload and try again.');
+          return;
+        }
         // A transport failure may mean the previous POST committed even though its reply was lost.
         // Replaying it after a conflict would invent a new inverse and make undo restore the wrong state.
         if (transportRetries > 0) {
@@ -355,12 +391,23 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
           options.applyDesign?.(snapshot.doc, [], snapshot.rev);
           return;
         }
-        intent = replayIntent(initialIntent, snapshot.doc);
+        try {
+          intent = replayChecked(initialIntent, snapshot.doc);
+        } catch (error) {
+          if (!selectsAsset) throw error;
+          fenceAsset('Could not save this asset. Reload and try again.');
+          return;
+        }
         pending = intent;
+        beforeDoc = snapshot.doc;
         baseRev = snapshot.rev;
         store.setState({ doc: intent.doc, headRev: snapshot.rev, buildId: snapshot.buildId, saved: 'saving' });
         options.applyDesign?.(intent.doc, intent.patches, snapshot.rev);
         continue;
+      }
+      if (result.kind === 'conflict' && selectsAsset) {
+        fenceAsset('Could not save this asset. Reload and try again.');
+        return;
       }
       if (result.kind === 'lease-lost') {
         pending = undefined;
@@ -406,18 +453,15 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         pushToast(store.getState().error ?? result.message);
         return;
       }
-      if (
-        selectsCatalogueAsset(intent.commands) &&
-        (result.kind === 'retryable' || (result.kind === 'failure' && (result.status === 408 || result.status >= 500)))
-      ) {
-        // A disconnected POST may still finish server-side. Do not race it with a second lock request.
-        pending = undefined;
-        history = [];
-        redoHistory = [];
-        queueGeneration += 1;
-        const message = 'Could not confirm this asset was saved. Reload and try again.';
-        store.setState({ saved: 'not-saved', readOnly: true, canUndo: false, canRedo: false, error: message });
-        pushToast(message);
+      if (selectsAsset) {
+        // A disconnected POST may still finish server-side. Other failures also leave the optimistic selection unsaved.
+        const uncertain =
+          result.kind === 'retryable' || (result.kind === 'failure' && (result.status === 408 || result.status >= 500));
+        fenceAsset(
+          uncertain
+            ? 'Could not confirm this asset was saved. Reload and try again.'
+            : 'Could not save this asset. Reload and try again.',
+        );
         return;
       }
       if (result.kind === 'retryable' && transportRetries < (options.maxTransportRetries ?? 2)) {
@@ -433,6 +477,15 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
       store.setState({ saved: 'not-saved', error: message });
       return;
     }
+  }
+
+  function fenceAsset(message: string): void {
+    pending = undefined;
+    history = [];
+    redoHistory = [];
+    queueGeneration += 1;
+    store.setState({ saved: 'not-saved', readOnly: true, canUndo: false, canRedo: false, error: message });
+    pushToast(message);
   }
 
   function applyOptimistic(intent: EditorIntent): void {
@@ -548,14 +601,6 @@ async function postAssetTransaction(api: SessionApi, body: TransactionBody): Pro
   } finally {
     clearTimeout(timer);
   }
-}
-
-function selectsCatalogueAsset(commands: readonly EditorCommand[]): boolean {
-  return commands.some((command) => {
-    if (command.op !== 'set' || typeof command.value !== 'object' || command.value === null) return false;
-    const id = (command.value as { id?: unknown }).id;
-    return typeof id === 'string' && /^t[12]:/u.test(id);
-  });
 }
 
 function inverseIntent(intent: EditorIntent, doc: DesignDoc): EditorIntent {

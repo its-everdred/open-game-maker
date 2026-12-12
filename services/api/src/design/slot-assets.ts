@@ -1,7 +1,8 @@
 import { libraryLockEntry } from '@ogm/asset-cards/lock-entry';
 import { loadIdIndex } from '@ogm/asset-cards/lookup';
-import { SLOT_MUSIC_PHASE, type ControlDecl, type EditorCommand } from '@ogm/contracts';
+import { SLOT_MUSIC_PHASE, type ControlDecl, type DesignDoc, type EditorCommand, type Patch } from '@ogm/contracts';
 import type { LockEntry } from '@ogm/contracts/assets';
+import { apply, canonical } from '@ogm/design-log';
 
 import type { LogLine } from '../app/types.js';
 import type { CommitClient } from '../releases/commit-client.js';
@@ -18,6 +19,43 @@ export function slotAssetIds(controls: readonly ControlDecl[], commands: readonl
     return typeof value?.id === 'string' && !value.id.startsWith('t3:') ? [value.id] : [];
   });
   return [...new Set(ids)];
+}
+
+export type AssetSlot = { control: ControlDecl; target: string };
+
+export function rawSlotValue(doc: DesignDoc, slot: AssetSlot): unknown {
+  return slot.target === 'global' ? doc.globals[slot.control.id] : doc.entities[slot.target]?.props?.[slot.control.id];
+}
+
+export function sameSlotValue(left: unknown, right: unknown): boolean {
+  return left === undefined ? right === undefined : right !== undefined && canonical(left) === canonical(right);
+}
+
+/** Find asset selections introduced by the forward patches, including ancestor replacements and entity creation. */
+export function patchedSlotAssets(
+  controls: readonly ControlDecl[],
+  before: DesignDoc,
+  patches: readonly Patch[],
+): { doc: DesignDoc; changed: AssetSlot[] } {
+  const after = apply(before, patches);
+  const changed: AssetSlot[] = [];
+  const check = (slot: AssetSlot) => {
+    const previous = rawSlotValue(before, slot);
+    const next = rawSlotValue(after, slot);
+    if (sameSlotValue(previous, next)) return;
+    changed.push(slot);
+  };
+  for (const control of controls) {
+    if (control.widget.kind !== 'asset') continue;
+    if (control.scope === 'global') {
+      check({ control, target: 'global' });
+      continue;
+    }
+    for (const id of Object.keys(after.entities)) {
+      check({ control, target: id });
+    }
+  }
+  return { doc: after, changed };
 }
 
 /*
@@ -64,6 +102,7 @@ export function createSlotAssetLocker(options: {
           (reason) =>
             reason.detail.startsWith('gate error:') ||
             reason.detail === 'blocklist unavailable' ||
+            reason.detail === 'github rate limited' ||
             reason.detail === 'main moved during slot asset lock',
         )
           ? 'unavailable'

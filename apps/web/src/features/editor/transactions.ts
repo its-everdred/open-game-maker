@@ -225,7 +225,7 @@ export function replayIntent(intent: EditorIntent, doc: DesignDoc): EditorIntent
   const replayed: EditorIntent[] = [];
   let current = doc;
   for (const command of intent.commands) {
-    const next = replayCommand(current, command, intent.label, { baseValues: intent.baseValues });
+    const next = replayCommand(current, command, intent.label, { baseValues: intent.baseValues }, intent.patches);
     replayed.push(next);
     current = next.doc;
   }
@@ -272,7 +272,13 @@ export function createStableId(prefix = '', now = Date.now(), random?: Uint8Arra
   return `${prefix}${timeChars.join('')}${randomChars.join('')}`;
 }
 
-function replayCommand(doc: DesignDoc, command: EditorCommand, label: string, meta: TransactionMeta): EditorIntent {
+function replayCommand(
+  doc: DesignDoc,
+  command: EditorCommand,
+  label: string,
+  meta: TransactionMeta,
+  originalPatches: readonly Patch[],
+): EditorIntent {
   if (command.op !== 'invoke') return createIntent(doc, [command], label, meta);
   const args = asRecord(command.args);
   if (command.command === 'entity.create') {
@@ -281,7 +287,15 @@ function replayCommand(doc: DesignDoc, command: EditorCommand, label: string, me
     const level = stringArg(args, 'parent');
     const props = asRecord(args?.props);
     if (props === undefined) throw new InvalidEditorIntentError('entity.create props are invalid');
-    return createEntityIntent(doc, { id: entityId, prefab, level, origin: 'creator', props }, label);
+    const original = originalPatches.find(
+      (patch) =>
+        patch.op === 'add' && patch.path.length === 2 && patch.path[0] === 'entities' && patch.path[1] === entityId,
+    );
+    return createEntityIntent(
+      doc,
+      { ...asRecord(original?.value), id: entityId, prefab, level, origin: 'creator', props },
+      label,
+    );
   }
   if (command.command === 'entity.delete') {
     return deleteEntityIntent(doc, stringArg(args, 'entityId'), label);

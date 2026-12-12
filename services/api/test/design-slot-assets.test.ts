@@ -115,7 +115,7 @@ describe('slot asset locker', () => {
       verdict: { allowed: false, reasons: [{ code: 'denylist', detail: 'gate error: Error' }] },
     });
     expect(await lock('g_1', [TRACK])).toBe('unavailable');
-    for (const detail of ['main moved during slot asset lock', 'blocklist unavailable']) {
+    for (const detail of ['main moved during slot asset lock', 'blocklist unavailable', 'github rate limited']) {
       client.execute.mockResolvedValueOnce({
         ok: false,
         verdict: { allowed: false, reasons: [{ code: 'denylist', detail }] },

@@ -241,6 +241,7 @@ export async function postTransaction(
       method: 'POST',
       json: body,
       signal,
+      headers: { 'x-ogm-asset-lock-recovery': 'snapshot-v1' },
     }).then(({ rev, inverseCommands }) => ({
       ok: true as const,
       rev,

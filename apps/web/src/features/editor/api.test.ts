@@ -120,6 +120,9 @@ describe('editor API classifications', () => {
       inverseCommands,
     });
     expect(fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ signal: controller.signal }));
+    expect(new Headers((fetch.mock.calls[0]?.[1] as RequestInit).headers).get('x-ogm-asset-lock-recovery')).toBe(
+      'snapshot-v1',
+    );
   });
 
   it('reports 409 as a conflict with the authoritative head revision', async () => {
