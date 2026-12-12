@@ -27,7 +27,7 @@ with its import line. Register new exports in `apps/web/src/routes/admin/ui/cata
 - Fields: `GlassField` + `GlassInput`/`GlassTextarea`; 2–4 choices `GlassSegmented`, more `GlassSelect`; a live setting
   `GlassSwitch`, items saved later `GlassCheckbox`; a range `GlassSlider`.
 - Progress: `GlassProgress`; a state word: `GlassStatus`; a label: `GlassTag`; a toast: `GlassToast`.
-- Lists: `GlassRow`; sections of one screen: `GlassSegmented`.
+- Lists: `GlassRow`; members and invitations: `GlassUserList` + `GlassUserRow`; sections of one screen: `GlassSegmented`.
 - **Glass or flat.** Chrome is glass (controls, navigation, the composer, floating buttons, panels). Content is flat
   (chat bubbles, list content, text blocks, pictures): solid fill, no rim, gloss or blur. `GlassChatMessage` is flat.
 - One glass recipe for every shape (circle, pill, panel): frosted fill, a thin rim brightest at top and bottom

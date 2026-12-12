@@ -35,6 +35,8 @@ import {
   GlassTag,
   GlassTextarea,
   GlassToast,
+  GlassUserList,
+  GlassUserRow,
   LicenceBadge,
   UsedInBadge,
 } from '../../../components/glass';
@@ -87,11 +89,24 @@ function SwitchDemo() {
   );
 }
 
-function SegmentedDemo({ label }: { label: string }) {
+function SegmentedDemo({
+  label,
+  tone,
+  block,
+  variant,
+}: {
+  label: string;
+  tone?: 'info';
+  block?: boolean;
+  variant?: 'flat';
+}) {
   const [value, setValue] = useState('a');
   return (
     <GlassSegmented
       label={label}
+      tone={tone}
+      block={block}
+      variant={variant}
       value={value}
       onValueChange={setValue}
       options={[
@@ -199,7 +214,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-button',
         name: 'GlassButton',
         status: 'preferred',
-        rule: 'Every button with words. tone="glass" by default; a tone (go, create, danger) only for the one main action. A toggle takes pressed (on is solid).',
+        rule: 'Every button with words. A coloured tone marks a main action. Use glow for the approved illuminated action. A toggle takes pressed (on is solid).',
         importLine: lib('GlassButton'),
         exports: ['GlassButton'],
         material: 'glass',
@@ -221,7 +236,18 @@ export const COLLECTIONS: Collection[] = [
                 Glassy
               </GlassButton>
               <GlassButton tone="ghost">Ghost</GlassButton>
+              <GlassButton tone="ghost" accent="danger">
+                Remove
+              </GlassButton>
               <GlassButton shape="card">Card</GlassButton>
+            </Row>
+            <Row>
+              <GlassButton tone="info" glow>
+                Send invite
+              </GlassButton>
+              <GlassButton tone="danger" glow>
+                Remove user
+              </GlassButton>
             </Row>
             <Row>
               <GlassButton size="sm" pressed>
@@ -238,7 +264,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-orb',
         name: 'GlassOrb',
         status: 'preferred',
-        rule: 'Every icon-only circle (back, close, menu, mic). Needs aria-label; the icon is centred by construction. A toggle takes pressed (on is solid).',
+        rule: 'Every icon-only circle (back, close, menu, mic). Use aria-label for the centred icon. A filled tone can take glow, and a toggle takes pressed.',
         importLine: lib('GlassOrb'),
         exports: ['GlassOrb'],
         material: 'glass',
@@ -254,6 +280,9 @@ export const COLLECTIONS: Collection[] = [
               <Icon name="mic" />
             </GlassOrb>
             <GlassOrb aria-label="Add" size="fab" tone="create">
+              <Icon name="plus" />
+            </GlassOrb>
+            <GlassOrb aria-label="Invite user" size="sm" tone="create" glow>
               <Icon name="plus" />
             </GlassOrb>
             <GlassOrb aria-label="Reviews" badge={3}>
@@ -340,6 +369,9 @@ export const COLLECTIONS: Collection[] = [
             <GlassPane tint="go" className="ui-demo-card">
               Tint
             </GlassPane>
+            <GlassPane surface="card" className="ui-demo-card">
+              Card
+            </GlassPane>
           </Row>
         ),
       },
@@ -407,7 +439,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-menu',
         name: 'GlassMenu + GlassMenuItem',
         status: 'preferred',
-        rule: 'Menus of actions (game menu, studio menu). Each item is a row button.',
+        rule: 'Each menu action is a row button.',
         importLine: lib('GlassMenu', 'GlassMenuItem'),
         exports: ['GlassMenu', 'GlassMenuItem'],
         material: 'glass',
@@ -444,6 +476,22 @@ export const COLLECTIONS: Collection[] = [
           <GlassField id="ui-demo-name" label="Name">
             <GlassInput id="ui-demo-name" placeholder="Your name" />
           </GlassField>
+        ),
+      },
+      {
+        id: 'glass-input-flat',
+        name: 'GlassInput (flat)',
+        status: 'use',
+        rule: 'A borderless field with a dark fill for use inside a glass card.',
+        importLine: lib('GlassField', 'GlassInput'),
+        exports: ['GlassField', 'GlassInput'],
+        material: 'flat',
+        demo: () => (
+          <GlassPane>
+            <GlassField id="ui-demo-email" label="Email">
+              <GlassInput id="ui-demo-email" type="email" variant="flat" placeholder="name@example.com" />
+            </GlassField>
+          </GlassPane>
         ),
       },
       {
@@ -486,11 +534,16 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-segmented',
         name: 'GlassSegmented',
         status: 'preferred',
-        rule: 'Two to four fixed choices, all visible.',
+        rule: 'Two to four fixed choices, all visible. Use the flat track and blue selection for User Type.',
         importLine: lib('GlassSegmented'),
         exports: ['GlassSegmented'],
         material: 'glass',
-        demo: () => <SegmentedDemo label="Speed" />,
+        demo: () => (
+          <div className="ui-demo-stack">
+            <SegmentedDemo label="Speed" />
+            <SegmentedDemo label="Flat blue selection" tone="info" variant="flat" block />
+          </div>
+        ),
       },
       {
         id: 'glass-switch',
@@ -632,7 +685,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-row',
         name: 'GlassRow',
         status: 'preferred',
-        rule: 'A row in a list (settings, users, versions).',
+        rule: 'A row in a list (settings, versions). Use the card surface for dark, glossy rows.',
         importLine: lib('GlassRow'),
         exports: ['GlassRow'],
         material: 'glass',
@@ -642,11 +695,29 @@ export const COLLECTIONS: Collection[] = [
               <span>Music</span>
               <GlassTag>On</GlassTag>
             </GlassRow>
-            <GlassRow>
+            <GlassRow className="ogm-surface-card">
               <span>Effects</span>
               <GlassTag>Off</GlassTag>
             </GlassRow>
           </div>
+        ),
+      },
+      {
+        id: 'glass-user-list',
+        name: 'GlassUserList, GlassUserRow',
+        status: 'preferred',
+        rule: 'Users, members and invitations use divided glass lists with role-coloured avatars.',
+        importLine: lib('GlassUserList', 'GlassUserRow'),
+        exports: ['GlassUserList', 'GlassUserRow'],
+        material: 'glass',
+        demo: () => (
+          <GlassUserList label="Example user list">
+            <GlassUserRow name="Alexis" role="owner" detail="Owner" />
+            <GlassUserRow name="Kevin" role="admin" detail="Admin" />
+            <GlassUserRow name="Kim" role="maker" detail="Maker" />
+            <GlassUserRow name="Remy" role="player" detail="Player" />
+            <GlassUserRow name="new@example.test" role="invited" detail="Invited · Maker" />
+          </GlassUserList>
         ),
       },
       {
