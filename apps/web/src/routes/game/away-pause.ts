@@ -124,7 +124,7 @@ export function useAwayPause({
   requestRoomPause,
   releaseHold,
   captureSaves = true,
-}: AwayPauseOptions): { onSavePersisted(save: SaveData<unknown>, restored?: boolean): void; resetAway(): void } {
+}: AwayPauseOptions): { onSavePersisted(save: SaveData<unknown>, replaceLatest?: boolean): void; resetAway(): void } {
   const away = useRef(false);
   /** The game and build already checked for a snapshot, so a re-render does not restore twice. */
   const restoredFor = useRef<string | undefined>(undefined);
@@ -234,7 +234,7 @@ export function useAwayPause({
     };
   }, [buildId, frame, gameId, solo]);
   const onSavePersisted = useCallback(
-    (save: SaveData<unknown>, restored = false) => {
+    (save: SaveData<unknown>, replaceLatest = false) => {
       if (
         !active.current ||
         active.current.gameId !== gameId ||
@@ -242,9 +242,9 @@ export function useAwayPause({
         active.current.frame !== frame
       )
         return;
-      if (!awaitingPersistence.current && !restored) return;
+      if (!awaitingPersistence.current && !replaceLatest) return;
       const current = { saveSchemaVersion: save.saveSchemaVersion, data: save.data };
-      if (restored) {
+      if (replaceLatest) {
         latestSave.current = current;
         if (away.current && solo && buildId !== undefined) writeAway(gameId, { buildId, save: current });
       } else if (JSON.stringify(current) !== JSON.stringify(latestSave.current)) {

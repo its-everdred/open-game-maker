@@ -6,12 +6,14 @@ import type { GameManifest, SaveData, SaveSlot } from '@ogm/contracts/browser';
 import { BridgeError } from '@ogm/iframe-bridge';
 
 import type { GameFrameController } from '../../features/editor/frame';
+import { readAway, useAwayPause } from './away-pause';
 import { PlatformHud } from './PlatformHud';
 
 type FrameSave = SaveData<unknown> & { reason?: string };
 
 function frameHarness() {
   let saveWrite: ((payload: FrameSave) => void) | undefined;
+  let observeSaveWrite: ((payload: FrameSave) => void) | undefined;
   let event: ((kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown) => void) | undefined;
   let saveLoadError: ((message: string) => void) | undefined;
   const frame = {
@@ -27,6 +29,10 @@ function frameHarness() {
       saveWrite = callback;
       return vi.fn();
     }),
+    observeSaveWrite: vi.fn((callback) => {
+      observeSaveWrite = callback;
+      return vi.fn();
+    }),
     pause: vi.fn(),
     restoreSave: vi.fn(async (save) => save),
     confirmSaveRecovery: vi.fn(),
@@ -38,7 +44,10 @@ function frameHarness() {
     event: (kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown) => event?.(kind, payload),
     frame,
     saveLoadError: (message: string) => saveLoadError?.(message),
-    saveWrite: (payload: FrameSave) => saveWrite?.(payload),
+    saveWrite: (payload: FrameSave) => {
+      observeSaveWrite?.(payload);
+      saveWrite?.(payload);
+    },
   };
 }
 
@@ -53,6 +62,7 @@ async function openSettingsSection(name: string) {
 afterEach(() => {
   cleanup();
   document.body.replaceChildren();
+  sessionStorage.removeItem('ogm.away.game');
 });
 
 describe('PlatformHud', () => {
@@ -747,10 +757,24 @@ describe('PlatformHud', () => {
     expect(screen.getByRole('heading', { name: 'Saves' })).toBeVisible();
   });
 
-  it('persists a manual Auto capture and later autosaves in snapshot order', async () => {
+  it.each([
+    { name: 'restores a manual Auto capture after a reload', confirmed: true },
+    { name: 'keeps newer checkpoints after a manual Auto capture', confirmed: true, laterCheckpoint: true },
+    {
+      name: 'protects a manual Auto capture when its write response is lost',
+      confirmed: false,
+    },
+    {
+      name: 'protects a manual Auto capture when its response and first head refresh fail',
+      confirmed: false,
+      failRefresh: true,
+    },
+  ])('$name', async ({ confirmed, laterCheckpoint, failRefresh }) => {
     const test = frameHarness();
     const toast = vi.fn();
     const captured = { saveSchemaVersion: 1, data: { checkpoint: 'captured' } };
+    const previous = { saveSchemaVersion: 1, data: { checkpoint: 'previous' }, reason: 'checkpoint' };
+    const later = { saveSchemaVersion: 1, data: { checkpoint: 'later' }, reason: 'checkpoint' };
     let finishCapture!: (save: SaveData<unknown>) => void;
     vi.mocked(test.frame.captureSave!).mockImplementation(
       () =>
@@ -758,46 +782,88 @@ describe('PlatformHud', () => {
           finishCapture = resolve;
         }),
     );
-    const list = vi.fn().mockResolvedValue({ available: true, value: { slots: [] } });
+    let autoHead = 1;
+    let refreshFailed = false;
+    const list = vi.fn(async () => {
+      if (failRefresh && autoHead === 2 && !refreshFailed) {
+        refreshFailed = true;
+        throw new Error('Request timed out');
+      }
+      return {
+        available: true as const,
+        value: { slots: [{ slotId: 'auto', headRevision: autoHead, status: 'ok' } as SaveSlot] },
+      };
+    });
     let finishWrite!: () => void;
     const write = vi
       .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            finishWrite = resolve;
-          }),
-      )
-      .mockResolvedValue(undefined);
-    render(
-      <PlatformHud
-        build="draft"
-        frame={test.frame}
-        gameId="game"
-        paused
-        saveContext={saveContext}
-        saves
-        manualSaveSlots
-        saveApi={{ list, read: vi.fn(), write }}
-        toast={toast}
-        onResume={vi.fn()}
-      />,
-    );
+      .mockImplementationOnce(async () => {
+        await new Promise<void>((resolve) => {
+          finishWrite = resolve;
+        });
+        autoHead += 1;
+        if (!confirmed) throw new Error('Request timed out');
+      })
+      .mockImplementation(async (_gameId, _slotId, _payload, headRevision) => {
+        if (headRevision !== autoHead) throw new Error('Stale revision');
+        autoHead += 1;
+      });
+    function HudWithAwayRecovery() {
+      const { onSavePersisted } = useAwayPause({
+        frame: test.frame,
+        gameId: 'game',
+        buildId: saveContext.buildId,
+        solo: true,
+        menuOpen: true,
+        openMenu: () => undefined,
+      });
+      return (
+        <PlatformHud
+          build="draft"
+          frame={test.frame}
+          gameId="game"
+          paused
+          saveContext={saveContext}
+          saves
+          manualSaveSlots
+          saveApi={{ list, read: vi.fn(), write }}
+          toast={toast}
+          onSavePersisted={onSavePersisted}
+          onResume={vi.fn()}
+        />
+      );
+    }
+    render(<HudWithAwayRecovery />);
     await openSettingsSection('Saves');
     fireEvent.click(screen.getByRole('button', { name: 'Save to Auto save' }));
     await waitFor(() => expect(test.frame.captureSave).toHaveBeenCalledOnce());
 
-    test.saveWrite({ saveSchemaVersion: 1, data: { checkpoint: 'previous' }, reason: 'checkpoint' });
+    test.saveWrite(previous);
+    if (failRefresh) test.saveWrite({ ...previous, data: { checkpoint: 'also previous' } });
     await act(async () => finishCapture(captured));
-
-    const later = { saveSchemaVersion: 1, data: { checkpoint: 'later' }, reason: 'checkpoint' };
-    test.saveWrite(later);
+    if (laterCheckpoint) test.saveWrite(later);
     await act(async () => finishWrite());
 
-    expect(write).toHaveBeenCalledTimes(2);
-    expect(write).toHaveBeenNthCalledWith(1, 'game', 'auto', { ...captured, reason: 'manual' }, undefined, saveContext);
-    expect(write).toHaveBeenLastCalledWith('game', 'auto', later, undefined, saveContext);
-    expect(toast).toHaveBeenCalledWith('Saved');
+    expect(write).toHaveBeenNthCalledWith(1, 'game', 'auto', { ...captured, reason: 'manual' }, 1, saveContext);
+    if (laterCheckpoint || failRefresh) {
+      expect(write).toHaveBeenCalledTimes(2);
+      expect(write).toHaveBeenLastCalledWith(
+        'game',
+        'auto',
+        laterCheckpoint ? later : previous,
+        laterCheckpoint ? 2 : 1,
+        saveContext,
+      );
+    } else {
+      expect(write).toHaveBeenCalledOnce();
+    }
+    if (confirmed) {
+      expect(toast).toHaveBeenCalledWith('Saved');
+      act(() => window.dispatchEvent(new Event('pagehide')));
+      expect(readAway('game', saveContext.buildId)?.save).toEqual(
+        laterCheckpoint ? { saveSchemaVersion: later.saveSchemaVersion, data: later.data } : captured,
+      );
+    }
   });
 
   it('returns to More if a refresh finds that the saves API is unavailable', async () => {

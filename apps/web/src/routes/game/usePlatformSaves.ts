@@ -25,7 +25,7 @@ type PlatformSavesOptions = {
   saveWritesDisabled: boolean;
   manualLoadDisabled: boolean;
   setCloseLocked?(locked: boolean): void;
-  onSavePersisted?(save: SaveData<unknown>, restored?: boolean): void;
+  onSavePersisted?(save: SaveData<unknown>, replaceLatest?: boolean): void;
   saveSchema?: number;
   migratesFrom?: number;
   saveContext: SaveContext;
@@ -34,7 +34,13 @@ type PlatformSavesOptions = {
 };
 
 type LoadAction = { kind: 'load'; phase: 'reading' | 'restoring' | 'restored' };
-type WriteAction = { kind: 'write'; slotId: SaveSlotId; phase: 'capturing' | 'captured' | 'persisted' };
+type WriteAction = {
+  kind: 'write';
+  slotId: SaveSlotId;
+  phase: 'capturing' | 'captured' | 'persisted';
+  expectedAutoHead?: number;
+  laterCheckpoint?: boolean;
+};
 type SaveAction = LoadAction | WriteAction;
 
 const defaultSaveApi: PlatformSaveApi = { list: getOptionalSaves, read: getSave, write: putSave };
@@ -43,6 +49,10 @@ const defaultSaveApi: PlatformSaveApi = { list: getOptionalSaves, read: getSave,
 function listQuery(saveSchema: number | undefined, migratesFrom: number | undefined): SaveListQuery | undefined {
   if (saveSchema === undefined) return undefined;
   return migratesFrom === undefined ? { schema: saveSchema } : { schema: saveSchema, migratesFrom };
+}
+
+function autoHead(slots: readonly SaveSlot[] | undefined): number {
+  return slots?.find((slot) => slot.slotId === 'auto')?.headRevision ?? 0;
 }
 
 export function usePlatformSaves({
@@ -99,8 +109,9 @@ export function usePlatformSaves({
               action?.kind === 'load' && (action.phase === 'reading' || action.phase === 'restoring')
                 ? action
                 : undefined;
-            const autoCapture =
-              action?.kind === 'write' && action.slotId === 'auto' && action.phase === 'capturing' ? action : undefined;
+            const autoWrite = action?.kind === 'write' && action.slotId === 'auto' ? action : undefined;
+            const autoCapture = autoWrite?.phase === 'capturing' ? autoWrite : undefined;
+            if (autoWrite?.phase === 'captured') autoWrite.laterCheckpoint = true;
             // The restore transaction persists the bridge's migration response itself.
             if (load?.phase === 'restoring' && (payload as { reason?: unknown }).reason === 'migration') return;
             const context = saveContextRef.current;
@@ -108,8 +119,17 @@ export function usePlatformSaves({
               .then(async () => {
                 // A confirmed restore or a newer manual Auto save supersedes these queued snapshots.
                 if (load?.phase === 'restored' || autoCapture?.phase === 'persisted') return;
+                const currentSlots = slotsRef.current ?? [];
+                const currentHead = autoHead(currentSlots);
+                const expectedHead = autoCapture?.expectedAutoHead;
+                // An advanced head can include a manual write whose response was lost.
+                if (expectedHead !== undefined && currentHead > expectedHead) return;
                 try {
-                  await storeSaveWrite(gameId, 'auto', payload, slotsRef.current ?? [], saveApi.write, context);
+                  await storeSaveWrite(gameId, 'auto', payload, currentSlots, saveApi.write, context);
+                  if (autoCapture && expectedHead !== undefined) {
+                    // Our own acknowledged checkpoint advances the head for the next queued checkpoint.
+                    autoCapture.expectedAutoHead = currentHead + 1;
+                  }
                   onSavePersisted?.(payload);
                 } finally {
                   // A write whose response was lost may still have landed: reread the heads either way.
@@ -201,16 +221,11 @@ export function usePlatformSaves({
       action.phase = 'captured';
       const snapshot = { ...captured, reason: 'manual' };
       // A manual slot must still have the head the player chose. Auto may advance in our own queue.
-      await storeSaveWrite(
-        gameId,
-        id,
-        snapshot,
-        id === 'auto' ? (slotsRef.current ?? []) : slots,
-        saveApi.write,
-        context,
-      );
+      const currentSlots = id === 'auto' ? (slotsRef.current ?? []) : slots;
+      if (id === 'auto') action.expectedAutoHead = autoHead(currentSlots);
+      await storeSaveWrite(gameId, id, snapshot, currentSlots, saveApi.write, context);
       action.phase = 'persisted';
-      if (id === 'auto') onSavePersisted?.(snapshot);
+      if (id === 'auto') onSavePersisted?.(snapshot, !action.laterCheckpoint);
     });
   };
 
