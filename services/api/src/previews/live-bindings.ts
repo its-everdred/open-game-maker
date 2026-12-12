@@ -15,7 +15,8 @@ const key = (userId: string, gameId: string, ticket: string, version: string) =>
   createHash('sha256')
     .update(JSON.stringify([userId, gameId, ticket, version]))
     .digest('hex');
-const scope = (game: GameRow) => JSON.stringify([game.slug, game.githubOwner, game.githubRepo, game.githubPath]);
+export const liveWorkspaceScope = (game: GameRow) =>
+  JSON.stringify([game.slug, game.githubOwner, game.githubRepo, game.githubPath]);
 
 /** Keep internal live capabilities in shared API storage, never in browser responses. */
 export function rememberLiveBinding(
@@ -46,7 +47,7 @@ export function rememberLiveBinding(
     expiresAt: now + TTL_MS,
     userEpoch: artifactEpoch(deps.db, 'user', userId),
     gameEpoch: artifactEpoch(deps.db, 'game', gameId),
-    scope: scope(game),
+    scope: liveWorkspaceScope(game),
   } satisfies Binding);
   deps.db
     .insert(schema.appMeta)
@@ -78,8 +79,9 @@ export function findLiveBinding(
     binding.expiresAt <= Date.now() ||
     binding.userEpoch !== artifactEpoch(deps.db, 'user', userId) ||
     binding.gameEpoch !== artifactEpoch(deps.db, 'game', gameId) ||
-    binding.scope !== scope(game) ||
-    typeof binding.accessId !== 'string'
+    binding.scope !== liveWorkspaceScope(game) ||
+    typeof binding.accessId !== 'string' ||
+    !/^lv-[0-9a-f-]{36}$/u.test(binding.accessId)
   )
     return null;
   return binding.accessId;

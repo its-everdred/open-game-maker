@@ -24,6 +24,16 @@ it.each(['icon', 'shortcut icon', 'apple-touch-icon', 'apple-touch-icon-precompo
   },
 );
 
+it('drops preload hints and keeps the script that consumes the preloaded asset', () => {
+  const result = prepareAssetDocument(
+    '<link rel="preload" as="script" href="./entry.js"><script src="./entry.js"></script>',
+    root,
+  );
+  expect(result.markup).not.toContain('<link');
+  expect(result.resources).toEqual([]);
+  expect(result.scripts.map(({ src }) => src)).toEqual([`${root}entry.js`]);
+});
+
 it('keeps embedded image bytes inertly inside an authenticated document', () => {
   const result = prepareAssetDocument(
     '<img src="data:image/png;base64,aGVsbG8="><style>body{background:url(data:image/png;base64,aGVsbG8=)}</style>',
@@ -55,6 +65,16 @@ it('removes inline CSS assets until they are rewritten by the authenticated load
   ]);
   expect(result.markup).not.toContain('scene.png');
   expect(result.markup).not.toContain('cover.png');
+});
+
+it('defers a scoped inline font until the authenticated loader rewrites it', () => {
+  const css = `@font-face { font-family: Game; src: local('Game'), url('./game.woff2') format('woff2') tech(variations); }`;
+  const result = prepareAssetDocument(`<style>${css}</style>`, root);
+  expect(result.resources).toEqual([expect.objectContaining({ kind: 'inline-style', css, inlineTarget: 'element' })]);
+  expect(result.markup).not.toContain('game.woff2');
+  expect(() =>
+    prepareAssetDocument(`<style>${css.replace('./game.woff2', 'https://other.test/game.woff2')}</style>`, root),
+  ).toThrow('outside selected build');
 });
 
 it('accepts resource-free inline CSS with color, calculation, transform and media functions', () => {
@@ -234,7 +254,6 @@ it.each([
   '<div data-ogm-resource="ogm-resource:0"></div><img src="./a.png">',
   '<video poster="../../other.png"></video>',
   '<source src="./a.mp4">',
-  '<link rel="preload" href="./a.js">',
   '<link rel="stylesheet" href="./a.css" onload="alert(1)">',
   '<link rel="stylesheet" href="./a.css" crossorigin="use-credentials">',
   '<video src="./a.mp4" autoplay onplay="alert(1)"></video>',

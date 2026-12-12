@@ -62,50 +62,54 @@ async function serveArtifactBytes(c: Context<ApiBindings>, kind: 'build' | 'prev
         : authorizedGrant(c.get('deps'), c.get('principal'), gameId, buildId, c.req.raw.headers, {
             existingFrame: true,
           });
-  const allowed = await authorize();
+  let allowed = await authorize();
   if (!allowed || !currentArtifactSession(c) || !validFrameBinding(c, kind, gameId, buildId, ticket))
     return c.notFound();
   const secret = c.get('deps').config.artifactProofSecret;
   if (!secret) return c.text('Asset unavailable', 503, { 'Cache-Control': 'no-store' });
-  const hostPath =
-    kind === 'live'
-      ? `/hl/${gameId}/${allowed as string}/${buildId}/${file}`
-      : `/${kind === 'preview' ? 'hp' : 'h'}/${gameId}/${buildId}/${file}`;
-  const target = new URL(hostPath, c.get('deps').config.gamesOrigin);
-  if (file === 'index.html') {
-    if (c.req.query('frameObserver') === '2') target.searchParams.set('frameObserver', '2');
-    if (c.req.query('entryAudio') === 'hold') target.searchParams.set('entryAudio', 'hold');
-  }
-  const headers = new Headers({
-    'x-ogm-artifact-proof': createArtifactProof(secret, c.req.method, target.pathname + target.search),
-  });
   const range = c.req.header('range');
-  if (range) headers.set('range', range);
   let response: Response;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 30_000);
-  try {
-    response = await fetch(target, {
-      method: c.req.method,
-      headers,
-      redirect: 'manual',
-      signal: controller.signal,
+  for (let attempt = 0; ; attempt += 1) {
+    const hostPath =
+      kind === 'live'
+        ? `/hl/${gameId}/${allowed}/${buildId}/${file}`
+        : `/${kind === 'preview' ? 'hp' : 'h'}/${gameId}/${buildId}/${file}`;
+    const target = new URL(hostPath, c.get('deps').config.gamesOrigin);
+    if (file === 'index.html') {
+      if (c.req.query('frameObserver') === '2') target.searchParams.set('frameObserver', '2');
+      if (c.req.query('entryAudio') === 'hold') target.searchParams.set('entryAudio', 'hold');
+    }
+    const headers = new Headers({
+      'x-ogm-artifact-proof': createArtifactProof(secret, c.req.method, target.pathname + target.search),
     });
-  } catch {
-    return c.text('Asset unavailable', 502, { 'Cache-Control': 'no-store' });
-  } finally {
-    clearTimeout(timer);
-  }
-  if (![200, 206, 416].includes(response.status)) {
-    await response.body?.cancel();
-    return response.status === 503
-      ? c.text('Asset unavailable', 503, { 'Cache-Control': 'no-store', 'Retry-After': '1' })
-      : c.notFound();
-  }
-  const stillAllowed = await authorize();
-  if (stillAllowed !== allowed || !currentArtifactSession(c) || !validFrameBinding(c, kind, gameId, buildId, ticket)) {
-    await response.body?.cancel();
-    return c.notFound();
+    if (range) headers.set('range', range);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30_000);
+    try {
+      response = await fetch(target, {
+        method: c.req.method,
+        headers,
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+    } catch {
+      return c.text('Asset unavailable', 502, { 'Cache-Control': 'no-store' });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (![200, 206, 416].includes(response.status)) {
+      await response.body?.cancel();
+      return response.status === 503
+        ? c.text('Asset unavailable', 503, { 'Cache-Control': 'no-store', 'Retry-After': '1' })
+        : c.notFound();
+    }
+    const stillAllowed = await authorize();
+    const valid = stillAllowed && currentArtifactSession(c) && validFrameBinding(c, kind, gameId, buildId, ticket);
+    if (valid && stillAllowed === allowed) break;
+    void response.body?.cancel().catch(() => undefined);
+    // Opening the same live generation again can rotate its internal capability while a fetch is in flight.
+    if (!valid || typeof stillAllowed !== 'string' || attempt > 0) return c.notFound();
+    allowed = stillAllowed;
   }
   const output = new Headers({
     'Content-Type': 'application/octet-stream',

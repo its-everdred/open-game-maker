@@ -10,6 +10,7 @@ const SAFE_AT_RULES = new Set([
   'supports',
   'layer',
   'container',
+  'font-face',
   'keyframes',
   '-webkit-keyframes',
   'starting-style',
@@ -30,6 +31,9 @@ const SAFE_FUNCTIONS = new Set([
   'var',
   'env',
   'attr',
+  'local',
+  'format',
+  'tech',
   'calc',
   'min',
   'max',
@@ -396,8 +400,17 @@ export function prepareAssetDocument(
       if (node.tagName === 'link') {
         const attrs = new Map(node.attrs.map((attr) => [attr.name, attr.value]));
         const rel = (attrs.get('rel') ?? '').trim().toLowerCase().replace(/\s+/gu, ' ');
-        // A frame has no browser-tab icon. Drop these links before attaching the document so they cannot fetch.
-        if (['icon', 'shortcut icon', 'apple-touch-icon', 'apple-touch-icon-precomposed', 'mask-icon'].includes(rel)) {
+        // Assets load through their consumers. A frame has no browser-tab icon.
+        if (
+          [
+            'preload',
+            'icon',
+            'shortcut icon',
+            'apple-touch-icon',
+            'apple-touch-icon-precomposed',
+            'mask-icon',
+          ].includes(rel)
+        ) {
           parent.childNodes.splice(i--, 1);
           continue;
         }

@@ -7,7 +7,7 @@ import { canAccessDraft } from './grants.js';
 import { isReviewAdmin } from '../games/review-admin.js';
 import { latestRoundForTicket } from '../review-rounds/store.js';
 import { currentLiveVersion } from '../previews/live.js';
-import { findLiveBinding } from '../previews/live-bindings.js';
+import { findLiveBinding, liveWorkspaceScope } from '../previews/live-bindings.js';
 import type { GameRow } from '../games/games.js';
 
 const checks = new WeakMap<AppDeps, Map<string, { until: number; result: Promise<boolean> }>>();
@@ -17,7 +17,7 @@ const TRACKER_TIMEOUT_MS = 5_000;
 function activeWorkspace(deps: AppDeps, game: typeof schema.games.$inferSelect, ticket: string): Promise<boolean> {
   let entries = checks.get(deps);
   if (!entries) checks.set(deps, (entries = new Map()));
-  const key = JSON.stringify([game.id, ticket, game.slug, game.githubOwner, game.githubRepo, game.githubPath]);
+  const key = JSON.stringify([game.id, ticket, liveWorkspaceScope(game)]);
   const cached = entries.get(key);
   if (cached && cached.until > Date.now()) return cached.result;
   if (entries.size >= 1024 && !entries.has(key)) entries.delete(entries.keys().next().value!);
@@ -84,16 +84,16 @@ export async function authorizedLive(
     return null;
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
   if (!game || !permitted(deps, game, principal, ticket)) return null;
-  const accessId = findLiveBinding(deps, principal.userId, gameId, ticket, version, game);
-  if (!accessId || !/^lv-[0-9a-f-]{36}$/u.test(accessId)) return null;
-  const current = await activeWorkspace(deps, game, ticket);
+  if (!findLiveBinding(deps, principal.userId, gameId, ticket, version, game)) return null;
+  if (!(await activeWorkspace(deps, game, ticket))) return null;
   // The workspace grant must still be active, while an existing frame remains
   // pinned to the immutable generation selected at its initial authorization.
   const latestGame = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
-  return current &&
-    latestGame &&
-    permitted(deps, latestGame, principal, ticket) &&
-    findLiveBinding(deps, principal.userId, gameId, ticket, version, latestGame) === accessId
-    ? accessId
-    : null;
+  if (
+    !latestGame ||
+    liveWorkspaceScope(latestGame) !== liveWorkspaceScope(game) ||
+    !permitted(deps, latestGame, principal, ticket)
+  )
+    return null;
+  return findLiveBinding(deps, principal.userId, gameId, ticket, version, latestGame);
 }
