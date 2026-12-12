@@ -1,24 +1,13 @@
 import type { GameManifest } from '@ogm/contracts/game';
-import {
-  HOST_BUTTONS,
-  MAX_PLAYERS,
-  type ActionFrame,
-  type ActionValue,
-  type HostBinding,
-  type HostButton,
-} from '@ogm/contracts/input';
+import { HOST_BUTTONS, MAX_PLAYERS, type HostButton } from '@ogm/contracts/host-buttons';
+import type { ActionFrame, ActionValue, HostBinding } from '@ogm/contracts/input';
 
 import type { StandardPad } from './input-profile.js';
 
 export type { StandardPad } from './input-profile.js';
 
-export {
-  HOST_BUTTONS,
-  hostBindingSchema,
-  hostButtonSchema,
-  type HostBinding,
-  type HostButton,
-} from '@ogm/contracts/input';
+export { HOST_BUTTONS, type HostButton } from '@ogm/contracts/host-buttons';
+export type { HostBinding } from '@ogm/contracts/input';
 
 export type GamepadMapping = Record<string, HostBinding>;
 export type ActionKinds = GameManifest['inputs']['actions'];

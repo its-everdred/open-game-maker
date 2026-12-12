@@ -17,6 +17,7 @@
     "./credits": "./dist/credits.js",
     "./vocabulary": "./dist/vocabulary.js",
     "./bridge": "./dist/bridge.js",
+    "./bridge-limits": "./dist/bridge-limits.js",
     "./game": "./dist/game.js",
     "./game-source": "./dist/game-source.js",
     "./input": "./dist/input.js",

@@ -211,6 +211,8 @@ ogm_rt_t *ogm_rt_new(const ogm_opts_t *opts) {
     return startup_failure(NULL, OGM_OOM, opts->startup_status);
   }
   rt->api = rt->run_frame = rt->state_json = JS_UNDEFINED;
+  rt->on_player_rejection = rt->before_player_exit = JS_UNDEFINED;
+  rt->target_fps = 60;
   rt->oom_message = rt->internal_error_name = rt->syntax_error_name =
       JS_UNDEFINED;
   rt->bundle_fd = -1;
@@ -401,6 +403,10 @@ void ogm_rt_add_module(ogm_rt_t *rt, ogm_bind_fn bind) {
 
 ogm_fb_t *ogm_rt_fb(ogm_rt_t *rt) { return &rt->fb; }
 
+const ogm_fb_t *ogm_rt_player_overlay(const ogm_rt_t *rt) {
+  return rt->player_overlay.px ? &rt->player_overlay : NULL;
+}
+
 JSContext *ogm_rt_ctx(ogm_rt_t *rt) { return rt->ctx; }
 
 void ogm_rt_set_pad(ogm_rt_t *rt, uint32_t mask) { rt->pad = mask; }
@@ -441,6 +447,8 @@ void ogm_rt_free(ogm_rt_t *rt) {
     JS_FreeValue(ctx, rt->api);
     JS_FreeValue(ctx, rt->run_frame);
     JS_FreeValue(ctx, rt->state_json);
+    JS_FreeValue(ctx, rt->on_player_rejection);
+    JS_FreeValue(ctx, rt->before_player_exit);
     JS_FreeValue(ctx, rt->oom_message);
     JS_FreeValue(ctx, rt->internal_error_name);
     JS_FreeValue(ctx, rt->syntax_error_name);
@@ -453,5 +461,6 @@ void ogm_rt_free(ogm_rt_t *rt) {
   free(rt->bundle_dir);
   free(rt->hooks);
   ogm_fb_free(&rt->fb);
+  ogm_fb_free(&rt->player_overlay);
   free(rt);
 }

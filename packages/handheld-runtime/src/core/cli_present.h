@@ -6,6 +6,7 @@
 
 typedef struct {
   ogm_present *backend;
+  ogm_rt_t *runtime;
   ogm_fb_t *logical;
   uint16_t *pixels;
   int w;

@@ -2,8 +2,14 @@ import { z } from 'zod';
 
 import { loadPhaseSchema, tierSchema } from './assets.js';
 import { GameFault } from './telemetry.js';
-import { REPORT_CAPTURE_MAX_CHARS } from './reports.js';
-export { REPORT_CAPTURE_MAX_CHARS, REPORT_CAPTURE_MAX_DIMENSION } from './reports.js';
+import { REPORT_CAPTURE_MAX_CHARS } from './bridge-limits.js';
+export {
+  SDK_PROTOCOL,
+  BRIDGE_MAX_BYTES,
+  BRIDGE_MAX_MSGS_PER_S,
+  REPORT_CAPTURE_MAX_CHARS,
+  REPORT_CAPTURE_MAX_DIMENSION,
+} from './bridge-limits.js';
 import { gameManifestSchema, ownedDataSchema, poseSchema, targetRefSchema, wasmRuntimeSchema } from './game.js';
 import {
   actionFrameSchema,
@@ -30,11 +36,6 @@ import { ScoreEntryInputSchema, ScoreRowSchema, ScoreScopeSchema, ScoreSubmitRes
 
 export { patchSchema, type Patch } from './patch.js';
 
-/** Wire-protocol major; separate from the npm version. */
-export const SDK_PROTOCOL = 1;
-/** Host-side caps the OGM-021 bridge enforces; saves are routed separately. */
-export const BRIDGE_MAX_BYTES = 262_144;
-export const BRIDGE_MAX_MSGS_PER_S = 120;
 /** A 64 KiB snapshot or event, base64-encoded (the wire is a JSON string). */
 export const NET_DATA_MAX_CHARS = Math.ceil(65_536 / 3) * 4;
 

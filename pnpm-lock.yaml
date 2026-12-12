@@ -538,6 +538,13 @@ importers:
         version: 0.28.2
 
   packages/handheld-runtime:
+    dependencies:
+      '@gm/device-sync':
+        specifier: workspace:*
+        version: link:../device-sync
+      '@ogm/contracts':
+        specifier: workspace:*
+        version: link:../contracts
     devDependencies:
       '@playwright/test':
         specifier: 1.64.1
