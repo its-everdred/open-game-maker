@@ -19,7 +19,6 @@ import {
   GlassMenu,
   GlassMenuItem,
   GlassNoteField,
-  GlassOption,
   GlassOrb,
   GlassPane,
   GlassPictureChoice,
@@ -45,6 +44,7 @@ import {
   NEW_GAME_COLLECTION,
   SLIDER_ENTRY,
 } from './canvas-catalogue';
+import { DEVICE_OPTION_ENTRY, OPTION_ENTRY, PICTURE_STEPS_ENTRY, ROW_LIST_ENTRY } from './handheld-catalogue';
 
 /*
  * The UI library catalogue (core #2422): every shared component, grouped into collections Kevin and agents can link
@@ -100,24 +100,6 @@ function SegmentedDemo({ label }: { label: string }) {
         { value: 'c', label: 'Activity' },
       ]}
     />
-  );
-}
-
-function OptionDemo() {
-  const [picked, setPicked] = useState('rpg');
-  return (
-    <Row>
-      {(['rpg', 'puzzle', 'racing'] as const).map((name) => (
-        <GlassOption
-          key={name}
-          label={name === 'rpg' ? 'RPG' : name[0]!.toUpperCase() + name.slice(1)}
-          icon={<Icon name={`ng-${name}`} />}
-          selected={picked === name}
-          accent="create"
-          onClick={() => setPicked(name)}
-        />
-      ))}
-    </Row>
   );
 }
 
@@ -268,16 +250,8 @@ export const COLLECTIONS: Collection[] = [
           </Row>
         ),
       },
-      {
-        id: 'glass-option',
-        name: 'GlassOption',
-        status: 'use',
-        rule: 'A pick among a few named options with an icon (New Game style, genre).',
-        importLine: lib('GlassOption'),
-        exports: ['GlassOption'],
-        material: 'glass',
-        demo: () => <OptionDemo />,
-      },
+      OPTION_ENTRY,
+      DEVICE_OPTION_ENTRY,
       {
         id: 'glass-choice',
         name: 'GlassChoice',
@@ -538,6 +512,7 @@ export const COLLECTIONS: Collection[] = [
             <GlassProgress label="Building" value={62} />
             <GlassProgress label="Done" value={100} tone="done" />
             <GlassProgress label="Needs you" value={35} tone="you" />
+            <GlassProgress label="Checking the game" tone="done" />
           </div>
         ),
       },
@@ -649,6 +624,8 @@ export const COLLECTIONS: Collection[] = [
           </div>
         ),
       },
+      ROW_LIST_ENTRY,
+      PICTURE_STEPS_ENTRY,
       {
         id: 'glass-tabs',
         name: 'GlassSegmented as tabs',

@@ -12,6 +12,7 @@ import type {
 import {
   getOptionalSaves,
   getSave,
+  NO_BUILD_ID,
   putSave,
   type OptionalCapability,
   type SaveContext,
@@ -30,10 +31,12 @@ import { loadSettings, saveSettings } from '../../features/editor/hud/settings';
 import { pushToast } from '../../lib/notify/slice';
 import { Icon } from '../../components/Icon';
 import { useOptionalGameMenu } from '../../app/GameMenu';
+import { ExportSheet } from '../../features/export/ExportSheet';
 import { CreditsList } from './CreditsList';
 import { getCredits } from './credits';
 import { loadBindings } from './control-bindings';
 import { MenuPanel } from '../../features/game-menu/family/MenuPanel';
+import { moveMenuFocus } from '../../features/game-menu/family/menu-focus';
 import { PlayRoot } from '../../features/game-menu/family/PlayRoot';
 import {
   AccessibilityPage,
@@ -51,7 +54,7 @@ export type PlatformSaveApi = {
   write: SaveWrite;
 };
 
-type Page = 'pause' | 'more' | 'controls' | 'a11y' | 'options' | 'saves' | 'credits' | 'bug';
+type Page = 'pause' | 'more' | 'controls' | 'a11y' | 'options' | 'saves' | 'download' | 'credits' | 'bug';
 
 type PlatformHudProps = {
   build: 'draft' | 'published';
@@ -74,6 +77,12 @@ type PlatformHudProps = {
   resumeAt?: number;
   serverOffsetMs?: number;
   saveContext: SaveContext;
+  /** The API's current playable build, provided only on the regular play view. */
+  exportBuildId?: string;
+  ownsGame?: boolean;
+  requires3d?: boolean;
+  isGbaRom?: boolean;
+  onAskAgent?(): void;
   saves: boolean;
   manualSaveSlots?: boolean;
   /** A failed startup restore must not overwrite the existing automatic save. */
@@ -158,6 +167,11 @@ export function PlatformHud({
   resumeAt,
   serverOffsetMs = 0,
   saveContext,
+  exportBuildId,
+  ownsGame = false,
+  requires3d = false,
+  isGbaRom = false,
+  onAskAgent,
   saves,
   manualSaveSlots = false,
   saveWritesDisabled = false,
@@ -203,6 +217,8 @@ export function PlatformHud({
   const [selectedSlot, setSelectedSlot] = useState<SaveSlotId>('auto');
   const [settings, setSettings] = useState<PlayerSettings>(() => loadSettings());
   const [page, setPage] = useState<Page>('pause');
+  const canDownload = !!exportBuildId && exportBuildId !== NO_BUILD_ID && exportBuildId === saveContext.buildId;
+  const canClose = !resumeAt && !resumeDisabled;
   const [log, setLog] = useState('');
   const [optionValues, setOptionValues] = useState<Record<string, boolean | string | number>>(() =>
     loadGameOptions(gameId, gameOptions ?? []),
@@ -324,7 +340,7 @@ export function PlatformHud({
 
   useEffect(() => {
     /* The bug page focuses its own text box. */
-    if (!visible || page === 'bug') return;
+    if (!visible || page === 'bug' || page === 'download') return;
     const target = (page !== 'pause' ? backRef : resumeRef).current;
     if (!target) return;
     if (page !== 'pause') {
@@ -346,7 +362,8 @@ export function PlatformHud({
 
   useEffect(() => {
     if (!visible) setPage('pause');
-  }, [visible]);
+    else if (page === 'download' && !canDownload) setPage('more');
+  }, [visible, page, canDownload]);
 
   /* Requested ids in the game's order; ids the manifest does not declare are dropped. */
   const runOptionList = runOptions
@@ -454,6 +471,7 @@ export function PlatformHud({
       color: 'var(--green-b)',
       shown: manualSaveSlots && savesAvailable && slots !== undefined,
     },
+    { page: 'download', title: 'Download', icon: 'download', color: 'var(--green-b)', shown: canDownload },
     { page: 'credits', title: 'Credits', icon: 'credits', color: 'var(--yellow-b)', shown: true },
   ];
   const title = page === 'more' ? 'More' : pages.find((item) => item.page === page)?.title;
@@ -587,56 +605,82 @@ export function PlatformHud({
             if (event.target === event.currentTarget && page === 'pause' && !resumeAt && !resumeDisabled) onResume();
           }}
         >
-          <MenuPanel
-            className="platform-pause-dialog"
-            label={page === 'pause' ? label : page === 'bug' ? 'File a bug' : (title ?? label)}
-            title={page === 'pause' ? (gameTitle ?? label) : (title ?? label)}
-            onBack={page === 'pause' || page === 'bug' ? undefined : back}
-            backRef={backRef}
-            bare={page === 'bug'}
-            onKeyDown={(event) => {
-              if (event.key !== 'Escape' || event.defaultPrevented) return;
-              event.preventDefault();
-              if (page !== 'pause') back();
-              else if (!resumeAt && !resumeDisabled) onResume();
-            }}
-          >
-            {page === 'bug' && onFileBug ? (
-              <BugComposer
-                backRef={backRef}
-                log={log}
-                fileBug={onFileBug}
-                captureStills={captureBugStills}
-                captureReplay={captureBugReplay}
-                onBack={() => setPage('pause')}
-              />
-            ) : page === 'pause' ? (
-              <PlayRoot
-                pauseName={pauseName}
-                countdown={resumeAt ? Math.max(1, Math.ceil((resumeAt - (now + serverOffsetMs)) / 1000)) : undefined}
-                settings={settings}
-                onSettings={update}
-                resumeRef={resumeRef}
-                resumeDisabled={resumeDisabled}
-                editDisabled={editDisabled}
-                onResume={onResume}
-                onRestart={onRestart}
-                onLeave={onLeave}
-                onEdit={playerOnly ? undefined : onEdit}
-                onBug={
-                  onFileBug
-                    ? () => {
-                        setLog(bugLog?.() ?? '');
-                        setPage('bug');
-                      }
-                    : undefined
-                }
-                onMore={() => setPage('more')}
-              />
-            ) : (
-              body
-            )}
-          </MenuPanel>
+          {page === 'download' && canDownload ? (
+            <ExportSheet
+              key={`${gameId}:${saveContext.buildId}`}
+              gameId={gameId}
+              buildId={saveContext.buildId}
+              isOwner={ownsGame}
+              requires3d={requires3d}
+              isGbaRom={isGbaRom}
+              onBack={() => setPage('more')}
+              onResume={canClose ? onResume : undefined}
+              onAskAgent={!editDisabled && !playerOnly && canClose ? onAskAgent : undefined}
+              onReport={
+                onFileBug
+                  ? () => {
+                      setLog(bugLog?.() ?? '');
+                      setPage('bug');
+                    }
+                  : undefined
+              }
+            />
+          ) : (
+            <MenuPanel
+              className="platform-pause-dialog"
+              label={page === 'pause' ? label : page === 'bug' ? 'File a bug' : (title ?? label)}
+              title={page === 'pause' ? (gameTitle ?? label) : (title ?? label)}
+              onBack={page === 'pause' || page === 'bug' ? undefined : back}
+              onClose={page === 'more' && canDownload && canClose ? onResume : undefined}
+              fitContent={page === 'more' && canDownload}
+              backRef={backRef}
+              bare={page === 'bug'}
+              onKeyDown={(event) => {
+                const pauseButton = page === 'pause' && event.target instanceof HTMLButtonElement;
+                if (canDownload && (page === 'more' || (pauseButton && event.key !== 'Tab'))) moveMenuFocus(event);
+                if (event.key !== 'Escape' || event.defaultPrevented) return;
+                event.preventDefault();
+                if (page !== 'pause') back();
+                else if (!resumeAt && !resumeDisabled) onResume();
+              }}
+            >
+              {page === 'bug' && onFileBug ? (
+                <BugComposer
+                  backRef={backRef}
+                  log={log}
+                  fileBug={onFileBug}
+                  captureStills={captureBugStills}
+                  captureReplay={captureBugReplay}
+                  onBack={() => setPage('pause')}
+                />
+              ) : page === 'pause' ? (
+                <PlayRoot
+                  pauseName={pauseName}
+                  countdown={resumeAt ? Math.max(1, Math.ceil((resumeAt - (now + serverOffsetMs)) / 1000)) : undefined}
+                  settings={settings}
+                  onSettings={update}
+                  resumeRef={resumeRef}
+                  resumeDisabled={resumeDisabled}
+                  editDisabled={editDisabled}
+                  onResume={onResume}
+                  onRestart={onRestart}
+                  onLeave={onLeave}
+                  onEdit={playerOnly ? undefined : onEdit}
+                  onBug={
+                    onFileBug
+                      ? () => {
+                          setLog(bugLog?.() ?? '');
+                          setPage('bug');
+                        }
+                      : undefined
+                  }
+                  onMore={() => setPage('more')}
+                />
+              ) : (
+                body
+              )}
+            </MenuPanel>
+          )}
         </div>
       ) : null}
     </div>

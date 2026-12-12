@@ -40,6 +40,7 @@ export type GameMetadata = {
   canEdit?: boolean;
   canManageRelease?: boolean;
   releaseState?: 'released' | 'coming_soon';
+  exportBuildId?: string;
   title: string;
   visibility: 'listed' | 'private';
   repoVisibility: 'public' | 'private';
