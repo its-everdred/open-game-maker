@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Dialog } from '../Dialog';
 import './glass.css';
+import './glass-voice.css';
 
 /**
  * Modal sheet reuses the app's focus trap and focus restoration. `className` and `backdropClassName` only add a
@@ -13,6 +14,7 @@ export function GlassDialog({
   className,
   backdropClassName,
   role,
+  variant = 'sheet',
   children,
 }: {
   title: ReactNode;
@@ -20,15 +22,24 @@ export function GlassDialog({
   className?: string;
   backdropClassName?: string;
   role?: 'dialog' | 'alertdialog';
+  variant?: 'sheet' | 'live-voice';
   children?: ReactNode;
 }) {
   return (
     <Dialog
       title={title}
       onClose={onClose}
-      className={['ogm-glass-pane ogm-strong ogm-glass-sheet ogm-dialog', className].filter(Boolean).join(' ')}
-      backdropClassName={['ogm-glass-scrim', backdropClassName].filter(Boolean).join(' ')}
+      className={[
+        variant === 'live-voice' ? 'ogm-voice-dialog' : 'ogm-glass-pane ogm-strong ogm-glass-sheet ogm-dialog',
+        className,
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      backdropClassName={['ogm-glass-scrim', variant === 'live-voice' && 'ogm-voice-scrim', backdropClassName]
+        .filter(Boolean)
+        .join(' ')}
       role={role}
+      isolateEvents={variant === 'live-voice'}
     >
       {children}
     </Dialog>

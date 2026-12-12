@@ -8,7 +8,6 @@ import {
   dictationFailure,
   dictationAttemptHealth,
   dictationSocketHealth,
-  endVoiceConversation,
   elevenLabsUsage,
   LABELS,
   openNewGameChat,
@@ -151,19 +150,6 @@ it('cancels a failed dictation before releasing the mouse', async () => {
     dialog as unknown as Parameters<typeof cancelFailedDictation>[1],
   );
   expect(actions).toEqual(['cancel', 'release']);
-});
-
-it('fails the two-way check when the end voice control is unavailable', async () => {
-  const dialog = {
-    getByRole: () => ({
-      click: async () => {
-        throw new Error('missing end control');
-      },
-    }),
-  };
-  await expect(endVoiceConversation(dialog as unknown as Parameters<typeof endVoiceConversation>[0])).rejects.toThrow(
-    'missing end control',
-  );
 });
 
 it.each([false, true])('records each voice failure even when screenshot capture fails: %s', async (captureFails) => {

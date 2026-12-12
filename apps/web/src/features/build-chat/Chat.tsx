@@ -272,6 +272,7 @@ export function Chat({
           <AiurComposer
             readAloud
             reading={composerReading}
+            publishedChat={messages}
             initialDraft={savedReady ? savedRequest?.text : undefined}
             dictationTarget={dictationTarget}
             jobId={streamId ?? `edit-${target.gameId}-${target.branchId}`}
