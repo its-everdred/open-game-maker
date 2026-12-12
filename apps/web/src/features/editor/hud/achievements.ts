@@ -1,3 +1,5 @@
+import type { AchievementUpdate } from './achievements-api';
+
 export type GameEventKind = 'achievement' | 'analytics' | 'checkpoint';
 
 export function handleGameEvent(
@@ -5,11 +7,14 @@ export function handleGameEvent(
   payload: unknown,
   build: 'draft' | 'published',
   toast: (message: string) => void,
+  persist?: (update: AchievementUpdate) => void,
 ): void {
   if (kind !== 'achievement') return;
   const title = achievementTitle(payload);
-  if (title === undefined) return;
-  toast(build === 'draft' ? `${title} (test)` : title);
+  if (title !== undefined) toast(build === 'draft' ? `${title} (test)` : title);
+  if (build !== 'published' || !persist) return;
+  const update = achievementUpdate(payload);
+  if (update !== undefined) persist(update);
 }
 
 function achievementTitle(payload: unknown): string | undefined {
@@ -18,4 +23,16 @@ function achievementTitle(payload: unknown): string | undefined {
   const record = payload as Record<string, unknown>;
   const value = typeof record.title === 'string' ? record.title : record.key;
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
+}
+
+function achievementUpdate(payload: unknown): AchievementUpdate | undefined {
+  const event = typeof payload === 'string' ? { key: payload } : payload;
+  if (typeof event !== 'object' || event === null || Array.isArray(event)) return undefined;
+  const { op, key, value } = event as Record<string, unknown>;
+  if (typeof key !== 'string' || key.trim() === '' || key.length > 64) return undefined;
+  if (op === undefined || op === 'award') return { op: 'award', key };
+  if (op === 'progress' && typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+    return { op, key, value };
+  }
+  return undefined;
 }

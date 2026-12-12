@@ -7,7 +7,7 @@ describe('game achievements', () => {
     const toast = vi.fn();
     const store = vi.fn();
 
-    handleGameEvent('achievement', { title: 'Found the key' }, 'draft', toast);
+    handleGameEvent('achievement', { op: 'award', key: 'find-key', title: 'Found the key' }, 'draft', toast, store);
 
     expect(toast).toHaveBeenCalledWith('Found the key (test)');
     expect(store).not.toHaveBeenCalled();
@@ -15,7 +15,22 @@ describe('game achievements', () => {
 
   it('ignores non-achievement game events', () => {
     const toast = vi.fn();
-    handleGameEvent('analytics', { title: 'Not a toast' }, 'published', toast);
+    const store = vi.fn();
+    handleGameEvent('analytics', { key: 'find-key' }, 'published', toast, store);
     expect(toast).not.toHaveBeenCalled();
+    expect(store).not.toHaveBeenCalled();
+  });
+
+  it('keeps legacy achievement keys and ignores invalid updates', () => {
+    const toast = vi.fn();
+    const store = vi.fn();
+
+    handleGameEvent('achievement', 'find-key', 'published', toast, store);
+    handleGameEvent('achievement', { op: 'progress', key: 'find-key', value: Infinity }, 'published', toast, store);
+    handleGameEvent('achievement', { op: 'progress', key: 'find-key', value: -1 }, 'published', toast, store);
+    handleGameEvent('achievement', { op: 'award', key: ' '.repeat(65) }, 'published', toast, store);
+    handleGameEvent('achievement', { op: 'unknown', key: 'find-key' }, 'published', toast, store);
+
+    expect(store).toHaveBeenCalledExactlyOnceWith({ op: 'award', key: 'find-key' });
   });
 });
