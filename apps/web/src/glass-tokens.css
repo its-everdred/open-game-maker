@@ -33,6 +33,13 @@
   --ogm-glow-periods-4: 61s;
   --ogm-glass-fill: rgba(24, 22, 32, 0.55);
   --ogm-glass-fill-strong: rgba(30, 27, 40, 0.88);
+  --ogm-glass-card-fill: rgba(14, 13, 20, 0.3);
+  --ogm-glass-card-gloss: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.1),
+    rgba(255, 255, 255, 0.02) 45%,
+    rgba(255, 255, 255, 0) 80%
+  );
   --ogm-glass-blur: blur(22px) saturate(1.4);
   --ogm-glass-edge: linear-gradient(
     to bottom,

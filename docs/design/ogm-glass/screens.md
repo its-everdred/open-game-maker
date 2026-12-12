@@ -20,6 +20,7 @@ Canvas: https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM. Each link opens that 
 | Play view, floating stick under the thumb | [PlayStick](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PlayStick) | existing | host overlay (`packages/host/src/overlay.ts`) | #1542 |
 | Pause menu (play) | [PauseMenu](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PauseMenu) | existing | PlatformHud, game-menu/family | #1420, #2155 |
 | Game credits (pause menu; app Settings has no Credits row) | [PauseCredits](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PauseCredits) | existing | PlatformHud credits page, CreditsList | #2160 |
+| Steam Deck download and guide | [ExportDeck](https://claude.ai/artifact/2ekq1AipAUJgJveNDJxRRr#artboard-ExportDeck), [ExportDeckDone](https://claude.ai/artifact/2ekq1AipAUJgJveNDJxRRr#artboard-ExportDeckDone) | existing | PlatformHud → More → Download, `features/handheld-export/DeckExportSheet` | #2683 |
 | Editor | [Editor](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Editor) | existing | `/g/:id?mode=edit` EditWorkspace, features/editor | #1420 (chrome), #1449 |
 | Editor asset picker | [CatEditorAnim](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-CatEditorAnim), [CatEditorMusic](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-CatEditorMusic) | existing | `EditorPicker`; catalogue add returns to the same editor slot | #1525 |
 | Menu and reviews (phone and tablet, approved) | `prototypes/menus-reviews-1789/` | Monday extension | StudioMenu, NeedsYou | #1789 |
