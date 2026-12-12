@@ -27,6 +27,10 @@ function period(reading: ProviderReading): { name: string; ms: number | null } |
 
 const unknown: ResourceMeter = { usedPercent: null, resetsAt: null, period: null, basis: 'unknown' };
 
+function codingSourceId(reading: ProviderReading): string {
+  return readingResourceId({ ...reading, id: `${reading.provider}:${reading.account}` });
+}
+
 function codingWindows(readings: ProviderReading[], now: Date) {
   const candidates = readings
     .filter((reading) => CODING_PROVIDERS.has(reading.provider) && reading.kind === 'subscription_window')
@@ -35,33 +39,39 @@ function codingWindows(readings: ProviderReading[], now: Date) {
       used: reading.reportedUsedPercent === undefined ? reading.usedPercent : reading.reportedUsedPercent,
       period: period(reading),
     }));
-  const fresh = candidates.filter(({ reading, used }) => {
-    return (
+  const windows = candidates
+    .flatMap(({ reading, used, period }) =>
       used !== null &&
       !reading.stale &&
       reading.basis !== 'unknown' &&
       (reading.resetsAt === null || Date.parse(reading.resetsAt) > now.getTime())
+        ? [{ reading, used, period }]
+        : [],
+    )
+    .sort(
+      (a, b) =>
+        b.used - a.used ||
+        Number(b.reading.resetsAt !== null) - Number(a.reading.resetsAt !== null) ||
+        Number(Boolean(b.period?.ms)) - Number(Boolean(a.period?.ms)),
     );
-  });
-  return fresh.sort(
-    (a, b) =>
-      (b.used ?? 0) - (a.used ?? 0) ||
-      Number(b.reading.resetsAt !== null) - Number(a.reading.resetsAt !== null) ||
-      Number(Boolean(b.period?.ms)) - Number(Boolean(a.period?.ms)),
-  );
+  const namedByAccount = new Map<string, (typeof windows)[number]>();
+  for (const window of windows) {
+    const { reading } = window;
+    if (!reading.account || reading.durationMinutes === undefined) continue;
+    const id = codingSourceId(reading);
+    if (!namedByAccount.has(id)) namedByAccount.set(id, window);
+  }
+  return { windows, namedByAccount };
 }
 
 export function resourceCodingSources(readings: ProviderReading[], now: Date): ResourceCodingSource[] {
   const sources = new Map<string, ResourceCodingSource & { provider: string; account: string }>();
   const counts = new Map<string, number>();
-  // Prefer named windows while preserving the tightest reading within each source.
-  const windows = codingWindows(readings, now).sort(
-    (a, b) => Number(b.reading.durationMinutes !== undefined) - Number(a.reading.durationMinutes !== undefined),
-  );
-  for (const window of windows) {
+  const { windows, namedByAccount } = codingWindows(readings, now);
+  for (const window of [...namedByAccount.values(), ...windows]) {
     const { account, provider, resetsAt, basis } = window.reading;
     if (!account) continue;
-    const id = readingResourceId({ ...window.reading, id: `${provider}:${account}` });
+    const id = codingSourceId(window.reading);
     if (sources.has(id)) continue;
     const label = provider === 'codex' ? 'Codex' : 'Claude';
     const source = { id, label, usedPercent: window.used, resetsAt, period: window.period?.name ?? null, basis };
@@ -75,7 +85,13 @@ export function resourceCodingSources(readings: ProviderReading[], now: Date): R
 }
 
 export function resourceMeters(readings: ProviderReading[], now: Date, zone: string) {
-  const mineral = codingWindows(readings, now)[0];
+  const { windows, namedByAccount } = codingWindows(readings, now);
+  const mineral = windows.find(({ reading, used }) => {
+    if (!reading.account || reading.durationMinutes !== undefined) return true;
+    const named = namedByAccount.get(codingSourceId(reading));
+    // Aiur capacity can pair usage with a planning reset. Account usage can round the same measurement.
+    return !named || Math.round(used) > named.used;
+  });
   const knownPeriod = mineral?.period ?? null;
   const resetsAt = mineral?.reading.resetsAt ?? null;
   const start = resetsAt && knownPeriod?.ms ? Date.parse(resetsAt) - knownPeriod.ms : null;

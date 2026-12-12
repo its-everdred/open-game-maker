@@ -46,7 +46,15 @@ export function SettingsPage({
       const menuOpen = menu?.getAttribute('aria-expanded') === 'true';
       const menuPanel = menuOpen ? document.getElementById('studio-menu-panel') : null;
       const scope = menuPanel ?? page;
-      if (target !== menu && !scope.contains(target)) return;
+      if (target === document.body) {
+        // A control can lose focus when its drill-down changes layout or its data refreshes.
+        const otherModal = [...document.querySelectorAll('[aria-modal="true"]')].some(
+          (modal) => modal !== menuPanel && !modal.closest('[hidden], [inert], [aria-hidden="true"]'),
+        );
+        if (otherModal) return;
+      } else if (target !== menu && !scope.contains(target)) {
+        return;
+      }
       if (target.closest('input, select, textarea, [contenteditable="true"]')) return;
       const dialog = target.closest('[role="dialog"]');
       if (dialog && dialog !== menuPanel) return;

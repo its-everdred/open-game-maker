@@ -108,7 +108,11 @@ it('moves focus with controller arrows and backs through the game drill-down bef
   const drillBack = screen.getByRole('button', { name: 'All games' });
   expect(drillBack).toHaveFocus();
 
-  fireEvent.keyDown(drillBack, { key: 'Escape' });
+  drillBack.blur();
+  expect(document.body).toHaveFocus();
+  fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+  expect(back).toHaveFocus();
+  fireEvent.keyDown(back, { key: 'Escape' });
   const restoredGame = screen.getByRole('button', { name: /^Forest Road/ });
   expect(restoredGame).toHaveFocus();
   fireEvent.keyDown(restoredGame, { key: 'Escape' });

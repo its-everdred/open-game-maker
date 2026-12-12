@@ -154,9 +154,9 @@ function PreviousWork({ game, period }: { game: ResourceGame; period?: WorkPerio
   const linked = linkedTickets(game);
   const start = period ? Date.parse(period.startsAt) : 0;
   const end = period ? Math.min(Date.now(), Date.parse(period.resetsAt)) : 0;
-  const trackerOnly = history.tickets.flatMap(({ ticket, title, outcome, closedAt, jobId }) => {
+  const trackerOnly = history.tickets.flatMap(({ ticket, title, outcome, closedAt }) => {
     const closed = Date.parse(closedAt);
-    return outcome === 'Completed' && !jobId && !linked.has(ticket) && closed >= start && closed <= end
+    return outcome === 'Completed' && !linked.has(ticket) && closed >= start && closed <= end
       ? [
           trackerTask(
             ticket,

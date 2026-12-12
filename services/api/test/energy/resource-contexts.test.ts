@@ -8,7 +8,7 @@ import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
 
 import { recordUsage } from '../../src/budget/ledger.js';
-import { aiurReadings, falReading, providerReadings } from '../../src/energy/providers.js';
+import { aiurReadings, falReading, providerReadings, type ProviderReading } from '../../src/energy/providers.js';
 import { resourceAssets } from '../../src/energy/resource-assets.js';
 import { ids, insertJob, NOW, plan, worked, ZONE } from '../budget/fixture.js';
 import { asUser, makeApp, seedAccounts } from '../helpers.js';
@@ -326,6 +326,76 @@ describe('contextual Resources API', () => {
       ],
     });
     expect(JSON.stringify(admin)).not.toContain('tester@example.com');
+  });
+
+  it('prefers an equivalent named window and retains tighter capacity readings', async () => {
+    const deps = worked();
+    let capacityAccount = 'codex:default';
+    const capacity: ProviderReading = {
+      id: 'codex:codex:default',
+      label: 'codex',
+      provider: 'codex',
+      account: capacityAccount,
+      kind: 'subscription_window',
+      usedPercent: 73,
+      reportedUsedPercent: 67.4,
+      resetsAt: RESET,
+      observedAt: NOW.toISOString(),
+      stale: false,
+      basis: 'reported',
+      spentMicroUsd: null,
+      capMicroUsd: null,
+    };
+    deps.registry.energyReadings = {
+      async read() {
+        return [{ ...capacity, id: `codex:${capacityAccount}`, account: capacityAccount }];
+      },
+      async accountWindows() {
+        return [
+          {
+            ...capacity,
+            id: 'codex:default:five_hour',
+            label: 'five_hour',
+            account: 'default',
+            durationMinutes: 300,
+            usedPercent: 67,
+            reportedUsedPercent: undefined,
+            resetsAt: '2026-10-31T22:00:00.000Z',
+          },
+        ];
+      },
+    };
+
+    const { app } = await makeApp(deps);
+    const read = async () => {
+      const response = await app.request(ROOT, { headers: asUser(ids.creator) });
+      return ResourceContexts.parse(await response.json());
+    };
+    const body = await read();
+    expect(body.meters.minerals).toEqual({
+      usedPercent: 67,
+      resetsAt: '2026-10-31T22:00:00.000Z',
+      period: '5-hour',
+      basis: 'reported',
+    });
+    expect(body.attribution.minerals.startsAt).toBe('2026-10-31T17:00:00.000Z');
+
+    capacityAccount = 'backup';
+    const separateAccount = await read();
+    expect(separateAccount.meters.minerals).toEqual({
+      usedPercent: 67.4,
+      resetsAt: RESET,
+      period: 'Provider window',
+      basis: 'reported',
+    });
+
+    capacityAccount = 'codex:default';
+    capacity.reportedUsedPercent = 85;
+    expect((await read()).meters.minerals).toMatchObject({ usedPercent: 85, period: 'Provider window' });
+
+    const adminResponse = await app.request(`${ROOT}/admin`, { headers: asUser(ids.admin) });
+    const admin = ResourceAdminContexts.parse(await adminResponse.json());
+    expect(admin.codingSources).toMatchObject([{ id: 'codex/default', ...body.meters.minerals }]);
   });
 
   it('uses measured capacity in Admin Sources when named windows are unavailable', async () => {

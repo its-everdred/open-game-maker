@@ -10,6 +10,7 @@ import {
   GlassSegmented,
   GlassWorkCard,
 } from '../../components/glass';
+import { ApiError } from '../../lib/api/client';
 import { AdminError } from '../../routes/admin/AdminError';
 import { ageText, amount, basisText } from './EnergyAdmin';
 import { useEnergyAdmin } from './api';
@@ -137,7 +138,9 @@ function Sources({
   codingSources,
 }: { desktop: boolean; navigation: ReactNode } & Pick<ResourceAdminContexts, 'codingSources'>) {
   const admin = useEnergyAdmin({ poll: true });
-  const resources = admin.data?.resources ?? [];
+  const lostAccess = admin.error instanceof ApiError && [401, 403, 404].includes(admin.error.status);
+  const data = lostAccess ? undefined : admin.data;
+  const resources = data?.resources ?? [];
   const observed = (codingSources ?? []).map(({ id, label, usedPercent, resetsAt, period, basis }) => ({
     id,
     label,
@@ -156,7 +159,7 @@ function Sources({
   const fal = resources.find(({ id }) => id === 'fal/ledger') ?? resources.find(({ id }) => id === 'fal/balance');
   const voice = resources.find(({ id }) => id === 'elevenlabs/characters');
   const paid = [fal, voice].filter((item) => item !== undefined);
-  const paidContent = !admin.isError && admin.data && (
+  const paidContent = data && (
     <>
       <SourceGroup kind="gas" rows={paid.map(sourceRow)} />
       <Link to="/admin/energy/sources" className="ogm-glass-row settings-row">
@@ -168,12 +171,19 @@ function Sources({
     <>
       <AdminPanel desktop={desktop}>
         {navigation}
-        {admin.isError ? (
-          <AdminError errors={[admin.error]} />
+        {data ? (
+          <>
+            {admin.isRefetchError && (
+              <small role="status" className="resource-share-note">
+                Showing the last source readings
+              </small>
+            )}
+            <SourceGroup kind="minerals" rows={[...observed, ...otherCoding]} />
+          </>
         ) : admin.isPending ? (
           <p>Loading…</p>
         ) : (
-          <SourceGroup kind="minerals" rows={[...observed, ...otherCoding]} />
+          <AdminError errors={[admin.error]} />
         )}
         {!desktop && paidContent}
       </AdminPanel>

@@ -10,6 +10,7 @@ import type { WorkerReview } from '../features/worker-builds/useWorkerReviews';
 import { buildChatJob } from '../features/build-chat/test-fixtures';
 
 import { useDeckDraft, useReviewDraft } from '../features/commands-inbox/drafts';
+import { SettingsPage } from '../routes/settings/SettingsPage';
 import { GameMenuProvider, useGameMenu, useGameMenuControls, type GameMenuControls } from './GameMenu';
 import { StudioMenu } from './StudioMenu';
 import { queryClient } from './query';
@@ -885,6 +886,39 @@ describe('StudioMenu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(screen.getByRole('button', { name: 'Minerals unknown, Gas unknown' }));
     expect(screen.getByLabelText('Location')).toHaveTextContent('/settings/energy?from=games:/all?spotlight=game-1');
+  });
+
+  it('recovers controller focus inside the open Resources menu', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    render(
+      <MemoryRouter initialEntries={['/settings/energy']}>
+        <div className="app-chrome">
+          <TestStudioMenu />
+          <SettingsPage title="Resources" back="/settings" controllerNavigation>
+            {null}
+          </SettingsPage>
+        </div>
+      </MemoryRouter>,
+    );
+
+    const back = screen.getByRole('button', { name: 'Back' });
+    const menu = screen.getByRole('button', { name: 'Menu' });
+    fireEvent.keyDown(back, { key: 'ArrowRight' });
+    expect(menu).toHaveFocus();
+    fireEvent.click(menu);
+
+    const panel = within(screen.getByRole('dialog', { name: 'Menu' }));
+    const close = panel.getByRole('button', { name: 'Close menu' });
+    expect(close).toHaveFocus();
+    close.blur();
+    expect(document.body).toHaveFocus();
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(close, { key: 'ArrowDown' });
+    const tasks = panel.getByRole('button', { name: 'Tasks, 0 open' });
+    expect(tasks).toHaveFocus();
+    fireEvent.keyDown(tasks, { key: 'Escape' });
+    expect(menu).toHaveFocus();
   });
 
   it('rings a provider reading when it is tighter than every window, and ignores an unknown one', () => {

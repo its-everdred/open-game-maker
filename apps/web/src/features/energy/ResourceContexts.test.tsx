@@ -78,6 +78,7 @@ function renderContext(context: ResourcesContext, tracker = false, games = [game
   const requests: string[] = [];
   let unavailable = false;
   let falUsed = 3;
+  let adminStatus = 200;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
@@ -85,6 +86,7 @@ function renderContext(context: ResourcesContext, tracker = false, games = [game
       requests.push(path);
       if (path === '/api/v1/energy/resources/admin') return Response.json(admin);
       if (path === '/api/v1/energy/admin') {
+        if (adminStatus !== 200) return Response.json({ error: 'unavailable' }, { status: adminStatus });
         return Response.json({
           resources: [
             projectedCodexSource,
@@ -116,9 +118,22 @@ function renderContext(context: ResourcesContext, tracker = false, games = [game
         return Response.json({
           tickets: tracker
             ? [
-                { ticket: '8', title: 'Build bridge', outcome: 'Completed', closedAt: '2026-12-11T09:00:00Z' },
+                {
+                  ticket: '8',
+                  title: 'Build bridge',
+                  outcome: 'Completed',
+                  closedAt: '2026-12-11T09:00:00Z',
+                  jobId: 'bridge',
+                },
                 { ticket: '11', title: 'Shipped tracker task', outcome: 'Completed', closedAt: '2026-12-11T09:00:00Z' },
                 { ticket: '12', title: 'Earlier tracker task', outcome: 'Completed', closedAt: '2026-11-11T09:00:00Z' },
+                {
+                  ticket: '13',
+                  title: 'Shipped child of cancelled build',
+                  outcome: 'Completed',
+                  closedAt: '2026-12-11T09:00:00Z',
+                  jobId: 'cancelled-build',
+                },
               ]
             : [],
         });
@@ -158,6 +173,9 @@ function renderContext(context: ResourcesContext, tracker = false, games = [game
     setFalUsed: (used: number) => {
       falUsed = used;
     },
+    setAdminStatus: (status: number) => {
+      adminStatus = status;
+    },
     failRefresh: () => {
       unavailable = true;
       return client.invalidateQueries({ queryKey: ['resource-contexts'] });
@@ -195,8 +213,10 @@ it('adds tracker-only work with unknown shares and deduplicates metered tasks', 
   expect(screen.getAllByText('Place pine trees')).toHaveLength(1);
   expect(within(screen.getByText('Place pine trees').closest('li')!).getByText('Working 14 min')).toBeVisible();
   expect(screen.queryByText('Shipped tracker task')).not.toBeInTheDocument();
-  fireEvent.click(await screen.findByRole('button', { name: 'Previous work (2)' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Previous work (3)' }));
   expect(await screen.findByText('Shipped tracker task')).toBeVisible();
+  const shippedChild = await screen.findByText('Shipped child of cancelled build');
+  expect(within(shippedChild.closest('li')!).getByRole('img', { name: 'Minerals: Unknown' })).toBeVisible();
   expect(screen.getAllByText('Build bridge')).toHaveLength(1);
   expect(screen.queryByText('Earlier tracker task')).not.toBeInTheDocument();
 });
@@ -264,9 +284,9 @@ it('keeps focus on the selected Admin tab when entering or leaving Sources', asy
   expect(screen.getByRole('button', { name: 'Assets' })).toHaveFocus();
 });
 
-it('refreshes the Fal source while the Sources tab stays open', async () => {
+it('refreshes Sources, retaining readings for a temporary error and hiding them when access is lost', async () => {
   vi.useFakeTimers();
-  const { setFalUsed } = renderContext({ kind: 'admin' });
+  const { setFalUsed, setAdminStatus } = renderContext({ kind: 'admin' });
   await act(() => vi.advanceTimersByTimeAsync(10));
   fireEvent.click(screen.getByRole('button', { name: 'Sources' }));
   await act(() => vi.advanceTimersByTimeAsync(10));
@@ -278,6 +298,17 @@ it('refreshes the Fal source while the Sources tab stays open', async () => {
   setFalUsed(4);
   await act(() => vi.advanceTimersByTimeAsync(60_000));
   expect(fal).toHaveAttribute('aria-valuenow', '20');
+
+  setAdminStatus(503);
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(fal).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Limits and usage history' })).toBeVisible();
+  expect(screen.getByRole('status')).toHaveTextContent('Showing the last source readings');
+
+  setAdminStatus(403);
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(fal).not.toBeInTheDocument();
+  expect(screen.getByText('Not allowed')).toBeVisible();
 });
 
 it('keeps expanded work and its last reading if a background refresh fails', async () => {
