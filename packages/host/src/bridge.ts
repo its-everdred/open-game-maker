@@ -7,6 +7,7 @@ import {
   type GameToHost,
   type HostToGame,
 } from '@ogm/contracts/bridge';
+import type { SceneHead } from '@ogm/contracts/browser';
 import {
   BridgeError,
   openHostBridge,
@@ -43,6 +44,14 @@ export interface HostBridgeOptions {
 export function canApply(role: Role): boolean {
   return role === 'owner' || role === 'editor';
 }
+
+const editorMessages = new Set<HostToGame['t']>([
+  'design.apply',
+  'hd2d.apply',
+  'mode.set',
+  'editor.action',
+  'editor.scene.load',
+]);
 
 function parseInbound(raw: unknown): Envelope<string, unknown> | null {
   const message = gameToHostSchema.safeParse(raw);
@@ -109,10 +118,7 @@ export class HostBridge {
   }
 
   send<T extends HostType>(type: T, payload: HostPayload<T>): boolean {
-    if (
-      (type === 'design.apply' || type === 'hd2d.apply' || type === 'mode.set' || type === 'editor.action') &&
-      !canApply(this.options.role())
-    ) {
+    if (editorMessages.has(type) && !canApply(this.options.role())) {
       this.report({ code: 'forbidden', message: `${type} is not allowed for the current role` });
       return false;
     }
@@ -221,6 +227,21 @@ export class HostBridge {
     return result.data.payload.targets;
   }
 
+  async loadScene(head: SceneHead): Promise<void> {
+    if (!this.readyPayload) throw new BridgeError('not_ready');
+    if (!canApply(this.options.role())) throw new Error('Scene loading is not allowed for the current role');
+    if (!this.readyPayload.sceneLoading) throw new Error('This build cannot load saved scenes');
+    const request = hostToGameSchema.parse({ v: 1, id: this.nextId(), t: 'editor.scene.load', payload: head });
+    const reply = await this.transport.request<Envelope<string, unknown>>(
+      request,
+      this.options.requestTimeoutMs ?? 10_000,
+    );
+    const result = gameToHostSchema.safeParse(reply);
+    if (!result.success || result.data.t !== 'editor.scene.loaded')
+      throw new TypeError('invalid editor.scene.loaded reply');
+    if (!result.data.payload.ok) throw new Error(result.data.payload.reason);
+  }
+
   on<T extends GameType>(type: T, callback: (payload: GamePayload<T>) => void): () => void {
     const callbacks = this.handlers.get(type) ?? new Set();
     callbacks.add(callback as (payload: unknown) => void);
@@ -258,13 +279,7 @@ export class HostBridge {
       if (this.readyTimer) clearTimeout(this.readyTimer);
       this.resolveReady(parsed.data.payload);
       for (const queued of this.queued.splice(0)) {
-        if (
-          (queued.t === 'design.apply' ||
-            queued.t === 'hd2d.apply' ||
-            queued.t === 'mode.set' ||
-            queued.t === 'editor.action') &&
-          !canApply(this.options.role())
-        ) {
+        if (editorMessages.has(queued.t) && !canApply(this.options.role())) {
           this.report({ code: 'forbidden', message: `${queued.t} is not allowed for the current role` });
           continue;
         }

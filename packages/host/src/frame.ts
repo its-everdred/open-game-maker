@@ -1,5 +1,6 @@
 import type { Tier } from '@ogm/contracts/assets';
 import { SDK_PROTOCOL, type GameToHost, type HostToGame } from '@ogm/contracts/bridge';
+import type { SceneHead } from '@ogm/contracts/browser';
 import type { GameManifest } from '@ogm/contracts/game';
 import type { ActionFrame, RigInputMapping } from '@ogm/contracts/input';
 
@@ -46,7 +47,7 @@ export interface GameFrameOptions {
   capabilities: string[];
   inputMapping?: Partial<RigInputMapping>;
   role: () => Role;
-  onReady?: (manifest: GameManifest, marks: [string, number][], startupHold?: boolean) => void;
+  onReady?: (manifest: GameManifest, marks: [string, number][], startupHold?: boolean, sceneLoading?: boolean) => void;
   onSaveWrite?: (payload: { saveSchemaVersion: number; data: unknown }) => void;
   onEvent?: (kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown) => void;
   /** Enable a bounded session recording. `seed` must be the host-selected game seed. */
@@ -81,6 +82,7 @@ export interface GameFrame {
   replayInput(frame: ActionFrame): void;
   project(x: number, y: number, prefab?: string): Promise<[number, number, number] | null>;
   pick(x: number, y: number): ReturnType<HostBridge['pick']>;
+  loadScene(head: SceneHead): Promise<void>;
   on<T extends GameType>(type: T, callback: (payload: GamePayload<T>) => void): () => void;
   setMode(mode: 'play' | 'edit'): void;
   setSettings(settings: Settings): void;
@@ -350,7 +352,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   const haptics = new HapticsController();
   const settings = new SettingsController((value) => bridge.send('settings', value));
 
-  bridge.on('ready', ({ manifest, marks, firstFrameSignal, startupHold }) => {
+  bridge.on('ready', ({ manifest, marks, firstFrameSignal, startupHold, sceneLoading }) => {
     if (manifest.deterministic) recorder?.declareDeterministic();
     void recordKeyframe();
     if (recorder && !keyframeTimer) keyframeTimer = setInterval(() => void recordKeyframe(), 10_000);
@@ -373,7 +375,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     overlay.setEnabled(frameMode === 'play' && !legacySelfControls);
     viewport.sendNow();
     settings.resend();
-    options.onReady?.(normalizedManifest, marks, startupHold === true);
+    options.onReady?.(normalizedManifest, marks, startupHold === true, sceneLoading);
   });
   bridge.on('haptics.pulse', ({ pattern }) => haptics.pulse(pattern));
   bridge.on('save.write', (payload) => options.onSaveWrite?.(payload));
@@ -432,6 +434,11 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     },
     project: bridge.project.bind(bridge),
     pick: bridge.pick.bind(bridge),
+    loadScene: async (head) => {
+      await bridge.loadScene(head);
+      // Scene swaps are outside the replay's input history.
+      recorder?.markNonReplayable();
+    },
     on: bridge.on.bind(bridge) as GameFrame['on'],
     setMode: (mode) => {
       if (!bridge.send('mode.set', { mode })) return;

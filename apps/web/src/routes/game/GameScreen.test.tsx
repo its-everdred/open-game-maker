@@ -14,6 +14,7 @@ type MockFrameState = {
   bridgeState: 'connecting' | 'ready' | 'error';
   dropped: number;
   firstFrame?: boolean;
+  sceneLoading?: boolean;
   back?: { enabled: boolean; label?: string };
   manifest?: unknown;
   editorPanels?: Record<string, { visible: boolean; values?: Record<string, unknown> }>;
@@ -46,6 +47,8 @@ const editorApi = vi.hoisted(() => ({
   getGame: vi.fn(),
   getFallbackPalette: vi.fn(),
   getEditorPreviews: vi.fn(),
+  getEditorScene: vi.fn(),
+  getEditorScenes: vi.fn(),
   getEditorStage: vi.fn(),
   getPreviewDesign: vi.fn(),
   getScenerySource: vi.fn(),
@@ -64,6 +67,7 @@ const editorApi = vi.hoisted(() => ({
   submitReapply: vi.fn(),
 }));
 const capability = vi.hoisted(() => ({ creator: true }));
+const mapEditor = vi.hoisted(() => ({ real: false }));
 vi.mock('../../lib/api/capability', () => ({
   useCreatorCapability: () => capability.creator && session.capability === 'creator',
   useCapability: () => ({ data: { requireGameGrants: false } }),
@@ -74,6 +78,7 @@ const host = vi.hoisted(() => {
     applyDesign: vi.fn(),
     applyHd2d: vi.fn(),
     editorAction: vi.fn(),
+    loadScene: vi.fn().mockResolvedValue(undefined),
     back: vi.fn(),
     camera: vi.fn(),
     captureReplay: vi.fn().mockResolvedValue(undefined),
@@ -110,13 +115,15 @@ const host = vi.hoisted(() => {
 
 vi.mock('../../features/editor/api', () => editorApi);
 // MapEditor has its own tests for editing a scene; this stateful stand-in checks that navigation keeps it mounted.
-vi.mock('../../features/editor/map/MapEditor', async () => {
+vi.mock('../../features/editor/map/MapEditor', async (importOriginal) => {
   const { useState } = await import('react');
+  const { MapEditor } = await importOriginal<typeof import('../../features/editor/map/MapEditor')>();
+  function MapDraft() {
+    const [draft, setDraft] = useState('original');
+    return <input aria-label="Map draft" value={draft} onChange={(event) => setDraft(event.target.value)} />;
+  }
   return {
-    MapEditor: () => {
-      const [draft, setDraft] = useState('original');
-      return <input aria-label="Map draft" value={draft} onChange={(event) => setDraft(event.target.value)} />;
-    },
+    MapEditor: (props: Parameters<typeof MapEditor>[0]) => (mapEditor.real ? <MapEditor {...props} /> : <MapDraft />),
   };
 });
 /* The signed-in game maker who owns the default game; tests switch it to a player or another user. */
@@ -264,12 +271,62 @@ function renderGame(
   );
 }
 
-async function readyPlayFrame(playMenuButton?: unknown, saves = false, tools: string[] = [], waitForSettings = true) {
+it('loads the scene selected from the real editor chips into the mounted game', async () => {
+  mapEditor.real = true;
+  const doc = {
+    schemaVersion: 1,
+    game: 'game',
+    scene: 'new-room',
+    packAdapter: 'models-3d',
+    bounds: { width: 16, height: 16 },
+    layers: { objects: { kind: 'objects', order: 0 } },
+    objects: {},
+    hd2d: {},
+  };
+  editorApi.getEditorScenes.mockResolvedValueOnce({
+    scenes: [{ id: 'new-room', rev: 2, author: 'owner' }],
+  });
+  let finishRead!: (head: unknown) => void;
+  editorApi.getEditorScene.mockReturnValueOnce(new Promise((resolve) => (finishRead = resolve)));
+
+  editorApi.getOptionalSaves.mockResolvedValue({ available: true, value: { slots: [] } });
+  const view = renderGame('/g/game?mode=edit');
+  await readyPlayFrame(undefined, true, [], false, true);
+  fireEvent.click(await screen.findByRole('button', { name: 'Scenes' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'New room, changed by you, revision 2' }));
+
+  expect(screen.getByRole('button', { name: 'Play' })).toBeDisabled();
+  await act(async () => finishRead({ doc, rev: 2, author: 'owner', sprites: {} }));
+  await waitFor(() => expect(host.controller.loadScene).toHaveBeenCalledWith({ doc, rev: 2 }));
+  expect(editorApi.getEditorScene).toHaveBeenCalledExactlyOnceWith('game', 'new-room');
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Play' })));
+  expect(screen.getByTestId('location-search')).toHaveTextContent('mode=play');
+  expect(host.controller.onSaveWrite).not.toHaveBeenCalled();
+  expect(editorApi.getOptionalSaves).not.toHaveBeenCalled();
+  expect(host.mountGameFrame).toHaveBeenCalledOnce();
+
+  const playLink = screen.getByTestId('location-search').textContent;
+  view.unmount();
+  host.mountGameFrame.mockClear();
+  renderGame(`/g/game${playLink}`);
+  await readyPlayFrame(undefined, true);
+  await waitFor(() => expect(host.controller.onSaveWrite).toHaveBeenCalled());
+  expect(host.controller.loadScene).toHaveBeenCalledOnce();
+});
+
+async function readyPlayFrame(
+  playMenuButton?: unknown,
+  saves = false,
+  tools: string[] = [],
+  waitForSettings = true,
+  sceneLoading = false,
+) {
   await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
   act(() => {
     host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
       bridgeState: 'ready',
       dropped: 0,
+      sceneLoading,
       manifest: {
         id: 'cellar',
         sdk: '^1',
@@ -293,6 +350,7 @@ async function readyPlayFrame(playMenuButton?: unknown, saves = false, tools: st
 
 beforeEach(() => {
   capability.creator = true;
+  mapEditor.real = false;
   branchList.value = undefined;
   preview.mountSceneryPreview.mockReturnValue(host.controller);
   useDock.getState().reset();
