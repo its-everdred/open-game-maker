@@ -3,7 +3,13 @@ import { validOwnedDataFiles, validRelativePath, type OwnedDataFile } from './va
 /** Minimal Emscripten FS interface. WORKERFS is read-only and is only available in a worker. */
 export interface OwnedDataWorkerFs {
   mkdir(path: string): unknown;
-  lookupPath(path: string, options: { follow: true }): { path: string };
+  lookupPath(
+    path: string,
+    options: { follow: true },
+  ): {
+    path: string;
+    node: { mount: { type: { syncfs?: unknown } } };
+  };
   mount(type: unknown, options: { blobs: { name: string; data: Blob }[] }, mountpoint: string): unknown;
   unmount(path: string): void;
   rmdir(path: string): void;
@@ -64,6 +70,13 @@ export function mountOwnedData(
     resolvedSaves.some((path) => path === '/' || !validAbsolutePath(path) || overlaps(path, resolvedMount))
   )
     throw new Error('Cannot mount owned data');
+  // syncfs walks nested mounts, so an IDBFS (or another persistent backend) anywhere above this path is unsafe.
+  let ancestor = '';
+  for (const part of ['', ...resolvedParent.split('/').filter(Boolean)]) {
+    if (part) ancestor += `/${part}`;
+    const type = fs.lookupPath(ancestor || '/', { follow: true }).node?.mount?.type;
+    if (!type || typeof type.syncfs === 'function') throw new Error('Cannot mount owned data');
+  }
   // The final directory must be fresh so no existing data is hidden.
   fs.mkdir(resolvedMount);
   try {

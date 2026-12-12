@@ -96,11 +96,19 @@ function validatePackId(id: string): void {
 
 function validatePaths(paths: readonly string[]): void {
   const seen = new Set<string>();
+  const directories = new Map<string, string>();
   for (const path of paths) {
     if (!safePath(path)) throw new Error('Invalid data file path');
     const canonical = canonicalPath(path);
     if (seen.has(canonical)) throw new Error('Duplicate data file path');
     seen.add(canonical);
+    const parts = path.split('/');
+    for (let index = 1; index < parts.length; index += 1) {
+      const parent = parts.slice(0, index).join('/');
+      const key = canonicalPath(parent);
+      if (directories.has(key) && directories.get(key) !== parent) throw new Error('Conflicting data file paths');
+      directories.set(key, parent);
+    }
   }
   // Check both orders: a file cannot also be a directory on the target filesystem.
   for (const path of seen) {
@@ -356,7 +364,13 @@ export function createOwnedDataStore(deps: OwnedDataStoreDependencies) {
     });
   const randomId = deps.randomId ?? (() => crypto.randomUUID());
 
-  async function withAccount<T>(operation: (account: string, check: () => void) => Promise<T>): Promise<T> {
+  async function withAccount<T>(
+    operation: (
+      account: string,
+      check: () => void,
+      registerRollback: (action: () => Promise<void>) => void,
+    ) => Promise<T>,
+  ): Promise<T> {
     const user = deps.currentUserId();
     const session = deps.currentSessionId();
     if (!user || !session) throw new Error('Sign in to use owned game data');
@@ -369,8 +383,20 @@ export function createOwnedDataStore(deps: OwnedDataStoreDependencies) {
     check();
     return lock(`${BASE}:${account}`, async () => {
       check();
-      const value = await operation(account, check);
-      check();
+      let rollback: (() => Promise<void>) | undefined;
+      const value = await operation(account, check, (action) => {
+        rollback = action;
+      });
+      try {
+        check();
+      } catch (error) {
+        try {
+          await rollback?.();
+        } catch {
+          throw new Error('The signed-in session changed; the data import outcome is uncertain');
+        }
+        throw error;
+      }
       return value;
     });
   }
@@ -392,7 +418,7 @@ export function createOwnedDataStore(deps: OwnedDataStoreDependencies) {
         files: input.files.map((file) => ({ path: file.path, blob: file.blob })),
       };
       validateImport(input);
-      return withAccount(async (account, check) => {
+      return withAccount(async (account, check, registerRollback) => {
         const base = await (await getRoot()).getDirectoryHandle(BASE, { create: true });
         const user = await base.getDirectoryHandle(account, { create: true });
         const pack = await user.getDirectoryHandle(`p-${input.packId}`, { create: true });
@@ -405,6 +431,7 @@ export function createOwnedDataStore(deps: OwnedDataStoreDependencies) {
           previous = empty;
         }
         await cleanupPending(pack, previous, check);
+        const previousPointer = JSON.stringify(previous);
         if ('revision' in previous) {
           const current = await revisionDirectory(pack, previous.revision);
           // This revision must be retained after its pointer is replaced, including across a crash.
@@ -450,6 +477,7 @@ export function createOwnedDataStore(deps: OwnedDataStoreDependencies) {
           pointerAttempted = true;
           await write(pack, POINTER, recordJson, check);
           committed = true;
+          registerRollback(() => write(pack, POINTER, previousPointer));
           return info(record);
         } finally {
           if (!committed) {

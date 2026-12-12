@@ -39,7 +39,7 @@ const reservedNames = new Set(workerFsReservedNames);
 const safeComponents = (path: string) =>
   path.split('/').every((part) => {
     const canonical = part.normalize('NFC').toLowerCase().normalize('NFC');
-    return part.length <= 255 && !reservedNames.has(canonical);
+    return part !== '.' && part !== '..' && part.length <= 255 && !reservedNames.has(canonical);
   });
 
 /** Relative file names within a pack, never filesystem or URL paths outside it. */
@@ -47,7 +47,9 @@ export const ownedDataPathSchema = z
   .string()
   .min(1)
   .max(256)
-  .regex(/^(?!\.{1,2}(?:\/|$))(?!.*\/\.{1,2}(?:\/|$))[^/\\\u0000-\u001f\u007f]+(?:\/[^/\\\u0000-\u001f\u007f]+)*$/u)
+  .regex(
+    /^(?!\.{1,2}(?:\/|$))(?![\s\S]*\/\.{1,2}(?:\/|$))[^/\\\u0000-\u001f\u007f]+(?:\/[^/\\\u0000-\u001f\u007f]+)*$/u,
+  )
   .regex(safeRelativeSegments)
   .regex(wellFormedUnicode)
   .regex(componentLengthLimit)
@@ -57,7 +59,7 @@ const mountPath = z
   .min(2)
   .max(256)
   .regex(
-    /^\/(?!(?:[dD][eE][vV]|[pP][rR][oO][cC]|[sS][yY][sS]|[tT][mM][pP]|[hH][oO][mM][eE]|[pP][eE][rR][sS][iI][sS][tT][eE][nN][tT])(?:\/|$))(?!\.{1,2}(?:\/|$))(?!.*\/\.{1,2}(?:\/|$))[^/\\\u0000-\u001f\u007f]+(?:\/[^/\\\u0000-\u001f\u007f]+)*$/u,
+    /^\/(?!(?:[dD][eE][vV]|[pP][rR][oO][cC]|[sS][yY][sS]|[tT][mM][pP]|[hH][oO][mM][eE]|[pP][eE][rR][sS][iI][sS][tT][eE][nN][tT])(?:\/|$))(?!\.{1,2}(?:\/|$))(?![\s\S]*\/\.{1,2}(?:\/|$))[^/\\\u0000-\u001f\u007f]+(?:\/[^/\\\u0000-\u001f\u007f]+)*$/u,
   )
   .regex(safeMountSegments)
   .regex(wellFormedUnicode)
@@ -98,9 +100,24 @@ export const ownedDataSchema = z
   .superRefine((value, ctx) => {
     const unique = (items: readonly string[]) => new Set(items).size === items.length;
     const markerPaths = value.detect.map(({ path }) => path);
+    const canonical = (path: string) => path.normalize('NFC').toLowerCase().normalize('NFC');
+    const markerNames = new Set(markerPaths.map(canonical));
+    const directories = new Map<string, string>();
+    let conflictingMarkers = false;
+    for (const path of markerPaths) {
+      const parts = path.split('/');
+      for (let index = 1; index < parts.length; index += 1) {
+        const parent = parts.slice(0, index).join('/');
+        const key = canonical(parent);
+        if (markerNames.has(key) || (directories.has(key) && directories.get(key) !== parent))
+          conflictingMarkers = true;
+        directories.set(key, parent);
+      }
+    }
     if (!unique(value.accepts)) ctx.addIssue({ code: 'custom', path: ['accepts'], message: 'Duplicate input type' });
     if (!unique(markerPaths.map((path) => path.normalize('NFC').toLowerCase().normalize('NFC'))))
       ctx.addIssue({ code: 'custom', path: ['detect'], message: 'Duplicate marker path' });
+    if (conflictingMarkers) ctx.addIssue({ code: 'custom', path: ['detect'], message: 'Conflicting marker paths' });
     const editions = value.editions ?? [];
     if (!unique(editions.map(({ id }) => id)))
       ctx.addIssue({ code: 'custom', path: ['editions'], message: 'Duplicate edition id' });

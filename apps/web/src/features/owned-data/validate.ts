@@ -40,12 +40,21 @@ export async function validateOwnedData(
   declaration = ownedDataSchema.parse(declaration);
   if (selection.length === 0 || selection.length > MAX_FILES) throw new Error('Choose a valid number of files.');
   const seen = new Set<string>();
+  const directories = new Map<string, string>();
   let total = 0;
   for (const { path, blob } of selection) {
     if (!ownedDataPathSchema.safeParse(path).success) throw new Error('The selection contains an invalid path.');
     const key = path.normalize('NFC').toLowerCase().normalize('NFC');
     if (seen.has(key)) throw new Error('The selection contains duplicate paths.');
     seen.add(key);
+    const parts = path.split('/');
+    for (let index = 1; index < parts.length; index += 1) {
+      const parent = parts.slice(0, index).join('/');
+      const canonical = parent.normalize('NFC').toLowerCase().normalize('NFC');
+      if (directories.has(canonical) && directories.get(canonical) !== parent)
+        throw new Error('The selection contains conflicting paths.');
+      directories.set(canonical, parent);
+    }
     if (!Number.isSafeInteger(blob.size) || blob.size < 0 || blob.size > MAX_FILE_SIZE)
       throw new Error('The selection has an invalid file size.');
     total += blob.size;

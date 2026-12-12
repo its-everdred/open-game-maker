@@ -34,6 +34,7 @@ export function validOwnedDataFiles(files: readonly OwnedDataFile[], maxBytes: n
     return false;
   let total = 0;
   const names = new Set<string>();
+  const directories = new Map<string, string>();
   for (const file of files) {
     if (
       !file ||
@@ -49,6 +50,13 @@ export function validOwnedDataFiles(files: readonly OwnedDataFile[], maxBytes: n
     total += file.blob.size;
     if (!Number.isSafeInteger(total) || total > maxBytes) return false;
     names.add(canonical(file.path));
+    const parts = file.path.split('/');
+    for (let index = 1; index < parts.length; index += 1) {
+      const parent = parts.slice(0, index).join('/');
+      const key = canonical(parent);
+      if (directories.has(key) && directories.get(key) !== parent) return false;
+      directories.set(key, parent);
+    }
   }
   for (const path of names) {
     const parts = path.split('/');

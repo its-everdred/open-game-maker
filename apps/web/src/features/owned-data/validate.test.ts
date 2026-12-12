@@ -72,6 +72,7 @@ describe('player-owned data selection', () => {
     }
     await expect(validateOwnedData([file('Data/ch.dat'), file('Data/ch.dat')], requirements)).rejects.toThrow();
     await expect(validateOwnedData([file('Data/ch.dat'), file('data/CH.dat')], requirements)).rejects.toThrow();
+    await expect(validateOwnedData([file('Data/ch.dat'), file('data/other.dat')], requirements)).rejects.toThrow();
     await expect(validateOwnedData([file('Data'), file('Data/ch.dat')], requirements)).rejects.toThrow();
   });
 

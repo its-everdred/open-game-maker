@@ -1,12 +1,14 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import { mountOwnedData, type OwnedDataWorkerFs } from './workerfs.js';
 
 const file = () => ({ path: 'Data/marker.dat', blob: new Blob(['invented']) });
+const lookup = (path: string) => ({ path, node: { mount: { type: {} } } });
 const makeFs = () => ({
   mkdir: vi.fn(),
   mkdirTree: vi.fn(),
-  lookupPath: vi.fn((path: string) => ({ path })),
+  lookupPath: vi.fn(lookup),
   mount: vi.fn(),
   unmount: vi.fn(),
   rmdir: vi.fn(),
@@ -15,6 +17,71 @@ const makeFs = () => ({
 afterEach(() => vi.unstubAllGlobals());
 
 describe('mountOwnedData', () => {
+  it('exposes a worker-safe package entry without loading browser-only code', () => {
+    const output = execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        "const entry = await import('@gm/sdk/owned-data'); console.log(typeof entry.mountOwnedData)",
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(output.trim()).toBe('function');
+  });
+
+  it('rejects mounts inside persistent filesystem ancestors, including through another mount', () => {
+    vi.stubGlobal('FileReaderSync', class {});
+    const fs = makeFs();
+    fs.lookupPath.mockImplementation((path) => ({
+      path,
+      node: { mount: { mountpoint: path === '/data' ? '/data' : '/', type: path === '/data' ? { syncfs() {} } : {} } },
+    }));
+    expect(() =>
+      mountOwnedData(fs, {
+        workerFs: {},
+        mount: '/data/cache/owned',
+        files: [file()],
+        maxBytes: 100,
+        savePaths: ['/data/saves'],
+      }),
+    ).toThrow();
+    expect(fs.mkdir).not.toHaveBeenCalled();
+    expect(fs.mount).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when filesystem mount metadata is unavailable', () => {
+    vi.stubGlobal('FileReaderSync', class {});
+    const fs = {
+      ...makeFs(),
+      lookupPath: ((path: string) => ({ path })) as unknown as OwnedDataWorkerFs['lookupPath'],
+    };
+    expect(() =>
+      mountOwnedData(fs, {
+        workerFs: {},
+        mount: '/RCT',
+        files: [file()],
+        maxBytes: 100,
+        savePaths: [],
+      }),
+    ).toThrow();
+    expect(fs.mkdir).not.toHaveBeenCalled();
+  });
+
+  it('rejects inconsistent spelling of shared directories', () => {
+    vi.stubGlobal('FileReaderSync', class {});
+    const fs = makeFs();
+    expect(() =>
+      mountOwnedData(fs, {
+        workerFs: {},
+        mount: '/RCT',
+        maxBytes: 100,
+        savePaths: [],
+        files: [file(), { path: 'data/other.dat', blob: new Blob(['synthetic']) }],
+      }),
+    ).toThrow();
+    expect(fs.mkdir).not.toHaveBeenCalled();
+  });
   it('uses an explicitly exported WORKERFS backend without a filesystems table', () => {
     vi.stubGlobal('FileReaderSync', class {});
     const workerFs = {};
@@ -44,7 +111,7 @@ describe('mountOwnedData', () => {
         if (!directories.has(parent)) throw new Error('missing parent');
         directories.add(path);
       }),
-      lookupPath: vi.fn((path: string) => ({ path })),
+      lookupPath: vi.fn(lookup),
       mount: vi.fn(),
       unmount: vi.fn(),
       rmdir: vi.fn((path: string) => {
@@ -67,7 +134,7 @@ describe('mountOwnedData', () => {
   it('refuses save roots and mount parents that resolve into one another', () => {
     vi.stubGlobal('FileReaderSync', class {});
     const fs = makeFs();
-    fs.lookupPath.mockImplementation((path) => ({ path: path === '/assets' ? '/persistent' : path }));
+    fs.lookupPath.mockImplementation((path) => lookup(path === '/assets' ? '/persistent' : path));
     expect(() =>
       mountOwnedData(fs, {
         workerFs: {},
@@ -77,7 +144,7 @@ describe('mountOwnedData', () => {
         savePaths: ['/persistent'],
       }),
     ).toThrow();
-    fs.lookupPath.mockImplementation((path) => ({ path: path === '/saves' ? '/RCT' : path }));
+    fs.lookupPath.mockImplementation((path) => lookup(path === '/saves' ? '/RCT' : path));
     expect(() =>
       mountOwnedData(fs, {
         workerFs: {},
@@ -90,7 +157,7 @@ describe('mountOwnedData', () => {
     expect(fs.mount).not.toHaveBeenCalled();
     fs.lookupPath.mockImplementation((path) => {
       if (path === '/saves') throw new Error('save root is missing');
-      return { path };
+      return lookup(path);
     });
     expect(() =>
       mountOwnedData(fs, {
@@ -114,9 +181,9 @@ describe('mountOwnedData', () => {
     fs.lookupPath.mockImplementation((path) => {
       if (path === '/alias/new') {
         if (!created.length) throw new Error('missing mount parent');
-        return { path: '/persistent/new' };
+        return lookup('/persistent/new');
       }
-      return { path };
+      return lookup(path);
     });
     expect(() =>
       mountOwnedData(fs, {
@@ -134,7 +201,7 @@ describe('mountOwnedData', () => {
   it('mounts and cleans up the resolved path when a safe parent is a symlink', () => {
     vi.stubGlobal('FileReaderSync', class {});
     const fs = makeFs();
-    fs.lookupPath.mockImplementation((path) => ({ path: path === '/assets' ? '/cache' : path }));
+    fs.lookupPath.mockImplementation((path) => lookup(path === '/assets' ? '/cache' : path));
     const unmount = mountOwnedData(fs, {
       workerFs: {},
       mount: '/assets/data',

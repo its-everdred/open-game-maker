@@ -11,6 +11,7 @@ type Failures = {
   closeBeforeName?: string;
   onGetFile?: () => void;
   onWrite?: (name: string) => void;
+  onClose?: (name: string) => void;
 };
 
 class FileEntry {
@@ -38,6 +39,7 @@ class FileEntry {
         pending = new Blob([data]);
       },
       close: async () => {
+        this.failures.onClose?.(this.name);
         if (this.failures.closeBeforeName === this.name) {
           this.failures.closeBeforeName = undefined;
           throw new DOMException('commit failed', 'UnknownError');
@@ -431,6 +433,19 @@ describe('player-owned data store', () => {
     expect(await f.store.getPack('example')).toBeUndefined();
   });
 
+  it('rejects files whose shared directories have inconsistent spelling', async () => {
+    const f = fixture();
+    await expect(
+      f.store.importPack({
+        ...pack(),
+        files: [
+          { path: 'Data/marker.dat', blob: new Blob(['first']) },
+          { path: 'data/other.dat', blob: new Blob(['second']) },
+        ],
+      }),
+    ).rejects.toThrow(/path/i);
+  });
+
   it('does not replace a committed pack if the session changes while importing', async () => {
     const f = fixture();
     await f.store.importPack(pack('before'));
@@ -451,6 +466,33 @@ describe('player-owned data store', () => {
     f.failures.onWrite = undefined;
     f.setUser('alice');
     expect(await (await f.store.getPack('example'))!.files[0]!.blob.text()).toBe('before');
+  });
+
+  it('restores the previous pointer when the session changes while its replacement closes', async () => {
+    const f = fixture();
+    await f.store.importPack(pack('before'));
+    f.failures.onClose = (name) => {
+      if (name === 'manifest.json') f.setUser('bob');
+    };
+    await expect(f.store.importPack(pack('after'))).rejects.toThrow(/session/i);
+    f.failures.onClose = undefined;
+    f.setUser('alice');
+    expect(await (await f.store.getPack('example'))!.files[0]!.blob.text()).toBe('before');
+  });
+
+  it('reports an uncertain outcome and retains data if session-change rollback fails', async () => {
+    const f = fixture();
+    await f.store.importPack(pack('before'));
+    f.failures.onClose = (name) => {
+      if (name !== 'manifest.json') return;
+      f.failures.onClose = undefined;
+      f.setUser('bob');
+      f.failures.writeName = 'manifest.json';
+    };
+    await expect(f.store.importPack(pack('after'))).rejects.toThrow(/outcome is uncertain/i);
+    f.setUser('alice');
+    expect(await (await f.store.getPack('example'))!.files[0]!.blob.text()).toBe('after');
+    expect(storedPack(f.root).entries.has('r-revision-1')).toBe(true);
   });
 
   it('rejects an in-flight read after the same account signs in with a new session', async () => {

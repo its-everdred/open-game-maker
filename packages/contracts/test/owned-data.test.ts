@@ -96,6 +96,37 @@ describe('owned data declaration', () => {
     }
   });
 
+  it('rejects marker paths that cannot coexist as files', () => {
+    const { editions: _editions, ...withoutEditions } = declaration();
+    for (const paths of [
+      ['Data', 'data/marker.dat'],
+      ['Data/marker.dat', 'data'],
+      ['Café', 'Cafe\u0301/marker.dat'],
+      ['Data/a.dat', 'data/b.dat'],
+    ]) {
+      const value = withData({ ...withoutEditions, detect: paths.map((path) => ({ path })) });
+      expect(gameManifestSchema.safeParse(value).success, JSON.stringify(paths)).toBe(false);
+    }
+  });
+
+  it('rejects dot segments after Unicode line separators in both validators', () => {
+    const { editions: _editions, ...withoutEditions } = declaration();
+    for (const path of ['Data/\u2028/../secret', 'Data/\u2029/./secret']) {
+      const value = withData({ ...withoutEditions, detect: [{ path }] });
+      expect(ownedDataPathSchema.safeParse(path).success, JSON.stringify(path)).toBe(false);
+      expect(gameManifestSchema.safeParse(value).success, JSON.stringify(path)).toBe(false);
+      expect(schema(value), JSON.stringify(path)).toBe(false);
+    }
+    for (const mount of ['/RCT/\u2028/../../home', '/RCT/\u2029/./saves']) {
+      const value = withData({ ...withoutEditions, mount });
+      expect(gameManifestSchema.safeParse(value).success, JSON.stringify(mount)).toBe(false);
+      expect(schema(value), JSON.stringify(mount)).toBe(false);
+    }
+    const valid = withData({ ...withoutEditions, detect: [{ path: 'Data/\u2028name.dat' }] });
+    expect(gameManifestSchema.safeParse(valid).success).toBe(true);
+    expect(schema(valid)).toBe(true);
+  });
+
   it('emits JSON schema bounds for duplicate inputs and empty or oversized edition maps', () => {
     const manyHashes = Object.fromEntries(Array.from({ length: 33 }, (_, index) => [`Data/${index}.dat`, hashA]));
     for (const bad of [
