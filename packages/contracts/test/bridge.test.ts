@@ -113,6 +113,16 @@ describe('bridge contract', () => {
     expect(bridgeJson(submit)).toBe(false);
   });
 
+  it('rejects run metadata that becomes a non-object when forwarded as JSON', () => {
+    const submit = {
+      v: 1,
+      id: 'm1',
+      t: 'score.submit',
+      payload: { requestId: 'r1', board: 'high', value: 48_200, run: new Date(0) },
+    };
+    expect(issuePaths(gameToHostSchema, structuredClone(submit))).toEqual(['payload.run']);
+  });
+
   it('accepts household score queries from the game', () => {
     const query = {
       v: 1,

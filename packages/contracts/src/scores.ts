@@ -47,6 +47,8 @@ const recordedRun = z
   .unknown()
   .refine((run): run is z.infer<typeof runShape> => {
     if (!runShape.safeParse(run).success) return false;
+    const prototype = Object.getPrototypeOf(run);
+    if (prototype !== Object.prototype && prototype !== null) return false;
     // Zod skips this own key in catchall objects, so validate its value explicitly.
     const property = Object.getOwnPropertyDescriptor(run, '__proto__');
     return property === undefined || runMetadata.safeParse(property.value).success;
@@ -121,6 +123,20 @@ export const ScoreRecordSchema = z
   .superRefine(checkRecordId);
 export type ScoreRecord = z.infer<typeof ScoreRecordSchema>;
 
+// Parsed JSON exponents can overflow. Reject these before canonicalizing the signed payload.
+const saveData = z.unknown().refine((data) => {
+  const pending = [data];
+  const checked = new WeakSet<object>();
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (typeof value === 'number' && !Number.isFinite(value)) return false;
+    if (value === null || typeof value !== 'object' || checked.has(value)) continue;
+    checked.add(value);
+    for (const child of Object.values(value)) pending.push(child);
+  }
+  return true;
+}, 'Save data must contain only finite numbers');
+
 export const SaveRecordSchema = z
   .strictObject({
     ...recordFields,
@@ -130,7 +146,7 @@ export const SaveRecordSchema = z
     baseRevision: RevisionSchema,
     saveSchemaVersion: nonnegativeInt,
     // Preserve the game's parsed JSON payload for signature verification and import.
-    data: z.unknown(),
+    data: saveData,
   })
   .superRefine(checkRecordId);
 export type SaveRecord = z.infer<typeof SaveRecordSchema>;
