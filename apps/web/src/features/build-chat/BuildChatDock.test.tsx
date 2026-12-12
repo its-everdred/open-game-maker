@@ -213,6 +213,30 @@ describe('BuildChatDock', () => {
     expectEditAdmission(draftText);
   });
 
+  it.each([
+    { overBalance: false, cost: '15–40', warning: '' },
+    { overBalance: true, cost: '40', warning: 'Needs about 40 budget units, 0 left' },
+  ])(
+    'labels absolute budget estimates in units when overBalance is $overBalance',
+    async ({ overBalance, cost, warning }) => {
+      estimateApi.mockResolvedValue({
+        ...editEstimate([15, 40], 0, overBalance),
+        allowance: { rangePercent: null, remainingPercent: 0, overBalance },
+      });
+      const composer = openEditDraft();
+      enterDraft(composer, draftText);
+
+      await waitFor(() => {
+        const chip = composer.shadowRoot!.querySelector(`[aria-label="About ${cost} budget units"]`);
+        expect(chip).toHaveTextContent(`${cost} units`);
+        expect(chip?.querySelector('img')).toBeNull();
+        const status = composer.shadowRoot!.querySelector('[role="status"]');
+        if (warning) expect(status).toHaveTextContent(warning);
+        else expect(status).toBeEmptyDOMElement();
+      });
+    },
+  );
+
   it('sends an edit normally when its estimate request fails', async () => {
     estimateApi.mockRejectedValue(new TypeError('network down'));
     api.mockResolvedValue({ jobId: 'j_new', state: 'admitted' });

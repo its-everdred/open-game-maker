@@ -1,7 +1,8 @@
 import './glass-composer-cost.css';
 
 type Props =
-  { variant?: 'chip'; cost: string; over?: boolean } | { variant: 'warning'; quote?: { cost: string; left: string } };
+  | { variant?: 'chip'; cost: string; over?: boolean; inBudgetUnits?: boolean }
+  | { variant: 'warning'; quote?: { cost: string; left: string; inBudgetUnits?: boolean } };
 
 export function GlassComposerCost(props: Props) {
   const icon = <img src="/resources/minerals.svg" alt="" />;
@@ -11,8 +12,9 @@ export function GlassComposerCost(props: Props) {
       <div className={quote ? 'glass-composer-cost-warning' : undefined} role="status">
         {quote && (
           <>
-            {icon}
-            Needs about {quote.cost}, {quote.left} left
+            {!quote.inBudgetUnits && icon}
+            Needs about {quote.cost}
+            {quote.inBudgetUnits ? ' budget units' : ''}, {quote.left} left
           </>
         )}
       </div>
@@ -22,10 +24,11 @@ export function GlassComposerCost(props: Props) {
     <span
       className={props.over ? 'glass-composer-cost over' : 'glass-composer-cost'}
       role="img"
-      aria-label={`About ${props.cost} of your Minerals`}
+      aria-label={props.inBudgetUnits ? `About ${props.cost} budget units` : `About ${props.cost} of your Minerals`}
     >
-      {icon}
+      {!props.inBudgetUnits && icon}
       {props.cost}
+      {props.inBudgetUnits ? ' units' : ''}
     </span>
   );
 }

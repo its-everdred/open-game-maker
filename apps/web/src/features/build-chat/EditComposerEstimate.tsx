@@ -10,7 +10,7 @@ import { EDIT_JOB_COMPLEXITY } from './edit';
 const ESTIMATE_MAX_AGE_MS = 30_000;
 const estimateNumber = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 
-type Quote = { cost: string; left?: string };
+type Quote = { cost: string; left?: string; inBudgetUnits: boolean };
 
 function estimateQuote(estimate: MemberEstimate): Quote | undefined {
   const { allowance, rangeUnits } = estimate;
@@ -21,7 +21,11 @@ function estimateQuote(estimate: MemberEstimate): Quote | undefined {
   const high = estimateNumber.format(maximum);
   const unit = rangePercent ? '%' : '';
   const cost = `${overBalance || low === high ? high : `${low}–${high}`}${unit}`;
-  return { cost, left: overBalance ? `${estimateNumber.format(remainingPercent)}${unit}` : undefined };
+  return {
+    cost,
+    left: overBalance ? `${estimateNumber.format(remainingPercent)}${unit}` : undefined,
+    inBudgetUnits: rangePercent === null,
+  };
 }
 
 export function EditComposerEstimate({
@@ -147,11 +151,15 @@ export function EditComposerEstimate({
   if (!mounts) return null;
   return (
     <>
-      {quote && createPortal(<GlassComposerCost cost={quote.cost} over={quote.left !== undefined} />, mounts.chip)}
+      {quote &&
+        createPortal(
+          <GlassComposerCost cost={quote.cost} over={quote.left !== undefined} inBudgetUnits={quote.inBudgetUnits} />,
+          mounts.chip,
+        )}
       {createPortal(
         <GlassComposerCost
           variant="warning"
-          quote={quote?.left === undefined ? undefined : { cost: quote.cost, left: quote.left }}
+          quote={quote?.left === undefined ? undefined : { ...quote, left: quote.left }}
         />,
         mounts.warning,
       )}
