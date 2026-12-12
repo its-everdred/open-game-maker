@@ -3,9 +3,9 @@
 This is an export of the Claude Design canvas "OGM app: full UX":
 https://claude.ai/artifact/2ekq1AipAUJgJveNDJxRRr
 
-- Exported 2026-12-11 from version 1797016371-0661.
-- On 2026-12-11 the prod stills were fixed and republished as version 1797019117-333a. Those fixed files are included here.
-- 15 pages and 182 artboards. Paths are as in the artifact (`project/…`, `_blob/<id>`), and `project/canvas.json`
+- Re-exported 2026-12-11 from version 1797031595-de98 (first export: 1797016371-0661; prod stills fixed in
+  1797019117-333a).
+- 15 pages and 195 artboards. Paths are as in the artifact (`project/…`, `_blob/<id>`), and `project/canvas.json`
   holds the layout, notes and page order.
 
 Other files in this folder:
@@ -13,6 +13,7 @@ Other files in this folder:
 - `gaps.md`: each artboard against prod, with picks and the Open choices.
 - `components.md`: the canvas components against the UI library.
 - `consolidation.md`: purposes that more than one UI serves.
+- `signoff.md`: Kevin's verdict on each page and artboard.
 
 ## Viewing offline
 
@@ -24,10 +25,12 @@ Open http://127.0.0.1:8765/ for `index.html`, which shows every artboard by page
 because the images are absolute `/_blob/<id>` paths.
 
 `project/support.js` is a local stand-in for the canvas runtime, which the artifact supplies at serve time. It does
-three things:
+these things:
 
-- fills the `{{holes}}` from each artboard's script
-- runs the `ref` wiring
+- fills the `{{holes}}` from each artboard's script and re-renders on `setState()`
+- runs `<sc-if>`, `<sc-for>`, `onClick="{{fn}}"` and `ref="{{fn}}"`
+- mounts `<dc-import name="X">` components from `X.dc.html`, with their attributes as props (the AB* and
+  Resources* artboards use these)
 - re-types the SVG blobs, which have no file extension
 
 Small runtime differences from the canvas are possible.
@@ -52,13 +55,36 @@ Copy them in to see those images and hear those tracks.
 - **Edit** (15): Editor, EditMenu, EditorPicks, Visuals, Arena, CatEditorAnim, CatEditorMusic, AgentChat, VoiceLive, ProdEditGc, ProdAssetsGc, ProdEditShell, ProdEditShell844x390, ProdEditShell820x1180, ProdEditShell1180x820
 - **Play / Edit test** (14): CellarLinks, CellarPlay, CellarPlayLandscape, CellarPlayTablet, CellarVictoryPortrait, CellarDefeatPortrait, CellarVictoryLandscape, CellarDefeatLandscape, CellarVictoryTablet, CellarDefeatTablet, CellarStates, ProdPlayGcPe, ProdPlayGcMenuPe, ProdSliceGcPe
 - **Review & activity** (6): Review, Activity, TicketChat, BuildOrder, ProdReviewQa, ProdReviewBlobs
-- **Catalogue** (11): CatHome, CatAnim, CatAnimCompare, CatAudio, CatModel, CatMap, CatFlag, CatAllowlist, CatAllowAdd, ProdCatalogue, ProdCatalogueFilters
-- **Settings & admin** (18): Settings, Resources, Admin, Users, UsersInvite, UserType, ProdSettings, ProdSettingsCredits, ProdSettingsEnergy, ProdAdmin, ProdAdminMembers, ProdAdminInvites, ProdAdminUsers, ProdAdminBudgets, ProdAdminEnergy, ProdAdminBuilds, ProdAdminBuildDetail, ProdAdminIntake
+- **Catalogue** (19): CatHome, CatAnim, CatAnimCompare, CatAudio, CatModel, CatMap, CatFlag, CatAllowlist, CatAllowAdd, ProdCatalogue, ProdCatalogueFilters, AssetBrowser, ABCatalogue, ABNewGame, ABEditorPicks, ABChat, ABAllowlist, ABSound, ABCatalogueDesktop
+- **Settings & admin** (23): Settings, Resources, Admin, Users, UsersInvite, UserType, ProdSettings, ProdSettingsCredits, ProdSettingsEnergy, ProdAdmin, ProdAdminMembers, ProdAdminInvites, ProdAdminUsers, ProdAdminBudgets, ProdAdminEnergy, ProdAdminBuilds, ProdAdminBuildDetail, ProdAdminIntake, ResourcesGames, ResourcesAdmin, ResourcesDesktop, ResourcesGamesDesktop, ResourcesAdminDesktop
 - **Future** (5): Saves, Forks, MapBrowse, ExternalGames, ModelSettings
 - **Landscape & desktop** (32): TitleSoundLandscape, GamesLandscape, PauseLandscape, EditorLandscape, ArenaLandscape, AccessLandscape, UsersLandscape, CatHomeLandscape, NgAdjustLandscape, NgFontsLandscape, EditorDesktop, BuildOrderDesktop, CatHomeDesktop, NgAdjustDesktop, NgFontsDesktop, DevPanelKit, ProdGamesLandscape, ProdPlayGcLandscape, ProdEditGcLandscape, ProdCatalogueLandscape, ProdSettingsLandscape, ProdGamesDesktop, ProdPlayGcDesktop, ProdEditGcDesktop, ProdCatalogueDesktop, ProdSettingsDesktop, ProdAdminDesktop, ProdAdminMembersDesktop, ProdAdminInvitesDesktop, ProdAdminBudgetsDesktop, ProdAdminBuildsDesktop, ProdAdminBuildDetailDesktop
 - **Open choices** (9): BannerA, BannerB, BannerC, ChatA, ChatB, StartA, StartB, PicksTabs, PanelDrawer
 - **Coverage** (1): Coverage
 - **System** (3): Tokens, Components, CatKit
+
+## Changes since the first export (version 1797031595-de98)
+
+- **One asset browser** (catalogue page, note "One asset browser"): AssetBrowser plus seven host artboards (ABCatalogue,
+  ABNewGame, ABEditorPicks, ABChat, ABAllowlist, ABSound, ABCatalogueDesktop), with `asset-browser.css`. This folds in
+  the `asset-browser/` copy from PR #2557. Kevin's review on 2026-12-11 (#2538) is applied on the canvas:
+  - An allowed asset gets a green thumbs-up circle and a selected one a blue checkbox. There is no "In-game" tag.
+  - The selection bar is icon-only: thumbs up, thumbs down, and a message icon that attaches the selection to chat.
+  - Prod's glossy glass border on the artboards and the chat chips.
+  - A pack sub-filter and a sort control beside the breadcrumbs.
+  - Category cards show a scene thumbnail, else a 2×2 sprite mosaic when the card holds more than 4 items.
+  - Dusk Helm's thumbnail (`_blob/4397239b…`) is a crop of its goblin cave.
+- **Resources** (Settings & admin, #2539): Resources is now "Resources · game editor", and there are five new artboards
+  (ResourcesGames, ResourcesAdmin and the three Desktop variants), with `resources.css` and `workcard.css`. Ticket lists
+  use work cards: the screenshot on the left, fading into the card, and the title centred over the right. Per game, the
+  card uses the game thumbnail and title. Gas uses prod's icon.
+- **Picks from #2502** applied on the canvas (#2551): toast Play orb and glossy rim, menu-row icons with prod's glass,
+  "Pick up to 3" circles on NgGenre, album nesting with prod cards on NgSound, the List/Board/Timeline switch on
+  Activity. Games, SignIn and the game cover were changed to match prod.
+- `glass.css` gained an opt-in `rim` class (prod's glass rim and gloss) and the nested sound cards. The Activity and TicketChat artboards use work cards.
+- `_blob/3a9e82c6…` (the gas icon, an SVG) was served only as text. It was rebuilt byte for byte from its source SVG,
+  and its sha256 matches the canvas.
+- The retired name in the image alt text now reads "Open Game Maker".
 
 ## Prod stills recaptured 2026-12-11
 
