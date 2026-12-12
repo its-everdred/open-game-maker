@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CatalogueIcon } from '../CatalogueIcon';
 import { GlassButton, GlassOrb, GlassPane } from '../Glass';
 import { GlassToast } from '../GlassChrome';
@@ -80,6 +80,7 @@ export function GlassAssetBrowser({
   const bodyRef = useRef<HTMLDivElement>(null);
   const focusBreadcrumb = useRef(false);
   const pathKey = breadcrumbs.map(({ id }) => id).join('/');
+  const middleCrumb = breadcrumbs.length > 3 ? breadcrumbs.length - 3 : 0;
   const activePacks = packs?.options.filter((option) => option.selected).length ?? 0;
   const attachPrimary = surface === 'drawer' || !onAllow;
   useLayoutEffect(() => {
@@ -156,7 +157,11 @@ export function GlassAssetBrowser({
           <div className="asset-browser-nav">
             <nav className="asset-browser-crumbs" aria-label="Breadcrumbs" ref={crumbRef}>
               {breadcrumbs.map((crumb, index) => (
-                <Fragment key={`${index}:${crumb.id}`}>
+                <span
+                  className="asset-browser-crumb-step"
+                  data-collapsed={(index > 0 && index < middleCrumb) || undefined}
+                  key={`${index}:${crumb.id}`}
+                >
                   {index !== 0 && <CatalogueIcon name="chevronRight" size={14} />}
                   <GlassButton
                     className="asset-browser-crumb"
@@ -168,24 +173,24 @@ export function GlassAssetBrowser({
                     onClick={crumb.onClick}
                   >
                     {index === 0 && <CatalogueIcon name="grid" size={16} />}
-                    {audioLayout && index === 1 && breadcrumbs.length > 3 && (
+                    {index > 0 && index === middleCrumb && (
                       <span className="asset-browser-crumb-short" aria-hidden="true">
                         …
                       </span>
                     )}
                     <span
                       className={
-                        index === 0 && breadcrumbs.length > 3
+                        index === 0 && middleCrumb > 0
                           ? 'asset-browser-deep-home'
-                          : audioLayout && index === 1 && breadcrumbs.length > 3
+                          : index > 0 && index === middleCrumb
                             ? 'asset-browser-crumb-full'
                             : undefined
                       }
                     >
-                      {crumb.label}
+                      {crumb.label === 'SSI (SmallScaleInt)' ? 'SSI' : crumb.label}
                     </span>
                   </GlassButton>
-                </Fragment>
+                </span>
               ))}
             </nav>
             {(packs || sort) && (

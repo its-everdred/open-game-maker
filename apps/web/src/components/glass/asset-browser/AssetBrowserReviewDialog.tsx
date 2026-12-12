@@ -110,10 +110,11 @@ export function AssetBrowserReviewDialog({
             <CatalogueIcon name="dislike" />
           </GlassOrb>
           {review.selection && (
-            <GlassButton
+            <GlassOrb
               type="button"
-              size="sm"
+              aria-label={review.selection.label}
               aria-pressed={selectionPressed}
+              tone={selectionPressed === true ? 'info' : 'glass'}
               disabled={busy}
               onClick={() => {
                 void complete(
@@ -122,8 +123,8 @@ export function AssetBrowserReviewDialog({
                 );
               }}
             >
-              {review.selection.label}
-            </GlassButton>
+              <CatalogueIcon name={selectionPressed === 'mixed' ? 'minus' : 'check'} />
+            </GlassOrb>
           )}
           {review.onDetails && (
             <GlassButton
@@ -138,26 +139,26 @@ export function AssetBrowserReviewDialog({
               Details
             </GlassButton>
           )}
+          {review.readOnly ? (
+            <GlassOrb type="button" className="asset-browser-review-done" aria-label="Close" onClick={onClose}>
+              <CatalogueIcon name="close" />
+            </GlassOrb>
+          ) : (
+            <GlassOrb type="submit" className="asset-browser-review-done" tone="info" aria-label="Done" disabled={busy}>
+              <CatalogueIcon name="check" />
+            </GlassOrb>
+          )}
         </div>
         <GlassNoteField
           label="Note"
-          labelVisible
+          placeholder="Note"
+          className="asset-browser-review-note"
           value={note}
           maxLength={500}
           readOnly={busy || review.readOnly}
           onChange={(event) => setNote(event.target.value)}
         />
         {failed && <p role="alert">Could not update the review. Try again.</p>}
-        <div className="asset-browser-review-actions">
-          <GlassButton type="button" onClick={onClose} disabled={busy}>
-            {review.readOnly ? 'Close' : 'Cancel'}
-          </GlassButton>
-          {!review.readOnly && (
-            <GlassOrb type="submit" tone="info" aria-label="Done" disabled={busy}>
-              <CatalogueIcon name="check" />
-            </GlassOrb>
-          )}
-        </div>
       </form>
     </GlassDialog>
   );
