@@ -8,7 +8,7 @@ import { z } from 'zod';
 import {
   handheldFirmwareSchema,
   handheldGameStampSchema,
-  MINI_BUNDLE_MAX_BYTES,
+  MINI_PAK_HARD_MAX_BYTES,
   ogmPakManifestSchema,
   playerVersionSchema,
   type HandheldFirmware,
@@ -23,13 +23,20 @@ type FileInfo = { size: number; mode?: number; stream: () => Promise<Readable> |
 
 const FAT_BYTES = 0xffffffff;
 const METADATA_BYTES = 8 * 1024 * 1024;
+const inventoryFile = z.strictObject({
+  sha256: z.string().regex(/^[a-f0-9]{64}$/u),
+  size: z.number().int().nonnegative(),
+});
 const sdManifestSchema = z.strictObject({
   v: z.literal(1),
   fw: handheldFirmwareSchema,
-  files: z.record(
-    z.string(),
-    z.strictObject({ sha256: z.string().regex(/^[a-f0-9]{64}$/u), size: z.number().int().nonnegative() }),
-  ),
+  files: z.record(z.string(), inventoryFile),
+});
+const runtimeManifestSchema = z.looseObject({
+  v: z.literal(1),
+  version: playerVersionSchema,
+  target: z.literal('miyoo-mini'),
+  files: z.record(z.string(), inventoryFile),
 });
 
 async function metadata(file: FileInfo | undefined, limit = METADATA_BYTES): Promise<Buffer> {
@@ -137,7 +144,26 @@ export async function validateLayout(rootOrZip: string, fw: HandheldFirmware): P
       ) {
         problem('elf', `${runtime}/bin/ogmrt`, 'expected a 32-bit little-endian ARM ELF');
       }
-      if (!files.has(`${runtime}/manifest.json`)) problem('current', versionPath, 'runtime manifest is missing');
+      const runtimeManifest = `${runtime}/runtime.json`;
+      if (files.has(runtimeManifest)) {
+        try {
+          const descriptor = runtimeManifestSchema.parse(await json(files.get(runtimeManifest)));
+          if (descriptor.version !== version) problem('current', versionPath, 'runtime version disagrees with current');
+          const prefix = `${runtime}/`;
+          const payloads = [...files.keys()].filter((path) => path.startsWith(prefix) && path !== runtimeManifest);
+          const declared = Object.keys(descriptor.files).map((path) => `${prefix}${path}`);
+          for (const path of new Set([...payloads, ...declared])) {
+            const file = descriptor.files[path.slice(prefix.length)];
+            if (!file || file.size !== files.get(path)?.size || file.sha256 !== inspected.get(path)?.sha256) {
+              problem('runtime-sha', path, 'file differs from the Player runtime inventory');
+            }
+          }
+        } catch (error) {
+          problem('runtime-sha', runtimeManifest, (error as Error).message);
+        }
+      } else if (!files.has(`${runtime}/manifest.json`)) {
+        problem('current', versionPath, 'runtime manifest is missing');
+      }
       if (layout.iconPx !== null) {
         try {
           const config = z
@@ -168,8 +194,7 @@ export async function validateLayout(rootOrZip: string, fw: HandheldFirmware): P
         const dir = posix.dirname(path);
         const [, slug, build] = pak;
         const size = [...files].reduce((sum, [name, file]) => sum + (name.startsWith(`${dir}/`) ? file.size : 0), 0);
-        if (size > MINI_BUNDLE_MAX_BYTES * 1.25)
-          problem('budget', dir, 'build exceeds the 30 MiB installed size limit');
+        if (size > MINI_PAK_HARD_MAX_BYTES) problem('budget', dir, 'build exceeds the 30 MiB installed size limit');
         try {
           const manifest = ogmPakManifestSchema.parse(await json(files.get(path)));
           const stamp = handheldGameStampSchema.parse(await json(files.get(`${dir}/game.json`)));

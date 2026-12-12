@@ -134,13 +134,21 @@ async function writeEntry(path: string, contents: string | Uint8Array, mode?: nu
 
 export async function installPlayer(fw: HandheldFirmware, player: string, out: string): Promise<string> {
   const layout: FirmwareLayout = FIRMWARE_LAYOUTS[fw];
-  const versions = (await readdir(join(player, 'runtime'), { withFileTypes: true })).filter(
+  const packaged = await stat(join(player, 'runtime')).then(
+    (value) => value.isDirectory(),
+    (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+      return false;
+    },
+  );
+  const runtimes = join(player, packaged ? 'runtime' : 'OGM/runtime');
+  const versions = (await readdir(runtimes, { withFileTypes: true })).filter(
     (entry) => entry.isDirectory() && playerVersionSchema.safeParse(entry.name).success,
   );
   if (versions.length !== 1) throw new Error('The Player package must contain one versioned runtime');
   const version = versions[0]!.name;
-  const runtime = join(player, 'runtime', version);
-  const shell = join(player, 'shell');
+  const runtime = join(runtimes, version);
+  const shell = join(player, packaged ? 'shell' : 'App/OGM');
   const launcher = join(out, layout.launcherDir);
   await copyEntry(join(shell, 'launch.sh'), join(launcher, 'launch.sh'), 0o755);
   if (layout.iconPx !== null) {

@@ -1,6 +1,8 @@
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmod, mkdir, readFile, stat, truncate, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, cp, mkdir, readFile, rename, rm, stat, truncate, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
@@ -16,12 +18,22 @@ import {
   zipLayout,
 } from '../src/handheld/layout.js';
 import { validateLayout } from '../src/handheld/validate.js';
+import { packPak } from '../src/handheld/pack.js';
 import { gm, tempDir } from './helpers.js';
 
 const buildId = `b_${'0'.repeat(26)}`;
 const gameId = 'g_00000000-0000-4000-8000-000000000000';
 const installedAt = '2026-12-12T00:00:00.000Z';
 const syntheticPair = Buffer.from(JSON.stringify({ fixture: 'synthetic pairing bytes' }));
+const bundleFixture = fileURLToPath(new URL('./fixtures/handheld/bundle-mini/', import.meta.url));
+const armBinary = process.env.OGMRT_ARMHF_BIN;
+const armImage = process.env.OGM_HX21_ARM_IMAGE;
+const armSmokeUnavailable =
+  !armBinary || !armImage
+    ? 'requires OGMRT_ARMHF_BIN and a local OGM_HX21_ARM_IMAGE'
+    : spawnSync('docker', ['info', '--format', '{{.ServerVersion}}'], { timeout: 5_000 }).status === 0
+      ? undefined
+      : 'Docker daemon unavailable';
 
 async function put(root: string, path: string, contents: string | Uint8Array): Promise<void> {
   await mkdir(dirname(join(root, path)), { recursive: true });
@@ -213,6 +225,217 @@ describe('handheld SD layouts', () => {
     expect(JSON.parse(wrongVersion.out[0]!)).toMatchObject({ ok: false, problems: [{ code: 'version' }] });
     await expect(stat(refused)).rejects.toMatchObject({ code: 'ENOENT' });
   });
+
+  it('accepts the producer staged-tree package and verifies its runtime ledger', async () => {
+    const { root, player } = await fixture('ogm');
+    const originalRuntime = join(player, 'runtime/0.1.0');
+    const files = {} as Record<string, { sha256: string; size: number }>;
+    for (const path of ['run.sh', 'bin/ogmrt']) {
+      const bytes = await readFile(join(originalRuntime, path));
+      files[path] = { sha256: sha256(bytes), size: bytes.length };
+    }
+    await rm(join(originalRuntime, 'manifest.json'));
+    await put(originalRuntime, 'runtime.json', JSON.stringify({ v: 1, version: '0.1.0', target: 'miyoo-mini', files }));
+    await mkdir(join(player, 'App'));
+    await rename(join(player, 'shell'), join(player, 'App/OGM'));
+    await mkdir(join(player, 'OGM'));
+    await rename(join(player, 'runtime'), join(player, 'OGM/runtime'));
+
+    const result = await gm(['export', 'handheld', 'validate-player', player, '--version', '0.1.0', '--json']);
+    expect(result.code, result.err.join('\n')).toBe(0);
+    expect(JSON.parse(result.out[0]!)).toMatchObject({ ok: true, playerVersion: '0.1.0' });
+
+    await put(player, 'OGM/runtime/0.1.0/run.sh', '#!/bin/sh\nexit 1\n');
+    const tampered = await gm(['export', 'handheld', 'validate-player', player, '--json']);
+    expect(tampered.code).toBe(1);
+    expect(JSON.parse(tampered.out[0]!)).toMatchObject({ ok: false, problems: [{ code: 'runtime-sha' }] });
+  });
+
+  it('exports a real Mini pak, then personalizes the validated cached layout', async () => {
+    const { root, player } = await fixture('ogm');
+    const pak = join(root, 'test.ogmpak');
+    const { manifest, pakSha256, pakBytes } = await packPak(bundleFixture, pak);
+    const stamp: HandheldGameStamp = {
+      v: 1,
+      gameId,
+      buildId,
+      slug: manifest.slug,
+      title: manifest.title,
+      kind: manifest.kind,
+      installedAt,
+      pakSha256,
+      pakSizeBytes: pakBytes,
+    };
+    const stampPath = join(root, 'game.json');
+    await writeFile(stampPath, JSON.stringify(stamp));
+    const common = join(root, 'common');
+    const shareable = join(root, 'shareable.zip');
+    const exported = await gm([
+      'export',
+      'handheld',
+      '--fw',
+      'spruce',
+      '--player',
+      player,
+      '--pak',
+      pak,
+      '--stamp',
+      stampPath,
+      '--out',
+      common,
+      '--zip',
+      shareable,
+      '--json',
+    ]);
+    expect(exported.code, JSON.stringify(exported)).toBe(0);
+    const checked = await gm(['export', 'handheld', 'validate', '--fw', 'spruce', shareable, '--json']);
+    expect(checked.code, JSON.stringify(checked)).toBe(0);
+    expect(JSON.parse(checked.out[0]!)).toMatchObject({ ok: true, problems: [] });
+    await expect(stat(join(common, PAIR_FILE))).rejects.toMatchObject({ code: 'ENOENT' });
+
+    const pair = join(root, 'pair.json');
+    const personal = join(root, 'personal.zip');
+    const personalRoot = join(root, 'personal-files');
+    await writeFile(pair, syntheticPair);
+    const copied = await gm([
+      'export',
+      'handheld',
+      '--from-layout',
+      common,
+      '--out',
+      personalRoot,
+      '--zip',
+      personal,
+      '--pair',
+      pair,
+      '--json',
+    ]);
+    expect(copied.code, JSON.stringify(copied)).toBe(0);
+    expect((await stat(personal)).mode & 0o777).toBe(0o600);
+    const reader = await ZipReader.open(personal);
+    try {
+      for (const path of [PAIR_FILE, SD_MANIFEST]) {
+        const entry = reader.entries.find(({ name }) => name === path)!;
+        const chunks: Buffer[] = [];
+        for await (const chunk of await reader.stream(entry)) chunks.push(chunk as Buffer);
+        expect(Buffer.concat(chunks)).toEqual(await readFile(join(personalRoot, path)));
+      }
+    } finally {
+      await reader.close();
+    }
+
+    const zipOnly = join(root, 'zip-only.zip');
+    const zipped = await gm(['export', 'handheld', '--from-layout', common, '--zip', zipOnly, '--json']);
+    expect(zipped.code, JSON.stringify(zipped)).toBe(0);
+    expect(await readFile(zipOnly)).toEqual(await readFile(shareable));
+  });
+
+  it('dispatches a genuine ROM pak directly to the firmware paths without a Player', async () => {
+    const root = tempDir('handheld-rom-pak-');
+    const bundle = join(root, 'bundle');
+    await cp(bundleFixture, bundle, { recursive: true });
+    const metadataPath = join(bundle, 'portable.json');
+    const { entry: _entry, ...metadata } = JSON.parse(await readFile(metadataPath, 'utf8')) as Record<string, unknown>;
+    await rm(join(bundle, 'game'), { recursive: true });
+    await writeFile(
+      metadataPath,
+      JSON.stringify({
+        ...metadata,
+        title: 'Sample ROM',
+        kind: 'rom',
+        rom: { system: 'gba', file: 'sample.gba', sram: 'srm' },
+      }),
+    );
+    await writeFile(join(bundle, 'sample.gba'), Buffer.alloc(1_024, 2));
+    await writeFile(join(bundle, 'sample.srm'), Buffer.alloc(32_768, 4));
+    const pak = join(root, 'rom.ogmpak');
+    await packPak(bundle, pak);
+    const out = join(root, 'sd');
+    const result = await gm(['export', 'handheld', '--fw', 'minui', '--pak', pak, '--out', out, '--json']);
+    expect(result.code, JSON.stringify(result)).toBe(0);
+    expect(JSON.parse(result.out[0]!).files).toEqual([
+      SD_MANIFEST,
+      'Roms/Game Boy Advance (GBA)/Sample ROM.gba',
+      'Saves/GBA/Sample ROM.sav',
+    ]);
+  });
+
+  it.skipIf(Boolean(armSmokeUnavailable))(
+    `plays the validated SD tree for 300 ARM ticks${armSmokeUnavailable ? ` (${armSmokeUnavailable})` : ''}`,
+    async () => {
+      const { root, player } = await fixture('ogm');
+      const pak = join(root, 'test.ogmpak');
+      const { manifest, pakSha256, pakBytes } = await packPak(bundleFixture, pak);
+      const stamp: HandheldGameStamp = {
+        v: 1,
+        gameId,
+        buildId,
+        slug: manifest.slug,
+        title: manifest.title,
+        kind: manifest.kind,
+        installedAt,
+        pakSha256,
+        pakSizeBytes: pakBytes,
+      };
+      const stampPath = join(root, 'game.json');
+      await writeFile(stampPath, JSON.stringify(stamp));
+      await copyFile(armBinary!, join(player, 'runtime/0.1.0/bin/ogmrt'));
+      await put(
+        player,
+        'shell/launch.sh',
+        '#!/bin/sh\nOGM_ROOT=${OGM_ROOT:-/mnt/SDCARD/OGM}\nexec "$OGM_ROOT/runtime/0.1.0/bin/ogmrt" "$@"\n',
+      );
+      const out = join(root, 'sd');
+      const result = await gm([
+        'export',
+        'handheld',
+        '--fw',
+        'spruce',
+        '--player',
+        player,
+        '--pak',
+        pak,
+        '--stamp',
+        stampPath,
+        '--out',
+        out,
+        '--json',
+      ]);
+      expect(result.code, JSON.stringify(result)).toBe(0);
+      const output = execFileSync(
+        'docker',
+        [
+          'run',
+          '--rm',
+          '--pull',
+          'never',
+          '--network',
+          'none',
+          '--platform',
+          'linux/arm/v7',
+          '-m',
+          '128m',
+          '-v',
+          `${out}:/mnt/SDCARD:ro`,
+          armImage!,
+          'sh',
+          '/mnt/SDCARD/App/OGM/launch.sh',
+          '--game',
+          `/mnt/SDCARD/OGM/games/${manifest.slug}/${buildId}`,
+          '--ticks',
+          '300',
+          '--state-json',
+        ],
+        { encoding: 'utf8', timeout: 90_000 },
+      );
+      const state = output.split('\n').find((line) => line.startsWith('state '));
+      expect(JSON.parse(state?.slice(6) ?? '{}')).toMatchObject({
+        tick: 300,
+        fingerprint: '9c150033e66b1757b7d76e933e25ab37cab121fecbff80572e2d8492d1d89d57',
+      });
+    },
+    120_000,
+  );
 
   it.each([
     ['crlf', (out: string) => put(out, 'App/OGM/launch.sh', '#!/bin/sh\r\nOGM_ROOT=/mnt/SDCARD/OGM\r\n')],
