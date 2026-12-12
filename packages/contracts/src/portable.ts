@@ -73,6 +73,10 @@ const portablePadButtonSchema = hostButtonSchema.extract([
   'l2',
   'r2',
   'select',
+  'up',
+  'down',
+  'left',
+  'right',
 ]);
 
 const padMinButtons = [
@@ -228,10 +232,14 @@ const perProfileRender = {
   deck: optionalRender,
 } satisfies Record<Profile, typeof optionalRender>;
 
-/** Portable game standard §3.2. Target reachability and budget enforcement live in the portable checks. */
-export const portableManifestSchema = z.strictObject({
+const portableTargets = {
   standard: z.literal(1),
   targets: z.array(profileSchema).min(1),
+};
+
+const portableGameManifestSchema = z.strictObject({
+  ...portableTargets,
+  kind: z.literal('ogm').optional(),
   requires: capabilitiesSchema,
   entries: z
     .partialRecord(profileSchema, z.strictObject({ entry: z.string().min(1), requires: capabilitiesSchema }))
@@ -243,4 +251,20 @@ export const portableManifestSchema = z.strictObject({
   text: z.array(textEntryKindSchema).optional(),
   offlineModes: z.array(z.string().min(1)).optional(),
 });
+
+const portableRomManifestSchema = z.strictObject({
+  ...portableTargets,
+  kind: z.literal('rom'),
+  rom: z.strictObject({
+    system: z.literal('gba'),
+    file: z.string().regex(/^(?!(?:[^/]+\/)*\.{1,2}\/)(?:[A-Za-z0-9._ -]+\/)*[A-Za-z0-9._ -]+\.gba$/u),
+    sram: z.literal('srm'),
+  }),
+});
+
+/** Portable game standard §3.2 and the ROM descriptor in §6. */
+export const portableManifestSchema = z.discriminatedUnion('kind', [
+  portableGameManifestSchema,
+  portableRomManifestSchema,
+]);
 export type PortableManifest = z.infer<typeof portableManifestSchema>;
