@@ -311,6 +311,23 @@ describe('GamepadPoller', () => {
     );
   });
 
+  it('unblocks a horizontal axis when its horizontal input is released', () => {
+    let current = pad(0, [1], [0, 0, 0.8, 0.8]);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 1 });
+    poller.setMapping({ steer: 'rightStick', jump: 'a' }, { steer: 'axis', jump: 'button' });
+    poller.onFrame(frames);
+    poller.poll();
+    poller.setMode('edit');
+    poller.setMode('play');
+
+    current = pad(0, [1], [0, 0, 0, 0.8]);
+    poller.poll(2);
+    current = pad(0, [1], [0, 0, 0.6, 0.8]);
+    poller.poll(3);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { steer: 0.6, jump: false } }));
+  });
+
   it('blocks held sticks and axes on an unclaimed controller until they are released', () => {
     let pads: Gamepad[] = [];
     const frames = vi.fn();

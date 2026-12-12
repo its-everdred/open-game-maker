@@ -231,8 +231,14 @@ export class GamepadPoller {
   }
 
   private bindingActive(pad: Gamepad, binding: string): boolean {
-    if (binding === 'leftStick' || binding === 'rightStick' || binding === 'dpad')
-      return this.active(this.readBinding(pad, binding, 'stick'));
+    if (binding === 'leftStick' || binding === 'rightStick' || binding === 'dpad') {
+      const kinds = Object.entries(this.actions).flatMap(([action, kind]) =>
+        this.mapping[action] === binding ? [kind] : [],
+      );
+      return kinds.length
+        ? kinds.some((kind) => this.active(this.readBinding(pad, binding, kind)))
+        : this.active(this.readBinding(pad, binding, 'stick'));
+    }
     const button = pad.buttons[BUTTONS[binding] ?? -1];
     return button !== undefined && (button.pressed || button.value !== 0);
   }
