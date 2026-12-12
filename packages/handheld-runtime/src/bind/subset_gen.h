@@ -7,6 +7,54 @@
 #define OGM_MINI_FRAME { "requestAnimationFrame", "cancelAnimationFrame", "performance.now" }
 #define OGM_MINI_BITMAP { "width", "height", "close" }
 #define OGM_MINI_SDK { "loadImage", "registerBitmapFont" }
+#define OGM_MINI_BLOCKED_GLOBALS { \
+  "Audio", \
+  "CSS", \
+  "CSSStyleDeclaration", \
+  "CSSStyleSheet", \
+  "CanvasRenderingContext2D", \
+  "Comment", \
+  "DOMImplementation", \
+  "DOMParser", \
+  "Document", \
+  "DocumentFragment", \
+  "DocumentType", \
+  "Element", \
+  "EventSource", \
+  "FontFace", \
+  "HTMLCanvasElement", \
+  "HTMLDivElement", \
+  "Image", \
+  "ImageData", \
+  "Node", \
+  "OffscreenCanvas", \
+  "OffscreenCanvasRenderingContext2D", \
+  "Option", \
+  "Path2D", \
+  "RTCPeerConnection", \
+  "Range", \
+  "SVGSVGElement", \
+  "Selection", \
+  "SharedWorker", \
+  "StyleSheet", \
+  "Text", \
+  "WebAssembly", \
+  "WebGL2RenderingContext", \
+  "WebGLProgram", \
+  "WebGLRenderingContext", \
+  "WebSocket", \
+  "WebTransport", \
+  "Worker", \
+  "XMLDocument", \
+  "XMLHttpRequest", \
+  "XMLSerializer", \
+  "caches", \
+  "createImageBitmap", \
+  "getComputedStyle", \
+  "indexedDB", \
+  "localStorage", \
+  "sessionStorage", \
+}
 #define OGM_MINI_MAX_IMAGE_EDGE 512
 #define OGM_MINI_MAX_SAVE_DEPTH 32
 #define OGM_MINI_UNAVAILABLE_FMT "mini subset: %s is not available"

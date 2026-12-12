@@ -6,6 +6,7 @@ const error = subset.unavailable.replaceAll('%', '%%').replace('{api}', '%s');
 const lists = ['canvas', 'context', 'frame', 'bitmap', 'sdk'].map(
   (surface) => `#define OGM_MINI_${surface.toUpperCase()} { ${subset[surface].map((name) => JSON.stringify(name)).join(', ')} }`,
 );
+const blockedGlobals = subset.blockedGlobals.map((name) => `  ${JSON.stringify(name)}, \\`);
 process.stdout.write(
   [
     '/* Generated from packages/sdk/src/mini/subset.json by scripts/gen-subset.mjs. */',
@@ -13,6 +14,9 @@ process.stdout.write(
     '#define OGM_MINI_SUBSET_GEN_H',
     '',
     ...lists,
+    '#define OGM_MINI_BLOCKED_GLOBALS { \\',
+    ...blockedGlobals,
+    '}',
     `#define OGM_MINI_MAX_IMAGE_EDGE ${subset.maxImageEdge}`,
     `#define OGM_MINI_MAX_SAVE_DEPTH ${subset.maxSaveDepth}`,
     `#define OGM_MINI_UNAVAILABLE_FMT ${JSON.stringify(error)}`,
