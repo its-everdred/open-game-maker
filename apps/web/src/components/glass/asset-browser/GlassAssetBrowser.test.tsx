@@ -200,8 +200,8 @@ describe('shared Glass asset browser', () => {
   });
 
   it('keeps the album review keyboard-active during an asynchronous selection', async () => {
-    let finish!: () => void;
-    const pending = new Promise<void>((resolve) => {
+    let finish!: (selected: boolean) => void;
+    const pending = new Promise<boolean>((resolve) => {
       finish = resolve;
     });
     const track: AssetBrowserItem = { id: 'rain', name: 'Rain', audio: {} };
@@ -238,7 +238,7 @@ describe('shared Glass asset browser', () => {
     fireEvent.click(select);
     expect(dialog).toHaveFocus();
     expect(select).toBeDisabled();
-    finish();
+    finish(true);
     await waitFor(() => expect(select).toHaveFocus());
     expect(select).toHaveAttribute('aria-pressed', 'true');
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
