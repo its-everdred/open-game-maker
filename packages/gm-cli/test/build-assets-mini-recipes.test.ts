@@ -90,6 +90,16 @@ describe('mini asset recipes', () => {
     await expect(buildImage(job('image', source))).rejects.toThrow(/animated\.gif.*static.*PNG/i);
   });
 
+  it('rejects an animated PNG even when the decoder only sees the default image', async () => {
+    const source = join(testTempDir('gm-mini-animated-png-'), 'animated.png');
+    // A 1×1 APNG with a red frame followed by a green frame.
+    const animation =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACGFjVEwAAAACAAAAAPONk3AAAAAaZmNUTAAAAAAAAAABAAAAAQAAAAAAAAAAAAEACgAAWn8w0AAAAAxJREFUeJxj+M/AAAADAQEAyf6S7wAAABpmY1RMAAAAAQAAAAEAAAABAAAAAAAAAAAAAQAKAADBDNoEAAAAEGZkQVQAAAACeJxjYPjPAAACAgEAGz+uYAAAAABJRU5ErkJggg==';
+    writeFileSync(source, Buffer.from(animation, 'base64'));
+
+    await expect(buildImage(job('image', source))).rejects.toThrow(/animated\.png.*static.*PNG/i);
+  });
+
   it.each([
     { sheet: 'missing.png', includeInLock: false },
     { sheet: 'back.svg', includeInLock: true },

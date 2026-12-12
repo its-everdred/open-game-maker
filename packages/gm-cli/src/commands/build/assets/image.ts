@@ -1,3 +1,4 @@
+import { open } from 'node:fs/promises';
 import { extname } from 'node:path';
 
 import { PROFILES } from '@ogm/contracts';
@@ -10,6 +11,24 @@ import { manifestAsset, type BuildItem, type BuildJob, type BuiltFileInfo, type 
 /** Formats sharp reads and this build re-encodes; a companion in another format keeps the path the card wrote. */
 const ENCODABLE = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
 
+/** Sharp reports only the default PNG image. APNG declares its animation before the first IDAT chunk. */
+async function hasPngAnimation(path: string): Promise<boolean> {
+  const file = await open(path, 'r');
+  const header = Buffer.alloc(8);
+  let offset = 8; // Skip the PNG signature.
+  try {
+    while ((await file.read(header, 0, header.length, offset)).bytesRead === header.length) {
+      const type = header.toString('latin1', 4);
+      if (type === 'acTL') return true;
+      if (type === 'IDAT' || type === 'IEND') return false;
+      offset += header.readUInt32BE(0) + header.length + 4; // Skip data and CRC.
+    }
+    return false;
+  } finally {
+    await file.close();
+  }
+}
+
 async function encodeImage(
   file: SheetSource,
   item: BuildItem,
@@ -19,10 +38,8 @@ async function encodeImage(
   const source = sharp(file.absolute, { limitInputPixels: 268_402_689 });
   const input = await source.metadata();
   if (!input.width || !input.height) throw new Error(`${item.entry.id}: image dimensions are unavailable`);
-  if (mini && (input.pages ?? 1) > 1) {
-    throw new Error(
-      `${item.entry.id}: ${file.path} has multiple frames. Supply a static 1× PNG or sprite sheet for mini.`,
-    );
+  if (mini && ((input.pages ?? 1) > 1 || (input.format === 'png' && (await hasPngAnimation(file.absolute))))) {
+    throw new Error(`${item.entry.id}: ${file.path} is animated. Supply a static 1× PNG or sprite sheet for mini.`);
   }
   const longestSide = Math.max(input.width, input.height);
   const miniLimit = PROFILES.mini.budgets.maxTexture;
