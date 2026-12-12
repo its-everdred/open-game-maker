@@ -40,7 +40,29 @@ its box. Show it beside the action's words; without `host.controls`, show the wo
   `runtime.attachInput`; the host's controls menu sends `keyboardBindings` and the runtime applies them. Escape is the
   host's. List other runtime hotkeys in `controlReservedKeys`.
 - Mouse: `pointer.buttons` in the `runtime.attachInput` mapping; touch never triggers them.
-- Declare button actions in priority order. The host's default gamepad map uses `south`, `west`, `east`, `north`, `l1`, `r1` in declaration order.
+
+## Handheld input
+
+In `gm.manifest.json`, map declared actions to physical positions with `portable.pad`, for example
+`{ "jump": "south", "dodge": "r1" }`. These assignments take priority over rig and fallback mappings. The default
+button order is `south`, `west`, `east`, `north`, `l1`, `r1`, `l2`, `r2`, `select`, assigned in declaration order.
+The left stick action also reads the D-pad unless the game gives the D-pad its own action. Explicitly assign `select`
+when a game action needs that button. Select can serve as host Back when enabled and left unbound. Leave `start` and
+the dedicated Menu/Home button to the host. Let the active profile decide menu Confirm and Back and use the host's
+glyphs. Run the portable check for the intended profile to catch unreachable actions.
+
+## Handheld text entry
+
+Declare the kinds the game requests in `portable.text`. Await the host's optional `textEntry` API for `initials`,
+`name` or `code` so the active profile can offer a text entry surface reachable by pad. Declare the maximum length
+and pass `charset` or `initial` when the form needs them. Keep the current screen and value when the player cancels.
+On profiles without the `host.textEntry` capability, keep the flow usable without a required text prompt.
+
+```ts
+const code = await host.textEntry?.open({ kind: 'code', maxLength: 6 });
+if (code == null) return;
+await joinRoom(code);
+```
 
 ## Forgiveness windows
 

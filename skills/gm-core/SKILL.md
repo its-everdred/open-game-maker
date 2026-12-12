@@ -1,6 +1,6 @@
 ---
 name: gm-core
-description: Load first in every Game Maker build. Routes the work, keeps the brief in control, and defines done.
+description: Load first in every Game Maker build. Routes the work for web and handheld games, keeps the brief in control, and defines done.
 ---
 
 # Game Maker core
@@ -73,6 +73,7 @@ Every skill links here and to the index below; `gm help <command>` prints flags.
 | gm-editor | Entry skill of the editor chat and voice-edit agent: classify one creator request in an existing game and route it. |
 | gm-research | Before scoping a new game, system, setting or redesign, or researching a ticket before building: finding and studying successful games in the genre, OGM inputs, where findings go (wraps research-spike). |
 | gm-core | Starting or resuming any Game Maker build. Your `role:*` labels inlined the rest (`references/roles.md`); this table is the one index of every skill: open any row when its step comes up, or find more with `gm skills search <words>`, `gm skills show <name>`. |
+| [Portable game standard](https://github.com/its-everdred/open-game-maker/blob/main/docs/plans/2026-12-11-handheld-export/portable-game-standard.md) | Adding or verifying a portable or handheld profile. Load [gm-input](../gm-input/SKILL.md), [gm-ui-hud](../gm-ui-hud/SKILL.md), [gm-performance](../gm-performance/SKILL.md), [gm-progression](../gm-progression/SKILL.md), [gm-audio](../gm-audio/SKILL.md), and [gm-multiplayer-ready](../gm-multiplayer-ready/SKILL.md) for the rules each owns. See [portable verification](#portable-verification) for the commands. |
 | gm-assets | Selecting and recording assets for a game or scene. |
 | gm-asset-showcase | Building or verifying a pre-rendered asset-set showcase for the style picker or a review reel. |
 | gm-map-inspiration | Building the first map, a level, dungeon, world layout, or terrain: search the map library first. |
@@ -115,6 +116,12 @@ Every skill links here and to the index below; `gm help <command>` prints flags.
 | gm-set-<set> | Using a set's adapter named by `gm.lock.json`; its pack doc holds the learnings. |
 | gm-pack-adapter | Changing shared pack code or proposing a promotion. |
 | vendor/phaser, vendor/threejs, vendor/gamedev | Engine or game-development reference; load only the capability needed; `.claude/skills/gm-core/references/roles.md` lists each role's picks. |
+
+## Portable verification
+
+Run `gm check portable --profile <profile> --json` from the game project. Build the checked target, then run
+`gm verify profile <profile> --game <slug> --out <path> --json` for its authored handheld pad journey. For `web`, run
+the normal `gm qa drive` journey. Record the profile and checked report with the evidence.
 
 ## Standing preferences
 Run `gm prefs list --scope <your game, role or lane>` before deciding anything a player sees; the active entries are also listed below. They win over every skill line. Cite a preference by id (`preserve-functional-controls`), never restate it. On a conflict the newest wins, or raise both quotes and dates (`preference-conflicts`). A new standing preference goes in `preferences/` (its README: exact words, date, source, a check or why it needs review), never only in a skill or memory.

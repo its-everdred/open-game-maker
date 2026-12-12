@@ -29,12 +29,41 @@ state is safe to keep. Background practice (atomic writes, versioning, migration
 
 | Keep | Do not keep |
 |---|---|
-| meta unlocks, currencies, best scores, settings the game owns | engine objects, scene nodes, derived effects |
+| meta unlocks, currencies, personal milestones and settings the game owns | engine objects, scene nodes, derived effects |
 | the current run when runs are long (wave, build, seed, rng state) | transient feedback (shake, flash, banners) |
 | assist level and bad-luck offsets (a reload must not reset them) | anything another seat owns in a room |
 
 Keep data, rebuild objects from it on `restore`. Store the run's seed and rng state so a resumed run continues the
 same sequence.
+
+On portable profiles the same `{ saveSchemaVersion, data }` carries game state. The host wraps it in the local save
+envelope and owns device storage and sync. Keep the instance state serializable, emit a checkpoint at a safe boundary
+and make `serialize()` safe when the host suspends the game. Verify a fresh frame restores the checkpoint after a
+suspend, including offline play.
+
+## Scoreboards
+
+Declare each public board in `gm.manifest.json` with a stable key, a title, an order and a unit. Use `desc` for points
+or counts that reward larger scores, and `asc` for timed runs that reward the fewest milliseconds.
+
+```json
+{
+  "scoreboards": [{ "key": "arcade", "title": "Arcade", "order": "desc", "unit": "points" }]
+}
+```
+
+Submit a completed run with the shared SDK. Values are nonnegative safe integers. Use `best` for the player's result
+or `top` for rows in the available board scope. `household` uses the host's household visibility and `mine` rows mark
+the current player. Draft and test scores stay in the local test session. Let the host handle durable local scores and
+retry after reconnect for published play.
+
+```ts
+import { createScores } from '@gm/sdk/scores';
+
+const scores = createScores(host, { boards: manifest.scoreboards });
+await scores.submit('arcade', { value: points });
+const personalBest = await scores.best('arcade', 'mine');
+```
 
 ## Changing the shape
 

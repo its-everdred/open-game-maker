@@ -45,6 +45,14 @@ and later loops start at `start_s`. Listen to the seam: an MP3 loop without poin
 trailer capture refuses loop points today (a wanted capture fix), so a game that needs them gets its review clip
 after that fix or from a capture build that omits them.
 
+## Handheld streaming
+
+For Mini and handheld Linux, choose packed MP3 tracks for streaming or short, bounded decode chunks. The Mini tier
+uses low-bitrate mono encodes. Keep tracks out of the boot preload group and play them through the supported audio
+adapter with the existing host mix, pause and mute behavior. Stop the stream at a state change and release its decode
+buffers and any evicted tracks. Full-track PCM decoding and retaining music for each previously visited scene can
+exhaust the handheld working set. Keep short sound effects within the [profile budget](../../gm-performance/SKILL.md#portable-profile-budgets).
+
 ## Vertical layering
 
 Layering stems (drums in at combo tier 2, strings at the boss's half health) needs several looping samples started

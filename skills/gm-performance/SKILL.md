@@ -1,6 +1,6 @@
 ---
 name: gm-performance
-description: Load when a ticket touches frame rate or runtime cost - a stutter, hitch or slow phone, many bullets, enemies, debris or damage numbers, a new shader, effect, post pass or big texture, quality tiers, the game loop or interpolation, first-play hitches, or a stress test before release. iPhone Safari (WebKit) is the target device. Load gm-vfx for what effects look like.
+description: Load when a ticket touches frame rate or runtime cost - a stutter, hitch or slow phone, many bullets, enemies, debris or damage numbers, a new shader, effect, post pass or big texture, quality tiers, handheld profile budgets, the game loop or interpolation, first-play hitches, or a stress test before release. Verify web performance in iPhone Safari (WebKit). Load gm-vfx for what effects look like.
 ---
 
 # Performance
@@ -82,6 +82,17 @@ tier table in `src/quality.ts` naming what every tier changes, for example:
 Pixel-art games render at their native resolution and upscale with hard pixels instead of changing render scale.
 Captures (`gm run`, gm-trailer) pin the tier and turn the governor off (`budget: false` for `createHd2d` and
 `createVfx`, or no `sample` calls on the controller), or a slow capture host switches effects off mid-shot.
+
+## Portable profile budgets
+
+Use the [portable profile budgets](https://github.com/its-everdred/open-game-maker/blob/main/docs/plans/2026-12-11-handheld-export/portable-game-standard.md#13-budgets-per-profile)
+to choose the asset tier and surface limits before building a handheld target. Build Mini assets separately with
+`gm build assets --tier mini --no-cache --json`. Keep the emitted tier report with the profile verification results
+so the download, boot and runtime budgets can be checked against measured values.
+
+A portable WebGL `low` tier disables shadows, post passes and dynamic point lights. Use the same stress scene and seed
+at both tiers and record the change in draw calls, render time and resource use. Show which costly passes or effects
+are gone at the lower setting. Prove the low tier in the target build as well as the throttled browser run.
 
 ## Measure
 

@@ -19,3 +19,11 @@ contrast, 5% safe margin) for declared image slots.
 
 Report which floors a change was checked against and how (a `gm check images` run, a contrast reading from the still,
 a keyboard-only journey); an unmeasured floor is unchecked, not passed.
+
+## Handheld glyphs
+
+Measure the smallest rendered glyph in menus, prompts and live HUD at each supported handheld viewport. Deck needs
+at least 9 px at 1280×800 and should aim for 12 px. Mini, handheld Linux and handheld Android need at least 16 px at
+640×480, which is 8 logical px in a 320×240 layout at 2×. Check the final scaled image, including bitmap type in Canvas
+HUDs. Record the profile journey's glyph measurement and inspect any text the automated reading misses.
+[Portable game standard §1.4](https://github.com/its-everdred/open-game-maker/blob/main/docs/plans/2026-12-11-handheld-export/portable-game-standard.md#14-text-and-glyph-minimums)

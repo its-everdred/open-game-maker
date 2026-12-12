@@ -1,6 +1,6 @@
 ---
 name: gm-multiplayer-ready
-description: Load for every game, for any single-player to multiplayer conversion job, and before the two-client verify. Keeps the game shaped for rooms and checks the shape.
+description: Load for every game, for any single-player to multiplayer conversion job, for offline handheld modes, and before the two-client verify. Keeps the game shaped for rooms and preserves playable local modes.
 ---
 
 # Multiplayer-ready games
@@ -21,6 +21,13 @@ private text; the room enforces that, and the two-client verify proves it.
 7. HUD reads `players.get(localPlayerIndex)`; camera rig follows the local avatar.
 8. `tick(seconds)` and `render_game_to_text()` work with `players.length ≥ 2`; under per-seat authority every seat
    runs the step itself, so the same frames must always produce the same state.
+
+## Offline handheld play
+
+Treat `multiplayer` as an optional host capability. Hide online modes and room entry when the necessary host
+capabilities are absent. Declare the local modes in `portable.offlineModes` and keep each playable from boot through
+round end with the network off, including CPU opponents where the game offers them. Use seeded local state and the same
+action map as online play. Verify the declared modes with the [portable profile journey](../gm-core/SKILL.md#portable-verification).
 
 ## Authority modes
 

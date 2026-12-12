@@ -1,6 +1,6 @@
 ---
 name: gm-ui-hud
-description: Load for any game HUD, menu, title/won/lost screen, prompt, toast or banner, damage or pickup feedback drawn on screen, readable game text, or UI art that must fit several sizes. Lays the game's own HUD around the host's platform HUD, safe areas and on-screen controls, keeps it minimal and readable, and owns the never-stretch image rule.
+description: Load for any game HUD, menu, title/won/lost screen, prompt, toast or banner, damage or pickup feedback drawn on screen, readable game text, handheld glyph sizing, or UI art that must fit several sizes. Lays the game's own HUD around the host's platform HUD, safe areas and on-screen controls, keeps it minimal and readable, and owns the never-stretch image rule.
 ---
 
 # Game Maker UI and HUD
@@ -60,7 +60,8 @@ transitions are in [menus and motion](references/menus-and-motion.md).
 
 ## Readable by default
 
-The numeric floors (text, targets, contrast, captions, flashing, colour) are in [accessibility](references/accessibility.md).
+The numeric floors (text, targets, contrast, captions, flashing, colour) are in [accessibility](references/accessibility.md),
+including the [handheld glyph sizes](references/accessibility.md#handheld-glyphs) at the final viewport.
 
 - Text is at least 16 CSS px on a phone after scaling; multiply by `PlayerSettings.textScale` from
   `HostApi.settings.onChange`.
