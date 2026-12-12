@@ -138,8 +138,12 @@
     row-gap: 4px;
   }
   .new-game-screen:is(:has(.new-fonts), :has(.adjust-step[data-browse='groups'])) .new-game-head > h1 {
+    max-inline-size: calc(100cqi - 440px);
+    overflow: hidden;
     font-size: 30px;
     line-height: 1.1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .new-game-screen:is(:has(.new-fonts), :has(.adjust-step[data-browse='groups'])) .new-head-back {
     grid-row: 1 / 3;
