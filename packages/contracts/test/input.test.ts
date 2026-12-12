@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { actionFrameSchema, rigInputMappingSchema, viewIdSchema } from '../src/input.js';
+import { gameManifestSchema } from '../src/game.js';
+import {
+  actionFrameSchema,
+  controlSetSchema,
+  hostControlSetSchema,
+  rigInputMappingSchema,
+  viewIdSchema,
+} from '../src/input.js';
 import { loadJson } from './helpers.js';
 import { emittedValidator } from './json-schema.js';
 
@@ -31,6 +38,40 @@ describe('input contract', () => {
     expect(rigInputMappingSchema.safeParse({ ...mapping, pointer: { buttons: { '0': 'attack' } } }).success).toBe(true);
     expect(rigInputMappingSchema.safeParse({ ...mapping, pointer: { buttons: { '0': 1 } } }).success).toBe(false);
     expect(rigInputMappingSchema.safeParse(mapping).success).toBe(true);
+  });
+
+  const pointer = { position: 'position', primary: 'primary', secondary: 'secondary', drag: 'drag', zoom: 'zoom' };
+  const pointerSet = { layout: 'tap', kind: 'pointer', pointer, buttons: [] } as const;
+
+  it('accepts an opt-in pointer set on the backwards-compatible tap layout', () => {
+    expect(controlSetSchema.parse(pointerSet)).toEqual(pointerSet);
+    expect(hostControlSetSchema.parse(pointerSet)).toEqual(pointerSet);
+    expect(hostControlSetSchema.parse({ layout: 'tap', buttons: [], futureControl: true })).toMatchObject({
+      layout: 'tap',
+      futureControl: true,
+    });
+    expect(controlSetSchema.safeParse({ ...pointerSet, layout: 'stick' }).success).toBe(false);
+    expect(controlSetSchema.safeParse({ ...pointerSet, pointer: { ...pointer, drag: pointer.primary } }).success).toBe(
+      false,
+    );
+    expect(controlSetSchema.safeParse({ ...pointerSet, pointer: undefined }).success).toBe(false);
+    expect(controlSetSchema.safeParse({ ...pointerSet, kind: undefined }).success).toBe(false);
+  });
+
+  it('validates pointer action kinds and names against the manifest', () => {
+    const manifest = loadJson<Record<string, unknown>>('fixtures/game.v1.json');
+    const actions = { position: 'stick', primary: 'button', secondary: 'button', drag: 'button', zoom: 'axis' };
+    const controls = { gameplay: pointerSet };
+    expect(gameManifestSchema.safeParse({ ...manifest, inputs: { controls, actions } }).success).toBe(true);
+    expect(
+      gameManifestSchema.safeParse({ ...manifest, inputs: { controls, actions: { ...actions, zoom: 'stick' } } }).error
+        ?.issues[0]?.path,
+    ).toEqual(['inputs', 'controls', 'gameplay', 'pointer', 'zoom']);
+    const withoutDrag: Record<string, string> = { ...actions };
+    delete withoutDrag.drag;
+    expect(gameManifestSchema.safeParse({ ...manifest, inputs: { controls, actions: withoutDrag } }).success).toBe(
+      false,
+    );
   });
 
   it('rejects unknown sources and views', () => {
