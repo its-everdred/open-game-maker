@@ -77,25 +77,26 @@ export function bitmapCanvas(source: MiniCanvas): MiniCanvas {
     }
   };
 
-  const wrapped = new Proxy(context, {
-    get(target, key) {
+  // Keep the SDK's guarded context as a backing object even when it freezes its methods.
+  const wrapped = new Proxy({} as MiniContext, {
+    get(_target, key) {
       if (key === 'font') return font;
       if (key === 'fillText') return draw;
       if (key === 'save')
         return () => {
-          target.save();
+          context.save();
           fonts.push(font);
         };
       if (key === 'restore')
         return () => {
-          target.restore();
+          context.restore();
           font = fonts.pop() ?? font;
         };
-      const value = Reflect.get(target, key);
-      return typeof value === 'function' ? value.bind(target) : value;
+      const value = Reflect.get(context, key);
+      return typeof value === 'function' ? value.bind(context) : value;
     },
-    set(target, key, value) {
-      if (key !== 'font') return Reflect.set(target, key, value);
+    set(_target, key, value) {
+      if (key !== 'font') return Reflect.set(context, key, value);
       font = value as string;
       return true;
     },
