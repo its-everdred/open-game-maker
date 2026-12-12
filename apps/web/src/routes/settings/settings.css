@@ -131,7 +131,7 @@
 }
 .settings-grow > small {
   overflow-wrap: anywhere;
-  color: var(--ogm-ink-muted);
+  color: var(--ogm-component-card-muted);
   font: var(--ogm-component-row-detail-font);
 }
 .settings-icon {

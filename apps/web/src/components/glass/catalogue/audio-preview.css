@@ -28,6 +28,13 @@
   gap: 8px;
   padding: 12px;
 }
+.ogm-audio-track.ogm-glass-pane.ogm-pane-card {
+  background: var(--ogm-component-card-veil), var(--ogm-component-card-fill);
+}
+.ogm-audio-track.ogm-glass-pane.ogm-pane-card.selected {
+  background:
+    var(--ogm-component-card-veil), color-mix(in srgb, var(--ogm-role-working) 14%, var(--ogm-component-card-fill-hi));
+}
 .ogm-audio-track.selected {
   box-shadow:
     0 0 0 2px var(--ogm-role-working),
@@ -70,6 +77,9 @@
   display: block;
   color: var(--ogm-ink-muted);
   font-size: 12px;
+}
+.ogm-pane-card .ogm-audio-heading small {
+  color: var(--ogm-component-card-muted);
 }
 .ogm-audio-waveform {
   display: flex;

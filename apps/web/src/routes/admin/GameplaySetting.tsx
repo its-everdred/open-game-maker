@@ -16,7 +16,7 @@ export function GameplayToggle({
   onChange: (allowed: boolean) => void;
 }) {
   return (
-    <GlassPane className="admin-card admin-switch">
+    <GlassPane card className="admin-card admin-switch">
       <GlassCheckbox
         label="Allow paid APIs during gameplay"
         checked={allowed}

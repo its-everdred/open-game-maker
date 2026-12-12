@@ -185,7 +185,8 @@
   padding: var(--ogm-space-3);
   border: 1px solid var(--ogm-ink-rule);
   border-radius: var(--ogm-radius-md);
-  background: var(--ogm-glass-fill);
+  background: var(--ogm-component-card-gloss), var(--ogm-component-card-veil), var(--ogm-component-card-fill);
+  color: var(--ogm-component-card-ink);
 }
 .build-order .aiur-bo-table tr[data-selected='true'] {
   outline: var(--ogm-component-focus-width) solid var(--ogm-role-agents);

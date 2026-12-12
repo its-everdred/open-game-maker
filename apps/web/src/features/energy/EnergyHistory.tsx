@@ -84,7 +84,7 @@ export function EnergyHistory({
     return points.some((point) => point.left !== null) ? [{ resource, points }] : [];
   });
   return (
-    <GlassPane className="admin-card energy-history">
+    <GlassPane card className="admin-card energy-history">
       <div className="admin-toggle-row">
         <GlassSegmented
           label="History"

@@ -63,18 +63,67 @@ test('uses light-readable cover titles and unchecked borders in both light palet
   await installAuthRoutes(page, { signedIn: true });
   await installMe(page, 'admin');
   await page.goto('/admin/ui');
+  await expect(page.getByRole('heading', { name: 'UI library' })).toBeVisible({ timeout: 60_000 });
 
   const expectReadableComponents = async (theme: 'light' | 'prism') => {
     const cover = page.getByTestId(`specimen-glass-cover-${theme}`).getByText('Goblin Cellar');
     const checkbox = page.getByTestId(`specimen-glass-checkbox-${theme}`).getByRole('checkbox', { name: 'Effects' });
     await expect(cover).toHaveCSS('color', 'rgb(242, 234, 214)');
-    await expect(checkbox).toHaveCSS('border-top-color', 'rgba(43, 31, 51, 0.58)');
+    await expect(checkbox).toHaveCSS('border-top-color', 'rgba(43, 31, 51, 0.66)');
+    await expect(checkbox).toHaveCSS('background-clip', 'padding-box');
   };
 
   await expectReadableComponents('light');
   await page.getByRole('switch', { name: 'Light mode' }).click();
   await page.getByRole('button', { name: 'Prism' }).click();
   await expectReadableComponents('prism');
+});
+
+test('uses the approved card, field and action styles in each specimen theme', async ({ page }) => {
+  await installAuthRoutes(page, { signedIn: true });
+  await installMe(page, 'admin');
+  await page.goto('/admin/ui');
+  await expect(page.getByRole('heading', { name: 'UI library' })).toBeVisible({ timeout: 60_000 });
+
+  const expectTheme = async (theme: 'dark' | 'light' | 'prism') => {
+    const specimen = (component: string) => page.getByTestId(`specimen-${component}-${theme}`);
+    const row = specimen('glass-row').locator('.ogm-glass-row').first();
+    const card = specimen('glass-pane').locator('.ogm-pane-card');
+    const input = specimen('glass-field').getByPlaceholder('Your name');
+    const select = specimen('glass-select').locator('.ogm-glass-select');
+    const note = specimen('glass-note-field').locator('.ogm-glass-note-field');
+    const button = specimen('glass-button').getByRole('button', { name: 'Play', exact: true });
+    const orb = specimen('glass-orb').getByRole('button', { name: 'Add', exact: true });
+    const dark = theme === 'dark';
+    const fieldFill = dark ? 'rgba(15, 14, 22, 0.45)' : 'rgba(255, 255, 255, 0.5)';
+    const shadow = dark ? /0px 12px 30px -10px/ : /0px 12px 28px -8px/;
+
+    await expect(row).toHaveCSS('background-color', 'rgba(14, 13, 20, 0.3)');
+    await expect(card).toHaveCSS('background-color', 'rgba(14, 13, 20, 0.3)');
+    await expect(card).toHaveCSS('color', dark ? 'rgb(242, 234, 214)' : 'rgb(26, 17, 32)');
+    for (const field of [input, select, note]) await expect(field).toHaveCSS('background-color', fieldFill);
+    await expect(button).toHaveCSS('box-shadow', shadow);
+    await expect(orb).toHaveCSS('box-shadow', shadow);
+
+    const selectRing = await select.evaluate((element) => getComputedStyle(element, '::after').backgroundImage);
+    const noteRing = await note.evaluate((element) => getComputedStyle(element, '::before').backgroundImage);
+    if (dark) {
+      expect(selectRing).toContain('linear-gradient');
+      expect(noteRing).toContain('linear-gradient');
+    } else {
+      await expect(input).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+      await expect(input).toHaveCSS('box-shadow', 'none');
+      await expect(select).toHaveCSS('box-shadow', 'none');
+      expect(selectRing).toBe('none');
+      expect(noteRing).toBe('none');
+    }
+  };
+
+  await expectTheme('dark');
+  await expectTheme('light');
+  await page.getByRole('switch', { name: 'Light mode' }).click();
+  await page.getByRole('button', { name: 'Prism' }).click();
+  await expectTheme('prism');
 });
 
 test('keeps the catalogue navigation legible and dialog specimens in their own themes', async ({ page }) => {

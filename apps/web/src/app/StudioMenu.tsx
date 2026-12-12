@@ -647,7 +647,7 @@ export function StudioMenu() {
                       .map((command) => (
                         <li key={command.decision_id} className="studio-menu-job-row">
                           <GlassMenuItem
-                            className="studio-menu-job"
+                            className="studio-menu-job ogm-card-gloss"
                             data-action-needed="true"
                             data-blocking={command.blocking}
                             onClick={() => {
@@ -667,7 +667,7 @@ export function StudioMenu() {
                       return (
                         <li key={job.id} className="studio-menu-job-row">
                           <GlassMenuItem
-                            className="studio-menu-job"
+                            className="studio-menu-job ogm-card-gloss"
                             data-status={state}
                             data-success={job.state === 'done'}
                             data-action-needed={(job.openRequestCount ?? 0) > 0}

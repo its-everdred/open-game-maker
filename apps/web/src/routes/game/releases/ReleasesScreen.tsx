@@ -94,7 +94,7 @@ export function ReleasesScreen() {
             <p className="versioning-state">Nothing published yet.</p>
           ) : null}
           {published ? (
-            <GlassPane role="region" className="published-release" aria-label="Published release">
+            <GlassPane card role="region" className="published-release" aria-label="Published release">
               <GlassStatus tone="done">Published</GlassStatus>
               <h2>{published.version}</h2>
               <p>{published.changelog.summary}</p>
@@ -103,7 +103,7 @@ export function ReleasesScreen() {
           {history.length > 0 ? (
             <div className="release-history" aria-label="Release history">
               {history.map((release) => (
-                <GlassPane role="article" key={release.id} aria-label={`${release.version} release`}>
+                <GlassPane card role="article" key={release.id} aria-label={`${release.version} release`}>
                   <header>
                     <div>
                       <h2>{release.version}</h2>

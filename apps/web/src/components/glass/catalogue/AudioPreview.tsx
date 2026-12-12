@@ -151,7 +151,10 @@ export function AudioPreview({
         const position = duration ? (loop ? time % duration : Math.min(time, duration)) : 0;
         const TrackBox = compact ? 'div' : GlassPane;
         return (
-          <TrackBox key={track.url} className={`ogm-audio-track${index === selected ? ' selected' : ''}`}>
+          <TrackBox
+            key={track.url}
+            className={`ogm-audio-track${compact ? '' : ' ogm-pane-card'}${index === selected ? ' selected' : ''}`}
+          >
             <div className="ogm-audio-heading">
               <span className="ogm-audio-label">{index === 0 ? 'A' : 'B'}</span>
               {compact ? (

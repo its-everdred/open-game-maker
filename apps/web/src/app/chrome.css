@@ -479,11 +479,11 @@ body:has(> .studio-activity-banner) .games-screen {
 }
 
 .studio-menu-job[data-action-needed='true'] {
-  background: color-mix(in srgb, var(--orange-b) 28%, var(--night-3));
+  background-color: color-mix(in srgb, var(--orange-b) 28%, var(--ogm-component-card-fill-hi));
 }
 
 .studio-menu-job[data-blocking='true'] {
-  background: color-mix(in srgb, var(--red-b) 28%, var(--night-3));
+  background-color: color-mix(in srgb, var(--red-b) 28%, var(--ogm-component-card-fill-hi));
 }
 
 /* A game's quick voice chat (ticket 612): set apart from the decisions by its mic, its count and its outline. */
@@ -512,7 +512,7 @@ button.studio-menu-questions {
 }
 
 .studio-menu-job[data-status='finished'][data-success='true'] {
-  background: color-mix(in srgb, var(--green-b) 28%, var(--night-3));
+  background-color: color-mix(in srgb, var(--green-b) 28%, var(--ogm-component-card-fill-hi));
 }
 
 .studio-menu-job[data-status='parked'] {
@@ -532,7 +532,7 @@ button.studio-menu-questions {
 }
 
 .studio-menu-job span {
-  color: var(--ink-2);
+  color: var(--ogm-component-card-muted);
   font-size: 14px;
 }
 

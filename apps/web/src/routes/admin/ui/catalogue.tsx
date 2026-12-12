@@ -362,13 +362,16 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-pane',
         name: 'GlassPane',
         status: 'preferred',
-        rule: 'Cards, groups and floating panels. strong for text-heavy panels; tint only for a state.',
+        rule: 'Use card for content cards, strong for text-heavy panels and tint for a state.',
         importLine: lib('GlassPane'),
         exports: ['GlassPane'],
         material: 'glass',
         demo: () => (
           <Row>
             <GlassPane className="ui-demo-card">Pane</GlassPane>
+            <GlassPane card className="ui-demo-card">
+              Card
+            </GlassPane>
             <GlassPane strong className="ui-demo-card">
               Strong
             </GlassPane>

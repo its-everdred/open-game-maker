@@ -77,7 +77,7 @@ export function CommandsInbox({
           const jobId = command.job_id;
           return (
             <li className="commands-inbox-entry" key={command.command_id}>
-              <GlassPane className="commands-inbox-item">
+              <GlassPane card className="commands-inbox-item">
                 {isReviewDeck(command) ? (
                   <ReviewRowLink command={command} href={deckHref(gameId, slug, command)} />
                 ) : (

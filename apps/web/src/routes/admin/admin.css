@@ -84,17 +84,6 @@
   font-size: 1.4rem;
 }
 
-/* .admin-card is a GlassPane (forms carry its class); the stat and roll-up cards below are not migrated yet. */
-.admin-stat,
-.admin-rollups,
-.admin-timeline-section {
-  border: 1px solid var(--rule);
-  border-radius: var(--r);
-  background: var(--paper);
-  box-shadow: var(--pop-sm);
-  backdrop-filter: var(--glass);
-}
-
 .admin-form,
 .admin-settings-grid {
   display: grid;
@@ -201,7 +190,7 @@
 }
 
 .admin-stat span {
-  color: var(--muted);
+  color: var(--ogm-component-card-muted);
   font-weight: 800;
 }
 
@@ -268,7 +257,7 @@
 }
 
 .admin-timeline text {
-  fill: var(--ink);
+  fill: var(--ogm-component-card-ink);
   font-weight: 800;
 }
 

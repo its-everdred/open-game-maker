@@ -1,12 +1,9 @@
-.text-size {
-  display: flex;
-  align-items: center;
+.text-size.ogm-glass-row {
   gap: 12px;
   min-height: 56px;
   padding: 6px 14px;
   border-radius: var(--ogm-radius-md);
-  background: var(--ogm-glass-fill);
-  color: var(--ogm-ink-muted);
+  color: var(--ogm-component-card-muted);
   font: 700 14px/1 var(--ogm-font-display);
 }
 .text-size > span:last-child {

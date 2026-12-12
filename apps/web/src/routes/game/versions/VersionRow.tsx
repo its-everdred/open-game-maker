@@ -28,6 +28,7 @@ export function VersionRow({
   const main = branch.name === 'main';
   return (
     <GlassPane
+      card
       role="article"
       tint={current ? 'info' : undefined}
       className="version-row"

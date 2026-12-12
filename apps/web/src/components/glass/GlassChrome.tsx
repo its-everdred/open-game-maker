@@ -93,9 +93,18 @@ type ActivityRowProps = HTMLAttributes<HTMLDivElement> & {
   state: 'work' | 'you' | 'done' | 'fail' | 'wait' | 'soon';
   status: string;
 };
-export function GlassActivityRow({ title, detail, progress, state, status, children, ...props }: ActivityRowProps) {
+export function GlassActivityRow({
+  title,
+  detail,
+  progress,
+  state,
+  status,
+  children,
+  className,
+  ...props
+}: ActivityRowProps) {
   return (
-    <GlassRow {...props}>
+    <GlassRow {...props} className={classes('ogm-card-gloss', className)}>
       <div className="ogm-activity-content" data-state={state}>
         <div className="ogm-activity-heading">
           <span>{title}</span>

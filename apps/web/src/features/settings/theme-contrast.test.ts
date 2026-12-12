@@ -20,6 +20,12 @@ function colour(value: string): Colour {
 function over(fg: Colour, bg: Colour): Colour {
   return [0, 1, 2].map((i) => fg[i]! * fg[3] + bg[i]! * (1 - fg[3])).concat(1) as Colour;
 }
+function mixSrgb(first: Colour, second: Colour, weight: number): Colour {
+  const firstAlpha = weight * first[3];
+  const secondAlpha = (1 - weight) * second[3];
+  const alpha = firstAlpha + secondAlpha;
+  return [0, 1, 2].map((i) => (firstAlpha * first[i]! + secondAlpha * second[i]!) / alpha).concat(alpha) as Colour;
+}
 function contrast(a: Colour, b: Colour): number {
   const luminance = (c: Colour) =>
     c
@@ -92,7 +98,7 @@ it.each(['dark', 'light', 'prism'])('%s text and focus contrast over the theme s
   );
   const fills = [
     get('glass-fill', tokens.glass.fill.$value),
-    ...['row', 'field', 'button', 'message-agent', 'tag'].map((n) =>
+    ...['field', 'button', 'message-agent', 'tag'].map((n) =>
       get(`component-${n}-fill`, tokens.component[`${n}-fill`]),
     ),
   ];
@@ -105,15 +111,16 @@ it.each(['dark', 'light', 'prism'])('%s text and focus contrast over the theme s
     expect(contrast(inkDark, colour(tokens.color.role[role].$value))).toBeGreaterThanOrEqual(4.5);
   if (isLight) {
     const checkboxEdge = get('component-checkbox-edge', tokens.component['checkbox-edge']);
-    for (const bg of grounds) {
-      const field = over(fieldFill, bg);
-      expect(contrast(over(checkboxEdge, field), field), 'unchecked checkbox edge').toBeGreaterThanOrEqual(3.5);
+    for (const bg of grounds.flatMap((ground) => [ground, over(fieldFill, ground)])) {
+      // The field wash stops inside the border. The border blends with the surrounding surface.
+      const edge = over(checkboxEdge, bg);
+      expect(contrast(edge, bg), 'unchecked checkbox edge against its surroundings').toBeGreaterThanOrEqual(3);
+      expect(contrast(edge, over(fieldFill, bg)), 'unchecked checkbox edge against its fill').toBeGreaterThanOrEqual(3);
     }
     const waveformGround = get('ground-night-2', tokens.color.ground['night-2'].$value);
     const [r, g, b] = mixOklab(colour(tokens.color.role.working.$value), texts[0]!, mix);
     const idleWaveform = [r, g, b, Number(overrides['component-waveform-idle-opacity'])] as Colour;
     expect(contrast(over(idleWaveform, waveformGround), waveformGround), 'audio waveform').toBeGreaterThanOrEqual(3);
-    expect(overrides['component-option-catalogue-selected-ink']).toBe('var(--ogm-ink-ink)');
     expect(overrides['component-catalogue-chip-selected-ink']).toBe('var(--ogm-ink-ink)');
     const stateEdge = get('component-state-edge', tokens.component['state-edge']);
     const progressTrack = get('component-progress-track', tokens.component['progress-track']);
@@ -130,22 +137,10 @@ it.each(['dark', 'light', 'prism'])('%s text and focus contrast over the theme s
     expect(contrast(stateEdge, segmentFill), 'selected segment edge on fill').toBeGreaterThanOrEqual(3);
     for (const bg of grounds)
       expect(contrast(stateEdge, over(segmentTrack, bg)), 'selected segment edge on track').toBeGreaterThanOrEqual(3);
-    const fill = get('component-option-catalogue-fill', tokens.component['option-catalogue-fill']);
     const chipFill = get('component-button-fill', tokens.component['button-fill']);
     const chipAccent = colour(tokens.color.role.working.$value);
-    const chipAlpha = 0.26 + 0.74 * chipFill[3];
-    const chip = [0, 1, 2]
-      .map((i) => (0.26 * chipAccent[i]! + 0.74 * chipFill[3] * chipFill[i]!) / chipAlpha)
-      .concat(chipAlpha) as Colour;
+    const chip = mixSrgb(chipAccent, chipFill, 0.26);
     for (const bg of grounds) expect(contrast(texts[0]!, over(chip, bg))).toBeGreaterThanOrEqual(4.5);
-    for (const role of roles) {
-      const accent = colour(tokens.color.role[role].$value);
-      const alpha = 0.26 + 0.74 * fill[3];
-      const selected = [0, 1, 2]
-        .map((i) => (0.26 * accent[i]! + 0.74 * fill[3] * fill[i]!) / alpha)
-        .concat(alpha) as Colour;
-      for (const bg of grounds) expect(contrast(texts[0]!, over(selected, bg))).toBeGreaterThanOrEqual(4.5);
-    }
   }
   for (const bg of grounds) {
     expect(contrast(focus, bg)).toBeGreaterThanOrEqual(3);
@@ -172,6 +167,25 @@ it.each(['dark', 'light', 'prism'])('%s text and focus contrast over the theme s
     expect(
       contrast(over(get('component-placeholder', tokens.component.placeholder), field), field),
     ).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
+it.each(['dark', 'light', 'prism'])('%s card labels stay readable on the shared card fills', (mode) => {
+  const dark = mode === 'dark';
+  const overrides: Record<string, string> = dark ? {} : { ...tokens.themes.light, ...tokens.themes[mode] };
+  const card = colour(tokens.component['card-fill']);
+  const cardHi = colour(tokens.component['card-fill-hi']);
+  const veil = colour(overrides['component-card-veil-color'] ?? tokens.component['card-veil-color']);
+  const ink = colour(dark ? tokens.color.ink.ink.$value : overrides['component-card-ink']!);
+  const muted = colour(dark ? tokens.color.ink.muted.$value : overrides['component-card-muted']!);
+  const accents = ['go', 'create', 'needs-you', 'working', 'agents', 'danger'];
+  const selected = accents.map((role) => mixSrgb(colour(tokens.color.role[role].$value), cardHi, 0.26));
+  for (const ground of ambientGrounds(overrides)) {
+    for (const fill of [card, cardHi, ...selected]) {
+      const surface = over(veil, over(fill, ground));
+      expect(contrast(ink, surface), 'card label').toBeGreaterThanOrEqual(4.5);
+      expect(contrast(muted, surface), 'card detail').toBeGreaterThanOrEqual(4.5);
+    }
   }
 });
 

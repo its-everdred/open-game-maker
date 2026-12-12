@@ -200,7 +200,7 @@ export function ActivityScreen() {
             const cover = jobs.games.find((entry) => entry.id === game.id)?.coverUrl;
             const media = artifactsFor(game.id);
             return (
-              <section className="activity-card" key={game.id} aria-label={game.title}>
+              <section className="activity-card ogm-glass-pane ogm-pane-card" key={game.id} aria-label={game.title}>
                 <header>
                   {cover && <img src={cover} alt="" />}
                   <span>
@@ -228,7 +228,7 @@ export function ActivityScreen() {
             <GlassButton onClick={() => setArtifactPages((pages) => pages + 1)}>More artifacts</GlassButton>
           )}
           {closedCount > 0 && (
-            <details className="activity-card">
+            <details className="activity-card ogm-glass-pane ogm-pane-card">
               <summary>Completed · {closedCount}</summary>
               <div className="activity-rows">
                 {closedJobs.map((job) => (
