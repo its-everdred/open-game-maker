@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Release } from '@ogm/contracts/browser';
 
 import { GlassButton } from '../../components/glass';
 import type { PublishedCapability } from '../../features/editor/api';
@@ -20,7 +21,7 @@ export function UpdateIndicator({
   gameId: string;
   initialResult?: PublishedCapability;
   onError?(error: unknown): void;
-  onPublishedBuild?(buildId: string | undefined): void;
+  onPublishedBuild?(release: Pick<Release, 'buildId' | 'version'> | undefined): void;
   onUpdate(): void;
 }) {
   const etagRef = useRef<string | undefined>(undefined);
@@ -45,7 +46,7 @@ export function UpdateIndicator({
         }
         baselineBuildRef.current = result.value.buildId;
         initializedRef.current = true;
-        onPublishedBuild?.(result.value.buildId);
+        onPublishedBuild?.({ buildId: result.value.buildId, version: result.value.version });
       }
     },
     [onPublishedBuild],

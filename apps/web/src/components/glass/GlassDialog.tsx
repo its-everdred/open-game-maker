@@ -12,14 +12,18 @@ export function GlassDialog({
   onClose,
   className,
   backdropClassName,
+  gameOverlay,
   role,
+  renderHeading,
   children,
 }: {
   title: ReactNode;
   onClose(): void;
   className?: string;
   backdropClassName?: string;
+  gameOverlay?: boolean;
   role?: 'dialog' | 'alertdialog';
+  renderHeading?(title: ReactNode, id: string): ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -28,7 +32,9 @@ export function GlassDialog({
       onClose={onClose}
       className={['ogm-glass-pane ogm-strong ogm-glass-sheet ogm-dialog', className].filter(Boolean).join(' ')}
       backdropClassName={['ogm-glass-scrim', backdropClassName].filter(Boolean).join(' ')}
+      gameOverlay={gameOverlay}
       role={role}
+      renderHeading={renderHeading}
     >
       {children}
     </Dialog>

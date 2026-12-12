@@ -1,0 +1,217 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { BugReportSheet } from './BugReportSheet';
+
+type SpeechEvent = { kind: 'partial' | 'final'; text: string };
+type DictationEvent = SpeechEvent | { code: string; message: string } | number;
+const dictation = vi.hoisted(() => ({
+  listeners: new Map<string, (value: DictationEvent) => void>(),
+  start: vi.fn(),
+  stop: vi.fn(),
+  cancel: vi.fn(),
+}));
+vi.mock('@ogm/voice-client', () => ({
+  Dictation: class {
+    static isSupported() {
+      return true;
+    }
+
+    pressStart = dictation.start;
+    pressEnd = dictation.stop;
+    cancel = dictation.cancel;
+
+    on(event: string, listener: (value: DictationEvent) => void) {
+      dictation.listeners.set(event, listener);
+      return () => dictation.listeners.delete(event);
+    }
+  },
+}));
+vi.mock('../build-chat/conversation', () => ({ openConversation: vi.fn() }));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+});
+
+describe('Play bug report sheet', () => {
+  it('shows report metadata and submits only selected screenshots', async () => {
+    const captures = ['Now', '−5 s', '−10 s'].map((label) => ({ label, image: `data:image/webp;base64,${label}` }));
+    const fileBug = vi.fn().mockResolvedValue({});
+    render(
+      <BugReportSheet
+        log="game g1"
+        fileBug={fileBug}
+        onBack={vi.fn()}
+        gameTitle="Goblin Cellar"
+        version="v14"
+        errorCount={2}
+        privateIssue
+        captureStills={vi.fn().mockResolvedValue(captures)}
+      />,
+    );
+
+    expect(screen.getByRole('dialog', { name: 'Report a bug' })).toBeVisible();
+    expect(screen.getByText('Goblin Cellar · v14')).toBeVisible();
+    expect(screen.getByText('2 errors')).toBeVisible();
+    expect(screen.getByText('Logs')).toBeVisible();
+    expect(screen.getByText('Private issue')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Dictate' })).not.toBeInTheDocument();
+    const current = await screen.findByRole('button', { name: 'Screenshot now', pressed: true });
+    const earlier = screen.getByRole('button', { name: 'Screenshot 10 seconds ago', pressed: false });
+    fireEvent.click(current);
+    fireEvent.click(earlier);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
+      target: { value: 'Frozen goblin' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByRole('button', { name: 'Close' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    expect(fileBug).toHaveBeenCalledWith('Frozen goblin', 'game g1', expect.any(String), captures.slice(1), undefined, {
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it('stops authorized dictation and keeps the final text', () => {
+    const { unmount } = render(
+      <BugReportSheet
+        log=""
+        fileBug={vi.fn()}
+        onBack={vi.fn()}
+        dictationOwner={{ gameId: 'g1', creatorId: 'member' }}
+      />,
+    );
+    expect(screen.queryByText('Private issue')).not.toBeInTheDocument();
+    expect(dictation.start).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    expect(dictation.start).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Stop talking' })).toBeVisible();
+    act(() => dictation.listeners.get('transcript')?.({ kind: 'partial', text: 'Frozen' }));
+    expect(screen.getByText('Frozen')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop talking' }));
+    expect(dictation.stop).toHaveBeenCalledOnce();
+    expect(screen.getByRole('status')).toHaveTextContent('Transcribing…');
+    act(() => dictation.listeners.get('transcript')?.({ kind: 'final', text: 'Frozen goblin' }));
+    expect(screen.getByRole('textbox', { name: 'Describe the issue' })).toHaveValue('Frozen goblin');
+    expect(screen.getByRole('textbox', { name: 'Describe the issue' })).toHaveFocus();
+
+    unmount();
+    expect(dictation.cancel).toHaveBeenCalledOnce();
+    expect(dictation.listeners.size).toBe(0);
+  });
+
+  it('switches to typing without waiting for a stalled final transcript', () => {
+    render(
+      <BugReportSheet
+        log=""
+        fileBug={vi.fn()}
+        onBack={vi.fn()}
+        dictationOwner={{ gameId: 'g1', creatorId: 'member' }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    act(() => dictation.listeners.get('transcript')?.({ kind: 'partial', text: 'Frozen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop talking' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Type instead' }));
+
+    expect(dictation.cancel).toHaveBeenCalledOnce();
+    expect(screen.getByRole('textbox', { name: 'Describe the issue' })).toHaveValue('Frozen');
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+  });
+
+  it('keeps the draft and keyboard focus when the microphone disconnects', () => {
+    render(
+      <BugReportSheet
+        log=""
+        fileBug={vi.fn()}
+        onBack={vi.fn()}
+        dictationOwner={{ gameId: 'g1', creatorId: 'member' }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Type instead' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
+      target: { value: 'Frozen' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    expect(screen.getByRole('button', { name: 'Stop talking' })).toHaveFocus();
+    act(() => dictation.listeners.get('transcript')?.({ kind: 'partial', text: 'goblin' }));
+    act(() => dictation.listeners.get('error')?.({ code: 'mic_lost', message: 'Microphone disconnected.' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Microphone disconnected.');
+    expect(screen.getByRole('textbox', { name: 'Describe the issue' })).toHaveValue('Frozen goblin');
+    expect(screen.getByRole('textbox', { name: 'Describe the issue' })).toHaveFocus();
+  });
+
+  it('returns to the typed draft when the microphone fails before transcribing', () => {
+    render(
+      <BugReportSheet
+        log=""
+        fileBug={vi.fn()}
+        onBack={vi.fn()}
+        dictationOwner={{ gameId: 'g1', creatorId: 'member' }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Type instead' }));
+    const description = () => screen.getByRole('textbox', { name: 'Describe the issue' });
+    fireEvent.change(description(), { target: { value: 'Frozen goblin' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    act(() => dictation.listeners.get('error')?.({ code: 'mic_lost', message: 'Microphone disconnected.' }));
+
+    expect(description()).toHaveValue('Frozen goblin');
+    expect(description()).toHaveFocus();
+  });
+
+  it.each(['Cancel', 'Escape'])('does not send after %s dismisses the sheet during replay capture', async (dismiss) => {
+    let finishReplay!: () => void;
+    const replay = new Promise<undefined>((resolve) => {
+      finishReplay = () => resolve(undefined);
+    });
+    const fileBug = vi.fn().mockResolvedValue({});
+    const sheet = render(
+      <BugReportSheet log="" fileBug={fileBug} captureReplay={() => replay} onBack={() => sheet.unmount()} />,
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
+      target: { value: 'Frozen goblin' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Sending…');
+    expect(fileBug).not.toHaveBeenCalled();
+
+    if (dismiss === 'Cancel') fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    else fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await act(async () => finishReplay());
+
+    expect(fileBug).not.toHaveBeenCalled();
+  });
+
+  it('keeps Escape working while the report is sending and focuses Retry on rejection', async () => {
+    let rejectReport: (error: Error) => void = () => {};
+    const fileBug = vi.fn(
+      () =>
+        new Promise<object>((_resolve, reject) => {
+          rejectReport = reject;
+        }),
+    );
+    const onBack = vi.fn();
+    render(<BugReportSheet log="" fileBug={fileBug} onBack={onBack} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
+      target: { value: 'Frozen goblin' },
+    });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send' })));
+    const dialog = screen.getByRole('dialog');
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    expect(dialog).toHaveFocus();
+    fireEvent.keyDown(dialog, { key: 'Tab' });
+    expect(cancel).toHaveFocus();
+    fireEvent.keyDown(cancel, { key: 'Tab' });
+    expect(cancel).toHaveFocus();
+    fireEvent.keyDown(cancel, { key: 'Escape' });
+    expect(onBack).toHaveBeenCalledOnce();
+    await act(async () => rejectReport(new Error('offline')));
+    expect(screen.getByRole('button', { name: 'Retry' })).toHaveFocus();
+  });
+});

@@ -11,13 +11,17 @@ export function Dialog({
   title,
   className,
   backdropClassName,
+  gameOverlay,
+  renderHeading,
   onClose,
   children,
   role = 'dialog',
 }: {
   title: ReactNode;
+  renderHeading?(title: ReactNode, id: string): ReactNode;
   className: string;
   backdropClassName: string;
+  gameOverlay?: boolean;
   onClose(): void;
   children?: ReactNode;
   /** `alertdialog` for a question that interrupts (a destructive confirm). */
@@ -34,6 +38,11 @@ export function Dialog({
   }, []);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (gameOverlay && event.key === 'Enter') {
+      // Keep native confirmation in the dialog before the window's spatial navigation handles Enter.
+      event.stopPropagation();
+      return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       // Portals bubble through React: Escape must not also close whatever opened this dialog.
@@ -70,7 +79,7 @@ export function Dialog({
   };
 
   return createPortal(
-    <div className={backdropClassName}>
+    <div className={backdropClassName} data-gm-overlay-allowed={gameOverlay ? '' : undefined}>
       <section
         ref={dialogRef}
         aria-labelledby={titleId}
@@ -80,7 +89,7 @@ export function Dialog({
         tabIndex={-1}
         onKeyDown={onKeyDown}
       >
-        <h2 id={titleId}>{title}</h2>
+        {renderHeading ? renderHeading(title, titleId) : <h2 id={titleId}>{title}</h2>}
         {children}
       </section>
     </div>,

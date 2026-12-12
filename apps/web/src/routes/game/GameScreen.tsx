@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useMatch, useNavigate, useParams, useSearchParams } from 'react-router';
 
-import type { CreateJobRequest, EditorCommand, Entity, ReapplyReport } from '@ogm/contracts/browser';
+import type { CreateJobRequest, EditorCommand, Entity, ReapplyReport, Release } from '@ogm/contracts/browser';
 import type { ReplayRecord } from '@gm/host';
 
 import type { OgmHost } from '../../app/testHook';
@@ -58,7 +58,13 @@ import { annotateGeneratedPalette } from '../../features/editor/palette-generate
 import { starterPalette } from '../../features/editor/starter-palette';
 import { containedStagePoint, mountStagePreview } from '../../features/editor/stage-preview';
 import { admitJob } from '../../features/scope-chat/admit';
-import { bugContext, registerReportCapture, sendReport, setBugContext } from '../../features/bug-report';
+import {
+  bugContext,
+  lastReportError,
+  registerReportCapture,
+  sendReport,
+  setBugContext,
+} from '../../features/bug-report';
 import type { BugCapture, BugReplay, FileBug } from '../../features/game-menu/BugComposer';
 import { bugLog } from '../../features/game-menu/bug-log';
 import { fileBug as fileBugRequest } from '../../features/game-menu/file-bug';
@@ -323,7 +329,7 @@ export function GameScreen({
   const fallbackInFlight = useRef(false);
   const [adopted, setAdopted] = useState<{ gameId: string; branch: string; snapshot: DesignSnapshot }>();
   const [pendingBuild, setPendingBuild] = useState<{ snapshot: DesignSnapshot; report: ReapplyReport }>();
-  const [publishedBuildId, setPublishedBuildId] = useState<string>();
+  const [publishedRelease, setPublishedRelease] = useState<Pick<Release, 'buildId' | 'version'>>();
   const [lastSaveAt, setLastSaveAt] = useState<string>();
   /* Outlives the watcher overlay (unmounted while playing); a new frame starts its game on the default follow camera. */
   const [watcherCamera, setWatcherCamera] = useState<'follow' | 'free'>('follow');
@@ -454,7 +460,7 @@ export function GameScreen({
   const previewSourceError = noBuild && !activePreview && !activeStage && scenerySource.isError;
   const build =
     (!canInspect && !('legacy' in (design.data?.snapshot ?? {})) && design.data?.snapshot.buildId === runningBuildId) ||
-    (publishedBuildId !== undefined && publishedBuildId === runningBuildId)
+    (publishedRelease?.buildId !== undefined && publishedRelease.buildId === runningBuildId)
       ? 'published'
       : 'draft';
   const needsGrant =
@@ -1077,27 +1083,48 @@ export function GameScreen({
     }
   }, [navigate, room.session]);
   const ownsGame = Boolean(canCreate && session && game.data && game.data.ownerId === session.user?.id);
+  const filesBugAsOwner = ownsGame && room.snapshot?.role !== 'peer' && jobBranch === 'main';
+  const creatorId = filesBugAsOwner ? session?.user.id : undefined;
+  const bugDictationOwner = useMemo(() => (creatorId ? { gameId, creatorId } : undefined), [gameId, creatorId]);
+  const bugVersion =
+    publishedRelease?.buildId !== undefined && publishedRelease.buildId === runningBuildId
+      ? publishedRelease.version
+      : undefined;
   const signedIn = session?.user?.id !== undefined;
   /** Keeps this moment of play as a named snapshot (#2330) and returns its link; rejects when it cannot. */
   const keepMoment = useCallback(
-    async (name: string): Promise<string> => {
+    async (name: string, options?: { omitThumbnail?: boolean; signal?: AbortSignal }): Promise<string> => {
       const frame = frameRef.current;
       if (!frame?.captureSave || runningBuildId === undefined || runningBuildId === NO_BUILD_ID)
         throw new Error('snapshot_unavailable');
-      return captureSnapshot({ gameId, buildId: runningBuildId, name, capture: () => frame.captureSave!() });
+      return captureSnapshot({
+        gameId,
+        buildId: runningBuildId,
+        name,
+        ...options,
+        capture: () => frame.captureSave!(),
+      });
     },
     [gameId, runningBuildId],
   );
   const fileBug = useCallback<FileBug>(
-    async (text, log, attempt, captures, replay) => {
-      const owner = ownsGame && room.snapshot?.role !== 'peer' && jobBranch === 'main';
-      if (!owner) setBugContext({ gameId, buildHash: runningBuildId });
+    async (text, log, attempt, captures, replay, play) => {
+      if (!filesBugAsOwner) setBugContext({ gameId, buildHash: runningBuildId });
       /* The report and the fix request carry a link that reopens the game at the moment the bug describes. */
-      const moment = signedIn ? await keepMoment(`Bug: ${text}`).catch(() => undefined) : undefined;
+      const options = play && { omitThumbnail: true, signal: play.signal };
+      const moment = signedIn ? await keepMoment(`Bug: ${text}`, options).catch(() => undefined) : undefined;
       const result = await fileBugRequest(
-        { admit: admitJob, report: sendReport },
-        { gameId, branchId: jobBranch, owner },
-        { text, log: moment ? `Snapshot: ${moment}\n${log}` : log, attempt, captures, replay },
+        { admit: admitJob, report: play ? (input) => sendReport({ ...input, requireDelivery: true }) : sendReport },
+        { gameId, branchId: jobBranch, owner: filesBugAsOwner },
+        {
+          text,
+          log: moment ? `Snapshot: ${moment}\n${log}` : log,
+          attempt,
+          captures,
+          replay,
+          omitScreenshot: Boolean(play),
+          signal: play?.signal,
+        },
       );
       if (result.jobId) {
         void queryClient.invalidateQueries({ queryKey: gameJobsQueryKey(gameId) });
@@ -1105,7 +1132,7 @@ export function GameScreen({
       }
       return result;
     },
-    [gameId, jobBranch, keepMoment, ownsGame, queryClient, room.snapshot?.role, runningBuildId, signedIn],
+    [gameId, jobBranch, keepMoment, filesBugAsOwner, queryClient, runningBuildId, signedIn],
   );
   const readBugLog = useCallback(
     () => bugLog({ gameId, buildId: runningBuildId, mode, frame: frameState }),
@@ -1498,6 +1525,8 @@ export function GameScreen({
           <GlassOrb
             className="studio-back-button studio-menu-button"
             data-game-play="true"
+            data-play-view={mode === 'play' || undefined}
+            overArtwork={mode === 'play'}
             aria-label={frameState.back.label ?? 'Back'}
             onClick={() => frameRef.current?.back?.()}
           >
@@ -1590,7 +1619,7 @@ export function GameScreen({
             gameOptions={frameState.manifest.gameOptions}
             runOptions={frameState.runOptions}
             onRunOptionsClose={(play) => frameRef.current?.closeRunOptions?.(play)}
-            open={menuOpen || room.snapshot?.matchPause !== undefined}
+            open={isGameRoute && (menuOpen || room.snapshot?.matchPause !== undefined)}
             paused={
               roomId === undefined
                 ? menuOpen
@@ -1650,6 +1679,16 @@ export function GameScreen({
             captureBugStills={captureBugStills}
             captureBugReplay={captureBugReplay}
             bugLog={readBugLog}
+            bugVersion={bugVersion}
+            bugPrivateIssue={!filesBugAsOwner || game.data?.repoVisibility === 'private'}
+            bugErrorCount={() => {
+              const reportError = lastReportError();
+              return (
+                Number(Boolean(frameState.error)) +
+                Number(Boolean(reportError && reportError.message !== frameState.error))
+              );
+            }}
+            bugDictationOwner={bugDictationOwner}
             onResume={() => {
               if (roomHeld) return;
               setCloseLocked(false);
@@ -1666,7 +1705,7 @@ export function GameScreen({
             initialResult={design.data?.release}
             currentBuildId={activeSnapshot.buildId}
             gameId={gameId}
-            onPublishedBuild={setPublishedBuildId}
+            onPublishedBuild={setPublishedRelease}
             onError={reportUpdateFailure}
             onUpdate={() => window.location.reload()}
           />

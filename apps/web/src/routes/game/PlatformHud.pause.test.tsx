@@ -197,7 +197,8 @@ describe('PlatformHud pause panel', () => {
     renderPaused({ onFileBug, bugLog: () => 'game game' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
-    const page = screen.getByRole('dialog', { name: 'File a bug' });
+    const page = screen.getByRole('dialog', { name: 'Report a bug' });
+    expect(within(page).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     fireEvent.change(within(page).getByRole('textbox', { name: 'Describe the issue' }), {
       target: { value: 'Frozen goblin' },
     });

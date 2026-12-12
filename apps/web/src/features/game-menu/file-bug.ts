@@ -11,6 +11,7 @@ type Admit = (
 type Report = (input: {
   text: string;
   skipRepair?: boolean;
+  omitScreenshot?: boolean;
   requestKey?: string;
   captures?: BugCapture[];
 }) => Promise<unknown>;
@@ -27,15 +28,27 @@ export const REPORT_TEXT_MAX = 2000;
 export async function fileBug(
   deps: { admit: Admit; report: Report },
   target: { gameId: string; branchId: string; owner: boolean },
-  bug: { text: string; log: string; attempt: string; captures?: BugCapture[]; replay?: BugReplay },
+  bug: {
+    text: string;
+    log: string;
+    attempt: string;
+    captures?: BugCapture[];
+    replay?: BugReplay;
+    omitScreenshot?: boolean;
+    signal?: AbortSignal;
+  },
 ): Promise<{ jobId?: string }> {
+  bug.signal?.throwIfAborted();
   const report = await deps.report({
     text: `${bug.text}\n\n${bug.log}`.slice(0, REPORT_TEXT_MAX),
     skipRepair: true,
+    ...(bug.omitScreenshot ? { omitScreenshot: true } : {}),
     requestKey: `bug-${bug.attempt}`,
     ...(bug.captures?.length ? { captures: bug.captures.slice(0, 3) } : {}),
   });
+  bug.signal?.throwIfAborted();
   await attachReportReplay(report, bug.replay);
+  bug.signal?.throwIfAborted();
   if (target.owner) {
     const request = editJobRequest(target, `Bug: ${bug.text}\n\nLog:\n${bug.log}`, 'now', `edit:bug-${bug.attempt}`);
     const line = `Bug: ${bug.text.replace(/\s+/g, ' ').trim()}`;

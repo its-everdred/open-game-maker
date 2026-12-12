@@ -6,6 +6,7 @@ import {
   AssetTile,
   AudioAssetTile,
   CatalogueChip,
+  CatalogueIcon,
   GlassActivityBanner,
   GlassActivityRow,
   GlassButton,
@@ -168,6 +169,22 @@ function NoteFieldDemo() {
   );
 }
 
+function ScreenshotButtonDemo() {
+  const [included, setIncluded] = useState(true);
+  return (
+    <GlassButton
+      shape="screenshot"
+      aria-label="Screenshot now"
+      aria-pressed={included}
+      onClick={() => setIncluded((value) => !value)}
+      style={{ width: 100 }}
+    >
+      <img src="/proto/art/goblin-play.webp" alt="" />
+      <b>now</b>
+    </GlassButton>
+  );
+}
+
 function DialogDemo() {
   const [open, setOpen] = useState(false);
   return (
@@ -222,6 +239,7 @@ export const COLLECTIONS: Collection[] = [
               </GlassButton>
               <GlassButton tone="ghost">Ghost</GlassButton>
               <GlassButton shape="card">Card</GlassButton>
+              <ScreenshotButtonDemo />
             </Row>
             <Row>
               <GlassButton size="sm" pressed>
@@ -238,7 +256,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-orb',
         name: 'GlassOrb',
         status: 'preferred',
-        rule: 'Every icon-only circle (back, close, menu, mic). Needs aria-label; the icon is centred by construction. A toggle takes pressed (on is solid).',
+        rule: 'Every icon-only circle (back, close, menu, mic). Needs aria-label; the icon is centred by construction. Use overArtwork for glass game controls. A toggle takes pressed (on is solid).',
         importLine: lib('GlassOrb'),
         exports: ['GlassOrb'],
         material: 'glass',
@@ -247,8 +265,8 @@ export const COLLECTIONS: Collection[] = [
             <GlassOrb aria-label="Back" size="sm">
               <Icon name="arrowLeft" />
             </GlassOrb>
-            <GlassOrb aria-label="Menu">
-              <Icon name="menu" />
+            <GlassOrb aria-label="Play menu" overArtwork>
+              <CatalogueIcon name="menu" size={22} />
             </GlassOrb>
             <GlassOrb aria-label="Talk" size="lg" tone="live">
               <Icon name="mic" />
@@ -571,6 +589,7 @@ export const COLLECTIONS: Collection[] = [
           <Row>
             <GlassTag>Roguelike</GlassTag>
             <GlassTag>Co-op</GlassTag>
+            <GlassTag tone="danger">2 errors</GlassTag>
           </Row>
         ),
       },

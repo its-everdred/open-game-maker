@@ -21,8 +21,8 @@ type ButtonProps = ComponentPropsWithRef<'button'> & {
   block?: boolean;
   embedded?: boolean;
   accent?: 'go' | 'create' | 'warn' | 'info' | 'danger' | 'live';
-  /** card: a pressable card (radius lg, content laid out by the screen) instead of a pill. */
-  shape?: 'pill' | 'card';
+  /** Card groups content. Screenshot shows a portrait still with a label overlaid on the image. */
+  shape?: 'pill' | 'card' | 'screenshot';
   /** An on/off toggle: sets aria-pressed, and the on state is solid. */
   pressed?: boolean;
 };
@@ -51,7 +51,7 @@ export function GlassButton({
         `ogm-size-${size}`,
         block && 'ogm-block',
         embedded && 'ogm-embedded',
-        shape === 'card' && 'ogm-shape-card',
+        shape !== 'pill' && `ogm-shape-${shape}`,
         tone === 'glassy' && accent && `ogm-accent-${accent}`,
         pressed !== undefined && 'ogm-toggle',
         className,
@@ -66,6 +66,8 @@ type OrbProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'> & {
   tone?: 'glass' | 'go' | 'create' | 'info' | 'danger' | 'live';
   size?: Size | 'fab';
   badge?: ReactNode;
+  /** A deeper translucent fill keeps glass orbs readable over game artwork. */
+  overArtwork?: boolean;
   /** An on/off toggle: sets aria-pressed, and the on state is solid. */
   pressed?: boolean;
 };
@@ -73,6 +75,7 @@ export function GlassOrb({
   tone = 'glass',
   size = 'md',
   badge,
+  overArtwork,
   pressed,
   className,
   type = 'button',
@@ -91,6 +94,7 @@ export function GlassOrb({
         'ogm-glass-orb',
         `ogm-tone-${tone}`,
         `ogm-size-${size}`,
+        overArtwork && 'ogm-orb-over-artwork',
         pressed !== undefined && 'ogm-toggle',
         className,
       )}

@@ -1,9 +1,8 @@
 import { api, ApiError } from '../../lib/api/client';
 import { bugContext, setBugContext, type BugContext } from './slice';
 
-// POST /api/v1/reports (OGM-015). A report is never lost: when the route can't be reached (offline, not deployed yet,
-// a server error) it waits in localStorage and is sent on the next load. The queue holds only what the player typed,
-// the screen's ids and the last error's summary.
+// POST /api/v1/reports (OGM-015). Eligible reports wait in localStorage when the route can't be reached and are sent
+// on the next load. The queue holds only what the player typed, the screen's ids and the last error's summary.
 export type ReportError = { type: string; message: string; frames: string[] };
 export type Report = BugContext & {
   text?: string;
@@ -52,11 +51,13 @@ export async function sendReport(input: {
   requestKey?: string;
   liveTicket?: string;
   omitError?: boolean;
+  omitScreenshot?: boolean;
+  requireDelivery?: boolean;
   captures?: { label: string; image: string }[];
 }): Promise<ReportResult> {
-  const { omitError, ...fields } = input;
+  const { omitError, omitScreenshot, requireDelivery, ...fields } = input;
   const report: Report = { ...bugContext(), ...fields, ...(omitError ? {} : { error: lastError }) };
-  if (capture && capture.gameId === report.gameId) {
+  if (!omitScreenshot && capture && capture.gameId === report.gameId) {
     try {
       report.screenshot = await capture.read();
     } catch {
@@ -70,7 +71,7 @@ export async function sendReport(input: {
     }
     return result;
   } catch (e) {
-    if (!unreachable(e) || report.liveTicket || report.captures?.length) throw e;
+    if (requireDelivery || !unreachable(e) || report.liveTicket || report.captures?.length) throw e;
     const queuedReport = { ...report };
     delete queuedReport.screenshot;
     writeQueue([...readQueue(), queuedReport]);

@@ -629,6 +629,39 @@ describe('GameScreen', () => {
       expect(host.mountGameFrame).toHaveBeenCalledWith(expect.objectContaining({ draftGrant: 'replacement-grant' })),
     );
   });
+  it('dismisses the Play bug report when going back to Releases', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/g/:gameId',
+          element: (
+            <GameMenuProvider>
+              <GameMenuProbe />
+              <GameScreen />
+            </GameMenuProvider>
+          ),
+          children: [{ path: 'releases', element: <h1>Releases</h1> }],
+        },
+      ],
+      { initialEntries: ['/g/game/releases', '/g/game'] },
+    );
+    render(
+      <QueryClientProvider client={client}>
+        <App router={router} />
+      </QueryClientProvider>,
+    );
+    await readyPlayFrame();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
+    expect(screen.getByRole('dialog', { name: 'Report a bug' })).toBeVisible();
+
+    await act(async () => router.navigate(-1));
+
+    expect(screen.getByRole('heading', { name: 'Releases' })).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: 'Report a bug' })).not.toBeInTheDocument();
+  });
+
   it('includes the running build id in player bug reports', async () => {
     mockPublishedBuild();
     const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -659,7 +692,48 @@ describe('GameScreen', () => {
     vi.unstubAllGlobals();
   });
 
-  it('attaches a snapshot link of the moment to a bug report', async () => {
+  it('keeps a Play report available for retry when every screenshot was excluded and delivery fails', async () => {
+    mockPublishedBuild();
+    const reportRequests: RequestInit[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        if (url !== '/api/v1/reports') return new Response('{}');
+        reportRequests.push(init);
+        return reportRequests.length === 1
+          ? new Response('', { status: 503 })
+          : Response.json({ reportId: 'r1' }, { status: 201 });
+      }),
+    );
+    const still = { image: 'data:image/webp;base64,UklGRg==' };
+    Object.assign(host.controller, { captureStill: vi.fn().mockResolvedValue(still) });
+    editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'another-player' });
+
+    try {
+      renderGame();
+      await readyPlayFrame();
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Screenshot now', pressed: true }));
+      fireEvent.click(screen.getByRole('button', { name: 'Screenshot 5 seconds ago', pressed: true }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
+        target: { value: 'The door is stuck' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+      expect(await screen.findByRole('button', { name: 'Close' })).toBeVisible();
+      expect(reportRequests).toHaveLength(2);
+      expect(reportRequests[1]?.body).toBe(reportRequests[0]?.body);
+      expect(JSON.parse(String(reportRequests[0]?.body))).not.toHaveProperty('captures');
+      expect(localStorage.getItem('ogm.reports.queue')).toBeNull();
+    } finally {
+      Reflect.deleteProperty(host.controller, 'captureStill');
+      localStorage.removeItem('ogm.reports.queue');
+    }
+  });
+
+  it('attaches the replayable state without an unselected thumbnail to a Play bug report', async () => {
     mockPublishedBuild();
     const fetchSpy = vi.fn(
       async () =>
@@ -670,7 +744,7 @@ describe('GameScreen', () => {
     );
     vi.stubGlobal('fetch', fetchSpy);
     const save = { saveSchemaVersion: 2, data: { room: 4 } };
-    const captureSave = vi.fn(async () => save);
+    const captureSave = vi.fn(async () => ({ ...save, thumbnail: 'data:image/webp;base64,UklGRg==' }));
     Object.assign(host.controller, { captureSave });
     editorApi.createPlaySnapshot.mockResolvedValue({ id: 'snap_1', gameId: 'game', buildId: 'build' });
     editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'another-player' });
@@ -691,6 +765,7 @@ describe('GameScreen', () => {
         name: 'Bug: The door is stuck',
         save,
       });
+      expect(editorApi.createPlaySnapshot.mock.calls[0]?.[1].save).not.toHaveProperty('thumbnail');
       const request = (fetchSpy.mock.calls as unknown as [string, RequestInit][]).find(
         ([url]) => url === '/api/v1/reports',
       )?.[1];
@@ -702,6 +777,98 @@ describe('GameScreen', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it.each(['capture', 'upload'])('cancels a Play bug report during snapshot %s', async (phase) => {
+    mockPublishedBuild();
+    const fetchSpy = vi.fn(async () => Response.json({ reportId: 'r1' }, { status: 201 }));
+    vi.stubGlobal('fetch', fetchSpy);
+    let finishSnapshot!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finishSnapshot = resolve;
+    });
+    const captureSave = vi.fn(async () => {
+      if (phase === 'capture') await pending;
+      return { saveSchemaVersion: 2, data: { room: 4 } };
+    });
+    Object.assign(host.controller, { captureSave });
+    editorApi.createPlaySnapshot.mockImplementation(async () => {
+      if (phase === 'upload') await pending;
+      return { id: 'snap_1', gameId: 'game', buildId: 'build' };
+    });
+
+    try {
+      renderGame();
+      await readyPlayFrame();
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
+        target: { value: 'The door is stuck' },
+      });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      const start = phase === 'capture' ? captureSave : editorApi.createPlaySnapshot;
+      await waitFor(() => expect(start).toHaveBeenCalledOnce());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+      await act(async () => finishSnapshot());
+
+      expect(fetchSpy).not.toHaveBeenCalledWith('/api/v1/reports', expect.anything());
+      expect(fallbackAdmission.admitJob).not.toHaveBeenCalled();
+      if (phase === 'capture') expect(editorApi.createPlaySnapshot).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(host.controller, 'captureSave');
+      editorApi.createPlaySnapshot.mockReset();
+    }
+  });
+
+  it.each(['/api/v1/reports', '/api/v1/reports/r1/bundle'])(
+    'does not start a repair if the Play report was dismissed while %s was pending',
+    async (pendingUrl) => {
+      mockPublishedBuild();
+      let finishReport!: (response: Response) => void;
+      const report = new Promise<Response>((resolve) => {
+        finishReport = resolve;
+      });
+      const delivered = () => Response.json({ reportId: 'r1' }, { status: 201 });
+      const fetchSpy = vi.fn(async (url: string) => (url === pendingUrl ? report : delivered()));
+      vi.stubGlobal('fetch', fetchSpy);
+      host.controller.captureReplay.mockResolvedValueOnce({
+        version: 1,
+        meta: {
+          game: 'game',
+          buildId: 'build',
+          seed: 11,
+          mode: 'play',
+          device: { w: 390, h: 844, dpr: 2 },
+          replayable: true,
+        },
+        inputs: [],
+        keyframes: [],
+        events: [],
+      });
+
+      renderGame();
+      await readyPlayFrame();
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
+        target: { value: 'The door is stuck' },
+      });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith(pendingUrl, expect.anything()));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+      await act(async () => finishReport(delivered()));
+
+      if (pendingUrl === '/api/v1/reports') {
+        expect(fetchSpy).not.toHaveBeenCalledWith('/api/v1/reports/r1/bundle', expect.anything());
+      }
+      expect(fallbackAdmission.admitJob).not.toHaveBeenCalled();
+    },
+  );
 
   it('shares a link to this moment from the menu', async () => {
     mockPublishedBuild();
