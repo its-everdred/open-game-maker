@@ -1,8 +1,8 @@
 import { createElement, useRef } from 'react';
 import { defineComposer, type AiurComposer as ComposerElement } from '@aiur/conversation';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { destroy, init, setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { FocusZone } from '../../lib/input';
 import { EditorComposerFocus } from './EditorComposerFocus';
 
@@ -40,5 +40,21 @@ it('routes spatial focus to the available shadow control as the composer changes
   } finally {
     cleanup();
     destroy();
+  }
+});
+
+it('lets a gamepad arrow reach spatial navigation from the composer textarea', () => {
+  defineComposer();
+  const { container } = render(<TestComposer />);
+  const input = container.querySelector('aiur-composer')!.shadowRoot!.querySelector('textarea')!;
+  input.focus();
+  const onDirection = vi.fn();
+
+  window.addEventListener('keydown', onDirection, { once: true });
+  try {
+    fireEvent.keyDown(input, { key: 'ArrowRight', composed: true });
+    expect(onDirection).toHaveBeenCalledOnce();
+  } finally {
+    window.removeEventListener('keydown', onDirection);
   }
 });

@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
+import { MemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import type { EditorLibrary } from '@ogm/contracts/browser';
@@ -8,6 +10,7 @@ const api = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/api/client', () => ({ api }));
 
 import { AssetLibrary, type PlacePoint } from './AssetLibrary';
+import { EditorAssetStrip } from './EditorAssetStrip';
 
 const fences = Array.from({ length: 400 }, (_, n) => ({
   id: `t1:rural/tiles/fence-${n}@1`,
@@ -89,6 +92,50 @@ describe('asset library', { timeout: 15_000 }, () => {
     await renderLibrary(vi.fn(), false);
     expect(screen.queryByRole('region', { name: 'Library' })).toBeNull();
     expect(document.querySelector('.game-frame')).toBeTruthy();
+  });
+
+  it('finds and arms native assets from Search when the catalogue is unavailable', async () => {
+    api.mockRejectedValue(new Error('editor_library_unavailable'));
+    const pickPrefab = vi.fn();
+    function Strip() {
+      const [query, setQuery] = useState<string | null>(null);
+      return (
+        <EditorAssetStrip
+          gameId="dusk-helm"
+          scenesVisible={false}
+          assetsReady
+          palette={{
+            categories: [{ id: 'props', label: 'Props', kind: 'items' }],
+            items: [
+              { prefab: 'torch', label: 'Torch', category: 'props', thumbnail: '/torch.png' },
+              { prefab: 'bench', label: 'Bench', category: 'props' },
+            ],
+          }}
+          onPickPrefab={pickPrefab}
+          picksQuery={query}
+          onOpenPicks={setQuery}
+          onClosePicks={() => setQuery(null)}
+        />
+      );
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <Strip />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Search assets' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Map' }));
+    const torch = await dialog.findByRole('button', { name: 'Torch' });
+    await waitFor(() => expect(torch.querySelector('img')).toHaveAttribute('src', '/torch.png'));
+    expect(dialog.getByRole('button', { name: 'Bench' })).toBeInTheDocument();
+    fireEvent.change(dialog.getByRole('searchbox'), { target: { value: 'tor' } });
+    expect(dialog.queryByRole('button', { name: 'Bench' })).not.toBeInTheDocument();
+
+    fireEvent.click(torch, { detail: 1 });
+    expect(pickPrefab).toHaveBeenCalledExactlyOnceWith('torch');
+    expect(screen.queryByRole('dialog', { name: 'Map' })).not.toBeInTheDocument();
   });
 
   it('narrows to fences with one tap on the closed sheet, and shows only the rows in view', async () => {

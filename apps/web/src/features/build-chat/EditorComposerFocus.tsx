@@ -39,7 +39,8 @@ export function EditorComposerFocus({
       observer.observe(composer, { attributes: true, attributeFilter: ['data-recording', 'data-voice-live'] });
       const input = shadow.querySelector('textarea');
       const preserveCaret = (event: KeyboardEvent) => {
-        if (event.key.startsWith('Arrow')) event.stopPropagation();
+        // Native arrows edit text; synthetic gamepad arrows move spatial focus.
+        if (event.isTrusted && event.key.startsWith('Arrow')) event.stopPropagation();
       };
       input?.addEventListener('keydown', preserveCaret);
       update();

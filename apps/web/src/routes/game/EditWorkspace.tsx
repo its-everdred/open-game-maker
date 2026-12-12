@@ -163,7 +163,7 @@ export function EditWorkspace({
                     }}
                   />
                 )}
-                {chat({ open, unread: !open && lastReply > seen, threadId, onOpen, onClose })}
+                {chat({ open, docked, unread: !open && lastReply > seen, threadId, onOpen, onClose })}
               </aside>
             </FocusContext.Provider>
           </div>

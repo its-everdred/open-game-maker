@@ -177,7 +177,7 @@
     padding: max(12px, var(--safe-t)) calc(max(16px, var(--safe-r)) + 58px) 6px 14px;
   }
 
-  .edit-workspace[data-chat-docked] :is(.edit-chat-game-title, .edit-chat-activity) {
+  .edit-workspace[data-chat-docked] .edit-chat-game-title {
     display: none;
   }
 

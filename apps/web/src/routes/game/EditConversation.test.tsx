@@ -1,11 +1,17 @@
-import { render, screen } from '@testing-library/react';
+import { destroy, getCurrentFocusKey, init } from '@noriginmedia/norigin-spatial-navigation';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
 import { expect, it, vi } from 'vitest';
 import { EditConversation } from './EditConversation';
 
 vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: 'creator' } } }) }));
 vi.mock('../../features/build-chat/Chat', () => ({
-  Chat: ({ dictationTarget }: { dictationTarget?: { kind: string; game_id: string; creator_id: string } }) => (
-    <output>{JSON.stringify(dictationTarget)}</output>
+  Chat: ({ dictationTarget, editor }: { dictationTarget?: unknown; editor: { open: boolean; header: ReactNode } }) => (
+    <>
+      {editor.open && editor.header}
+      <output>{JSON.stringify(dictationTarget)}</output>
+    </>
   ),
 }));
 
@@ -17,7 +23,7 @@ it('authorizes transcription against the game before a build job exists', () => 
       title="Game"
       onAdmitted={() => {}}
       reading="inline"
-      view={{ open: false, unread: false, threadId: 'thread', onOpen() {}, onClose() {} }}
+      view={{ open: false, docked: false, unread: false, threadId: 'thread', onOpen() {}, onClose() {} }}
     />,
   );
   expect(JSON.parse(screen.getByRole('status').textContent!)).toEqual({
@@ -26,4 +32,32 @@ it('authorizes transcription against the game before a build job exists', () => 
     creator_id: 'creator',
     session_id: expect.any(String),
   });
+});
+
+it('joins spatial focus and allows Enter on the conversation activity link', () => {
+  init({ shouldFocusDOMNode: true });
+  try {
+    render(
+      <MemoryRouter>
+        <EditConversation
+          gameId="game"
+          branchId="main"
+          title="Game"
+          onAdmitted={() => {}}
+          reading="inline"
+          view={{ open: true, docked: false, unread: false, threadId: 'thread', onOpen() {}, onClose() {} }}
+        />
+      </MemoryRouter>,
+    );
+    act(() => screen.getByRole('button', { name: 'Minimise' }).focus());
+    const minimiseFocusKey = getCurrentFocusKey();
+    const activity = screen.getByRole('link', { name: 'All conversations' });
+    act(() => activity.focus());
+
+    expect(fireEvent.keyDown(activity, { key: 'Enter' })).toBe(true);
+    expect(getCurrentFocusKey()).not.toBe(minimiseFocusKey);
+  } finally {
+    cleanup();
+    destroy();
+  }
 });

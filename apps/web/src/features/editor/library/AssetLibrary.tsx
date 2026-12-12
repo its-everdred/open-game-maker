@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
-import type { EditorLibrary, EditorLibraryItem } from '@ogm/contracts/browser';
+import type { EditorLibrary, EditorLibraryItem, GameManifest } from '@ogm/contracts/browser';
 
 import { Icon } from '../../../components/Icon';
 import { GlassButton, GlassInput, GlassPane, GlassSegmented } from '../../../components/glass';
@@ -86,7 +86,7 @@ export function AssetLibrary({
   gameId: string;
   onPlace?(asset: string, point: PlacePoint): void;
   /** Search is already open and hosted by the editor's picks sheet. */
-  picks?: { query: string };
+  picks?: { query: string; palette?: GameManifest['palette']; onPickPrefab?(prefab: string): void };
 }) {
   const library = useEditorAssetLibrary(gameId);
   const [expanded, setOpen] = useState(false);
@@ -96,7 +96,25 @@ export function AssetLibrary({
   const [drag, setDrag] = useState<{ id: string; x: number; y: number }>();
   const sheet = useRef<HTMLDivElement>(null);
   const targetPressed = useRef(false);
-  const data = library.data;
+  const fallbackPalette = !library.isPending && !library.data?.items.length ? picks?.palette : undefined;
+  const native = useMemo(() => {
+    if (!fallbackPalette?.items.length) return undefined;
+    const { categories, items } = fallbackPalette;
+    const data: EditorLibrary = {
+      groups: categories.filter(({ kind }) => kind === 'items'),
+      packs: [],
+      items: items.map(({ prefab, label, category, tag }) => ({
+        id: prefab,
+        label,
+        group: category,
+        pack: '',
+        tag: tag ?? label,
+        tags: tag ? [tag] : undefined,
+      })),
+    };
+    return { data, pictures: new Map(items.map(({ prefab, thumbnail }) => [prefab, thumbnail])) };
+  }, [fallbackPalette]);
+  const data = native?.data ?? library.data;
   const shown = useMemo(() => (data ? filterLibrary(data, filter) : []), [data, filter]);
   const browse = filter.browse ?? 'type';
   const chips = useMemo(() => (data ? finerChips(data, filter) : []), [data, filter]);
@@ -137,7 +155,7 @@ export function AssetLibrary({
         />
         <span className="asset-library-count">{shown.length.toLocaleString('en')}</span>
       </label>
-      {picks && (library.isPending || library.isError) && (
+      {picks && !native && (library.isPending || library.isError) && (
         <p role={library.isError ? 'alert' : 'status'}>
           {library.isError ? 'Could not load assets.' : 'Loading assets…'}
         </p>
@@ -219,9 +237,10 @@ export function AssetLibrary({
       ) : null}
       {open ? (
         <LibraryGrid
-          gameId={gameId}
           items={shown}
           armed={armed}
+          getThumbnail={(id) => (native ? native.pictures.get(id) : libraryThumbUrl(gameId, id))}
+          onSelect={native ? picks?.onPickPrefab : undefined}
           onArm={(id, touch) => {
             setArmed((current) => (current === id ? undefined : id));
             targetPressed.current = false;
@@ -288,16 +307,18 @@ type Press = { id: string; pointerId: number; x: number; y: number; dragging: bo
 
 /** A windowed grid: only the rows in view (and a few either side) are in the page, so thousands of pieces scroll. */
 function LibraryGrid({
-  gameId,
   items,
   armed,
+  getThumbnail,
+  onSelect,
   onArm,
   onDrag,
   onDrop,
 }: {
-  gameId: string;
   items: readonly EditorLibraryItem[];
   armed?: string;
+  getThumbnail(id: string): string | undefined;
+  onSelect?(id: string): void;
   onArm(id: string, touch: boolean): void;
   onDrag(drag: { id: string; x: number; y: number } | undefined): void;
   onDrop(id: string, x: number, y: number): void;
@@ -338,7 +359,7 @@ function LibraryGrid({
   const visible = items.slice(first * columns, last * columns);
 
   const down = (event: ReactPointerEvent<HTMLButtonElement>, id: string) => {
-    if (event.button !== 0) return;
+    if (onSelect || event.button !== 0) return;
     press.current = {
       id,
       pointerId: event.pointerId,
@@ -385,7 +406,7 @@ function LibraryGrid({
       <div style={{ height: rows * rowHeight, position: 'relative' }}>
         {visible.map((item, offset) => {
           const index = first * columns + offset;
-          const pictureUrl = libraryThumbUrl(gameId, item.id);
+          const pictureUrl = getThumbnail(item.id);
           return (
             <button
               key={item.id}
@@ -405,20 +426,24 @@ function LibraryGrid({
               onLostPointerCapture={cancel}
               onClick={(event) => {
                 /* Keyboard and assistive taps arrive as clicks with no pointer press. */
-                if (event.detail === 0) onArm(item.id, false);
+                if (onSelect) onSelect(item.id);
+                else if (event.detail === 0) onArm(item.id, false);
               }}
             >
               <span className="asset-library-picture" style={{ height: picture }}>
-                <img
-                  src={settled || shownPictures.has(pictureUrl) ? pictureUrl : undefined}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  draggable={false}
-                  /* A piece whose picture is missing keeps its label on an empty tile, not a broken image. */
-                  onError={(event) => (event.currentTarget.hidden = true)}
-                  onLoad={() => shownPictures.add(pictureUrl)}
-                />
+                {pictureUrl && (
+                  <img
+                    key={pictureUrl}
+                    src={settled || shownPictures.has(pictureUrl) ? pictureUrl : undefined}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    draggable={false}
+                    /* A piece whose picture is missing keeps its label on an empty tile, not a broken image. */
+                    onError={(event) => (event.currentTarget.hidden = true)}
+                    onLoad={() => shownPictures.add(pictureUrl)}
+                  />
+                )}
               </span>
               <span className="asset-library-label">{item.label}</span>
             </button>

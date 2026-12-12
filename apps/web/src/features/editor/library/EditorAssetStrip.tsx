@@ -36,7 +36,12 @@ export function EditorAssetStrip({
 }) {
   const scenes = useEditorSceneStripItems(gameId, build, scenarios, scenesVisible);
   // Backdrop entries apply scene settings from the Backdrops palette.
-  const placeable = palette?.items.filter((item) => !item.prefab.startsWith('scenery-backdrop:')) ?? [];
+  const placeablePalette = useMemo(
+    () =>
+      palette && { ...palette, items: palette.items.filter((item) => !item.prefab.startsWith('scenery-backdrop:')) },
+    [palette],
+  );
+  const placeable = placeablePalette?.items ?? [];
   // A game with four pictured palette items already fills the visible strip.
   const useLibrary = !onPickPrefab || placeable.filter((item) => item.thumbnail).length < 4;
   const library = useEditorAssetLibrary(gameId, assetsReady && useLibrary);
@@ -81,7 +86,20 @@ export function EditorAssetStrip({
       />
       {picksQuery !== null && (
         <GlassDialog title="Map" className="ogm-bottom editor-picks-dialog" onClose={onClosePicks}>
-          <AssetLibrary key={picksQuery} gameId={gameId} picks={{ query: picksQuery }} />
+          <AssetLibrary
+            key={picksQuery}
+            gameId={gameId}
+            picks={{
+              query: picksQuery,
+              palette: placeablePalette,
+              onPickPrefab: onPickPrefab
+                ? (prefab) => {
+                    onPickPrefab(prefab);
+                    onClosePicks();
+                  }
+                : undefined,
+            }}
+          />
           <GlassOrb size="sm" aria-label="Collapse panel" className="editor-picks-close" onClick={onClosePicks}>
             <CatalogueIcon name="chevronDown" />
           </GlassOrb>

@@ -10,6 +10,7 @@ import { useFocusable } from '../../lib/input';
 
 export type ConversationView = {
   open: boolean;
+  docked: boolean;
   unread: boolean;
   threadId: string;
   onOpen(): void;
@@ -91,13 +92,7 @@ export function EditConversation({
                 </div>
               )}
             </div>
-            <Link
-              className="ogm-glass-orb ogm-tone-glass ogm-size-sm edit-chat-activity"
-              to="/all/activity"
-              aria-label="All conversations"
-            >
-              <Icon name="activity" />
-            </Link>
+            {!view.docked && <ActivityLink />}
             <GlassOrb
               ref={minimiseRef}
               size="sm"
@@ -129,5 +124,23 @@ export function EditConversation({
         ),
       }}
     />
+  );
+}
+
+function ActivityLink() {
+  const { ref, focusSelf } = useFocusable();
+  return (
+    <Link
+      ref={ref}
+      className="ogm-glass-orb ogm-tone-glass ogm-size-sm edit-chat-activity"
+      to="/all/activity"
+      aria-label="All conversations"
+      onFocus={() => focusSelf()}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.stopPropagation();
+      }}
+    >
+      <Icon name="activity" />
+    </Link>
   );
 }
