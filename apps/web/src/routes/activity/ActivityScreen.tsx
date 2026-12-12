@@ -258,6 +258,7 @@ export function ActivityScreen() {
             <GlassSegmented
               appearance="icons"
               label="Activity view"
+              spatialFocus="initial"
               value={view}
               onValueChange={setView}
               options={ACTIVITY_VIEWS}

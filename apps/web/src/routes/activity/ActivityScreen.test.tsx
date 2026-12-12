@@ -1,8 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { destroy, init } from '@noriginmedia/norigin-spatial-navigation';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ActivityScreen } from './ActivityScreen';
 import { openConversation } from '../../features/build-chat/conversation';
+import { startGamepadPoller } from '../../lib/input/gamepad';
 
 const state = vi.hoisted(() => ({
   capability: 'creator',
@@ -200,6 +202,76 @@ describe('Activity', () => {
     state.completed = false;
     state.admin = false;
     state.otherWorkerState = undefined;
+  });
+
+  it('uses a controller to reach the view switch and the board pager', () => {
+    const positions: Record<string, [number, number]> = {
+      List: [20, 0],
+      Board: [60, 0],
+      Timeline: [100, 0],
+      'Needs you and Working': [60, 96],
+      'Next and Completed': [100, 96],
+    };
+    const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const [x, y] = positions[this.getAttribute('aria-label') ?? ''] ?? [0, 0];
+      return new DOMRect(x, y, 32, 32);
+    });
+    const pad = {
+      index: 0,
+      axes: [0, 0],
+      buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+    };
+    const getGamepads = Object.getOwnPropertyDescriptor(navigator, 'getGamepads');
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
+    let nextFrame: FrameRequestCallback;
+    let time = 0;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      nextFrame = callback;
+      return 1;
+    });
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    init({ shouldFocusDOMNode: true, useGetBoundingClientRect: true });
+    const stop = startGamepadPoller();
+    const press = (button: number) => {
+      act(() => {
+        pad.buttons[button] = { pressed: true, value: 1 };
+        nextFrame((time += 16));
+        pad.buttons[button] = { pressed: false, value: 0 };
+        nextFrame((time += 16));
+      });
+    };
+
+    try {
+      render(
+        <MemoryRouter>
+          <ActivityScreen />
+        </MemoryRouter>,
+      );
+      expect(document.body).toHaveFocus();
+      press(15); // D-pad right enters the view switch.
+      expect(screen.getByRole('button', { name: 'List' })).toHaveFocus();
+      press(15);
+      expect(screen.getByRole('button', { name: 'Board' })).toHaveFocus();
+      press(0); // A.
+      expect(screen.getByRole('region', { name: 'Activity board' })).toBeInTheDocument();
+
+      press(13); // D-pad down reaches the first pair.
+      expect(screen.getByRole('button', { name: 'Needs you and Working' })).toHaveFocus();
+      press(15);
+      const later = screen.getByRole('button', { name: 'Next and Completed' });
+      expect(later).toHaveFocus();
+      press(0);
+      expect(later).toHaveAttribute('aria-pressed', 'true');
+    } finally {
+      stop();
+      destroy();
+      bounds.mockRestore();
+      vi.unstubAllGlobals();
+      if (getGamepads) Object.defineProperty(navigator, 'getGamepads', getGamepads);
+      else Reflect.deleteProperty(navigator, 'getGamepads');
+    }
   });
 
   it('loads administrator job history using each visible game', async () => {

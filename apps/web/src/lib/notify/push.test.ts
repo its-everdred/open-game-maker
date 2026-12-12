@@ -138,6 +138,32 @@ describe('useNotificationFeed', () => {
     unmount();
   });
 
+  it('keeps first-playable updates for different games with the same title', () => {
+    const { unmount } = renderHook(() => notify.useNotificationFeed('owner'));
+    const source = FakeEventSource.instances.at(-1)!;
+    for (const gameId of ['g_first', 'g_second', 'g_first']) {
+      source.dispatchEvent(
+        new MessageEvent('build.done', {
+          data: JSON.stringify({
+            title: 'Your game is playable',
+            body: 'Forest road',
+            data: { firstPlayableGameId: gameId },
+          }),
+        }),
+      );
+    }
+
+    const state = notify.notifyState();
+    expect(state.unreadUpdates).toBe(2);
+    for (const gameId of ['g_first', 'g_second']) {
+      expect(notify.scopedUpdates(state, 'owner', gameId)).toMatchObject({
+        unread: 1,
+        updates: [{ gameId, text: 'Your game is playable — Forest road' }],
+      });
+    }
+    unmount();
+  });
+
   it('replays an unread asset update with its evidence into the owner updates', async () => {
     respond({
       '/api/v1/notifications?unread=1&kind=asset.update&limit=100': () =>

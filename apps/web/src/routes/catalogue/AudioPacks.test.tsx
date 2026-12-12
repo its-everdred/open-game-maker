@@ -165,6 +165,92 @@ it('keeps row changes and Clear effective while more album tracks load and refre
   expect(fetch.mock.calls.some(([path]) => path.includes('cursor=fresh'))).toBe(true);
 });
 
+it('keeps all tracks selected when returning to a paginated album', async () => {
+  const other = { id: 'other', title: 'Other Sounds' };
+  const fetch = vi.fn(async (input: string) => {
+    const url = new URL(input, 'http://localhost');
+    if (url.pathname.endsWith('/packs')) return Response.json({ packs: [pack, other] });
+    const packId = url.searchParams.get('pack');
+    const cursor = url.searchParams.get('cursor');
+    return Response.json({
+      assets:
+        packId === pack.id
+          ? cursor
+            ? [{ ...assets[1], id: 'second', title: 'Clack' }]
+            : assets
+          : packId === other.id
+            ? [{ ...assets[1], id: 'other-track', title: 'Click', pack: other }]
+            : [],
+      facets: { pack: { [pack.id]: 2, [other.id]: 1 } },
+      nextCursor: packId === pack.id && !cursor ? 'next' : null,
+    });
+  });
+  vi.stubGlobal('fetch', fetch);
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/all/catalogue?at=sfx&sub=all']}>
+        <CatalogueScreen />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  await screen.findByRole('checkbox', { name: 'Select Thud' });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select Impact Sounds' }));
+  expect(await screen.findByRole('checkbox', { name: 'Deselect Impact Sounds' })).toBeChecked();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Other Sounds' }));
+  expect(screen.queryByRole('region', { name: 'Impact Sounds' })).not.toBeInTheDocument();
+  fireEvent.click(
+    within(screen.getByRole('navigation', { name: 'Breadcrumbs' })).getByRole('button', {
+      name: 'All sound effects',
+    }),
+  );
+
+  const deselect = await screen.findByRole('checkbox', { name: 'Deselect Impact Sounds' });
+  expect(deselect).toBeChecked();
+  fireEvent.click(deselect);
+  expect(screen.queryByRole('group', { name: 'Selected sounds' })).not.toBeInTheDocument();
+});
+
+it('stops a preview when sorting moves its album out of view', async () => {
+  const packs = Array.from({ length: 7 }, (_, index) => ({ id: `pack-${index}`, title: `Album ${7 - index}` }));
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input, 'http://localhost');
+    if (url.pathname.endsWith('/packs')) return Response.json({ packs });
+    const album = packs.find(({ id }) => id === url.searchParams.get('pack'));
+    return Response.json({
+      assets: album ? [{ ...assets[1], id: `${album.id}/track`, pack: album }] : [],
+      facets: { pack: Object.fromEntries(packs.map(({ id }) => [id, 1])) },
+      nextCursor: null,
+    });
+  });
+  const play = vi.fn(async () => {});
+  const pause = vi.fn();
+  vi.stubGlobal(
+    'Audio',
+    class {
+      play = play;
+      pause = pause;
+    },
+  );
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/all/catalogue?at=sfx&sub=all']}>
+        <CatalogueScreen />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  const album = await screen.findByRole('region', { name: 'Album 7' });
+  fireEvent.click(await within(album).findByRole('button', { name: 'Play Thud' }));
+  expect(play).toHaveBeenCalledOnce();
+  pause.mockClear();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Sort: pack order' }));
+  expect(screen.queryByRole('region', { name: 'Album 7' })).not.toBeInTheDocument();
+  expect(pause).toHaveBeenCalledOnce();
+});
+
 it('loads uncached peaks only when a track reaches the browser viewport', async () => {
   const entries = new Map<Element, IntersectionObserverCallback>();
   vi.stubGlobal(

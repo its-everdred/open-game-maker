@@ -92,6 +92,7 @@ export function AudioPacks({
   const [packFilter, setPackFilter] = useState<string[]>([]);
   const [visible, setVisible] = useState(ALBUMS_PER_PAGE);
   const [selected, setSelected] = useState<Picks>(() => new Map());
+  const [albumPicks, setAlbumPicks] = useState(() => new Map<string, readonly TrackPick[]>());
   const selectionGeneration = useRef(0);
   const clearSelection = () => {
     selectionGeneration.current++;
@@ -107,7 +108,7 @@ export function AudioPacks({
   }, [kindKey]);
   useEffect(() => {
     stop();
-  }, [stop, queryKey, albumId, packFilter]);
+  }, [stop, queryKey, albumId, packFilter, sort]);
 
   const packs = new Map(catalogue.data?.packs.map((pack) => [pack.id, pack]));
   const albums: Album[] = facetValues(facets.data?.facets, 'pack')
@@ -188,20 +189,32 @@ export function AudioPacks({
             </p>
           )}
           {facets.isSuccess && !shown.length && <p>No assets found.</p>}
-          {shown.slice(0, visible).map((album) => (
-            <AlbumTracks
-              key={`${queryKey}:${album.id}`}
-              query={query}
-              album={album}
-              sort={sort}
-              player={player}
-              selected={selected}
-              selectionGeneration={selectionGeneration}
-              choices={review?.choices}
-              onSelect={toggle}
-              onOpen={onOpenAlbum && !albumId ? () => onOpenAlbum(album.id, album.title) : undefined}
-            />
-          ))}
+          {shown.slice(0, visible).map((album) => {
+            const key = `${queryKey}:${album.id}`;
+            return (
+              <AlbumTracks
+                key={key}
+                query={query}
+                album={album}
+                sort={sort}
+                player={player}
+                selected={selected}
+                completeAlbum={albumPicks.get(key)}
+                setCompleteAlbum={(picks) =>
+                  setAlbumPicks((current) => {
+                    const next = new Map(current);
+                    if (picks) next.set(key, picks);
+                    else next.delete(key);
+                    return next;
+                  })
+                }
+                selectionGeneration={selectionGeneration}
+                choices={review?.choices}
+                onSelect={toggle}
+                onOpen={onOpenAlbum && !albumId ? () => onOpenAlbum(album.id, album.title) : undefined}
+              />
+            );
+          })}
           {shown.length > visible && (
             <GlassButton onClick={() => setVisible((n) => n + ALBUMS_PER_PAGE)}>More albums</GlassButton>
           )}
@@ -346,6 +359,8 @@ type AlbumProps = {
   sort: SoundSort;
   player: AudioTilePlayer;
   selected: Picks;
+  completeAlbum?: readonly TrackPick[];
+  setCompleteAlbum(picks: readonly TrackPick[] | undefined): void;
   selectionGeneration: RefObject<number>;
   choices?: Choices;
   onSelect(picks: readonly TrackPick[], select: boolean): void;
@@ -358,6 +373,8 @@ function AlbumTracks({
   sort,
   player,
   selected,
+  completeAlbum,
+  setCompleteAlbum,
   selectionGeneration,
   choices,
   onSelect,
@@ -376,7 +393,6 @@ function AlbumTracks({
   });
   const [selecting, setSelecting] = useState(false);
   const [selectError, setSelectError] = useState(false);
-  const [completeAlbum, setCompleteAlbum] = useState<readonly TrackPick[]>();
   const selectionRequest = useRef<AbortController>(undefined);
   useEffect(() => () => selectionRequest.current?.abort(), []);
   const rows = (tracks.data?.pages.flatMap(({ assets }) => assets) ?? []).filter(

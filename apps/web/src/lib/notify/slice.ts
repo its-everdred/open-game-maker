@@ -45,7 +45,9 @@ export function dismissToast(id: number): void {
 export function pushUpdate(text: string, gameId?: string, asset?: AssetUpdate): void {
   const { updates, unreadUpdates } = read();
   const matches = (update: Update) =>
-    asset ? update.asset?.noticeId === asset.noticeId : !update.asset && update.text === text;
+    asset
+      ? update.asset?.noticeId === asset.noticeId
+      : !update.asset && update.gameId === gameId && update.text === text;
   const unreadRepeat = updates.slice(Math.max(0, updates.length - unreadUpdates)).some(matches);
   const nextUnread = unreadRepeat ? unreadUpdates : unreadUpdates + 1;
   write({

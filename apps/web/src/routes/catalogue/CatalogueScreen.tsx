@@ -95,14 +95,12 @@ export function CatalogueScreen() {
     return () => window.clearTimeout(timer);
   }, [search, q, setParams, state]);
   const go = (next: URLSearchParams) => navigate({ search: `?${next}` }, { state: { from, up: true } });
-  const parent = trail[trail.length - 1];
-  const up = () => {
-    if (state?.up) navigate(-1);
-    else if (parent) {
-      if (rigId) parent.params.set('rig', rigId);
-      navigate({ search: `?${parent.params}` }, { replace: true, state: { from } });
-    }
+  const goToAncestor = (next: URLSearchParams) => {
+    const destination = new URLSearchParams(next);
+    if (rigId) destination.set('rig', rigId);
+    navigate({ search: `?${destination}` }, { replace: true, state: { from } });
   };
+  const parent = trail[trail.length - 1];
   const setFilter = (key: FilterKey, values: string[]) =>
     setParams(
       (current) => {
@@ -129,8 +127,14 @@ export function CatalogueScreen() {
         if (key === 'genre') next.delete('open');
         return next;
       },
-      { state },
+      { replace: true, state },
     );
+  const up = () => {
+    if (audioLevel && audioAlbum) setAudioPath('open', '');
+    else if (audioLevel && audioGenre) setAudioPath('genre', '');
+    else if (state?.up) navigate(-1);
+    else if (parent) goToAncestor(parent.params);
+  };
   const [filtersOpen, setFiltersOpen] = useState(false);
   const chosenFilters = Object.values(filters).reduce((sum, values) => sum + values.length, 0);
   return (
@@ -201,7 +205,7 @@ export function CatalogueScreen() {
               ...trail.map((crumb, index) => ({
                 label: crumb.title,
                 icon: index === 0 ? 'grid' : undefined,
-                onClick: () => go(drillAudio(crumb.params, rigId)),
+                onClick: () => goToAncestor(crumb.params),
               })),
               { label: title, onClick: audioGenre || audioAlbum ? () => setAudioPath('genre', '') : undefined },
               ...(audioGenre
@@ -323,12 +327,6 @@ function FacetCards({
     .map((pack) => (
       <Card key={pack.id} icon="pack" title={pack.title} count={pack.count} onOpen={() => onOpen(pack.id)} />
     ));
-}
-
-function drillAudio(params: URLSearchParams, rig: string | null) {
-  const next = new URLSearchParams(params);
-  if (rig) next.set('rig', rig);
-  return next;
 }
 
 const filterOrder: FilterKey[] = ['tag', 'kind', 'style', 'pack', 'type'];

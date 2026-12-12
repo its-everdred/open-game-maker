@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router';
 import {
   GlassButton,
@@ -103,8 +103,20 @@ const BOARD_PAIRS = [
   { value: 'later', label: null, ariaLabel: 'Next and Completed' },
 ] as const;
 
+// Match the wide board breakpoint in activity.css, where the pager is not needed.
+const wideBoardQuery = '(min-width: 1000px)';
+function subscribeWideBoard(callback: () => void) {
+  const media = window.matchMedia?.(wideBoardQuery);
+  media?.addEventListener?.('change', callback);
+  return () => media?.removeEventListener?.('change', callback);
+}
+function wideBoardSnapshot() {
+  return window.matchMedia?.(wideBoardQuery).matches ?? false;
+}
+
 export function ActivityBoard({ entries }: { entries: readonly ActivityEntry[] }) {
   const [pair, setPair] = useState<string>('active');
+  const wideBoard = useSyncExternalStore(subscribeWideBoard, wideBoardSnapshot, () => false);
   return (
     <section className="activity-board" aria-label="Activity board">
       {BOARD_COLUMNS.map(([bucket, label]) => {
@@ -136,9 +148,18 @@ export function ActivityBoard({ entries }: { entries: readonly ActivityEntry[] }
           </GlassPane>
         );
       })}
-      <div className="activity-board-pager">
-        <GlassSegmented appearance="dots" label="Columns" value={pair} onValueChange={setPair} options={BOARD_PAIRS} />
-      </div>
+      {!wideBoard && (
+        <div className="activity-board-pager">
+          <GlassSegmented
+            appearance="dots"
+            label="Columns"
+            spatialFocus="enabled"
+            value={pair}
+            onValueChange={setPair}
+            options={BOARD_PAIRS}
+          />
+        </div>
+      )}
     </section>
   );
 }
