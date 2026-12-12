@@ -10,8 +10,12 @@ const types: Record<string, string> = {
   '.html': 'text/html',
   '.js': 'text/javascript',
   '.css': 'text/css',
+  '.jpg': 'image/jpeg',
   '.mp4': 'video/mp4',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
 };
 let server: Server;
 let origin: string;
@@ -60,7 +64,13 @@ test('built factory loads artwork, switches orientation, and loops the conveyor'
   await page.goto(origin, { waitUntil: 'domcontentloaded' });
   await page.waitForLoadState('load');
   await expect
-    .poll(() => page.evaluate(() => [...document.images].every((image) => image.complete && image.naturalWidth > 0)))
+    .poll(() =>
+      page.evaluate(() =>
+        [...document.images]
+          .filter((image) => image.loading !== 'lazy')
+          .every((image) => image.complete && image.naturalWidth > 0),
+      ),
+    )
     .toBe(true);
   await expect(page.locator('#cargo > *')).not.toHaveCount(0);
   await page.getByRole('button', { name: 'Vertical' }).click();
@@ -82,6 +92,47 @@ test('built factory loads artwork, switches orientation, and loops the conveyor'
   });
   expect(offset).toBeLessThan(1);
 });
+
+for (const { width, height, editorWidth } of [
+  { width: 390, height: 844, editorWidth: 156 },
+  { width: 1440, height: 900, editorWidth: 195 },
+]) {
+  test(`the approved canvas sections and artwork render at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#splash')).toHaveCSS('height', `${height}px`);
+    const lines = page.locator('#splash h1 span');
+    await expect(lines).toHaveCount(2);
+    const [first, second] = await lines.evaluateAll((elements) =>
+      elements.map((line) => line.getBoundingClientRect().y),
+    );
+    expect(second).toBeGreaterThan(first!);
+    await expect(page.locator('#s10 .ns-scr').first()).toHaveCSS('width', `${editorWidth}px`);
+    const canvasTop = await page.locator('#s10').evaluate((section) => {
+      section.scrollIntoView({ behavior: 'instant' });
+      return section.getBoundingClientRect().top;
+    });
+    const navigationBottom = await page
+      .locator('.factory-nav nav')
+      .evaluate((nav) => nav.getBoundingClientRect().bottom);
+    expect(navigationBottom).toBeLessThanOrEqual(canvasTop);
+
+    for (const [section, count] of [
+      ['#s10', 3],
+      ['#s7', 5],
+      ['#s8', 2],
+      ['#s9', 3],
+    ] as const) {
+      const images = page.locator(`${section} img`);
+      await expect(images).toHaveCount(count);
+      for (const image of await images.all()) {
+        await image.scrollIntoViewIfNeeded();
+        await expect.poll(() => image.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      }
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  });
+}
 
 test('unrelated campaign parameters do not activate preview controls', async ({ page }) => {
   await page.goto(`${origin}/?utm_source=advertising&campaign=stillness`, { waitUntil: 'domcontentloaded' });
@@ -182,12 +233,25 @@ test('two phone captures play', async ({ page }) => {
       { timeout: 10_000 },
     )
     .toBe(true);
+
+  await page.locator('#splash').evaluate((splash) => splash.scrollIntoView({ behavior: 'instant' }));
+  const videos = page.locator('#duo video');
+  const paused = () => videos.evaluateAll((elements) => elements.map((video) => (video as HTMLVideoElement).paused));
+  await expect.poll(paused).toEqual([true, true]);
+  // An ended event queued before leaving the stage must respect the observer's pause.
+  await first.dispatchEvent('ended');
+  expect(await paused()).toEqual([true, true]);
 });
 
 test('the blob crosses the pipe and lands with the trash', async ({ page }) => {
+  await page.goto(`${origin}/?still`, { waitUntil: 'domcontentloaded' });
+  const circle = page.locator('#goo circle').first();
+  await expect(page.locator('#duo video[src]')).toHaveCount(0);
+  await expect(circle).toHaveAttribute('cx', '500');
+  await expect(circle).toHaveAttribute('r', '26');
+
   // The videos can keep network requests open while seeking; the rendered SVG is the readiness signal here.
   await page.goto(`${origin}/?still&t=0`, { waitUntil: 'domcontentloaded' });
-  const circle = page.locator('#goo circle').first();
   expect(Number(await circle.getAttribute('r'))).toBe(0);
   await page.goto(`${origin}/?still&t=3.2`, { waitUntil: 'domcontentloaded' });
   expect(Number(await circle.getAttribute('r'))).toBeGreaterThan(0);
@@ -202,9 +266,9 @@ test('the blob crosses the pipe and lands with the trash', async ({ page }) => {
       ),
     )
     .toEqual([3.2, 3.2]);
-  await page.goto(`${origin}/?still&t=5.0`, { waitUntil: 'domcontentloaded' });
-  expect(Number(await circle.getAttribute('r'))).toBeGreaterThan(0);
   await page.goto(`${origin}/?still&t=5.1`, { waitUntil: 'domcontentloaded' });
+  expect(Number(await circle.getAttribute('r'))).toBeGreaterThan(0);
+  await page.goto(`${origin}/?still&t=5.134`, { waitUntil: 'domcontentloaded' });
   expect(Number(await circle.getAttribute('r'))).toBe(0);
   expect(Number(await circle.getAttribute('cy'))).toBeCloseTo(290, 0);
 });

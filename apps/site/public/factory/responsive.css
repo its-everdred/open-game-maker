@@ -1,21 +1,3 @@
-/* cta */
-.end {
-  background: var(--ink);
-  color: var(--paper);
-  padding: 128px 16px 64px;
-  text-align: center;
-  overflow: hidden;
-}
-.end img.mark {
-  width: min(420px, 76vw);
-}
-.end .acts {
-  display: flex;
-  gap: 12px;
-  justify-content: center;
-  flex-wrap: wrap;
-  margin-top: 32px;
-}
 .btn.hz {
   background: var(--hazard);
   color: var(--ink);
@@ -26,7 +8,7 @@
 }
 .btn.ol {
   border: 2px solid rgba(251, 246, 234, 0.5);
-  color: var(--paper);
+  color: var(--ns-cream);
 }
 .btn.ol:hover {
   transform: translateY(-2px);
@@ -54,7 +36,7 @@
     grid-template-columns: 1.1fr 1fr;
     padding-top: 96px;
   }
-  .hero h1 {
+  .hero h2 {
     font-size: 80px;
   }
   .sh {
@@ -226,7 +208,7 @@
     padding: 76px 20px 0;
     align-items: center;
   }
-  .hero h1 {
+  .hero h2 {
     font-size: 36px;
     line-height: 1;
   }
@@ -348,7 +330,7 @@
     padding-top: 80px;
     gap: 12px;
   }
-  .hero h1 {
+  .hero h2 {
     font-size: 44px;
   }
   .hero p.sub {
@@ -364,14 +346,5 @@
   }
   .line {
     height: 200px;
-  }
-}
-@media (max-width: 599px) {
-  .hand {
-    border-width: 5px;
-    border-radius: 20px;
-  }
-  .hand .scr {
-    border-radius: 15px;
   }
 }

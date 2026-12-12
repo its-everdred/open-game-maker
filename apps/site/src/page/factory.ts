@@ -204,42 +204,19 @@ document.getElementById('desk')!.innerHTML = devices
   .join('');
 
 // play together: the two phones and the trash crossing between them
-/* The clip is the one swap point (core #1362): today a versus-CPU match from the live Blobs build (build_01M9JV20T7B12AWBDRBT076WJQ,
-   captured 2026-12-11), so P1's phone shows the whole screen and P2's shows the CPU's board cut from the same frames.
-   A recorded two-player session replaces the two files; update their content-hash URL versions when swapping them.
-   Times are seconds into the clip: each chain step, then the trash landing on P2. `crop` cuts a phone's view from a
-   shared file (fractions of the frame). */
+/* The approved canvas provides the posters. The videos are from a versus-CPU match
+   on the live Blobs build (build_01M9JV20T7B12AWBDRBT076WJQ, captured 2026-12-11).
+   The second clip is the CPU board from the same frames. Times are in seconds. */
 const DUO = {
-  p1: {
-    src: '/captures/blobs-versus-p1.mp4?v=c6801d5768',
-    poster: '/captures/blobs-versus-p1.webp?v=df6033a1f5',
-    crop: { x: 0, y: 0, w: 1, h: 1 },
-  },
-  p2: {
-    src: '/captures/blobs-versus-p2.mp4?v=5d209f1b53',
-    poster: '/captures/blobs-versus-p2.webp?v=17cc448e74',
-    crop: { x: 0, y: 0, w: 1, h: 1 },
-  },
+  videos: ['/captures/blobs-versus-p1.mp4?v=c6801d5768', '/captures/blobs-versus-p2.mp4?v=5d209f1b53'],
   steps: [0.7, 1.0, 1.3],
-  land: 5.1,
+  land: 154 / 30,
 };
 const duo = document.getElementById('duo')!;
 const [v1, v2] = [...duo.querySelectorAll('video')] as [HTMLVideoElement, HTMLVideoElement];
-for (const [v, { src, poster, crop }] of [
-  [v1, DUO.p1],
-  [v2, DUO.p2],
-] as const) {
-  Object.assign(v.style, {
-    width: `${100 / crop.w}%`,
-    height: `${100 / crop.h}%`,
-    left: `${(-100 * crop.x) / crop.w}%`,
-    top: `${(-100 * crop.y) / crop.h}%`,
-  });
-  v.poster = poster;
-  v.src = src;
-}
 const pipe = document.getElementById('pipe-path') as unknown as SVGPathElement;
-const drops = [...document.querySelectorAll<SVGCircleElement>('#goo circle')];
+const goo = document.getElementById('goo')!;
+const drops = [...goo.querySelectorAll('circle')];
 const run = pipe.getTotalLength();
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 /* the trash grows at the mouth above P1 with each chain step, then flows through the pipe and into P2 as it lands */
@@ -262,17 +239,21 @@ const gooAt = (t: number) => {
   });
 };
 const motion = !still && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-if (!motion) {
-  /* a still shows the crossing; `?t=<seconds>` picks another moment of the clip */
-  const requestedTime = params.get('t');
-  const at =
-    requestedTime === null || !Number.isFinite(Number(requestedTime))
-      ? (DUO.steps[DUO.steps.length - 1]! + DUO.land) / 2
-      : Number(requestedTime);
-  for (const v of [v1, v2]) v.currentTime = at;
-  gooAt(at);
-} else {
+const captureTime = params.get('t');
+const captureFrame = still && captureTime !== null && Number.isFinite(Number(captureTime));
+if (motion || captureFrame) {
+  [v1, v2].forEach((video, index) => (video.src = DUO.videos[index]!));
+  goo.setAttribute('filter', 'url(#goo-f)');
+}
+// Without a time override, still and reduced-motion views retain the approved canvas.
+if (captureFrame) {
+  const time = Math.max(0, Number(captureTime));
+  for (const video of [v1, v2]) video.currentTime = time;
+  gooAt(time);
+} else if (motion) {
   let frame: number | null = null;
+  let visible = false;
+  const playVisible = () => [v1, v2].forEach((video) => (visible ? void video.play().catch(() => {}) : video.pause()));
   const cancelTick = () => {
     if (frame !== null) cancelAnimationFrame(frame);
     frame = null;
@@ -291,12 +272,12 @@ if (!motion) {
   v1.addEventListener('pause', cancelTick);
   v1.addEventListener('ended', () => {
     v1.currentTime = v2.currentTime = 0;
-    void v1.play().catch(() => {});
-    void v2.play().catch(() => {});
+    playVisible();
   });
-  new IntersectionObserver(([e]) =>
-    [v1, v2].forEach((v) => (e!.isIntersecting ? v.play().catch(() => {}) : v.pause())),
-  ).observe(duo);
+  new IntersectionObserver(([entry]) => {
+    visible = entry!.isIntersecting;
+    playVisible();
+  }).observe(duo);
 }
 
 if (!still && 'IntersectionObserver' in window) {
