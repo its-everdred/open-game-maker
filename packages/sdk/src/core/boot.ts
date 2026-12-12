@@ -657,6 +657,9 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
               return;
             }
             save = active.instance.migrate(save);
+            if (save.saveSchemaVersion !== currentVersion) {
+              throw new Error(`Save migration returned schema ${save.saveSchemaVersion}, expected ${currentVersion}`);
+            }
             if (!save.thumbnail && envelope.payload.thumbnail)
               save = { ...save, thumbnail: envelope.payload.thumbnail };
           }

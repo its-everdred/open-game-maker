@@ -815,6 +815,32 @@ describe('boot', () => {
     expect(metrics.restoreCalls).toHaveLength(0);
   });
 
+  it('rejects a migration that did not return the active save schema', async () => {
+    const { metrics, runtime } = await start();
+    try {
+      const current = runtime.instance.serialize();
+      runtime.instance.migrate = () => ({ saveSchemaVersion: 0, data: { ...current.data, counter: 8 } });
+      const request = message('save.restore', { saveSchemaVersion: 0, data: { counter: 4 } });
+
+      bridge.onMessage!(request);
+
+      expect(bridge.send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          t: 'error',
+          replyTo: request.id,
+          payload: expect.objectContaining({
+            code: 'save_unsupported',
+            message: expect.stringContaining('expected 1'),
+          }),
+        }),
+      );
+      expect(metrics.restoreCalls).toHaveLength(0);
+      expect(bridge.send).not.toHaveBeenCalledWith(expect.objectContaining({ t: 'save.write' }));
+    } finally {
+      runtime.dispose();
+    }
+  });
+
   it('fans input, viewport, settings, lifecycle, and checkpoint saves through the runtime', async () => {
     const { metrics, runtime } = await start();
     const frame = { playerIndex: 0, tick: 0, source: 'keyboard' as const, actions: { go: true } };

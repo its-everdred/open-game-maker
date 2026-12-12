@@ -193,6 +193,9 @@ export class SaveClient<S> {
     const maxBytes = options.maxBytes ?? (options.profile === 'mini' ? 64 * 1024 : 1024 * 1024);
     const slot = { game: gameId, profile: profileId, slot: slotId };
     const { reason, saveSchemaVersion } = save;
+    if (!Number.isSafeInteger(saveSchemaVersion) || saveSchemaVersion < 0) {
+      throw new TypeError('saveSchemaVersion must be a nonnegative safe integer');
+    }
     const json = JSON.stringify(save.data);
     if (json === undefined) throw new TypeError('Save data must have a JSON representation');
     const data: unknown = JSON.parse(json);
@@ -206,6 +209,10 @@ export class SaveClient<S> {
           `Cannot replace local save schema ${previous.saveSchemaVersion} with older schema ${saveSchemaVersion}`,
         );
       }
+      const baseRevision = previous?.baseRevision ?? initialBaseRevision ?? 0;
+      if (!Number.isSafeInteger(baseRevision) || baseRevision < 0) {
+        throw new TypeError('baseRevision must be a nonnegative safe integer');
+      }
       const next: PortableSaveRecord = {
         ...slot,
         v: 1,
@@ -216,7 +223,7 @@ export class SaveClient<S> {
         release: releaseId,
         build: buildId,
         reason,
-        baseRevision: previous?.baseRevision ?? initialBaseRevision ?? 0,
+        baseRevision,
         saveSchemaVersion,
         data,
         at,

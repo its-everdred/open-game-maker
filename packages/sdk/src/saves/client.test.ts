@@ -336,6 +336,49 @@ describe('local save client', () => {
     expect(await client.load('auto', { schema: 1 })).toMatchObject({ save: { data: { hp: 3 } } });
   });
 
+  it('leaves the previous slot intact when a direct local write has an invalid schema version', async () => {
+    const store = await IndexedDbSaveStore.open(databaseName());
+    const client = new SaveClient({ ...localOptions, store });
+    clients.push(client);
+    await client.put('auto', { ...save, reason: 'manual' });
+    const previous = await store.pending();
+
+    await expect(client.put('auto', { ...save, saveSchemaVersion: Number.NaN, reason: 'hidden' })).rejects.toThrow(
+      'saveSchemaVersion must be a nonnegative safe integer',
+    );
+
+    expect(await store.pending()).toEqual(previous);
+    expect(await client.load('auto', { schema: 1 })).toMatchObject({ status: 'ok', save });
+  });
+
+  it('rejects an invalid server ancestor before creating a local slot', async () => {
+    const store = await IndexedDbSaveStore.open(databaseName());
+    const client = new SaveClient({ ...localOptions, store });
+    clients.push(client);
+
+    await expect(client.put('auto', { ...save, reason: 'manual' }, { ifMatch: -1 })).rejects.toThrow(
+      'baseRevision must be a nonnegative safe integer',
+    );
+
+    expect(await store.pending()).toEqual([]);
+    await client.put('auto', { ...save, reason: 'manual' }, { ifMatch: 7 });
+    expect(await store.pending()).toMatchObject([{ seq: 1, baseRevision: 7 }]);
+  });
+
+  it('requests strict durability for the local record and sequence transaction', async () => {
+    const store = await IndexedDbSaveStore.open(databaseName());
+    const client = new SaveClient({ ...localOptions, store });
+    clients.push(client);
+    const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction');
+    try {
+      await client.put('auto', { ...save, reason: 'hidden' });
+
+      expect(transaction).toHaveBeenCalledWith(['slots', 'sequences'], 'readwrite', { durability: 'strict' });
+    } finally {
+      transaction.mockRestore();
+    }
+  });
+
   it('rejects a large UTF-8 envelope at the Mini budget and leaves the previous save in place', async () => {
     const store = await IndexedDbSaveStore.open(databaseName());
     const client = new SaveClient({ ...localOptions, store, profile: 'mini' as const });
