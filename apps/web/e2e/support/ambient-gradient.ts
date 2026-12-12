@@ -1,6 +1,6 @@
 import { expect, type Locator } from '@playwright/test';
 
-/** Verify the review backdrop without waiting for a full cycle. Restore its test's reduced-motion setting. */
+/** Verify both motion preferences without waiting for a full cycle. */
 export async function expectAmbientGradient(backdrop: Locator): Promise<void> {
   await expect(backdrop).toBeVisible();
   const page = backdrop.page();
@@ -17,8 +17,8 @@ export async function expectAmbientGradient(backdrop: Locator): Promise<void> {
   expect(base?.image).toContain('radial-gradient');
   expect(transition?.image).toContain('radial-gradient');
   expect(transition?.image).not.toBe(base?.image);
-  expect(base?.animation).not.toBe('none');
-  expect(transition?.animation).not.toBe('none');
+  expect(base?.animation).toBe('ogm-backdrop-drift');
+  expect(transition?.animation).toBe('ogm-backdrop-crossfade');
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await gradientPlanes()).toEqual([

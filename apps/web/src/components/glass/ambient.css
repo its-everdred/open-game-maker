@@ -32,7 +32,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .glow-backdrop:not(.is-specimen)::before {
-    animation: ambient-drift 64s ease-in-out infinite alternate;
+    animation: ogm-backdrop-drift 64s ease-in-out infinite alternate;
   }
 
   .glow-backdrop:not(.is-specimen)::after {
@@ -42,11 +42,11 @@
       radial-gradient(ellipse 47% 43% at 20% 82%, var(--ogm-glow-2), transparent),
       radial-gradient(ellipse 42% 45% at 12% 19%, var(--ogm-glow-3), transparent),
       radial-gradient(ellipse 47% 50% at 82% 23%, var(--ogm-glow-4), transparent);
-    animation: ambient-crossfade 64s ease-in-out infinite alternate;
+    animation: ogm-backdrop-crossfade 64s ease-in-out infinite alternate;
   }
 }
 
-@keyframes ambient-drift {
+@keyframes ogm-backdrop-drift {
   from {
     transform: translate(-3%, 3%);
   }
@@ -56,7 +56,7 @@
   }
 }
 
-@keyframes ambient-crossfade {
+@keyframes ogm-backdrop-crossfade {
   from {
     opacity: 0;
     transform: translate(4%, -2%);
