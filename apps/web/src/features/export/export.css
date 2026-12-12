@@ -123,7 +123,8 @@
     margin-top: var(--handheld-export-top);
   }
 
-  .mf.mf-panel.handheld-export-done {
+  .mf.mf-panel.handheld-export-step-done,
+  .mf.mf-panel.handheld-export:has(.handheld-export-checks .handheld-export-section) {
     --handheld-export-top: max(10px, var(--safe-t), calc(50svh - 340px));
   }
 }

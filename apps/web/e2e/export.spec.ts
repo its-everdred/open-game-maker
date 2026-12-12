@@ -149,6 +149,7 @@ async function openMore(
   });
 
   await page.goto(`/g/${gameId}${qa ? '?test' : ''}`);
+  await expect(page.locator('.platform-hud')).toBeAttached();
   const orb = page.getByRole('button', { name: 'Menu', exact: true });
   const moreButton = page
     .getByRole('dialog', { name: /^(Paused|Game menu)$/ })
@@ -215,6 +216,9 @@ for (const { name, width, height, project } of captureViewports) {
       showChecks();
     }
     await expect(downloadButton(page)).toBeEnabled();
+    const header = await sheet.getByRole('heading', { name: 'Play on a handheld' }).boundingBox();
+    const checksBox = await sheet.getByRole('list', { name: 'Checks' }).boundingBox();
+    expect(header && checksBox && header.y + header.height <= checksBox.y).toBe(true);
     await attachScreenshot(page, testInfo, `ExportCheck-${name}`);
 
     const received = page.waitForEvent('download');

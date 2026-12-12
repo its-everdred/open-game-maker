@@ -342,7 +342,7 @@ export function ExportSheet({
 
   return (
     <MenuPanel
-      className={`platform-pause-dialog handheld-export handheld-export-${stage.step}`}
+      className={`platform-pause-dialog handheld-export handheld-export-step-${stage.step}`}
       title="Play on a handheld"
       label="Play on a handheld"
       onBack={back}
