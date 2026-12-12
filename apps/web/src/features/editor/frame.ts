@@ -93,6 +93,10 @@ export type GameFrameController = {
   editorAction?(id: string): void;
   editorArena?(update: ArenaUpdate): string | undefined;
   onArenaError?(callback: (failure: ArenaFailure) => void): () => void;
+  onArenaApplied?(callback: (result: Extract<GameToHost, { t: 'editor.arenaApplied' }>['payload']) => void): () => void;
+  onArenaInterrupted?(
+    callback: (result: Extract<GameToHost, { t: 'editor.arenaInterrupted' }>['payload']) => void,
+  ): () => void;
   pick(x: number, y: number): void;
   pickAt(x: number, y: number): Promise<TargetRef[]>;
   project(x: number, y: number, prefab?: string): Promise<[number, number, number] | null>;
@@ -681,6 +685,8 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       arenaErrors.add(callback);
       return () => arenaErrors.delete(callback);
     },
+    onArenaApplied: (callback) => frame.on('editor.arenaApplied', callback),
+    onArenaInterrupted: (callback) => frame.on('editor.arenaInterrupted', callback),
     pick: (x, y) => {
       frame.send('editor.pick', { x, y });
     },

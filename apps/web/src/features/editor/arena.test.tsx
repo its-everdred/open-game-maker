@@ -570,7 +570,95 @@ it('reports an earlier reset failure even after a new edit starts', () => {
   expect(screen.getByRole('alert')).toHaveTextContent('Could not reset the arena');
 });
 
-it('keeps a failed close blocked until the game frame is reloaded', () => {
+it('does not stop a new playtest for a delayed reset failure from a closed session', () => {
+  let receive!: (failure: { phase: 'edit' | 'play' | 'reset' | 'close'; operationId: string; message: string }) => void;
+  let applied!: (result: { phase: 'reset' | 'close'; operationId: string }) => void;
+  let current!: ReturnType<typeof useArena>;
+  let sequence = 0;
+  const toast = vi.spyOn(notify, 'pushToast').mockImplementation(() => undefined);
+  const send = vi.fn(() => `arena-${++sequence}`);
+  const frame = {
+    editorArena: send,
+    onArenaError: (callback: typeof receive) => ((receive = callback), vi.fn()),
+    onArenaApplied: (callback: typeof applied) => ((applied = callback), vi.fn()),
+    setMode: vi.fn(),
+  } as unknown as GameFrameController;
+  function Harness() {
+    current = useArena(frame, 'game', vi.fn());
+    return <ArenaPanel arena={current} disabled={false} enemies={[{ id: 'slime', label: 'Slime' }]} />;
+  }
+  render(<Harness />);
+  fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+  const oldReset = send.mock.results.at(-1)!.value as string;
+  act(() => current.close());
+  const oldClose = send.mock.results.at(-1)!.value as string;
+  fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+  expect(screen.getByRole('button', { name: 'Play' })).toBeDisabled();
+  act(() => applied({ phase: 'close', operationId: oldClose }));
+  fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+  act(() => receive({ phase: 'reset', operationId: oldReset, message: 'failed' }));
+  expect(current.playing).toBe(true);
+  expect(toast).not.toHaveBeenCalled();
+  toast.mockRestore();
+});
+
+it('clears recovery after a later close acknowledges that rollback succeeded', () => {
+  let receive!: (failure: { phase: 'edit' | 'play' | 'reset' | 'close'; operationId: string; message: string }) => void;
+  let applied!: (result: { phase: 'reset' | 'close'; operationId: string }) => void;
+  let current!: ReturnType<typeof useArena>;
+  let sequence = 0;
+  const send = vi.fn(() => `arena-${++sequence}`);
+  const frame = {
+    editorArena: send,
+    onArenaError: (callback: typeof receive) => ((receive = callback), vi.fn()),
+    onArenaApplied: (callback: typeof applied) => ((applied = callback), vi.fn()),
+    setMode: vi.fn(),
+  } as unknown as GameFrameController;
+  function Harness() {
+    current = useArena(frame, 'game', vi.fn());
+    return <ArenaPanel arena={current} disabled={false} enemies={[{ id: 'slime', label: 'Slime' }]} />;
+  }
+  render(<Harness />);
+  fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+  act(() => current.close());
+  const failedClose = send.mock.results.at(-1)!.value as string;
+  act(() => receive({ phase: 'close', operationId: failedClose, message: 'failed' }));
+  expect(current.recoveryRequired).toBe(true);
+  expect(screen.getByRole('button', { name: 'Slime' })).toBeDisabled();
+  act(() => current.close());
+  const retry = send.mock.results.at(-1)!.value as string;
+  act(() => applied({ phase: 'close', operationId: retry }));
+  expect(current.recoveryRequired).toBe(false);
+});
+
+it('ends the arena when a room attaches and blocks it while a room is open', () => {
+  let interrupted!: (result: { recovered: boolean }) => void;
+  let current!: ReturnType<typeof useArena>;
+  const toast = vi.spyOn(notify, 'pushToast').mockImplementation(() => undefined);
+  const frame = {
+    editorArena: vi.fn(() => 'arena-1'),
+    onArenaInterrupted: (callback: typeof interrupted) => ((interrupted = callback), vi.fn()),
+    setMode: vi.fn(),
+  } as unknown as GameFrameController;
+  function Harness({ available }: { available: boolean }) {
+    current = useArena(frame, 'game', vi.fn(), false, available);
+    return <ArenaPanel arena={current} disabled={false} enemies={[{ id: 'slime', label: 'Slime' }]} />;
+  }
+  const view = render(<Harness available />);
+  fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+  act(() => interrupted({ recovered: true }));
+  expect(current.active).toBe(false);
+  expect(current.playing).toBe(false);
+  expect(toast).toHaveBeenCalledWith('Arena playtests are unavailable in multiplayer rooms.');
+  view.rerender(<Harness available={false} />);
+  expect(screen.getByRole('button', { name: 'Slime' })).toBeDisabled();
+  toast.mockRestore();
+});
+
+it('keeps a failed close blocked until recovery is acknowledged', () => {
   let receive!: (failure: { phase: 'edit' | 'play' | 'reset' | 'close'; operationId: string; message: string }) => void;
   let current!: ReturnType<typeof useArena>;
   let sequence = 0;
@@ -593,6 +681,73 @@ it('keeps a failed close blocked until the game frame is reloaded', () => {
   act(() => current.close());
   expect(current.recoveryRequired).toBe(true);
   expect(send).toHaveBeenLastCalledWith({ phase: 'close', layout: [] });
+});
+
+it('pauses play if a close acknowledgement never arrives and accepts a late acknowledgement', () => {
+  vi.useFakeTimers();
+  let applied!: (result: { phase: 'reset' | 'close'; operationId: string }) => void;
+  let current!: ReturnType<typeof useArena>;
+  const toast = vi.spyOn(notify, 'pushToast').mockImplementation(() => undefined);
+  const frame = {
+    editorArena: vi.fn(() => 'arena-close'),
+    onArenaApplied: (callback: typeof applied) => ((applied = callback), vi.fn()),
+    setMode: vi.fn(),
+  } as unknown as GameFrameController;
+  function Harness() {
+    current = useArena(frame, 'game', vi.fn());
+    return <ArenaPanel arena={current} disabled={false} enemies={[{ id: 'slime', label: 'Slime' }]} />;
+  }
+  try {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+    act(() => current.close());
+    expect(current.pending).toBe(1);
+    act(() => vi.advanceTimersByTime(5_001));
+    expect(current.recoveryRequired).toBe(true);
+    expect(toast).toHaveBeenCalledWith('Could not close the arena. Saving is paused; close the panel to retry.');
+    act(() => applied({ phase: 'close', operationId: 'arena-close' }));
+    expect(current.recoveryRequired).toBe(false);
+    expect(current.active).toBe(false);
+  } finally {
+    toast.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+it('does not clear a newer recovery when an older close is acknowledged', () => {
+  vi.useFakeTimers();
+  let applied!: (result: { phase: 'reset' | 'close'; operationId: string }) => void;
+  let current!: ReturnType<typeof useArena>;
+  let sequence = 0;
+  const toast = vi.spyOn(notify, 'pushToast').mockImplementation(() => undefined);
+  const send = vi.fn(() => `arena-${++sequence}`);
+  const frame = {
+    editorArena: send,
+    onArenaApplied: (callback: typeof applied) => ((applied = callback), vi.fn()),
+    setMode: vi.fn(),
+  } as unknown as GameFrameController;
+  function Harness() {
+    current = useArena(frame, 'game', vi.fn());
+    return <ArenaPanel arena={current} disabled={false} enemies={[{ id: 'slime', label: 'Slime' }]} />;
+  }
+  try {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+    act(() => current.close());
+    const firstClose = send.mock.results.at(-1)!.value as string;
+    fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+    act(() => current.close());
+    const secondClose = send.mock.results.at(-1)!.value as string;
+    act(() => vi.advanceTimersByTime(5_001));
+    expect(current.recoveryRequired).toBe(true);
+    act(() => applied({ phase: 'close', operationId: firstClose }));
+    expect(current.recoveryRequired).toBe(true);
+    act(() => applied({ phase: 'close', operationId: secondClose }));
+    expect(current.recoveryRequired).toBe(false);
+  } finally {
+    toast.mockRestore();
+    vi.useRealTimers();
+  }
 });
 
 it('reports a failed final placement update after a pending close', async () => {
@@ -631,6 +786,7 @@ it('reports a failed final placement update after a pending close', async () => 
 
 it.each(['reset', 'close'] as const)('notifies about a failed %s after the arena panel unmounts', (phase) => {
   let receive!: (failure: { phase: 'edit' | 'play' | 'reset' | 'close'; operationId: string; message: string }) => void;
+  let applied!: (result: { phase: 'reset' | 'close'; operationId: string }) => void;
   let sequence = 0;
   const send = vi.fn(() => `arena-${++sequence}`);
   const toast = vi.spyOn(notify, 'pushToast').mockImplementation(() => undefined);
@@ -640,6 +796,7 @@ it.each(['reset', 'close'] as const)('notifies about a failed %s after the arena
       receive = callback;
       return vi.fn();
     }),
+    onArenaApplied: (callback: typeof applied) => ((applied = callback), vi.fn()),
     setMode: vi.fn(),
   } as unknown as GameFrameController;
   function Harness() {
@@ -667,10 +824,11 @@ it.each(['reset', 'close'] as const)('notifies about a failed %s after the arena
     fireEvent.click(screen.getByRole('button', { name: 'Close panel' }));
     expect(screen.queryByRole('button', { name: 'Slime' })).not.toBeInTheDocument();
     const operationId = send.mock.results.at(phase === 'reset' ? -2 : -1)!.value as string;
+    const closeId = send.mock.results.at(-1)!.value as string;
     act(() => receive({ phase, operationId, message: 'failed' }));
     const expected =
       phase === 'close'
-        ? 'Could not close the arena. Saving is paused; reload the game before continuing.'
+        ? 'Could not close the arena. Saving is paused; close the panel to retry.'
         : 'Could not reset the arena. Try again.';
     expect(toast).toHaveBeenCalledExactlyOnceWith(expected);
     fireEvent.click(screen.getByRole('button', { name: 'Open panel' }));
@@ -681,6 +839,8 @@ it.each(['reset', 'close'] as const)('notifies about a failed %s after the arena
       expect(screen.getByRole('button', { name: 'Play' })).toBeDisabled();
     } else {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Play' })).toBeDisabled();
+      act(() => applied({ phase: 'close', operationId: closeId }));
       expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled();
     }
     act(() => receive({ phase, operationId, message: 'late' }));

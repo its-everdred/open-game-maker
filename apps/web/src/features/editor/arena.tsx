@@ -17,6 +17,7 @@ export type ArenaControls = {
   layout: ArenaPlacement[];
   playing: boolean;
   pending: number;
+  available: boolean;
   recoveryRequired: boolean;
   error?: string;
   select(enemy: Enemy): void;
@@ -33,12 +34,14 @@ export function useArena(
   session: string,
   setPlaying: (playing: boolean) => void,
   menuOpen = false,
+  available = true,
 ): ArenaControls {
   const [active, setActive] = useState(false);
   const [layout, setLayout] = useState<ArenaPlacement[]>([]);
   const [selected, setSelected] = useState<Enemy>();
   const [playing, setArenaPlaying] = useState(false);
   const [pending, setPending] = useState(0);
+  const [closePending, setClosePending] = useState(false);
   const [recoveryRequired, setRecoveryRequired] = useState(false);
   const [error, setError] = useState<string>();
   const current = useRef({
@@ -49,11 +52,26 @@ export function useArena(
     frame,
     recoveryRequired,
     pending: 0,
+    closePending: false,
     closing: false,
     generation: 0,
+    arenaSession: 0,
   });
   const resetRef = useRef<() => void>(() => undefined);
-  const pendingOperations = useRef(new Map<string, 'reset' | 'close'>());
+  const pendingOperations = useRef(
+    new Map<
+      string,
+      {
+        phase: 'reset' | 'close';
+        session: number;
+        sequence: number;
+        timer?: ReturnType<typeof setTimeout>;
+        timedOut?: boolean;
+      }
+    >(),
+  );
+  const operationSequence = useRef(0);
+  const recoverySequence = useRef(0);
   const operation = useRef<
     | {
         id: string;
@@ -68,6 +86,26 @@ export function useArena(
   current.current.playing = playing;
   current.current.frame = frame;
   current.current.recoveryRequired = recoveryRequired;
+  const updateClosePending = () => {
+    const waiting = [...pendingOperations.current.values()].some((entry) => entry.phase === 'close' && !entry.timedOut);
+    current.current.closePending = waiting;
+    setClosePending(waiting);
+  };
+  const failClose = (sequence: number) => {
+    const state = current.current;
+    recoverySequence.current = Math.max(recoverySequence.current, sequence);
+    state.frame?.setMode('edit');
+    state.active = true;
+    state.playing = false;
+    state.recoveryRequired = true;
+    setActive(true);
+    setArenaPlaying(false);
+    setPlaying(false);
+    setRecoveryRequired(true);
+    const message = 'Could not close the arena. Saving is paused; close the panel to retry.';
+    setError(message);
+    pushToast(message);
+  };
   useEffect(() => {
     current.current.generation += 1;
     operation.current = undefined;
@@ -76,10 +114,14 @@ export function useArena(
     current.current.selected = undefined;
     current.current.playing = false;
     current.current.pending = 0;
+    current.current.closePending = false;
     current.current.closing = false;
     current.current.recoveryRequired = false;
+    recoverySequence.current = 0;
+    for (const entry of pendingOperations.current.values()) if (entry.timer) clearTimeout(entry.timer);
     pendingOperations.current.clear();
     setPending(0);
+    setClosePending(false);
     setActive(false);
     setError(undefined);
     setLayout([]);
@@ -88,6 +130,7 @@ export function useArena(
     setRecoveryRequired(false);
     return () => {
       current.current.generation += 1;
+      for (const entry of pendingOperations.current.values()) if (entry.timer) clearTimeout(entry.timer);
     };
   }, [session, frame]);
   useEffect(() => {
@@ -99,12 +142,19 @@ export function useArena(
       frame?.onArenaError?.((failure) => {
         const state = current.current;
         if (state.frame !== frame || !failure.operationId) return;
-        const tracked = pendingOperations.current.get(failure.operationId) === failure.phase;
+        const pendingOperation = pendingOperations.current.get(failure.operationId);
+        const tracked = pendingOperation?.phase === failure.phase;
         if (tracked) {
+          if (pendingOperation?.timer) clearTimeout(pendingOperation.timer);
           pendingOperations.current.delete(failure.operationId);
+          updateClosePending();
           if (operation.current?.id === failure.operationId) operation.current = undefined;
           else if (operation.current?.beforeClose?.id === failure.operationId) delete operation.current.beforeClose;
           if (failure.phase === 'reset') {
+            if (pendingOperation?.session !== state.arenaSession) {
+              pushToast('Could not reset the arena. Try again.');
+              return;
+            }
             const wasPlaying = state.playing;
             if (wasPlaying) {
               state.frame?.setMode('edit');
@@ -118,17 +168,7 @@ export function useArena(
             return;
           }
           if (failure.phase === 'close') {
-            state.frame?.setMode('edit');
-            state.active = true;
-            state.playing = false;
-            state.recoveryRequired = true;
-            setActive(true);
-            setArenaPlaying(false);
-            setPlaying(false);
-            setRecoveryRequired(true);
-            const message = 'Could not close the arena. Saving is paused; reload the game before continuing.';
-            setError(message);
-            pushToast(message);
+            if (!pendingOperation?.timedOut) failClose(pendingOperation!.sequence);
             return;
           }
         }
@@ -169,13 +209,104 @@ export function useArena(
       }),
     [frame, setPlaying],
   );
+  useEffect(
+    () =>
+      frame?.onArenaApplied?.(({ phase, operationId }) => {
+        const acknowledged = pendingOperations.current.get(operationId);
+        if (current.current.frame !== frame || acknowledged?.phase !== phase) return;
+        if (phase === 'reset') pendingOperations.current.delete(operationId);
+        else {
+          for (const id of pendingOperations.current.keys()) {
+            const entry = pendingOperations.current.get(id);
+            if (entry?.timer) clearTimeout(entry.timer);
+            pendingOperations.current.delete(id);
+            if (id === operationId) break;
+          }
+          updateClosePending();
+          if (operation.current?.id === operationId) operation.current = undefined;
+          if (current.current.recoveryRequired && acknowledged.sequence >= recoverySequence.current) {
+            current.current.recoveryRequired = false;
+            recoverySequence.current = 0;
+            setRecoveryRequired(false);
+            setError(undefined);
+            if (acknowledged.session === current.current.arenaSession) {
+              current.current.active = false;
+              current.current.selected = undefined;
+              setActive(false);
+              setSelected(undefined);
+            }
+          }
+        }
+      }),
+    [frame],
+  );
+  useEffect(
+    () =>
+      frame?.onArenaInterrupted?.(({ recovered }) => {
+        const state = current.current;
+        if (state.frame !== frame) return;
+        state.generation += 1;
+        state.pending = 0;
+        state.closing = false;
+        state.active = !recovered;
+        state.playing = false;
+        state.selected = undefined;
+        state.recoveryRequired = !recovered;
+        recoverySequence.current = recovered ? 0 : ++operationSequence.current;
+        if (recovered) {
+          for (const entry of pendingOperations.current.values()) if (entry.timer) clearTimeout(entry.timer);
+          pendingOperations.current.clear();
+          updateClosePending();
+          operation.current = undefined;
+        }
+        state.frame?.setMode('edit');
+        setPending(0);
+        setActive(!recovered);
+        setArenaPlaying(false);
+        setSelected(undefined);
+        setPlaying(false);
+        setRecoveryRequired(!recovered);
+        const message = recovered
+          ? 'Arena playtests are unavailable in multiplayer rooms.'
+          : 'Could not close the arena. Saving is paused; close the panel to retry.';
+        setError(recovered ? undefined : message);
+        pushToast(message);
+      }),
+    [frame, setPlaying],
+  );
   const send = (phase: 'edit' | 'play' | 'reset' | 'close', next: ArenaPlacement[]) => {
     const previous = operation.current;
     const id = current.current.frame?.editorArena?.({ phase, layout: structuredClone(next) });
     if (id && (phase === 'reset' || phase === 'close')) {
-      pendingOperations.current.set(id, phase);
-      if (pendingOperations.current.size > 64)
-        pendingOperations.current.delete(pendingOperations.current.keys().next().value!);
+      const entry: {
+        phase: 'reset' | 'close';
+        session: number;
+        sequence: number;
+        timer?: ReturnType<typeof setTimeout>;
+        timedOut?: boolean;
+      } = {
+        phase,
+        session: current.current.arenaSession,
+        sequence: ++operationSequence.current,
+      };
+      if (phase === 'close')
+        entry.timer = setTimeout(() => {
+          if (pendingOperations.current.get(id) !== entry) return;
+          entry.timer = undefined;
+          entry.timedOut = true;
+          updateClosePending();
+          failClose(entry.sequence);
+        }, 5_000);
+      pendingOperations.current.set(id, entry);
+      if (phase === 'close') updateClosePending();
+      if (pendingOperations.current.size > 64) {
+        const oldest = pendingOperations.current.keys().next().value!;
+        const removed = pendingOperations.current.get(oldest);
+        if (removed?.timer) clearTimeout(removed.timer);
+        pendingOperations.current.delete(oldest);
+        updateClosePending();
+        if (removed?.phase === 'close' && !removed.timedOut) failClose(removed.sequence);
+      }
     }
     operation.current = id
       ? {
@@ -213,7 +344,13 @@ export function useArena(
     }
   };
   const resetArena = () => {
-    if (!current.current.frame || current.current.pending > 0) return;
+    if (
+      !current.current.frame ||
+      current.current.pending > 0 ||
+      current.current.closePending ||
+      current.current.recoveryRequired
+    )
+      return;
     current.current.generation += 1;
     if (!current.current.recoveryRequired) setError(undefined);
     current.current.frame.setMode('edit');
@@ -248,11 +385,13 @@ export function useArena(
     selected: selected?.id,
     layout,
     playing,
-    pending,
+    pending: pending + (closePending ? 1 : 0),
+    available,
     recoveryRequired,
     error,
     select(enemy) {
-      if (!current.current.frame || current.current.playing) return;
+      if (!available || !current.current.frame || current.current.playing || current.current.recoveryRequired) return;
+      if (!current.current.active) current.current.arenaSession += 1;
       current.current.closing = false;
       current.current.frame.setMode('edit');
       setPlaying(false);
@@ -264,9 +403,10 @@ export function useArena(
       send('edit', current.current.layout);
     },
     remove(id) {
-      if (!current.current.frame || current.current.playing) return;
+      if (!available || !current.current.frame || current.current.playing || current.current.recoveryRequired) return;
       current.current.closing = false;
       if (!current.current.active) {
+        current.current.arenaSession += 1;
         current.current.frame.setMode('edit');
         setPlaying(false);
         current.current.active = true;
@@ -277,8 +417,10 @@ export function useArena(
     play() {
       if (
         !current.current.frame ||
+        !available ||
         current.current.playing ||
         current.current.pending > 0 ||
+        current.current.closePending ||
         current.current.recoveryRequired
       )
         return;
@@ -322,7 +464,8 @@ export function useArena(
       const enemy = state.selected;
       const activeFrame = state.frame;
       const generation = state.generation;
-      if (!enemy || !activeFrame || state.playing || state.layout.length >= 500) return;
+      if (!available || !enemy || !activeFrame || state.playing || state.recoveryRequired || state.layout.length >= 500)
+        return;
       current.current.pending += 1;
       setPending(current.current.pending);
       void activeFrame
@@ -389,7 +532,7 @@ export function ArenaPanel({
           <GlassButton
             key={enemy.id}
             size="sm"
-            disabled={disabled || arena.playing}
+            disabled={disabled || !arena.available || arena.playing || arena.recoveryRequired}
             aria-pressed={arena.selected === enemy.id}
             onClick={() => arena.select(enemy)}
           >
@@ -401,7 +544,7 @@ export function ArenaPanel({
         <GlassButton
           key={entry.id}
           size="sm"
-          disabled={disabled || arena.playing}
+          disabled={disabled || !arena.available || arena.playing || arena.recoveryRequired}
           onClick={() => arena.remove(entry.id)}
         >
           Remove {enemies.find((enemy) => enemy.id === entry.enemy)?.label ?? entry.enemy} (
@@ -411,7 +554,14 @@ export function ArenaPanel({
       <GlassDevControlGroup label="Arena playtest" showLabel={false}>
         <GlassButton
           size="sm"
-          disabled={disabled || arena.playing || !arena.active || arena.pending > 0 || arena.recoveryRequired}
+          disabled={
+            disabled ||
+            !arena.available ||
+            arena.playing ||
+            !arena.active ||
+            arena.pending > 0 ||
+            arena.recoveryRequired
+          }
           onClick={arena.play}
         >
           Play
@@ -419,7 +569,7 @@ export function ArenaPanel({
         <GlassButton
           ref={resetButton}
           size="sm"
-          disabled={disabled || !arena.active || arena.pending > 0}
+          disabled={disabled || !arena.active || arena.pending > 0 || arena.recoveryRequired}
           onClick={arena.reset}
         >
           Reset

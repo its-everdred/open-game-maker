@@ -593,6 +593,7 @@ it('closes the active arena when the game hides it or editing becomes read-only'
     active: true,
     playing: false,
     pending: 0,
+    available: true,
     recoveryRequired: false,
     select: vi.fn(),
     remove: vi.fn(),
@@ -621,4 +622,7 @@ it('closes the active arena when the game hides it or editing becomes read-only'
   close.mockClear();
   view.rerender(<DevPanelHost {...props} readOnly />);
   expect(close).toHaveBeenCalled();
+  close.mockClear();
+  view.rerender(<DevPanelHost {...props} readOnly arena={{ ...arena, recoveryRequired: true }} />);
+  expect(close).not.toHaveBeenCalled();
 });

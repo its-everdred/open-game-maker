@@ -228,6 +228,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
         options.replay.maxEntries,
       )
     : undefined;
+  const sendBridgeMessage = bridge.send.bind(bridge) as (type: HostType, payload: HostToGame['payload']) => boolean;
   let pendingReplayInputs = 0;
   const replayInputWaiters = new Set<() => void>();
   const sendInputFrame = (frame: ActionFrame) => {
@@ -410,7 +411,9 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     gamepads,
     overlay,
     viewport,
-    send: bridge.send.bind(bridge) as GameFrame['send'],
+    send<T extends HostType>(type: T, payload: HostPayload<T>) {
+      if (sendBridgeMessage(type, payload) && type === 'editor.arena') recorder?.markNonReplayable();
+    },
     request: bridge.request.bind(bridge) as GameFrame['request'],
     captureStill: bridge.captureStill.bind(bridge),
     restoreSave: bridge.restoreSave.bind(bridge),

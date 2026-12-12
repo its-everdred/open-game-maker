@@ -8,7 +8,7 @@ import { installFaultRelay } from './faults.js';
 import { linkedHd2d, watchHd2d } from './hd2d-link.js';
 import { SdkHostApi, type SendEnvelope } from './host-api.js';
 import { RuntimeImpl, type BuildKind, type Runtime } from './runtime.js';
-import { SeededRng } from './rng.js';
+import { SeededRng, type RngState } from './rng.js';
 import { GM_PAUSED_FLAG, GM_PAUSE_EVENT } from '../audio/unlock.js';
 import { deliverMenuFrame, setMenuControlInputs } from '../menu/host-frames.js';
 import { createNetController } from '../net/index.js';
@@ -105,6 +105,15 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   let arenaInputHeld = false;
   let arenaSessionActive = false;
   let arenaSnapshot: SaveData<S> | undefined;
+  let arenaCloseCompleted = false;
+  let arenaRng: RngState | undefined;
+  let designRevision = 0;
+  let arenaDesignRevision = 0;
+  let arenaDesignPatches: Extract<HostToGame, { t: 'design.apply' }>['payload']['patches'] = [];
+  let arenaLayout: Extract<HostToGame, { t: 'editor.arena' }>['payload']['layout'] = [];
+  let roomAttached = false;
+  let roomDisconnecting = false;
+  const deferredRoomMessages: HostToGame[] = [];
   let reportScreenshot: (() => string | undefined) | undefined;
   let eventCursor = 0;
   let lifecyclePaused = false;
@@ -396,6 +405,18 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   function dispatchRuntime(envelope: HostToGame): void {
     const active = runtimeState.current;
     if (!active) return;
+    if (roomDisconnecting && envelope.t.startsWith('net.') && envelope.t !== 'net.room.detached') return;
+    if (deferredRoomMessages.length && envelope.t.startsWith('net.') && envelope.t !== 'net.room.detached') {
+      // Room state must not be applied to a game whose pre-arena snapshot has not been restored yet.
+      if (deferredRoomMessages.length === 128) {
+        deferredRoomMessages.length = 0;
+        roomDisconnecting = true;
+        send('net.room.leave', { requestId: 'arena-recovery-disconnect' });
+      } else {
+        deferredRoomMessages.push(envelope);
+      }
+      return;
+    }
     if (envelope.t.startsWith('test.')) {
       const replayHook =
         replayEnabled &&
@@ -510,6 +531,8 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           try {
             const result = active.instance.applyDesign(nextDesign, envelope.payload.patches);
             designState.current = structuredClone(design.data);
+            designRevision += 1;
+            if (arenaSessionActive) arenaDesignPatches.push(...structuredClone(envelope.payload.patches));
             send('design.applied', { rev: envelope.payload.rev, result }, envelope.id);
           } catch (error) {
             try {
@@ -544,6 +567,10 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
         case 'editor.arena': {
           const declaration = module.manifest.editorPanels?.find((panel) => panel.id === 'arena')?.arena;
           const { phase, layout } = envelope.payload;
+          const acknowledge = () => {
+            if ((phase === 'reset' || phase === 'close') && envelope.payload.operationId)
+              send('editor.arenaApplied', { phase, operationId: envelope.payload.operationId }, envelope.id);
+          };
           const declared = new Set(declaration?.enemies.map((enemy) => enemy.id));
           const holdArenaInput = () => {
             if (arenaInputHeld) return;
@@ -557,8 +584,8 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
             );
             active.releaseLocalActions(actions);
           };
-          const reportArenaFailure = (error: unknown) => {
-            if (phase === 'close') arenaInputHeld = false;
+          const reportArenaFailure = (error: unknown, holdInput = true) => {
+            if (phase === 'close' || !holdInput) arenaInputHeld = false;
             else holdArenaInput();
             active.setLocalInputHeld(arenaInputHeld || reportInputHeld);
             send(
@@ -571,6 +598,14 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
               envelope.id,
             );
           };
+          if (phase !== 'close' && (roomAttached || active.net.inRoom)) {
+            reportArenaFailure('arena is unavailable in a room', arenaSessionActive);
+            return;
+          }
+          if (phase !== 'close' && arenaCloseCompleted) {
+            reportArenaFailure('arena recovery must finish before editing', true);
+            return;
+          }
           if (
             !declaration ||
             !active.instance.editorArena ||
@@ -585,10 +620,20 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
             return;
           }
           try {
+            if (phase === 'close' && !arenaSessionActive) {
+              arenaInputHeld = false;
+              active.setLocalInputHeld(reportInputHeld);
+              acknowledge();
+              return;
+            }
             if (phase !== 'close' && !arenaSessionActive) {
               try {
                 if (active.instance.canSaveNow?.() === false) throw new Error('game state is not safe to save');
                 arenaSnapshot = structuredClone(active.instance.serialize());
+                arenaRng = active.rng.snapshot();
+                arenaDesignRevision = designRevision;
+                arenaDesignPatches = [];
+                arenaCloseCompleted = false;
                 arenaSessionActive = true;
               } catch (error) {
                 reportArenaFailure(error);
@@ -597,19 +642,39 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
             }
             if (phase === 'edit' || phase === 'reset') holdArenaInput();
             try {
-              active.instance.editorArena(structuredClone({ phase, layout }));
-              if (phase === 'close' && arenaSnapshot) active.instance.restore(structuredClone(arenaSnapshot));
+              arenaLayout = structuredClone(layout);
+              if (phase !== 'close' || !arenaCloseCompleted) {
+                active.instance.editorArena(structuredClone({ phase, layout }));
+                if (phase === 'close') arenaCloseCompleted = true;
+              }
+              if (phase === 'close' && arenaSnapshot) {
+                active.instance.restore(structuredClone(arenaSnapshot));
+                if (arenaRng) active.rng.restore(arenaRng);
+                if (arenaDesignRevision !== designRevision && 'current' in designState)
+                  active.instance.applyDesign(
+                    structuredClone(designState.current as D),
+                    structuredClone(arenaDesignPatches),
+                  );
+                active.hooks.resetHistory();
+              }
             } catch (error) {
               reportArenaFailure(error);
               return;
             }
             if (phase === 'close') {
               arenaSnapshot = undefined;
+              arenaRng = undefined;
+              arenaDesignPatches = [];
+              arenaCloseCompleted = false;
               arenaSessionActive = false;
             }
             arenaInputHeld = phase === 'edit' || phase === 'reset';
             active.setLocalInputHeld(arenaInputHeld || reportInputHeld);
             if (phase === 'play') active.focusLocalInput();
+            acknowledge();
+            if (phase === 'close' && deferredRoomMessages.length) {
+              for (const pending of deferredRoomMessages.splice(0)) dispatchRuntime(pending);
+            }
           } catch (error) {
             active.setLocalInputHeld(arenaInputHeld || reportInputHeld);
             send('error', { code: 'editor_action_failed', message: String(error) }, envelope.id);
@@ -733,6 +798,9 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           return;
         }
         case 'net.room.detached': {
+          roomAttached = false;
+          roomDisconnecting = false;
+          deferredRoomMessages.length = 0;
           const wasNetworkPaused = networkPaused || cancelPausePreparation !== undefined;
           networkPaused = false;
           networkProbing = false;
@@ -770,6 +838,22 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
         case 'net.seat':
         case 'net.transport':
           /* Netcode v2 inbound: routing stays N3's, and the SDK consumes the names a per-seat match needs. */
+          if (['net.players', 'net.role', 'net.seats', 'net.mode', 'net.start'].includes(envelope.t)) {
+            roomAttached = true;
+            if (arenaSessionActive || arenaInputHeld) {
+              dispatchRuntime({
+                v: 1,
+                id: envelope.id,
+                t: 'editor.arena',
+                payload: { phase: 'close', layout: arenaLayout },
+              });
+              send('editor.arenaInterrupted', { recovered: !arenaSessionActive });
+              if (arenaSessionActive) {
+                deferredRoomMessages.push(envelope);
+                return;
+              }
+            }
+          }
           active.handleNet(envelope.t, envelope.payload);
           return;
         case 'net.recovery':

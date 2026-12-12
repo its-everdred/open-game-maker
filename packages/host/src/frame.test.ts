@@ -127,6 +127,37 @@ describe('createGameFrame', () => {
     frame.dispose();
   });
 
+  it('marks a recording non-replayable when an arena changes game state', async () => {
+    const on = vi.spyOn(HostBridge.prototype, 'on');
+    const request = vi
+      .spyOn(HostBridge.prototype, 'request')
+      .mockResolvedValue({ tick: 1, state: { score: 0 } } as never);
+    const frame = createGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'https://games.test',
+      appOrigin: 'https://app.test',
+      gameId: 'g1',
+      buildId: 'b1',
+      build: 'draft',
+      mode: 'edit',
+      playerIndex: 0,
+      capabilities: [],
+      role: () => 'owner',
+      replay: { seed: 42 },
+    });
+    try {
+      const ready = on.mock.calls.find(([type]) => type === 'ready')?.[1] as (payload: unknown) => void;
+      ready({ manifest: { deterministic: true, inputs: { actions: {} } }, marks: [] });
+      expect((await frame.captureReplay())?.meta.replayable).toBe(true);
+      frame.send('editor.arena', { phase: 'edit', layout: [] });
+      expect((await frame.captureReplay())?.meta.replayable).toBe(false);
+    } finally {
+      frame.dispose();
+      on.mockRestore();
+      request.mockRestore();
+    }
+  });
+
   it('keeps a live build in an opaque frame pinned to its generation', () => {
     const frame = createGameFrame({
       container: document.createElement('div'),
