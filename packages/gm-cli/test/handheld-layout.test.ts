@@ -7,16 +7,20 @@ import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
 import { HANDHELD_FIRMWARES, type HandheldGameStamp, type OgmPakManifest } from '@ogm/contracts/handheld';
+import { LIBRETRO_VARIANTS, type LibretroVariant } from '@ogm/contracts/libretro';
 
 import { ZipReader } from '../src/assets-export/zip-read.js';
 import {
   buildLayout,
+  buildLibretroLayout,
   copyLayout,
   FIRMWARE_LAYOUTS,
   PAIR_FILE,
   SD_MANIFEST,
+  sdManifest,
   zipLayout,
 } from '../src/handheld/layout.js';
+import { CORE_BINARY, CORE_RELEASE, libretroLayout, type LibretroTarget } from '../src/handheld/libretro.js';
 import { validateLayout } from '../src/handheld/validate.js';
 import { packPak } from '../src/handheld/pack.js';
 import { gm, tempDir } from './helpers.js';
@@ -51,6 +55,36 @@ function elf(machine = 0x28): Buffer {
   bytes[5] = 1;
   bytes.writeUInt16LE(machine, 18);
   return bytes;
+}
+
+async function libretroCore(root: string, variant: LibretroVariant, machine = 183): Promise<string> {
+  const dir = join(root, 'core-release');
+  // A structural ELF header fixture for the validator. The native smoke uses the compiled core.
+  const bytes = Buffer.alloc(128);
+  bytes.writeUInt32BE(0x7f454c46, 0);
+  bytes.set([2, 1, 1], 4);
+  bytes.writeUInt16LE(3, 16);
+  bytes.writeUInt16LE(machine, 18);
+  bytes.writeUInt32LE(1, 20);
+  bytes.writeBigUInt64LE(64n, 32);
+  bytes.writeUInt16LE(64, 52);
+  bytes.writeUInt16LE(56, 54);
+  bytes.writeUInt16LE(1, 56);
+  await put(dir, CORE_BINARY, bytes);
+  await put(
+    dir,
+    CORE_RELEASE,
+    JSON.stringify({
+      v: 1,
+      variant,
+      version: '0.1.0',
+      architecture: 'aarch64',
+      sourceCommit: '1b7fbb4b2f5bf5686d92a7c9c82123bf83ec7ad5',
+      size: bytes.length,
+      sha256: sha256(bytes),
+    }),
+  );
+  return dir;
 }
 
 async function fixture(kind: 'ogm' | 'rom') {
@@ -110,6 +144,113 @@ async function fixture(kind: 'ogm' | 'rom') {
   await put(player, 'runtime/0.1.0/bin/ogmrt', elf());
   return { root, player, pak: { dir, manifest, stamp } };
 }
+
+describe('libretro layouts', () => {
+  const variants = Object.keys(LIBRETRO_VARIANTS) as LibretroVariant[];
+
+  it.each(variants)('stages and validates %s directory and ZIP using its own registration', async (variant) => {
+    const { root, pak } = await fixture('ogm');
+    const target: LibretroTarget = { target: 'libretro', variant };
+    const coreDir = await libretroCore(root, variant);
+    const layout = libretroLayout(variant);
+    const out = join(root, 'layout');
+    const archive = join(root, 'layout.zip');
+    const { files } = await buildLibretroLayout({ target, coreDir, paks: [pak], out });
+    expect(files).toContain(`${layout.romRoot}/dot-chase/${buildId}/game.js`);
+    expect(files).toEqual(expect.arrayContaining([layout.core, ...Object.keys(layout.registration), SD_MANIFEST]));
+    expect(await readFile(join(out, layout.core))).toEqual(await readFile(join(coreDir, CORE_BINARY)));
+    expect(JSON.parse(await readFile(join(out, SD_MANIFEST), 'utf8'))).toMatchObject({ v: 2, ...target });
+    expect(await validateLayout(out, target)).toEqual([]);
+    await zipLayout(out, archive);
+    expect(await validateLayout(archive, target)).toEqual([]);
+    const wrong = { ...target, variant: variants.find((candidate) => candidate !== variant)! };
+    expect(await validateLayout(archive, wrong)).toContainEqual(expect.objectContaining({ code: 'manifest' }));
+    await rm(join(out, Object.keys(layout.registration)[0]!));
+    expect(await validateLayout(out, target)).toContainEqual(
+      expect.objectContaining({ code: 'libretro-registration' }),
+    );
+  });
+
+  it('uses the CLI to install a checked pak, preserve its relative members, and reuse its layout', async () => {
+    const { root } = await fixture('ogm');
+    const variant = 'muos-rg35xx-plus';
+    const coreDir = await libretroCore(root, variant);
+    const bundle = join(root, 'bundle');
+    await cp(bundleFixture, bundle, { recursive: true });
+    await put(bundle, 'game/levels/relative.json', '{"color":"#2277aa"}');
+    const pak = join(root, 'real.ogmpak');
+    const { manifest, pakSha256, pakBytes } = await packPak(bundle, pak);
+    const stamp = join(root, 'game.json');
+    await writeFile(
+      stamp,
+      JSON.stringify({
+        v: 1,
+        gameId,
+        buildId,
+        slug: manifest.slug,
+        title: manifest.title,
+        kind: 'ogm',
+        installedAt,
+        pakSha256,
+        pakSizeBytes: pakBytes,
+      } satisfies HandheldGameStamp),
+    );
+    const out = join(root, 'layout');
+    const archive = join(root, 'layout.zip');
+    const selection = ['--target', 'libretro', '--variant', variant];
+    const create = await gm([
+      'export',
+      'handheld',
+      ...selection,
+      '--core',
+      coreDir,
+      '--pak',
+      pak,
+      '--stamp',
+      stamp,
+      '--out',
+      out,
+      '--zip',
+      archive,
+      '--json',
+    ]);
+    expect(create.code, JSON.stringify(create)).toBe(0);
+    expect(JSON.parse(create.out[0]!)).toMatchObject({ ok: true, target: 'libretro', variant });
+    const check = await gm(['export', 'handheld', 'validate', archive, ...selection, '--json']);
+    expect(check.code, JSON.stringify(check)).toBe(0);
+    const reuse = join(root, 'copy');
+    const copied = await gm(['export', 'handheld', ...selection, '--from-layout', out, '--out', reuse, '--json']);
+    expect(copied.code, JSON.stringify(copied)).toBe(0);
+    expect(await readFile(join(reuse, 'ROMS/OGM', manifest.slug, buildId, 'levels/relative.json'), 'utf8')).toBe(
+      '{"color":"#2277aa"}',
+    );
+    expect(await readFile(join(reuse, SD_MANIFEST))).toEqual(await readFile(join(out, SD_MANIFEST)));
+    const paired = await gm([
+      'export',
+      'handheld',
+      ...selection,
+      '--from-layout',
+      out,
+      '--out',
+      join(root, 'private'),
+      '--pair',
+      stamp,
+    ]);
+    expect(paired.code).toBe(2);
+  });
+
+  it('rejects a different ELF architecture and unexpected ROM files even with an updated layout ledger', async () => {
+    const { root, pak } = await fixture('ogm');
+    const target: LibretroTarget = { target: 'libretro', variant: 'knulli-rg35xx-plus' };
+    const coreDir = await libretroCore(root, target.variant, 62);
+    const out = join(root, 'layout');
+    await buildLibretroLayout({ target, coreDir, paks: [pak], out });
+    expect(await validateLayout(out, target)).toContainEqual(expect.objectContaining({ code: 'elf' }));
+    await put(out, `roms/ogm/dot-chase/${buildId}/extra.js`, 'void 0;');
+    await put(out, SD_MANIFEST, JSON.stringify(await sdManifest(out, target)));
+    expect(await validateLayout(out, target)).toContainEqual(expect.objectContaining({ code: 'libretro-path' }));
+  });
+});
 
 describe('handheld SD layouts', () => {
   it.each(HANDHELD_FIRMWARES)('builds a valid %s OGM layout, launcher and archive', async (fw) => {

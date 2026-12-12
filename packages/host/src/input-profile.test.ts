@@ -1,5 +1,6 @@
 import { HOST_BUTTONS } from '@ogm/contracts/input';
 import { inputProfileSchema, type InputProfile } from '@ogm/contracts/input-profile';
+import { isLibretroVariant } from '@ogm/contracts/libretro';
 import { describe, expect, it, vi } from 'vitest';
 
 import { GamepadPoller } from './gamepad.js';
@@ -10,6 +11,7 @@ import {
   matchProfile,
   profileById,
   profileFor,
+  profileForLibretroVariant,
   profileGetGamepads,
   resolveConfirm,
   standardPadFromEvdev,
@@ -30,6 +32,20 @@ function pressed(pad: StandardPad) {
 }
 
 describe('handheld input profiles', () => {
+  it('selects each released firmware layout by its exact physical device', () => {
+    expect(profileForLibretroVariant('knulli-rg35xx-plus')).toBe(rg35xx);
+    expect(profileForLibretroVariant('muos-rg35xx-plus')).toBe(rg35xx);
+    expect(profileForLibretroVariant('knulli-trimui-smart-pro')).toBe(trimui);
+    expect(profileForLibretroVariant('muos-trimui-smart-pro')).toBe(trimui);
+    expect([rg35xx.confirm, trimui.confirm]).toEqual(['east', 'east']);
+    expect([rg35xx.screen, trimui.screen]).toEqual([
+      { w: 640, h: 480 },
+      { w: 1280, h: 720 },
+    ]);
+    expect(isLibretroVariant('muos-trimui-brick')).toBe(false);
+    expect(isLibretroVariant('constructor')).toBe(false);
+  });
+
   it('validates every shipped profile against the handheld export contract', () => {
     const profiles = INPUT_PROFILES.map((profile) => inputProfileSchema.parse(profile));
     expect(profiles.map(({ id }) => id)).toEqual([

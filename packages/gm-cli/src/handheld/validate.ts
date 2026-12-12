@@ -15,11 +15,28 @@ import {
 } from '@ogm/contracts/handheld';
 
 import { ZipReader } from '../assets-export/zip-read.js';
-import { FIRMWARE_LAYOUTS, GBA_SRAM_BYTES, SD_MANIFEST, isFatPath, listLayoutFiles } from './layout.js';
+import {
+  FIRMWARE_LAYOUTS,
+  GBA_SRAM_BYTES,
+  SD_MANIFEST,
+  isFatPath,
+  listLayoutFiles,
+  type LayoutTarget,
+} from './layout.js';
+import {
+  INSTALLED_CORE_RELEASE,
+  isLibretroElf,
+  libretroCoreReleaseSchema,
+  libretroLayout,
+  libretroVariantSchema,
+  type LibretroTarget,
+} from './libretro.js';
 
 export type LayoutProblem = { code: string; path: string; detail: string };
 
 type FileInfo = { size: number; mode?: number; stream: () => Promise<Readable> | Readable };
+type InspectedFile = { sha256: string; header: Buffer };
+type ReportProblem = (code: string, path: string, detail: string) => void;
 
 const FAT_BYTES = 0xffffffff;
 const METADATA_BYTES = 8 * 1024 * 1024;
@@ -27,11 +44,11 @@ const inventoryFile = z.strictObject({
   sha256: z.string().regex(/^[a-f0-9]{64}$/u),
   size: z.number().int().nonnegative(),
 });
-const sdManifestSchema = z.strictObject({
-  v: z.literal(1),
-  fw: handheldFirmwareSchema,
-  files: z.record(z.string(), inventoryFile),
-});
+const inventory = z.record(z.string(), inventoryFile);
+const sdManifestSchema = z.discriminatedUnion('v', [
+  z.strictObject({ v: z.literal(1), fw: handheldFirmwareSchema, files: inventory }),
+  z.strictObject({ v: z.literal(2), target: z.literal('libretro'), variant: libretroVariantSchema, files: inventory }),
+]);
 const runtimeManifestSchema = z.looseObject({
   v: z.literal(1),
   version: playerVersionSchema,
@@ -57,9 +74,9 @@ async function json(file: FileInfo | undefined): Promise<unknown> {
   return JSON.parse((await metadata(file)).toString('utf8')) as unknown;
 }
 
-async function inspectFile(file: FileInfo): Promise<{ sha256: string; header: Buffer }> {
+async function inspectFile(file: FileInfo): Promise<InspectedFile> {
   const hash = createHash('sha256');
-  const header = Buffer.alloc(Math.min(file.size, 24));
+  const header = Buffer.alloc(Math.min(file.size, 64));
   let size = 0;
   for await (const chunk of (await file.stream()) as AsyncIterable<Buffer>) {
     if (size < header.length) chunk.copy(header, size, 0, header.length - size);
@@ -72,8 +89,7 @@ async function inspectFile(file: FileInfo): Promise<{ sha256: string; header: Bu
 }
 
 /** Validate either an extracted SD tree or the same tree in its distributed ZIP. */
-export async function validateLayout(rootOrZip: string, fw: HandheldFirmware): Promise<LayoutProblem[]> {
-  const layout = FIRMWARE_LAYOUTS[fw];
+export async function validateLayout(rootOrZip: string, target: LayoutTarget): Promise<LayoutProblem[]> {
   const found: LayoutProblem[] = [];
   const problem = (code: string, path: string, detail: string) => found.push({ code, path, detail });
   const files = new Map<string, FileInfo>();
@@ -98,7 +114,7 @@ export async function validateLayout(rootOrZip: string, fw: HandheldFirmware): P
 
     const folded = new Set<string>();
     let total = 0;
-    const inspected = new Map<string, Awaited<ReturnType<typeof inspectFile>>>();
+    const inspected = new Map<string, InspectedFile>();
     for (const [path, file] of files) {
       const lower = path.toLowerCase();
       if (!isFatPath(path) || folded.has(lower)) problem('fat-name', path, 'invalid or case-colliding FAT name');
@@ -113,125 +129,16 @@ export async function validateLayout(rootOrZip: string, fw: HandheldFirmware): P
     }
     if (total > FAT_BYTES) problem('budget', '.', 'total SD layout exceeds 4 GiB');
 
-    const launcher = `${layout.launcherDir}/launch.sh`;
-    const hasPlayer = [...files.keys()].some(
-      (path) => path.startsWith('OGM/runtime/') || path.startsWith(`${layout.launcherDir}/`),
-    );
-    const gameSlugs = new Set([...files.keys()].flatMap((path) => /^OGM\/games\/([^/]+)\//u.exec(path)?.[1] ?? []));
-    if (hasPlayer || gameSlugs.size > 0) {
-      const settings = `${layout.launcherDir}/config.json`;
-      const versionPath = 'OGM/runtime/current';
-      const version = files.has(versionPath)
-        ? (await metadata(files.get(versionPath), 64)).toString('utf8').trim()
-        : '';
-      if (!playerVersionSchema.safeParse(version).success)
-        problem('current', versionPath, 'expected a Player release version');
-      const runtime = `OGM/runtime/${version}`;
-      for (const path of [launcher, `${runtime}/run.sh`, `${runtime}/bin/ogmrt`]) {
-        if (!((files.get(path)?.mode ?? 0) & 0o111)) problem('exec-bit', path, 'missing executable mode');
-      }
-      const script = files.has(launcher) ? (await metadata(files.get(launcher))).toString('utf8') : '';
-      if (!script.startsWith('#!/bin/sh\n')) problem('shebang', launcher, 'expected a POSIX shell launcher');
-      if (!script.includes('OGM_ROOT=')) problem('ogm-root', launcher, 'launcher must set OGM_ROOT');
-      const elf = inspected.get(`${runtime}/bin/ogmrt`)?.header;
-      if (
-        !elf ||
-        elf.length < 20 ||
-        elf.readUInt32BE(0) !== 0x7f454c46 ||
-        elf[4] !== 1 ||
-        elf[5] !== 1 ||
-        elf.readUInt16LE(18) !== 0x28
-      ) {
-        problem('elf', `${runtime}/bin/ogmrt`, 'expected a 32-bit little-endian ARM ELF');
-      }
-      const runtimeManifest = `${runtime}/runtime.json`;
-      if (files.has(runtimeManifest)) {
-        try {
-          const descriptor = runtimeManifestSchema.parse(await json(files.get(runtimeManifest)));
-          if (descriptor.version !== version) problem('current', versionPath, 'runtime version disagrees with current');
-          const prefix = `${runtime}/`;
-          const payloads = [...files.keys()].filter((path) => path.startsWith(prefix) && path !== runtimeManifest);
-          const declared = Object.keys(descriptor.files).map((path) => `${prefix}${path}`);
-          for (const path of new Set([...payloads, ...declared])) {
-            const file = descriptor.files[path.slice(prefix.length)];
-            if (!file || file.size !== files.get(path)?.size || file.sha256 !== inspected.get(path)?.sha256) {
-              problem('runtime-sha', path, 'file differs from the Player runtime inventory');
-            }
-          }
-        } catch (error) {
-          problem('runtime-sha', runtimeManifest, (error as Error).message);
-        }
-      } else if (!files.has(`${runtime}/manifest.json`)) {
-        problem('current', versionPath, 'runtime manifest is missing');
-      }
-      if (layout.iconPx !== null) {
-        try {
-          const config = z
-            .looseObject({ label: z.string().min(1), launch: z.string().min(1) })
-            .parse(await json(files.get(settings)));
-          if (!isFatPath(config.launch) || !files.has(`${layout.launcherDir}/${config.launch}`))
-            throw new Error('launcher target is missing');
-        } catch (error) {
-          problem('config', settings, (error as Error).message);
-        }
-        const icon = `${layout.launcherDir}/icon.png`;
-        if (!pngHasSize(inspected.get(icon)?.header, layout.iconPx, layout.iconPx)) {
-          problem('icon', icon, `expected a ${layout.iconPx}×${layout.iconPx} PNG`);
-        }
-      }
-    }
-
-    for (const slug of gameSlugs) {
-      const current = `OGM/games/${slug}/current`;
-      const version = files.has(current) ? (await metadata(files.get(current), 200)).toString('utf8').trim() : '';
-      if (!isFatPath(version) || version.includes('/') || !files.has(`OGM/games/${slug}/${version}/ogmpak.json`)) {
-        problem('current', current, 'current must name an installed build');
-      }
-    }
-    for (const path of files.keys()) {
-      const pak = /^OGM\/games\/([^/]+)\/([^/]+)\/ogmpak\.json$/u.exec(path);
-      if (pak) {
-        const dir = posix.dirname(path);
-        const [, slug, build] = pak;
-        const size = [...files].reduce((sum, [name, file]) => sum + (name.startsWith(`${dir}/`) ? file.size : 0), 0);
-        if (size > MINI_PAK_HARD_MAX_BYTES) problem('budget', dir, 'build exceeds the 30 MiB installed size limit');
-        try {
-          const manifest = ogmPakManifestSchema.parse(await json(files.get(path)));
-          const stamp = handheldGameStampSchema.parse(await json(files.get(`${dir}/game.json`)));
-          if (
-            manifest.kind !== 'ogm' ||
-            stamp.kind !== 'ogm' ||
-            manifest.slug !== slug ||
-            stamp.slug !== slug ||
-            stamp.buildId !== build
-          ) {
-            problem('pak-sha', path, 'manifest, stamp and installed path disagree');
-          }
-          for (const [name, recorded] of Object.entries(manifest.files)) {
-            const installed = `${dir}/${name}`;
-            if (files.get(installed)?.size !== recorded.size || inspected.get(installed)?.sha256 !== recorded.sha256) {
-              problem('pak-sha', installed, 'file differs from the pak manifest');
-            }
-          }
-        } catch (error) {
-          problem('pak-sha', path, (error as Error).message);
-        }
-      }
-      if (!path.endsWith('.gba')) continue;
-      if (posix.dirname(path) !== layout.romDir) problem('rom', path, 'ROM must use the firmware GBA folder');
-      const title = posix.basename(path, '.gba');
-      const save = `${layout.saveDir}/${title}.${layout.saveExtension}`;
-      if (files.get(save)?.size !== GBA_SRAM_BYTES) problem('rom', save, 'expected a 32 KiB raw GBA save');
-      if ('boxArtDir' in layout) {
-        const boxArt = `${layout.boxArtDir}/${title}.png`;
-        if (!pngHasSize(inspected.get(boxArt)?.header, undefined, 250))
-          problem('rom', boxArt, 'expected 250 px tall PNG box art');
-      }
-    }
+    if (typeof target === 'string') await validateMini(files, inspected, target, problem);
+    else await validateLibretro(files, inspected, target, problem);
 
     try {
       const manifest = sdManifestSchema.parse(await json(files.get(SD_MANIFEST)));
-      if (manifest.fw !== fw) problem('manifest', SD_MANIFEST, 'wrong firmware');
+      const matches =
+        typeof target === 'string'
+          ? manifest.v === 1 && manifest.fw === target
+          : manifest.v === 2 && manifest.variant === target.variant;
+      if (!matches) problem('manifest', SD_MANIFEST, 'wrong firmware or device variant');
       for (const path of new Set([...inspected.keys(), ...Object.keys(manifest.files)])) {
         const recorded = manifest.files[path];
         if (!recorded || recorded.size !== files.get(path)?.size || recorded.sha256 !== inspected.get(path)?.sha256) {
@@ -250,9 +157,206 @@ export async function validateLayout(rootOrZip: string, fw: HandheldFirmware): P
   }
 }
 
+async function validateMini(
+  files: Map<string, FileInfo>,
+  inspected: Map<string, InspectedFile>,
+  fw: HandheldFirmware,
+  problem: ReportProblem,
+): Promise<void> {
+  const layout = FIRMWARE_LAYOUTS[fw];
+  const launcher = `${layout.launcherDir}/launch.sh`;
+  const hasPlayer = [...files.keys()].some(
+    (path) => path.startsWith('OGM/runtime/') || path.startsWith(`${layout.launcherDir}/`),
+  );
+  const gameSlugs = new Set([...files.keys()].flatMap((path) => /^OGM\/games\/([^/]+)\//u.exec(path)?.[1] ?? []));
+  if (hasPlayer || gameSlugs.size > 0) {
+    const settings = `${layout.launcherDir}/config.json`;
+    const versionPath = 'OGM/runtime/current';
+    const version = files.has(versionPath) ? (await metadata(files.get(versionPath), 64)).toString('utf8').trim() : '';
+    if (!playerVersionSchema.safeParse(version).success)
+      problem('current', versionPath, 'expected a Player release version');
+    const runtime = `OGM/runtime/${version}`;
+    for (const path of [launcher, `${runtime}/run.sh`, `${runtime}/bin/ogmrt`]) {
+      if (!((files.get(path)?.mode ?? 0) & 0o111)) problem('exec-bit', path, 'missing executable mode');
+    }
+    const script = files.has(launcher) ? (await metadata(files.get(launcher))).toString('utf8') : '';
+    if (!script.startsWith('#!/bin/sh\n')) problem('shebang', launcher, 'expected a POSIX shell launcher');
+    if (!script.includes('OGM_ROOT=')) problem('ogm-root', launcher, 'launcher must set OGM_ROOT');
+    const elf = inspected.get(`${runtime}/bin/ogmrt`)?.header;
+    if (
+      !elf ||
+      elf.length < 20 ||
+      elf.readUInt32BE(0) !== 0x7f454c46 ||
+      elf[4] !== 1 ||
+      elf[5] !== 1 ||
+      elf.readUInt16LE(18) !== 0x28
+    ) {
+      problem('elf', `${runtime}/bin/ogmrt`, 'expected a 32-bit little-endian ARM ELF');
+    }
+    const runtimeManifest = `${runtime}/runtime.json`;
+    if (files.has(runtimeManifest)) {
+      try {
+        const descriptor = runtimeManifestSchema.parse(await json(files.get(runtimeManifest)));
+        if (descriptor.version !== version) problem('current', versionPath, 'runtime version disagrees with current');
+        const prefix = `${runtime}/`;
+        const payloads = [...files.keys()].filter((path) => path.startsWith(prefix) && path !== runtimeManifest);
+        const declared = Object.keys(descriptor.files).map((path) => `${prefix}${path}`);
+        for (const path of new Set([...payloads, ...declared])) {
+          const file = descriptor.files[path.slice(prefix.length)];
+          if (!file || file.size !== files.get(path)?.size || file.sha256 !== inspected.get(path)?.sha256) {
+            problem('runtime-sha', path, 'file differs from the Player runtime inventory');
+          }
+        }
+      } catch (error) {
+        problem('runtime-sha', runtimeManifest, (error as Error).message);
+      }
+    } else if (!files.has(`${runtime}/manifest.json`)) {
+      problem('current', versionPath, 'runtime manifest is missing');
+    }
+    if (layout.iconPx !== null) {
+      try {
+        const config = z
+          .looseObject({ label: z.string().min(1), launch: z.string().min(1) })
+          .parse(await json(files.get(settings)));
+        if (!isFatPath(config.launch) || !files.has(`${layout.launcherDir}/${config.launch}`))
+          throw new Error('launcher target is missing');
+      } catch (error) {
+        problem('config', settings, (error as Error).message);
+      }
+      const icon = `${layout.launcherDir}/icon.png`;
+      if (!pngHasSize(inspected.get(icon)?.header, layout.iconPx, layout.iconPx)) {
+        problem('icon', icon, `expected a ${layout.iconPx}×${layout.iconPx} PNG`);
+      }
+    }
+  }
+
+  for (const slug of gameSlugs) {
+    const current = `OGM/games/${slug}/current`;
+    const version = files.has(current) ? (await metadata(files.get(current), 200)).toString('utf8').trim() : '';
+    if (!isFatPath(version) || version.includes('/') || !files.has(`OGM/games/${slug}/${version}/ogmpak.json`)) {
+      problem('current', current, 'current must name an installed build');
+    }
+  }
+  for (const path of files.keys()) {
+    const pak = /^OGM\/games\/([^/]+)\/([^/]+)\/ogmpak\.json$/u.exec(path);
+    if (pak) {
+      const dir = posix.dirname(path);
+      const [, slug, build] = pak;
+      const size = [...files].reduce((sum, [name, file]) => sum + (name.startsWith(`${dir}/`) ? file.size : 0), 0);
+      if (size > MINI_PAK_HARD_MAX_BYTES) problem('budget', dir, 'build exceeds the 30 MiB installed size limit');
+      try {
+        const manifest = ogmPakManifestSchema.parse(await json(files.get(path)));
+        const stamp = handheldGameStampSchema.parse(await json(files.get(`${dir}/game.json`)));
+        if (
+          manifest.kind !== 'ogm' ||
+          stamp.kind !== 'ogm' ||
+          manifest.slug !== slug ||
+          stamp.slug !== slug ||
+          stamp.buildId !== build
+        ) {
+          problem('pak-sha', path, 'manifest, stamp and installed path disagree');
+        }
+        for (const [name, recorded] of Object.entries(manifest.files)) {
+          const installed = `${dir}/${name}`;
+          if (files.get(installed)?.size !== recorded.size || inspected.get(installed)?.sha256 !== recorded.sha256) {
+            problem('pak-sha', installed, 'file differs from the pak manifest');
+          }
+        }
+      } catch (error) {
+        problem('pak-sha', path, (error as Error).message);
+      }
+    }
+    if (!path.endsWith('.gba')) continue;
+    if (posix.dirname(path) !== layout.romDir) problem('rom', path, 'ROM must use the firmware GBA folder');
+    const title = posix.basename(path, '.gba');
+    const save = `${layout.saveDir}/${title}.${layout.saveExtension}`;
+    if (files.get(save)?.size !== GBA_SRAM_BYTES) problem('rom', save, 'expected a 32 KiB raw GBA save');
+    if ('boxArtDir' in layout) {
+      const boxArt = `${layout.boxArtDir}/${title}.png`;
+      if (!pngHasSize(inspected.get(boxArt)?.header, undefined, 250))
+        problem('rom', boxArt, 'expected 250 px tall PNG box art');
+    }
+  }
+}
+
+async function validateLibretro(
+  files: Map<string, FileInfo>,
+  inspected: Map<string, InspectedFile>,
+  target: LibretroTarget,
+  problem: ReportProblem,
+): Promise<void> {
+  const layout = libretroLayout(target.variant);
+  const expected = new Set([SD_MANIFEST, INSTALLED_CORE_RELEASE, layout.core, ...Object.keys(layout.registration)]);
+  try {
+    const release = libretroCoreReleaseSchema.parse(
+      JSON.parse((await metadata(files.get(INSTALLED_CORE_RELEASE), 4096)).toString('utf8')),
+    );
+    const core = files.get(layout.core);
+    const binary = inspected.get(layout.core);
+    if (release.variant !== target.variant || core?.size !== release.size || binary?.sha256 !== release.sha256)
+      problem('libretro-core', layout.core, 'core differs from its variant or release inventory');
+    if (!core || !isLibretroElf(binary?.header, core.size))
+      problem('elf', layout.core, 'expected a little-endian AArch64 ELF64 shared object');
+    if (!((core?.mode ?? 0) & 0o111)) problem('exec-bit', layout.core, 'missing executable mode');
+  } catch (error) {
+    problem('libretro-core', INSTALLED_CORE_RELEASE, (error as Error).message);
+  }
+
+  for (const [path, content] of Object.entries(layout.registration)) {
+    try {
+      if (!(await metadata(files.get(path), 4096)).equals(Buffer.from(content)))
+        throw new Error('registration does not match the selected firmware');
+    } catch (error) {
+      problem('libretro-registration', path, (error as Error).message);
+    }
+  }
+
+  const prefix = `${layout.romRoot}/`;
+  const manifests = [...files.keys()].filter((path) => {
+    if (!path.startsWith(prefix)) return false;
+    const parts = path.slice(prefix.length).split('/');
+    return parts.length === 3 && parts[2] === 'ogmpak.json';
+  });
+  if (!manifests.length) problem('libretro-game', layout.romRoot, 'expected an extracted OGM game');
+  for (const path of manifests) {
+    const [slug, build] = path.slice(prefix.length).split('/');
+    const dir = posix.dirname(path);
+    const stampPath = `${dir}/game.json`;
+    expected.add(path);
+    expected.add(stampPath);
+    try {
+      const manifest = ogmPakManifestSchema.parse(await json(files.get(path)));
+      const stamp = handheldGameStampSchema.parse(await json(files.get(stampPath)));
+      if (
+        manifest.kind !== 'ogm' ||
+        stamp.kind !== 'ogm' ||
+        manifest.slug !== slug ||
+        stamp.slug !== slug ||
+        stamp.buildId !== build
+      )
+        throw new Error('manifest, stamp and installed path disagree');
+      for (const [member, recorded] of Object.entries(manifest.files)) {
+        const installed = `${dir}/${member}`;
+        expected.add(installed);
+        if (/\.(js|mjs)$/iu.test(member) && member !== manifest.entry)
+          problem('libretro-game', installed, 'only the game entry can be exposed as RetroArch content');
+        if (files.get(installed)?.size !== recorded.size || inspected.get(installed)?.sha256 !== recorded.sha256)
+          problem('pak-sha', installed, 'file differs from the pak manifest');
+      }
+    } catch (error) {
+      problem('pak-sha', path, (error as Error).message);
+    }
+  }
+
+  for (const path of files.keys()) {
+    if (!expected.has(path)) problem('libretro-path', path, 'unexpected file for this firmware layout');
+  }
+}
+
 function pngHasSize(bytes: Buffer | undefined, width: number | undefined, height: number): boolean {
   return (
-    bytes?.length === 24 &&
+    bytes !== undefined &&
+    bytes.length >= 24 &&
     bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) &&
     bytes.toString('ascii', 12, 16) === 'IHDR' &&
     (width === undefined || bytes.readUInt32BE(16) === width) &&
