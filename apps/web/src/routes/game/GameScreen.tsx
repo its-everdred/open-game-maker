@@ -1108,16 +1108,21 @@ export function GameScreen({
     [gameId, runningBuildId],
   );
   const fileBug = useCallback(
-    async (
-      ...[text, log, attempt, captures, replay, omitScreenshot]: [...Parameters<FileBug>, omitScreenshot?: boolean]
-    ) => {
+    async (...[text, log, attempt, captures, replay, fromPlay]: [...Parameters<FileBug>, fromPlay?: boolean]) => {
       if (!filesBugAsOwner) setBugContext({ gameId, buildHash: runningBuildId });
       /* The report and the fix request carry a link that reopens the game at the moment the bug describes. */
-      const moment = signedIn ? await keepMoment(`Bug: ${text}`, omitScreenshot).catch(() => undefined) : undefined;
+      const moment = signedIn ? await keepMoment(`Bug: ${text}`, fromPlay).catch(() => undefined) : undefined;
       const result = await fileBugRequest(
-        { admit: admitJob, report: sendReport },
+        { admit: admitJob, report: fromPlay ? (input) => sendReport({ ...input, requireDelivery: true }) : sendReport },
         { gameId, branchId: jobBranch, owner: filesBugAsOwner },
-        { text, log: moment ? `Snapshot: ${moment}\n${log}` : log, attempt, captures, replay, omitScreenshot },
+        {
+          text,
+          log: moment ? `Snapshot: ${moment}\n${log}` : log,
+          attempt,
+          captures,
+          replay,
+          omitScreenshot: fromPlay,
+        },
       );
       if (result.jobId) {
         void queryClient.invalidateQueries({ queryKey: gameJobsQueryKey(gameId) });

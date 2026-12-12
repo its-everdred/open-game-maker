@@ -659,6 +659,47 @@ describe('GameScreen', () => {
     vi.unstubAllGlobals();
   });
 
+  it('keeps a Play report available for retry when every screenshot was excluded and delivery fails', async () => {
+    mockPublishedBuild();
+    const reportRequests: RequestInit[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        if (url !== '/api/v1/reports') return new Response('{}');
+        reportRequests.push(init);
+        return reportRequests.length === 1
+          ? new Response('', { status: 503 })
+          : Response.json({ reportId: 'r1' }, { status: 201 });
+      }),
+    );
+    const still = { image: 'data:image/webp;base64,UklGRg==' };
+    Object.assign(host.controller, { captureStill: vi.fn().mockResolvedValue(still) });
+    editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'another-player' });
+
+    try {
+      renderGame();
+      await readyPlayFrame();
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Screenshot now', pressed: true }));
+      fireEvent.click(screen.getByRole('button', { name: 'Screenshot 5 seconds ago', pressed: true }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
+        target: { value: 'The door is stuck' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+      expect(await screen.findByRole('button', { name: 'Close' })).toBeVisible();
+      expect(reportRequests).toHaveLength(2);
+      expect(reportRequests[1]?.body).toBe(reportRequests[0]?.body);
+      expect(JSON.parse(String(reportRequests[0]?.body))).not.toHaveProperty('captures');
+      expect(localStorage.getItem('ogm.reports.queue')).toBeNull();
+    } finally {
+      Reflect.deleteProperty(host.controller, 'captureStill');
+      localStorage.removeItem('ogm.reports.queue');
+    }
+  });
+
   it('attaches the replayable state without an unselected thumbnail to a Play bug report', async () => {
     mockPublishedBuild();
     const fetchSpy = vi.fn(

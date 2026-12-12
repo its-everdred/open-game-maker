@@ -162,6 +162,30 @@ describe('Play bug report sheet', () => {
     expect(description()).toHaveFocus();
   });
 
+  it.each(['Cancel', 'Escape'])('does not send after %s dismisses the sheet during replay capture', async (dismiss) => {
+    let finishReplay!: () => void;
+    const replay = new Promise<undefined>((resolve) => {
+      finishReplay = () => resolve(undefined);
+    });
+    const fileBug = vi.fn().mockResolvedValue({});
+    const sheet = render(
+      <BugReportSheet log="" fileBug={fileBug} captureReplay={() => replay} onBack={() => sheet.unmount()} />,
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
+      target: { value: 'Frozen goblin' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Sending…');
+    expect(fileBug).not.toHaveBeenCalled();
+
+    if (dismiss === 'Cancel') fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    else fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await act(async () => finishReplay());
+
+    expect(fileBug).not.toHaveBeenCalled();
+  });
+
   it('keeps Escape working while the report is sending and focuses Retry on rejection', async () => {
     let rejectReport: (error: Error) => void = () => {};
     const fileBug = vi.fn(

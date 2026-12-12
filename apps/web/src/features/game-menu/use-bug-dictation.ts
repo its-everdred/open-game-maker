@@ -7,7 +7,9 @@ import { connectDictation } from '../build-chat/voice';
 export function useBugDictation(target: VoiceTarget | undefined, append: (text: string) => void) {
   const dictation = useMemo(
     () =>
-      target && Dictation.isSupported() ? new Dictation({ connection: () => connectDictation(target) }) : undefined,
+      target && Dictation.isSupported()
+        ? new Dictation({ connection: () => connectDictation(target, { registerBriefing: false }) })
+        : undefined,
     [target],
   );
   const [state, setState] = useState<'idle' | 'listening' | 'transcribing'>('idle');

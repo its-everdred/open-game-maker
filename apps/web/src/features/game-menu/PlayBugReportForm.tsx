@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { VoiceTarget } from '@ogm/contracts';
 
 import { GlassButton, GlassChatMessage, GlassInput, GlassOrb, GlassTag } from '../../components/glass';
@@ -46,6 +46,7 @@ export function PlayBugReportForm({
   const [typing, setTyping] = useState(false);
   const [state, setState] = useState<'compose' | 'sending' | 'failed' | 'sent'>('compose');
   const [sent, setSent] = useState<Report>();
+  const mounted = useRef(false);
   const sending = useRef(false);
   const sendingStatus = useRef<HTMLParagraphElement>(null);
   const [bugId] = useState(() => crypto.randomUUID());
@@ -67,6 +68,13 @@ export function PlayBugReportForm({
     setDraft((current) => [current.trim(), text.trim()].filter(Boolean).join(' ').slice(0, 2000));
     setTyping(true);
   });
+
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let current = true;
@@ -98,6 +106,7 @@ export function PlayBugReportForm({
     setState('sending');
     try {
       const replay = await replayRequest.current;
+      if (!mounted.current) return;
       const args = [report.text, log, bugId, report.captures] as const;
       const result = replay ? await fileBug(...args, replay) : await fileBug(...args);
       setSent({ ...report, jobId: result.jobId });

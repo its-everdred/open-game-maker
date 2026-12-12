@@ -182,7 +182,10 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
             setBugContext({ gameId: live.gameId, buildHash: `live-${ticket}` });
             if (game.data?.owner) {
               const result = await fileBug(
-                { admit: admitJob, report: (input) => sendReport({ ...input, omitError: true }) },
+                {
+                  admit: admitJob,
+                  report: (input) => sendReport({ ...input, omitError: true, requireDelivery: true }),
+                },
                 { gameId: live.gameId, branchId: 'main', owner: true },
                 { text, log, attempt, captures },
               );
