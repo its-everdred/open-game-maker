@@ -52,7 +52,7 @@ export function AudioPacks({
     <ul className="audio-packs">
       {packs.map((pack) => (
         <li key={pack.id}>
-          <GlassPane className="audio-pack">
+          <GlassPane card className="audio-pack">
             <GlassMenuItem
               className="audio-pack-head"
               aria-expanded={expanded === pack.id}

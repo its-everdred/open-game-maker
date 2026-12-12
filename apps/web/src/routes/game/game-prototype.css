@@ -238,7 +238,7 @@
 .game-screen .build-state {
   border-color: var(--green-b);
   background: var(--green-b);
-  color: var(--surface-deep);
+  color: var(--ogm-ink-dark);
 }
 
 .game-stage {
@@ -417,7 +417,7 @@
 .editor-tools button[aria-pressed='true'],
 .choice-segment button[aria-pressed='true'] {
   background: var(--aqua-b);
-  color: var(--surface-deep);
+  color: var(--ogm-ink-dark);
 }
 
 .editor-inspector {

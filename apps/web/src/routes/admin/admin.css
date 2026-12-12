@@ -37,7 +37,7 @@
 
 .admin-kicker {
   margin: 0 0 6px;
-  color: var(--yellow-b);
+  color: var(--yellow-ink);
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -82,17 +82,6 @@
   color: var(--muted);
   font-family: var(--display);
   font-size: 1.4rem;
-}
-
-/* .admin-card is a GlassPane (forms carry its class); the stat and roll-up cards below are not migrated yet. */
-.admin-stat,
-.admin-rollups,
-.admin-timeline-section {
-  border: 1px solid var(--rule);
-  border-radius: var(--r);
-  background: var(--paper);
-  box-shadow: var(--pop-sm);
-  backdrop-filter: var(--glass);
 }
 
 .admin-form,
@@ -161,7 +150,7 @@
 }
 
 .admin-table a {
-  color: var(--aqua-b);
+  color: var(--aqua-ink);
   font-weight: 900;
 }
 
@@ -201,7 +190,7 @@
 }
 
 .admin-stat span {
-  color: var(--muted);
+  color: var(--ogm-component-card-muted);
   font-weight: 800;
 }
 
@@ -268,7 +257,7 @@
 }
 
 .admin-timeline text {
-  fill: var(--ink);
+  fill: var(--ogm-component-card-ink);
   font-weight: 800;
 }
 

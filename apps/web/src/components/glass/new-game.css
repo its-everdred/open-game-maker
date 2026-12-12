@@ -36,7 +36,7 @@
 }
 .ogm-want-buttons:not([data-variant='adjust']) [data-choice='want'][aria-pressed='true'] {
   background: var(--ogm-role-working);
-  color: var(--ogm-ground-night);
+  color: var(--ogm-ink-dark);
 }
 .ogm-want-buttons:not([data-variant='adjust']) [data-choice='avoid'][aria-pressed='true'] {
   background: color-mix(in srgb, var(--ogm-ink-ink) 86%, transparent);
@@ -211,7 +211,8 @@
   border: 1px solid var(--ogm-component-row-edge);
   border-radius: 16px;
   gap: 12px;
-  background: var(--ogm-component-row-fill);
+  background: var(--ogm-component-card-veil), var(--ogm-component-row-fill);
+  color: var(--ogm-component-card-ink);
   box-shadow: none;
 }
 .ogm-summary-row[data-appearance='canvas'] .ogm-summary-copy {
@@ -222,7 +223,7 @@
   font: 600 16px/1.2 var(--ogm-font-display);
 }
 .ogm-summary-row[data-appearance='canvas'] .ogm-summary-copy small {
-  color: var(--ogm-ink-muted);
+  color: var(--ogm-component-card-muted);
   font: 700 13px/1.3 var(--ogm-font-body);
 }
 .ogm-summary-row[data-appearance='canvas'] .ogm-summary-copy :is(b, small) {
@@ -246,19 +247,15 @@
 }
 .ogm-summary-row[data-appearance='canvas'] > svg {
   flex: none;
-  color: var(--ogm-role-working);
+  color: var(--ogm-role-working-ink);
 }
 .ogm-summary-row[data-appearance='canvas'][data-choice='avoid'] > svg {
-  color: var(--ogm-ink-muted);
+  color: var(--ogm-component-card-muted);
 }
 .ogm-summary-row[data-appearance='canvas'][data-choice='avoid'] .ogm-summary-thumb {
   opacity: 0.4;
   filter: grayscale(1);
 }
-.ogm-summary-row[data-appearance='canvas'][data-choice='avoid'] .ogm-summary-copy {
-  opacity: 0.6;
-}
-
 .new-font-preview {
   position: relative;
   height: 188px;
@@ -361,11 +358,12 @@
   display: grid;
   place-items: center;
   padding: 28px 8px 6px;
-  background: var(--ogm-glass-fill-strong);
+  background: var(--ogm-component-card-veil), var(--ogm-component-card-fill);
   text-align: center;
 }
 .new-font-tile[data-appearance='canvas'] > .catalogue-image[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--ogm-role-working) 14%, var(--ogm-glass-fill-strong));
+  background:
+    var(--ogm-component-card-veil), color-mix(in srgb, var(--ogm-role-working) 14%, var(--ogm-component-card-fill-hi));
   box-shadow: 0 0 0 3px var(--ogm-role-working);
 }
 .new-font-tile[data-appearance='canvas'] .catalogue-licence + .catalogue-licence {

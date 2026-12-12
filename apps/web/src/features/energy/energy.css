@@ -93,11 +93,11 @@
 }
 
 .energy-resources tr[data-state='limited'] td:last-child {
-  color: var(--orange-b);
+  color: var(--orange-ink);
 }
 
 .energy-resources tr[data-state='exhausted'] td:last-child {
-  color: var(--red-b);
+  color: var(--red-ink);
 }
 
 .energy-history ul {
@@ -189,12 +189,12 @@
   font: var(--ogm-component-screen-title-font);
 }
 .resource-tile > small {
-  color: var(--ogm-ink-muted);
+  color: var(--ogm-component-card-muted);
   font: var(--ogm-component-row-detail-font);
 }
 .resource-amount {
   flex: none;
-  color: var(--ogm-ink-muted);
+  color: var(--ogm-component-card-muted);
   font: var(--ogm-component-resource-font);
 }
 .resource-icon-newGames {

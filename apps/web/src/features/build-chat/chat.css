@@ -21,7 +21,7 @@
 
 .conversation-tabs [role='tab'][aria-selected='true'] {
   background: var(--blue-b);
-  color: var(--night);
+  color: var(--ogm-ink-dark);
 }
 
 .build-chat-tabs {

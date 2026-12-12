@@ -16,7 +16,6 @@
   margin: 0;
   padding: 12px;
   border-radius: var(--ogm-radius-lg);
-  background: var(--ogm-glass-fill);
 }
 .activity-card > header {
   display: flex;
@@ -35,7 +34,7 @@
   font: var(--ogm-component-row-title-font);
 }
 .activity-card header small {
-  color: var(--ogm-ink-muted);
+  color: var(--ogm-component-card-muted);
   font: var(--ogm-component-row-detail-font);
 }
 .activity-card > summary {
@@ -92,7 +91,7 @@
 }
 .activity-artifacts figcaption {
   overflow: hidden;
-  color: var(--ogm-ink-muted);
+  color: var(--ogm-component-card-muted);
   font: var(--ogm-component-meter-detail-font);
   text-overflow: ellipsis;
   white-space: nowrap;

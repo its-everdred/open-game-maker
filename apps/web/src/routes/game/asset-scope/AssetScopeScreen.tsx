@@ -204,7 +204,7 @@ export function AssetScopeScreen() {
                 );
                 return (
                   <li key={pack.id}>
-                    <GlassPane className={`scope-pack${inScope.has(pack.id) ? ' is-in' : ''}`}>
+                    <GlassPane card className={`scope-pack${inScope.has(pack.id) ? ' is-in' : ''}`}>
                       <GlassMenuItem
                         className="scope-pack-row"
                         aria-pressed={state === 'in'}

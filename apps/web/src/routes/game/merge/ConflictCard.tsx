@@ -57,7 +57,7 @@ export function ConflictCard({
   };
 
   return (
-    <GlassPane role="article" className="merge-conflict" aria-label={`Conflict ${conflict.path}`}>
+    <GlassPane card role="article" className="merge-conflict" aria-label={`Conflict ${conflict.path}`}>
       <header>
         <div>
           <p>{LABELS[conflict.kind]}</p>

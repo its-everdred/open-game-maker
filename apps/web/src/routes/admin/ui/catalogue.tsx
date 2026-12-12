@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 
 import { Icon } from '../../../components/Icon';
 import { Pill } from '../../../components/Pill';
@@ -38,6 +38,7 @@ import {
   LicenceBadge,
   UsedInBadge,
 } from '../../../components/glass';
+import type { Theme } from '../../../features/settings/theme';
 import {
   CHAT_STEP_ENTRY,
   EDITOR_COLLECTION,
@@ -63,7 +64,7 @@ export type Entry = {
   exports: string[];
   /** Glass (chrome) or flat (content). */
   material: 'glass' | 'flat';
-  demo?: () => ReactNode;
+  demo?: (theme: Theme) => ReactNode;
 };
 export type Collection = { id: string; title: string; rule: string; entries: Entry[] };
 
@@ -73,6 +74,24 @@ const gas = <img src="/resources/gas.svg" alt="" width={16} height={16} />;
 
 function Row({ children }: { children: ReactNode }) {
   return <div className="ui-demo-row">{children}</div>;
+}
+
+function CatalogueChipDemo() {
+  const [selected, setSelected] = useState(true);
+  return (
+    <CatalogueChip selected={selected} onClick={() => setSelected(!selected)}>
+      Dungeon
+    </CatalogueChip>
+  );
+}
+
+function FieldDemo() {
+  const id = useId();
+  return (
+    <GlassField id={id} label="Name">
+      <GlassInput id={id} placeholder="Your name" />
+    </GlassField>
+  );
 }
 
 function SwitchDemo() {
@@ -105,19 +124,35 @@ function SegmentedDemo({ label }: { label: string }) {
 
 function OptionDemo() {
   const [picked, setPicked] = useState('rpg');
+  const [font, setFont] = useState('Modern');
   return (
-    <Row>
-      {(['rpg', 'puzzle', 'racing'] as const).map((name) => (
-        <GlassOption
-          key={name}
-          label={name === 'rpg' ? 'RPG' : name[0]!.toUpperCase() + name.slice(1)}
-          icon={<Icon name={`ng-${name}`} />}
-          selected={picked === name}
-          accent="create"
-          onClick={() => setPicked(name)}
-        />
-      ))}
-    </Row>
+    <>
+      <Row>
+        {(['rpg', 'puzzle', 'racing'] as const).map((name) => (
+          <GlassOption
+            key={name}
+            label={name === 'rpg' ? 'RPG' : name[0]!.toUpperCase() + name.slice(1)}
+            icon={<Icon name={`ng-${name}`} />}
+            selected={picked === name}
+            accent="create"
+            onClick={() => setPicked(name)}
+          />
+        ))}
+      </Row>
+      <Row>
+        {['Modern', 'Classic'].map((name) => (
+          <GlassOption
+            key={name}
+            label={name}
+            icon={<Icon name="ng-rpg" />}
+            selected={font === name}
+            accent="create"
+            material="catalogue"
+            onClick={() => setFont(name)}
+          />
+        ))}
+      </Row>
+    </>
   );
 }
 
@@ -168,13 +203,13 @@ function NoteFieldDemo() {
   );
 }
 
-function DialogDemo() {
+function DialogDemo({ theme }: { theme: Theme }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <GlassButton onClick={() => setOpen(true)}>Open dialog</GlassButton>
       {open && (
-        <GlassDialog title="Leave game?" onClose={() => setOpen(false)}>
+        <GlassDialog title="Leave game?" onClose={() => setOpen(false)} theme={theme}>
           <Row>
             <GlassButton tone="ghost" onClick={() => setOpen(false)}>
               Stay
@@ -327,13 +362,16 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-pane',
         name: 'GlassPane',
         status: 'preferred',
-        rule: 'Cards, groups and floating panels. strong for text-heavy panels; tint only for a state.',
+        rule: 'Use card for content cards, strong for text-heavy panels and tint for a state.',
         importLine: lib('GlassPane'),
         exports: ['GlassPane'],
         material: 'glass',
         demo: () => (
           <Row>
             <GlassPane className="ui-demo-card">Pane</GlassPane>
+            <GlassPane card className="ui-demo-card">
+              Card
+            </GlassPane>
             <GlassPane strong className="ui-demo-card">
               Strong
             </GlassPane>
@@ -385,7 +423,7 @@ export const COLLECTIONS: Collection[] = [
         importLine: lib('GlassDialog'),
         exports: ['GlassDialog'],
         material: 'glass',
-        demo: () => <DialogDemo />,
+        demo: (theme) => <DialogDemo theme={theme} />,
       },
       {
         id: 'glass-sheet',
@@ -440,11 +478,7 @@ export const COLLECTIONS: Collection[] = [
         importLine: lib('GlassField', 'GlassInput'),
         exports: ['GlassField', 'GlassInput'],
         material: 'glass',
-        demo: () => (
-          <GlassField id="ui-demo-name" label="Name">
-            <GlassInput id="ui-demo-name" placeholder="Your name" />
-          </GlassField>
-        ),
+        demo: () => <FieldDemo />,
       },
       {
         id: 'glass-textarea',
@@ -731,7 +765,7 @@ export const COLLECTIONS: Collection[] = [
         material: 'flat',
         demo: () => (
           <Row>
-            <CatalogueChip>Dungeon</CatalogueChip>
+            <CatalogueChipDemo />
             <LicenceBadge kind="CC0" />
             <UsedInBadge count={2} />
             <div className="ui-demo-tile">

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MemoryRouter } from 'react-router';
@@ -48,23 +48,80 @@ describe('UI library catalogue', () => {
       expect(document.getElementById(collection.id)).not.toBeNull();
     }
     const demos = COLLECTIONS.flatMap((c) => c.entries).filter((e) => e.demo);
-    expect(document.querySelectorAll('.ui-specimen')).toHaveLength(demos.length);
+    expect(document.querySelectorAll('.ui-specimen')).toHaveLength(demos.length * 2);
   });
 
-  it('switches every specimen to the chosen backdrop and width', () => {
+  /* Kevin 2026-12-11 (core #2489): light mode is judged beside dark, so every demo shows both at once. */
+  it('shows every demo in dark and light side by side, at the chosen width', () => {
     render(
       <MemoryRouter>
         <UiLibrary />
       </MemoryRouter>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Light' }));
     fireEvent.click(screen.getByRole('button', { name: 'Phone' }));
-    const specimens = [...document.querySelectorAll('.ui-specimen')];
-    expect(specimens.every((s) => s.classList.contains('is-light') && s.classList.contains('is-phone'))).toBe(true);
+    for (const pair of document.querySelectorAll('.ui-specimens')) {
+      expect(pair.classList.contains('is-phone')).toBe(true);
+      expect([...pair.children].map((s) => s.getAttribute('data-ogm-theme'))).toEqual(['dark', 'light']);
+    }
+    const inputs = screen.getAllByLabelText('Name');
+    expect(inputs).toHaveLength(2);
+    expect(inputs[0]?.id).not.toBe(inputs[1]?.id);
+  });
+
+  it('keeps each specimen theme when its demo dialog opens in a portal', () => {
+    render(
+      <MemoryRouter>
+        <UiLibrary />
+      </MemoryRouter>,
+    );
+    for (const theme of ['dark', 'light']) {
+      const specimen = screen.getByTestId(`specimen-glass-dialog-${theme}`);
+      fireEvent.click(within(specimen).getByRole('button', { name: 'Open dialog' }));
+      const dialog = screen.getByRole('dialog', { name: 'Leave game?' });
+      expect(dialog.parentElement).toHaveAttribute('data-ogm-theme', theme);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Stay' }));
+    }
+  });
+
+  /* Kevin 2026-12-11: "a toggle in the storybook page" switches the whole app, the same one as in Settings. */
+  it('has the app-wide light mode switch', () => {
+    localStorage.clear();
+    render(
+      <MemoryRouter>
+        <UiLibrary />
+      </MemoryRouter>,
+    );
+    const toggle = screen.getByRole('switch', { name: 'Light mode' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(toggle);
+    expect(document.documentElement.dataset.ogmTheme).toBe('light');
+    expect(localStorage.getItem('ogm.theme')).toBe('light');
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    const lightButton = screen.getByTestId('specimen-glass-button-light');
+    fireEvent.click(screen.getByRole('button', { name: 'Prism' }));
+    expect(localStorage.getItem('ogm.theme')).toBe('prism');
+    expect(screen.getByTestId('specimen-glass-button-prism')).toBe(lightButton);
+    for (const pair of document.querySelectorAll('.ui-specimens')) {
+      expect([...pair.children].map((s) => s.getAttribute('data-ogm-theme'))).toEqual(['dark', 'prism']);
+    }
+    fireEvent.click(toggle);
+    expect(document.documentElement.dataset.ogmTheme).toBe('dark');
   });
 });
 
 describe('glass rim token', () => {
+  it('uses the generated theme-aware token for option icons', () => {
+    const css = readFileSync(join(__dirname, '../../../components/glass/glass.css'), 'utf8');
+    expect(css).toMatch(/\.ogm-option-icon\s*\{\s*color:\s*var\(--ogm-component-action-ink\)/);
+  });
+
+  it('uses theme-aware ink for selected catalogue labels', () => {
+    const css = readFileSync(join(__dirname, '../../../components/glass/glass.css'), 'utf8');
+    expect(css).toMatch(
+      /\.ogm-glass-option\.ogm-option-catalogue\[aria-pressed='true'\]\s*\{\s*color:\s*var\(--ogm-component-option-catalogue-selected-ink\)/,
+    );
+  });
+
   /* Kevin 2026-12-11: the #2156 edge change "didn't show up on most elements because they don't read the shared token". */
   it('is the one edge for buttons, orbs, panes and the older circle controls', () => {
     const css = readFileSync(join(__dirname, '../../../components/glass/glass.css'), 'utf8');

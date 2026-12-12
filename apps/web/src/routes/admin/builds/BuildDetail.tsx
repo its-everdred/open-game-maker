@@ -18,7 +18,7 @@ export function BuildDetail() {
       <p className="admin-kicker">Build detail</p>
       <h2>{build?.game.title ?? jobId}</h2>
       <div className="admin-stat-grid">
-        <article className="admin-stat">
+        <article className="admin-stat ogm-glass-pane ogm-pane-card">
           <span>Cost</span>
           <strong>
             {timeline.data.aiur.usageMicroUsd === null
@@ -26,11 +26,11 @@ export function BuildDetail() {
               : formatUnits(timeline.data.aiur.usageMicroUsd, settings.data.unitLabel, settings.data.microUsdPerUnit)}
           </strong>
         </article>
-        <article className="admin-stat">
+        <article className="admin-stat ogm-glass-pane ogm-pane-card">
           <span>Retries</span>
           <strong>{timeline.data.aiur.retries ?? 'Unknown'}</strong>
         </article>
-        <article className="admin-stat">
+        <article className="admin-stat ogm-glass-pane ogm-pane-card">
           <span>Repair attempts</span>
           <strong>{timeline.data.aiur.phases.filter(({ transition }) => transition === 'rework').length}</strong>
         </article>

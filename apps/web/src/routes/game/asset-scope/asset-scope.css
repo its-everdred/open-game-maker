@@ -63,7 +63,7 @@
   object-fit: cover;
 }
 .scope-pack-row[aria-pressed='true'] > svg:last-child {
-  color: var(--blue-b);
+  color: var(--blue-ink);
 }
 .scope-pack-title {
   flex: 1;

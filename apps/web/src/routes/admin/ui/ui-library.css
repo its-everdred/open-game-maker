@@ -30,6 +30,7 @@
   overflow-x: auto;
   margin: 0 -16px 8px;
   padding: 8px 16px;
+  background-color: var(--ogm-glass-fill-strong);
   -webkit-backdrop-filter: var(--ogm-glass-blur);
   backdrop-filter: var(--ogm-glass-blur);
 }
@@ -109,25 +110,26 @@
   white-space: nowrap;
 }
 
-/* Specimen backdrops (tokens.css --ui-specimen-*). */
-.ui-specimen {
+/* Each specimen scopes its theme independently, including the backdrop. */
+.ui-specimens {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+}
+.ui-specimens.is-phone {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 390px));
+}
+.ui-specimen {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: start;
   gap: 14px;
+  min-width: 0;
   padding: 24px;
   border-radius: var(--ogm-radius-lg);
   overflow: hidden;
-}
-.ui-specimen.is-phone {
-  max-width: 390px;
-}
-.ui-specimen.is-colour {
-  background: var(--ui-specimen-colour);
-}
-.ui-specimen.is-dark {
-  background: var(--ui-specimen-dark);
-}
-.ui-specimen.is-light {
-  background: var(--ui-specimen-light);
+  color: var(--ogm-ink-ink);
 }
 .ui-demo-row {
   display: flex;

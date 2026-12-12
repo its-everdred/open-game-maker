@@ -457,7 +457,7 @@
   height: 36px;
   border-radius: 50%;
   background: var(--blue-b);
-  color: var(--night);
+  color: var(--ogm-ink-dark);
   font: 700 15px / 1 var(--m-display);
   text-shadow: none;
 }
