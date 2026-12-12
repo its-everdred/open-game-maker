@@ -54,7 +54,7 @@
 <div style="{{bodyStyle}}">
 <div class="{{listCls}}">
 <sc-for list="{{slots}}" as="v" hint-placeholder-count="4"><div class="{{v.cls}}">
-<a class="open" href="SavesSlot.dc.html" aria-label="{{v.openLabel}}"></a>
+<sc-if value="{{v.hasHistory}}" hint-placeholder-val="{{ true }}"><a class="open" href="SavesSlot.dc.html" aria-label="{{v.openLabel}}"></a></sc-if>
 <span class="no" aria-hidden="true">{{v.no}}</span>
 <div class="grow"><span class="t">{{v.name}}</span><span class="ln"><span class="s">{{v.meta}}</span><sc-if value="{{v.hasSt}}" hint-placeholder-val="{{ false }}"><span class="st">{{v.st}}</span></sc-if></span></div>
 <div class="acts">
@@ -110,7 +110,7 @@ class Component extends DCLogic {
         cls: 'sv' + (loadable || empty ? '' : ' off') + (empty ? ' empty' : ''),
         no: r.id === 'auto' ? 'A' : r.id, name: r.name, meta: empty ? 'Empty' : r.meta,
         hasSt: !!stText[r.status], st: stText[r.status] || '',
-        canLoad: loadable, noLoad: !loadable && !empty,
+        canLoad: loadable, noLoad: !loadable && !empty, hasHistory: r.id === '1',
         openLabel: 'Open ' + r.name, loadLabel: 'Load ' + r.name, saveLabel: 'Save to ' + r.name
       };
     });

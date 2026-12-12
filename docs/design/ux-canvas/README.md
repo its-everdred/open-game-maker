@@ -3,9 +3,9 @@
 This is an export of the Claude Design canvas "OGM app: full UX":
 https://claude.ai/artifact/2ekq1AipAUJgJveNDJxRRr
 
-- Re-exported 2026-12-12 from version 1797066771-e729 (earlier exports: 1797016371-0661, 1797031595-de98,
-  1797047536-afb5, 1797062506-120d, 1797064806-1ffe).
-- 15 pages and 225 artboards. Paths are as in the artifact (`project/…`, `_blob/<id>`), and `project/canvas.json`
+- Re-exported 2026-12-12 from version 1797068688-cfe1 (earlier exports: 1797016371-0661, 1797031595-de98,
+  1797047536-afb5, 1797062506-120d, 1797064806-1ffe, 1797066771-e729).
+- 16 pages and 270 artboards. Paths are as in the artifact (`project/…`, `_blob/<id>`), and `project/canvas.json`
   holds the layout, notes and page order.
 
 Other files in this folder:
@@ -38,6 +38,12 @@ these things:
 
 Small runtime differences from the canvas are possible.
 
+Run the browserless preview and handoff regression tests from the repository root:
+
+```sh
+pnpm exec vitest run --root docs/design/ux-canvas --maxWorkers=2 preview.test.mjs export.test.mjs
+```
+
 ## Files kept out of git (over 1 MB)
 
 These files are on the host, at the same paths under `~/games/open-game-maker-2000/assets-local/design/ux-canvas/`:
@@ -65,8 +71,36 @@ Copy them in to see those images and hear those tracks.
 - **Open choices** (9): BannerA, BannerB, BannerC, ChatA, ChatB, StartA, StartB, PicksTabs, PanelDrawer
 - **Coverage** (1): Coverage
 - **System** (6): Tokens, Components, CatKit, ChatComposer, Themes, ThemeOptions
+- **Handheld** (45, new): ExportMore, ExportDevice, ExportChecking, Export, ExportBlocked, ExportIncompatible, ExportDone, ExportDeviceLandscape, ExportCheckLandscape, ExportDoneLandscape, ExportCheckDesktop, ExportDoneDesktop, Player, PlayerSettings, PlayerMatch, PlayerOnline, PlayerNearby, PlayerWaiting, PlayerName, PlayerLibrary640, PlayerSettings640, PlayerMatch640, PlayerOnline640, PlayerNearby640, PlayerWaiting640, PlayerName640, Cursor, CursorDrag, CursorPad, CursorPortrait, SettingsControls, SettingsControlsHide, GameControls, ExportSdWriting, ExportSdWritten, ExportDeck, ExportDeckDone, ImportDrop, Sync, ImportUnknown, ImportNothing, SavesFromDevice, ScoreClaim, ScoreClaimed, ScoresFlagged
 
-## Changes since 1797064806-1ffe (this export)
+## Changes in 1797068688-cfe1 (this export)
+
+The handheld design pass adds a new **Handheld** page with 45 artboards. The Executor designed them on 2026-12-12, and
+Kevin has not looked at them yet (see `signoff.md`):
+
+- **Download from the game menu: device, check and choose, rights blocked, not a handheld game, downloaded and the install guide (phone, landscape, desktop)** (#2664): ExportMore, ExportDevice, ExportChecking, Export, ExportBlocked, ExportIncompatible, ExportDone, ExportDeviceLandscape, ExportCheckLandscape, ExportDoneLandscape, ExportCheckDesktop, ExportDoneDesktop.
+- **Handheld player: library and settings, at 752×560 and 640×480** (#2657): Player, PlayerSettings, PlayerLibrary640, PlayerSettings640.
+- **Multiplayer: play online or nearby, rooms, Minis, waiting for players (752×560 and 640×480)** (#2691): PlayerMatch, PlayerOnline, PlayerNearby, PlayerWaiting, PlayerMatch640, PlayerOnline640, PlayerNearby640, PlayerWaiting640.
+- **Letter grid name entry (752×560 and 640×480)** (#2711): PlayerName, PlayerName640.
+- **Pointer: touch-drag, drag held, gamepad, portrait** (#2701): Cursor, CursorDrag, CursorPad, CursorPortrait.
+- **On-screen controls in Settings and the play menu** (#2640): SettingsControls, SettingsControlsHide, GameControls.
+- **Write to SD card: writing, done** (#2668): ExportSdWriting, ExportSdWritten.
+- **Steam Deck: live device, installer guide** (#2683): ExportDeck, ExportDeckDone.
+- **Import from a card: drop, preview counts, unknown device, nothing new** (#2667): ImportDrop, Sync, ImportUnknown, ImportNothing.
+- **Saves: copy from device** (#2670): SavesFromDevice.
+- **Score claim by QR: claim, claimed** (#2671): ScoreClaim, ScoreClaimed.
+- **Owner review: flagged scores** (#2672): ScoresFlagged.
+
+The canvas update adds the Handheld page and notes in `canvas.json`. No new `_blob/` file is referenced. The same 17
+logo alt texts read "Open Game Maker".
+
+The repository preview carries local corrections to the canvas files. `Export.dc.html` links to the matching
+layout and device artboards, keeps Credits as a placeholder and shows the selected firmware label, zip and launcher folder.
+`Saves.dc.html`, `Admin.dc.html` and `AdminImport.dc.html` link only the rows represented by the available save history,
+member and mail detail artboards. `AdminImport.dc.html` and `Sync.dc.html` keep the Rat King and Dot Chase actions disabled
+until the matching destination artboards exist.
+
+## Changes in 1797066771-e729
 
 The held-screens design pass. The Executor designed these screens on 2026-12-12, and Kevin has not looked at them yet
 (see `signoff.md`). 22 new artboards:

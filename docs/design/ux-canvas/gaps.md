@@ -21,7 +21,8 @@ prod column was not re-audited; core main is still read at f75469f5b. Refreshed 
 wave 3): Activity gains its board, build order and desktop artboards, Settings and admin share one header, and
 ThemeOptions is new; the prod column was again not re-audited. Refreshed for 1797064806-1ffe: Settings wave 4 (the user list) is approved. Refreshed for 1797066771-e729: the held-screens pass
 adds 22 artboards, all Executor-designed on 2026-12-12, with Kevin's morning look pending and implementation authorised now.
-They are listed under "Held screens" below; the prod column was not re-audited. Kevin's words for each pick are in `signoff.md`.
+They are listed under "Held screens" below; the prod column was not re-audited. Refreshed for 1797068688-cfe1: the
+new Handheld page adds 45 artboards, also Executor-designed on 2026-12-12, listed under "Handheld" below. Kevin's words for each pick are in `signoff.md`.
 
 ## Missing and differing, most central first
 
@@ -87,6 +88,26 @@ from the tickets; the prod column was not re-audited.
 | NgVibe, NgWorld, NgPlayers (and NgGenre, NgLook) | New Game steps 2, 4 and 5 | shipped-differs | #2580 |
 | NgLogo, NgLogoLandscape, NgLogoDesktop | New Game step 10: logo | missing | #2590 |
 | Resources | Resources header A for the game editor, all games and admin | shipped-differs | #2539 |
+
+## Handheld (Executor-designed 12-12)
+
+Kevin's morning look is pending, and implementation is authorised now. Nothing in prod builds these screens yet, as far as
+the tickets show; the prod column was not re-audited.
+
+| artboard | screen / feature | status | open tickets |
+|---|---|---|---|
+| ExportMore, ExportDevice, ExportChecking, Export, ExportBlocked, ExportIncompatible, ExportDone, ExportDeviceLandscape, ExportCheckLandscape, ExportDoneLandscape, ExportCheckDesktop, ExportDoneDesktop | Download from the game menu: device, check and choose, rights blocked, not a handheld game, downloaded and the install guide (phone, landscape, desktop) | missing | #2664 |
+| Player, PlayerSettings, PlayerLibrary640, PlayerSettings640 | Handheld player: library and settings, at 752×560 and 640×480 | missing | #2657 |
+| PlayerMatch, PlayerOnline, PlayerNearby, PlayerWaiting, PlayerMatch640, PlayerOnline640, PlayerNearby640, PlayerWaiting640 | Multiplayer: play online or nearby, rooms, Minis, waiting for players (752×560 and 640×480) | missing | #2691 |
+| PlayerName, PlayerName640 | Letter grid name entry (752×560 and 640×480) | missing | #2711 |
+| Cursor, CursorDrag, CursorPad, CursorPortrait | Pointer: touch-drag, drag held, gamepad, portrait | missing | #2701 |
+| SettingsControls, SettingsControlsHide, GameControls | On-screen controls in Settings and the play menu | missing | #2640 |
+| ExportSdWriting, ExportSdWritten | Write to SD card: writing, done | missing | #2668 |
+| ExportDeck, ExportDeckDone | Steam Deck: live device, installer guide | missing | #2683 |
+| ImportDrop, Sync, ImportUnknown, ImportNothing | Import from a card: drop, preview counts, unknown device, nothing new | missing | #2667 |
+| SavesFromDevice | Saves: copy from device | missing | #2670 |
+| ScoreClaim, ScoreClaimed | Score claim by QR: claim, claimed | missing | #2671 |
+| ScoresFlagged | Owner review: flagged scores | missing | #2672 |
 
 ## Matching and concept rows
 
