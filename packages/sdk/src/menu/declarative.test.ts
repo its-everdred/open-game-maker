@@ -226,7 +226,7 @@ describe('declarative menus', () => {
     expect(onSelect).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps browser key handlers on DOM layers', () => {
+  it('keeps browser keys and clicks from activating a legacy menu covered by Canvas', () => {
     const root = document.createElement('div');
     const button = document.createElement('button');
     root.append(button);
@@ -241,18 +241,21 @@ describe('declarative menus', () => {
     const menu = open({ root: canvas, items: [{ label: 'OK', onSelect }], onBack });
     const key = (type: string, code: string) =>
       button.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true, cancelable: true }));
+    const click = () => button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 
     expect(document.activeElement).toBe(button);
     expect(key('keydown', 'Enter')).toBe(false);
     expect(key('keydown', 'Escape')).toBe(true);
     expect(key('keyup', 'Space')).toBe(false);
+    expect(click()).toBe(false);
     expect(onSelect).not.toHaveBeenCalled();
     expect(onBack).not.toHaveBeenCalled();
     expect(domSelect).not.toHaveBeenCalled();
 
     menu.dispose();
     expect(key('keydown', 'Enter')).toBe(false);
-    expect(domSelect).toHaveBeenCalledOnce();
+    expect(click()).toBe(true);
+    expect(domSelect).toHaveBeenCalledTimes(2);
   });
 
   it('uses mapped host input on Canvas after a direct pad press opens it from DOM', () => {
@@ -351,6 +354,52 @@ describe('declarative menus', () => {
     sendPad(0, 3, back);
     expect(onBack).toHaveBeenCalledOnce();
   });
+
+  it.each(['stack', 'replace'] as const)(
+    'suppresses the full opening pad sample when a DOM menu uses %s to open Canvas',
+    (transition) => {
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      const buttons = [{ pressed: false }, { pressed: false }];
+      const pad = { index: 3, connected: true, buttons, axes: [0, 0] } as unknown as Gamepad;
+      const root = document.createElement('div');
+      const button = document.createElement('button');
+      root.append(button);
+      document.body.append(root);
+      const title = createMenu({ root, getGamepads: () => [pad] });
+      menus.push(title);
+      const { root: canvas } = miniCanvas();
+      const onSelect = vi.fn();
+      const onBack = vi.fn();
+      button.addEventListener('click', () => {
+        if (transition === 'replace') title.dispose();
+        open({ root: canvas, items: [{ label: 'OK', onSelect }], onBack });
+      });
+      const sendPad = (actions: ActionFrame['actions']) =>
+        deliverMenuFrame({
+          source: 'gamepad',
+          playerIndex: 0,
+          tick: 0,
+          browserGamepad: { deviceIndex: 3, bindings: { accept: 'a', cancel: 'b' } },
+          actions,
+        });
+
+      buttons[0]!.pressed = buttons[1]!.pressed = true;
+      vi.advanceTimersByTime(20);
+      sendPad({ ...confirm, ...back });
+      expect(onSelect).not.toHaveBeenCalled();
+      expect(onBack).not.toHaveBeenCalled();
+
+      buttons[1]!.pressed = false;
+      vi.advanceTimersByTime(20);
+      sendPad(confirm);
+      buttons[1]!.pressed = true;
+      vi.advanceTimersByTime(20);
+      sendPad({ ...confirm, ...back });
+      expect(onBack).toHaveBeenCalledOnce();
+      expect(onSelect).not.toHaveBeenCalled();
+    },
+  );
 
   it('uses host input again after the last covered DOM menu is disposed', () => {
     const root = document.createElement('div');

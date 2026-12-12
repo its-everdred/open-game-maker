@@ -204,7 +204,7 @@ function reportBackScreen(): void {
 }
 const edges = new Map<string, Edge>();
 let cleanup: (() => void) | undefined;
-let heldDomPress: { padIndex: number; press: MenuPress; binding: string } | undefined;
+let heldDomPad: { index: number; presses: Map<string, MenuPress> } | undefined;
 
 function holdsPress(edge: Edge, press: MenuPress): boolean {
   return press === 'confirm' || press === 'back' ? edge[press] : edge.direction === press;
@@ -248,26 +248,39 @@ function onHostFrame(frame: ActionFrame, kinds: ActionKinds, act: boolean, bindi
   const confirm = bindings ? bindings.confirm : buttons[CONFIRM_BUTTON];
   const back = bindings ? bindings.back : buttons[BACK_BUTTON];
   const vector = stick ? frame.actions[stick] : undefined;
-  const held = browserGamepad ? heldDomPress : undefined;
+  const edge = {
+    confirm: pressed(frame.actions[confirm ?? '']),
+    back: pressed(frame.actions[back ?? '']),
+    direction: typeof vector === 'object' ? directionOf(vector.x, vector.y) : null,
+  };
   const gamepad = frame.browserGamepad;
-  const ignore =
-    held && (!gamepad || gamepad.deviceIndex === held.padIndex)
-      ? (press: MenuPress) => {
-          if (!gamepad) return press === held.press;
-          const action = press === 'confirm' ? confirm : press === 'back' ? back : stick;
-          return action !== undefined && gamepad.bindings[action] === held.binding;
-        }
-      : undefined;
-  apply(
-    `${frame.source}:${frame.playerIndex}`,
-    {
-      confirm: pressed(frame.actions[confirm ?? '']),
-      back: pressed(frame.actions[back ?? '']),
-      direction: typeof vector === 'object' ? directionOf(vector.x, vector.y) : null,
-    },
-    act,
-    ignore,
-  );
+  const held = frame.source === 'gamepad' && heldDomPad;
+  if (!held || (gamepad && gamepad.deviceIndex !== held.index)) {
+    apply(`${frame.source}:${frame.playerIndex}`, edge, act);
+    return;
+  }
+
+  // Replacing the last DOM menu stops polling. The matching host frames can also rearm released controls.
+  if (!browserGamepad && !frame.cancelPending) {
+    for (const [binding, press] of held.presses) {
+      const active = gamepad
+        ? Object.entries(gamepad.bindings).some(([action, mapped]) => {
+            if (mapped !== binding) return false;
+            const value = frame.actions[action];
+            return typeof value === 'object' ? directionOf(value.x, value.y) === press : pressed(value);
+          })
+        : holdsPress(edge, press);
+      if (!active) held.presses.delete(binding);
+    }
+    if (!held.presses.size) heldDomPad = undefined;
+  }
+
+  apply(`${frame.source}:${frame.playerIndex}`, edge, act, (press) => {
+    if (!gamepad) return [...held.presses.values()].includes(press);
+    const action = press === 'confirm' ? confirm : press === 'back' ? back : stick;
+    const rawPress = action === undefined ? undefined : held.presses.get(gamepad.bindings[action] ?? '');
+    return rawPress !== undefined && (press === 'confirm' || press === 'back' || press === rawPress);
+  });
 }
 
 onMenuFrame(onHostFrame);
@@ -290,8 +303,8 @@ function pollPads(act: boolean): void {
   // A Canvas layer may have already received the host copy before the pad became directly readable.
   if (!browserPadConnected && !stack.at(-1)?.dom) act = false;
   browserPadConnected = pads.some((pad) => pad?.connected);
-  if (heldDomPress && !pads.some((pad) => pad?.connected && pad.index === heldDomPress?.padIndex)) {
-    heldDomPress = undefined;
+  if (focused && heldDomPad && !pads.some((pad) => pad?.connected && pad.index === heldDomPad?.index)) {
+    heldDomPad = undefined;
   }
   const hosted = hasMenuControlInputs();
   for (const pad of pads) {
@@ -306,14 +319,26 @@ function pollPads(act: boolean): void {
       back: button(PAD.b),
       direction: directionOf(dpadX || (pad.axes[0] ?? 0), dpadY || (pad.axes[1] ?? 0)),
     };
-    if (heldDomPress?.padIndex === pad.index && !holdsPress(edge, heldDomPress.press)) heldDomPress = undefined;
+    const held = heldDomPad?.index === pad.index ? heldDomPad : undefined;
     const press = apply(`pad:${pad.index}`, edge, act && (menu.dom || !hosted));
     const next = stack.at(-1);
-    // A press that opened a hosted Canvas menu can still arrive as a mapped host frame.
-    if (press && hosted && menu.dom && next && !next.dom) {
-      const dpad = press === 'left' || press === 'right' ? dpadX : dpadY;
-      const binding = press === 'confirm' ? 'a' : press === 'back' ? 'b' : dpad ? 'dpad' : 'leftStick';
-      heldDomPress = { padIndex: pad.index, press, binding };
+    const openedCanvas = press && hosted && menu.dom && next && !next.dom;
+    if (!held && !openedCanvas) continue;
+    const presses = new Map<string, MenuPress>();
+    const dpad = directionOf(dpadX, dpadY);
+    const stick = directionOf(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
+    if (edge.confirm) presses.set('a', 'confirm');
+    if (edge.back) presses.set('b', 'back');
+    if (dpad) presses.set('dpad', dpad);
+    if (stick) presses.set('leftStick', stick);
+    if (openedCanvas) {
+      // The host copy of the opening sample must not act on the new Canvas screen.
+      heldDomPad = { index: pad.index, presses };
+    } else if (held && held === heldDomPad) {
+      for (const [binding, prev] of held.presses) {
+        if (presses.get(binding) !== prev) held.presses.delete(binding);
+      }
+      if (!held.presses.size) heldDomPad = undefined;
     }
   }
 }
@@ -378,7 +403,6 @@ function installDomInput(): void {
     cancelAnimationFrame(handle);
     getGamepads = readBrowserGamepads;
     browserPadConnected = false;
-    heldDomPress = undefined;
   };
 }
 
@@ -387,6 +411,7 @@ function syncDomInput(previous: MenuLayer | undefined): void {
   if (!stack.length) {
     cleanup?.();
     cleanup = undefined;
+    heldDomPad = undefined;
   } else if (stack.at(-1)?.dom) {
     if (!cleanup) installDomInput();
     // The host press that revealed this DOM menu may still be waiting for a direct sample.
@@ -423,5 +448,6 @@ export function createMenu(options: DeclarativeMenuOptions | MenuOptions): Menu<
     const menu = new MenuImpl(options, renderer);
     return open(menu);
   }
-  return open(new MenuImpl(options, createDomRenderer(options.root), options.initial));
+  const renderer = createDomRenderer(options.root, () => stack.at(-1)?.dom === false);
+  return open(new MenuImpl(options, renderer, options.initial));
 }
