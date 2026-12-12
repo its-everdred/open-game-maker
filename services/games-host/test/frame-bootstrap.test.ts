@@ -60,12 +60,12 @@ describe('frame bootstrap', () => {
     const removeScript = vi.fn();
     const removeRuntimeScript = vi.fn();
     let listener: ((event: unknown) => void) | undefined;
-    let onPageHide: (() => void) | undefined;
+    let onPageHide: ((event: { persisted: boolean }) => void) | undefined;
     const removeEventListener = vi.fn();
     const addEventListener = vi.fn((_type: string, callback: (event: unknown) => void) => {
       expect(removeScript).toHaveBeenCalledTimes(2);
       if (_type === 'message') listener = callback;
-      if (_type === 'pagehide') onPageHide = callback as () => void;
+      if (_type === 'pagehide') onPageHide = callback as (event: { persisted: boolean }) => void;
     });
     const microtasks: (() => void)[] = [];
     const document = {
@@ -126,7 +126,9 @@ describe('frame bootstrap', () => {
     expect(originalClose).not.toHaveBeenCalled();
     const patchedClose = vi.spyOn(FramePort.prototype, 'close');
     try {
-      onPageHide?.();
+      onPageHide?.({ persisted: true });
+      expect(originalClose).not.toHaveBeenCalled();
+      onPageHide?.({ persisted: false });
       expect(originalClose).toHaveBeenCalledOnce();
       expect(patchedClose).not.toHaveBeenCalled();
     } finally {

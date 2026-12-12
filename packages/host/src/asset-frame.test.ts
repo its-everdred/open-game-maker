@@ -33,6 +33,27 @@ function fixture() {
 afterEach(() => vi.useRealTimers());
 
 describe('frame asset channel ownership', () => {
+  it('allows a slow navigation while bounding the proof handshake after the document loads', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const binding = f.bind();
+    f.frame.dispatchEvent(new Event('load'));
+    binding.arm();
+    await vi.advanceTimersByTimeAsync(20_000);
+    f.frame.dispatchEvent(new Event('load'));
+    f.port1.receive({ type: 'ogm.asset.ready', proof: binding.proof });
+    expect(await binding.connected).toBe(true);
+    binding.dispose();
+
+    const slowProof = fixture();
+    const late = slowProof.bind();
+    slowProof.frame.dispatchEvent(new Event('load'));
+    late.arm();
+    await vi.advanceTimersByTimeAsync(20_000);
+    slowProof.frame.dispatchEvent(new Event('load'));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await late.connected).toBe(false);
+  });
   it('passes trusted progress reporting to the broker after authentication', () => {
     const f = fixture();
     const onProgress = vi.fn();

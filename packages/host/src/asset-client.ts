@@ -10,6 +10,9 @@ type Pending = {
   detach?: () => void;
   method: 'GET' | 'HEAD';
   range?: string;
+  onProgress?: () => void;
+  onQueueProgress?: () => void;
+  started?: boolean;
 };
 export type AssetResult = { status: number; headers: Record<string, string>; body: ArrayBuffer };
 export type AssetRequestOptions = {
@@ -17,6 +20,8 @@ export type AssetRequestOptions = {
   range?: string;
   signal?: AbortSignal;
   maximumBytes?: number;
+  onProgress?: () => void;
+  onQueueProgress?: () => void;
 };
 const MAX_IN_FLIGHT = 200;
 const MAX_REQUESTS = 4096;
@@ -79,8 +84,46 @@ export function createAssetClient(port: MessagePort): {
   const dataGetter = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data')?.get;
   if (!dataGetter) throw new Error('MessageEvent data getter unavailable');
   const readEventData = Function.prototype.call.bind(dataGetter) as (event: MessageEvent<unknown>) => unknown;
+  const setPrototype = Object.setPrototypeOf.bind(Object);
+  const hasOwn = Function.prototype.call.bind(Object.prototype.hasOwnProperty) as (
+    value: object,
+    key: string,
+  ) => boolean;
+  const mapGet = Function.prototype.call.bind(Map.prototype.get) as (
+    map: Map<string, Pending>,
+    key: string,
+  ) => Pending | undefined;
+  const mapSet = Function.prototype.call.bind(Map.prototype.set) as (
+    map: Map<string, Pending>,
+    key: string,
+    value: Pending,
+  ) => void;
+  const mapHas = Function.prototype.call.bind(Map.prototype.has) as (map: Map<string, Pending>, key: string) => boolean;
+  const mapDelete = Function.prototype.call.bind(Map.prototype.delete) as (
+    map: Map<string, Pending>,
+    key: string,
+  ) => boolean;
+  const mapClear = Function.prototype.call.bind(Map.prototype.clear) as (map: Map<string, Pending>) => void;
+  const mapForEach = Function.prototype.call.bind(Map.prototype.forEach) as (
+    map: Map<string, Pending>,
+    callback: (value: Pending) => void,
+  ) => void;
+  const sizeGetter = Object.getOwnPropertyDescriptor(Map.prototype, 'size')?.get;
+  if (!sizeGetter) throw new Error('Map size getter unavailable');
+  const mapSize = Function.prototype.call.bind(sizeGetter) as (map: Map<string, Pending>) => number;
+  const queuePush = Function.prototype.call.bind(Array.prototype.push) as (items: Pending[], value: Pending) => number;
+  const queueShift = Function.prototype.call.bind(Array.prototype.shift) as (items: Pending[]) => Pending | undefined;
+  const queueUnshift = Function.prototype.call.bind(Array.prototype.unshift) as (
+    items: Pending[],
+    value: Pending,
+  ) => number;
+  const queueIndex = Function.prototype.call.bind(Array.prototype.indexOf) as (
+    items: Pending[],
+    value: Pending,
+  ) => number;
   const pending = new Map<string, Pending>();
   const queue: Pending[] = [];
+  setPrototype(queue, null);
   let sequence = 0;
   let closed = false;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
@@ -90,26 +133,27 @@ export function createAssetClient(port: MessagePort): {
     closed = true;
     clearTimeout(watchdog);
     closePort();
-    for (const request of pending.values()) {
+    mapForEach(pending, (request) => {
       clearTimeout(request.timer);
       request.detach?.();
       if (!request.canceled) fail(request);
-    }
-    for (const request of queue) {
+    });
+    for (let index = 0; index < queue.length; index += 1) {
+      const request = queue[index]!;
       request.detach?.();
       if (!request.canceled) fail(request);
     }
-    pending.clear();
+    mapClear(pending);
     queue.length = 0;
   };
   const watch = () => {
     clearTimeout(watchdog);
-    watchdog = pending.size || queue.length ? setTimeout(close, CHANNEL_TIMEOUT_MS) : undefined;
+    watchdog = mapSize(pending) || queue.length ? setTimeout(close, CHANNEL_TIMEOUT_MS) : undefined;
   };
   const pump = () => {
-    while (!closed && pending.size < MAX_IN_FLIGHT && queue.length) {
-      const request = queue.shift()!;
-      pending.set(request.id, request);
+    while (!closed && mapSize(pending) < MAX_IN_FLIGHT && queue.length) {
+      const request = queueShift(queue)!;
+      mapSet(pending, request.id, request);
       try {
         postMessage({
           id: request.id,
@@ -123,7 +167,7 @@ export function createAssetClient(port: MessagePort): {
         return;
       }
     }
-    if (!watchdog && pending.size) watch();
+    if (!watchdog && mapSize(pending)) watch();
   };
   port.onmessage = (event: MessageEvent<unknown>) => {
     if (closed) return;
@@ -138,19 +182,38 @@ export function createAssetClient(port: MessagePort): {
     } | null;
     if (data?.type === 'closed') return close();
     if (!data || typeof data.id !== 'string') return;
-    const request = pending.get(data.id);
+    const request = mapGet(pending, data.id);
     if (!request) return;
     if (data.type === 'started' || data.type === 'progress') {
+      request.started = true;
       clearTimeout(request.timer);
       request.timer = setTimeout(close, REQUEST_TIMEOUT_MS);
       watch();
+      try {
+        const onProgress = request.onProgress;
+        onProgress?.();
+      } catch {
+        // A consumer's progress callback cannot disrupt the private channel.
+      }
+      const notifyWaiting = (waiting: Pending) => {
+        if (waiting.started || waiting.canceled) return;
+        try {
+          const onQueueProgress = waiting.onQueueProgress;
+          onQueueProgress?.();
+        } catch {
+          // Keep the private channel usable if a progress callback fails.
+        }
+      };
+      mapForEach(pending, notifyWaiting);
+      for (let index = 0; index < queue.length; index += 1) notifyWaiting(queue[index]!);
       return;
     }
-    pending.delete(data.id);
+    mapDelete(pending, data.id);
     clearTimeout(request.timer);
     if (!request.canceled && data.status === 413 && request.limit < request.maximum) {
       request.limit = request.maximum;
-      queue.unshift(request);
+      request.started = false;
+      queueUnshift(queue, request);
       watch();
       pump();
       return;
@@ -206,8 +269,10 @@ export function createAssetClient(port: MessagePort): {
       return Promise.reject(new Error('Invalid range'));
     if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 1 || maximumBytes > LARGE_ASSET_LIMIT)
       return Promise.reject(new Error('Invalid asset size limit'));
-    if (pending.size + queue.length >= MAX_REQUESTS) return Promise.reject(new Error('Too many asset requests'));
+    if (mapSize(pending) + queue.length >= MAX_REQUESTS) return Promise.reject(new Error('Too many asset requests'));
     const id = String(sequence++);
+    const onProgress = hasOwn(options, 'onProgress') ? options.onProgress : undefined;
+    const onQueueProgress = hasOwn(options, 'onQueueProgress') ? options.onQueueProgress : undefined;
     return new Promise<AssetResult>((resolve, reject) => {
       const request: Pending = {
         id,
@@ -218,19 +283,23 @@ export function createAssetClient(port: MessagePort): {
         maximum: maximumBytes,
         method,
         ...(range ? { range } : {}),
+        ...(onProgress ? { onProgress } : {}),
+        ...(onQueueProgress ? { onQueueProgress } : {}),
       };
+      setPrototype(request, null);
       if (signal) {
         const abort = () => {
           if (request.canceled) return;
           request.canceled = true;
           request.detach?.();
           reject(abortReason(signal));
-          const index = queue.indexOf(request);
+          const index = queueIndex(queue, request);
           if (index >= 0) {
-            queue.splice(index, 1);
+            for (let cursor = index; cursor < queue.length - 1; cursor += 1) queue[cursor] = queue[cursor + 1]!;
+            queue.length -= 1;
             watch();
             pump();
-          } else if (pending.has(id)) {
+          } else if (mapHas(pending, id)) {
             try {
               postMessage({ cancel: id });
             } catch {
@@ -241,7 +310,7 @@ export function createAssetClient(port: MessagePort): {
         signal.addEventListener('abort', abort, { once: true });
         request.detach = () => signal.removeEventListener('abort', abort);
       }
-      queue.push(request);
+      queuePush(queue, request);
       pump();
     });
   };

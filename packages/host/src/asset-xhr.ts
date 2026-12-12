@@ -3,6 +3,7 @@ const MAX_RESPONSE_BYTES = 128 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 768 * 1024 * 1024;
 const MAX_QUEUE = 256;
 const MAX_QUEUE_WAIT_MS = 30_000;
+const MAX_ACTIVE_QUEUE_WAIT_MS = 300_000;
 const MAX_DOCUMENT_BYTES = 1024 * 1024;
 const MAX_JSON_BYTES = 8 * 1024 * 1024;
 
@@ -63,6 +64,7 @@ export function installAssetXhr(
   rootUrl: string,
   assetFetch: typeof fetch,
   limits: { maxResponseBytes?: number; maxTotalBytes?: number } = {},
+  progressCallbacks?: WeakMap<AbortSignal, () => void>,
 ): { dispose(): void } {
   const root = new URL(rootUrl);
   if (
@@ -99,6 +101,7 @@ export function installAssetXhr(
     resolve: (release: () => void) => void;
     reject: (error: Error) => void;
     abort: () => void;
+    progress: () => void;
     timer: ReturnType<typeof setTimeout>;
   };
   const holds = new Set<Hold>();
@@ -106,6 +109,9 @@ export function installAssetXhr(
   const reservationBytes = 4 * maxResponseBytes;
   let usedBytes = 0;
   let activeCount = 0;
+  const noteProgress = () => {
+    for (const waiter of waiters) waiter.progress();
+  };
   const reserve = (): (() => void) => {
     usedBytes += reservationBytes;
     activeCount += 1;
@@ -115,6 +121,7 @@ export function installAssetXhr(
       released = true;
       usedBytes -= reservationBytes;
       activeCount -= 1;
+      noteProgress();
       pump();
     };
   };
@@ -147,10 +154,25 @@ export function installAssetXhr(
       return Promise.reject(new Error('XHR queue unavailable'));
     if (!waiters.length && activeCount < 4 && usedBytes + reservationBytes <= maxTotalBytes) return reserve();
     return new Promise((resolve, reject) => {
+      let deadline = Date.now() + MAX_ACTIVE_QUEUE_WAIT_MS;
+      const expire = () => {
+        if (activeCount > 0 && Date.now() < deadline) {
+          waiter.timer = setTimeout(expire, Math.min(MAX_QUEUE_WAIT_MS, deadline - Date.now()));
+          return;
+        }
+        const index = waiters.indexOf(waiter);
+        if (index >= 0) waiters.splice(index, 1);
+        signal.removeEventListener('abort', waiter.abort);
+        reject(new Error('XHR admission timed out'));
+        pump();
+      };
       const waiter: Waiter = {
         signal,
         resolve,
         reject,
+        progress: () => {
+          deadline = Date.now() + MAX_ACTIVE_QUEUE_WAIT_MS;
+        },
         abort: () => {
           const index = waiters.indexOf(waiter);
           if (index >= 0) waiters.splice(index, 1);
@@ -158,13 +180,7 @@ export function installAssetXhr(
           reject(new Error('Request aborted'));
           pump();
         },
-        timer: setTimeout(() => {
-          const index = waiters.indexOf(waiter);
-          if (index >= 0) waiters.splice(index, 1);
-          signal.removeEventListener('abort', waiter.abort);
-          reject(new Error('XHR admission timed out'));
-          pump();
-        }, MAX_QUEUE_WAIT_MS),
+        timer: setTimeout(expire, MAX_QUEUE_WAIT_MS),
       };
       signal.addEventListener('abort', waiter.abort, { once: true });
       waiters.push(waiter);
@@ -336,6 +352,7 @@ export function installAssetXhr(
           const admission = acquire(controller.signal);
           release = typeof admission === 'function' ? admission : await admission;
           if (!this.active || sequence !== this.sequence) return;
+          progressCallbacks?.set(controller.signal, noteProgress);
           const response = await runFetch(this.url, {
             method: this.method,
             headers: this.outgoing,
@@ -407,6 +424,7 @@ export function installAssetXhr(
         } catch {
           if (this.active && sequence === this.sequence) this.finish('error');
         } finally {
+          progressCallbacks?.delete(controller.signal);
           release?.();
         }
       })();

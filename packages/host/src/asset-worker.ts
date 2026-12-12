@@ -2,7 +2,12 @@ import type { AssetRequestOptions, AssetResult } from './asset-client.js';
 import { init as moduleLexerReady, parse as parseModule } from 'es-module-lexer';
 
 type Reader = { request(path: string, options: AssetRequestOptions): Promise<AssetResult> };
-type PendingFetch = { abort: AbortController; timer: ReturnType<typeof setTimeout> };
+type PendingFetch = {
+  abort: AbortController;
+  timer: ReturnType<typeof setTimeout>;
+  started: boolean;
+  expire: () => void;
+};
 type Entry = {
   worker: Worker;
   abort: AbortController;
@@ -14,6 +19,8 @@ type Entry = {
 const MAX_WORKERS = 16;
 const MAX_SCRIPT_BYTES = 16 * 1024 * 1024;
 const START_TIMEOUT_MS = 30_000;
+const QUEUE_TIMEOUT_MS = 300_000;
+const TRANSFER_IDLE_TIMEOUT_MS = 60_000;
 
 /**
  * Experimental worker adapter. Authenticated module sources must be self-contained
@@ -103,7 +110,7 @@ export function installAssetWorkers(rootUrl: string, client: Reader): { dispose(
   ) => boolean;
   const mapForEach = Function.prototype.call.bind(Map.prototype.forEach) as (
     map: Map<string, PendingFetch>,
-    callback: (value: PendingFetch) => void,
+    callback: (value: PendingFetch, key: string) => void,
   ) => void;
   const promiseThen = Function.prototype.call.bind(Promise.prototype.then) as (
     promise: Promise<AssetResult>,
@@ -195,13 +202,27 @@ export function installAssetWorkers(rootUrl: string, client: Reader): { dispose(
       throw error;
     }
     const abort = new NativeAbortController();
-    const entry: Entry = { worker, abort, url, timer: setTimeout(() => fail(entry), START_TIMEOUT_MS) };
+    const entry: Entry = { worker, abort, url, timer: setTimeout(() => fail(entry), QUEUE_TIMEOUT_MS) };
     setAdd(entries, entry);
     Object.defineProperty(worker, 'terminate', { configurable: true, value: () => cleanup(entry, true) });
     addListener(worker, 'error', () => cleanup(entry, true), { once: true });
     let pending: Promise<AssetResult>;
     try {
-      pending = request(path, { method: 'GET', maximumBytes: MAX_SCRIPT_BYTES, signal: abort.signal });
+      pending = request(path, {
+        method: 'GET',
+        maximumBytes: MAX_SCRIPT_BYTES,
+        signal: abort.signal,
+        onProgress: () => {
+          if (!setHas(entries, entry)) return;
+          clearTimeout(entry.timer);
+          entry.timer = setTimeout(() => fail(entry), TRANSFER_IDLE_TIMEOUT_MS);
+        },
+        onQueueProgress: () => {
+          if (!setHas(entries, entry)) return;
+          clearTimeout(entry.timer);
+          entry.timer = setTimeout(() => fail(entry), QUEUE_TIMEOUT_MS);
+        },
+      });
     } catch {
       queueMicrotask(() => fail(entry));
       return worker;
@@ -214,6 +235,8 @@ export function installAssetWorkers(rootUrl: string, client: Reader): { dispose(
           if (delivered) return;
           delivered = true;
           if (!setHas(entries, entry)) return;
+          clearTimeout(entry.timer);
+          entry.timer = setTimeout(() => fail(entry), START_TIMEOUT_MS);
           try {
             if (
               result.status !== 200 ||
@@ -230,6 +253,13 @@ export function installAssetWorkers(rootUrl: string, client: Reader): { dispose(
                 entry.control = control;
                 const pending = new NativeMap<string, PendingFetch>();
                 let count = 0;
+                const noteWaitingProgress = () =>
+                  mapForEach(pending, (item, id) => {
+                    if (item.started) return;
+                    clearTimeout(item.timer);
+                    item.timer = setTimeout(item.expire, QUEUE_TIMEOUT_MS);
+                    reply({ type: 'fetch-queued', id });
+                  });
                 const settle = (id: string) => {
                   const item = mapGet(pending, id);
                   if (!item) return false;
@@ -317,19 +347,36 @@ export function installAssetWorkers(rootUrl: string, client: Reader): { dispose(
                       return reject();
                     }
                     const abort = new NativeAbortController();
-                    const timer = setTimeout(() => {
+                    const expire = () => {
                       if (settle(id)) {
                         abort.abort();
                         reject();
                       }
-                    }, START_TIMEOUT_MS);
-                    mapSet(pending, id, { abort, timer });
+                    };
+                    const timer = setTimeout(expire, QUEUE_TIMEOUT_MS);
+                    mapSet(pending, id, { abort, timer, started: false, expire });
                     count++;
                     try {
                       const pendingResult = request(assetPath, {
                         method: data.method,
                         maximumBytes: MAX_SCRIPT_BYTES,
                         signal: abort.signal,
+                        onProgress: () => {
+                          const item = mapGet(pending, id);
+                          if (!item) return;
+                          item.started = true;
+                          clearTimeout(item.timer);
+                          item.timer = setTimeout(expire, TRANSFER_IDLE_TIMEOUT_MS);
+                          noteWaitingProgress();
+                          reply({ type: 'fetch-progress', id });
+                        },
+                        onQueueProgress: () => {
+                          const item = mapGet(pending, id);
+                          if (!item || item.started) return;
+                          clearTimeout(item.timer);
+                          item.timer = setTimeout(expire, QUEUE_TIMEOUT_MS);
+                          reply({ type: 'fetch-queued', id });
+                        },
                         ...(typeof data.range === 'string' ? { range: data.range } : {}),
                       });
                       void promiseThen(
@@ -456,6 +503,7 @@ export function workerBootstrap(secret: string, module = false): string {
       const NativeResponse = Response;
       const NativeHeaders = Headers;
       const NativePromise = Promise;
+      const now = Date.now.bind(Date);
       const withUrl = (response, url) => {
         const clone = response.clone.bind(response);
         Object.defineProperties(response, {
@@ -479,6 +527,7 @@ export function workerBootstrap(secret: string, module = false): string {
       let active = 0;
       let totalPending = 0;
       let next = 0;
+      let lastQueueRefresh = -Infinity;
       const settle = id => {
         const item = get(pending, id);
         if (!item) return null;
@@ -489,6 +538,15 @@ export function workerBootstrap(secret: string, module = false): string {
         if (item.started) active--;
         else { const index = indexOf(waiting, id); if (index >= 0) splice(waiting, index, 1); }
         return item;
+      };
+      const noteWaitingProgress = () => {
+        const current = now();
+        if (current - lastQueueRefresh < 1000) return;
+        lastQueueRefresh = current;
+        for (let i = 0; i < waiting.length; i++) {
+          const item = get(pending, waiting[i]);
+          if (item) { clearTimeout(item.timer); item.timer = setTimeout(item.expire, 305000); }
+        }
       };
       const pump = () => {
         while (active < 8 && waiting.length) {
@@ -504,8 +562,18 @@ export function workerBootstrap(secret: string, module = false): string {
       control.onmessage = message => {
         const data = readData(message);
         if (!data || typeof data.id !== 'string') return;
+        if (data.type === 'fetch-progress' || data.type === 'fetch-queued') {
+          const current = get(pending, data.id);
+          if (current) {
+            clearTimeout(current.timer);
+            current.timer = setTimeout(current.expire, data.type === 'fetch-progress' ? 65000 : 305000);
+          }
+          noteWaitingProgress();
+          return;
+        }
         const item = settle(data.id);
         if (!item) return;
+        noteWaitingProgress();
         pump();
         if (data.type !== 'fetch-result') return item.reject(new TypeError('Worker asset unavailable'));
         try {
@@ -545,14 +613,15 @@ export function workerBootstrap(secret: string, module = false): string {
               reject(request.signal.reason);
               pump();
             };
-            const timer = setTimeout(() => {
+            const expire = () => {
               const item = settle(id);
               if (!item) return;
               if (item.started) try { notify({ type: 'cancel', id }); } catch {}
               reject(new TypeError('Worker request timed out'));
               pump();
-            }, 35000);
-            set(pending, id, { resolve, reject, timer, signal: request.signal, abort, method: request.method, url: url.href, range, started: false });
+            };
+            const timer = setTimeout(expire, 305000);
+            set(pending, id, { resolve, reject, timer, expire, signal: request.signal, abort, method: request.method, url: url.href, range, started: false });
             totalPending++;
             addEvent(request.signal, 'abort', abort, { once: true });
             waiting[waiting.length] = id;

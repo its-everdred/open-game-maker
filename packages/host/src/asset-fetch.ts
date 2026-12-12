@@ -29,6 +29,7 @@ export function createAssetFetch(
   buildId: string,
   client: AssetReader,
   otherFetch: typeof fetch = globalThis.fetch.bind(globalThis),
+  progressCallbacks?: WeakMap<AbortSignal, () => void>,
 ): typeof fetch {
   const root = new URL(rootUrl);
   if (
@@ -59,11 +60,17 @@ export function createAssetFetch(
     const requestedRange = request.method === 'GET' ? request.headers.get('range') : null;
     const range = requestedRange && supportedRange(requestedRange) ? requestedRange : null;
     const method = request.method;
+    const onProgress = init?.signal ? progressCallbacks?.get(init.signal) : undefined;
     const result = await new Promise<AssetResult>((resolve, reject) => {
       const abort = () => reject(request.signal.reason);
       request.signal.addEventListener('abort', abort, { once: true });
       void client
-        .request(path, { method, ...(range !== null ? { range } : {}), signal: request.signal })
+        .request(path, {
+          method,
+          ...(range !== null ? { range } : {}),
+          signal: request.signal,
+          ...(onProgress ? { onProgress, onQueueProgress: onProgress } : {}),
+        })
         .then(resolve, reject)
         .finally(() => request.signal.removeEventListener('abort', abort));
     });

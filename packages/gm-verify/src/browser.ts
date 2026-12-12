@@ -77,9 +77,9 @@ export function launchWebkit(): Promise<Browser> {
   return launchScoped(webkit, { headless: true, env: { ...process.env, ...MUTED_AUDIO_ENV } });
 }
 
-/** The WebGL `UNMASKED_RENDERER_WEBGL` string of this page's GPU process. */
-export async function rendererString(page: Page): Promise<string> {
-  return page.evaluate(() => {
+/** The WebGL `UNMASKED_RENDERER_WEBGL` string available to the selected page or frame. */
+export async function rendererString(target: Page | Frame): Promise<string> {
+  return target.evaluate(() => {
     const gl = (document.createElement('canvas').getContext('webgl2') ??
       document.createElement('canvas').getContext('webgl')) as WebGLRenderingContext | null;
     if (!gl) return 'no WebGL';

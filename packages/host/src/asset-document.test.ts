@@ -1,7 +1,28 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { expect, it } from 'vitest';
 import { prepareAssetDocument } from './asset-document.js';
 
 const root = 'https://games.example.test/r/game/build/';
+
+it.each(['stub-game', 'qa-game'])('loads the %s QA fixture without fetching its favicon', (fixture) => {
+  const html = readFileSync(join(process.cwd(), '../gm-verify/fixtures', fixture, 'index.html'), 'utf8');
+  const result = prepareAssetDocument(html, root);
+  expect(result.scripts.length).toBeGreaterThan(0);
+  expect(result.markup).not.toMatch(/<link\b[^>]*\brel=["']icon["']/iu);
+  expect(result.resources.some((resource) => resource.src.includes('data:,'))).toBe(false);
+});
+
+it.each(['icon', 'shortcut icon', 'apple-touch-icon', 'apple-touch-icon-precomposed', 'mask-icon'])(
+  'drops %s links before they can fetch or execute anything',
+  (rel) => {
+    const result = prepareAssetDocument(`<link rel="${rel}" href="https://other.test/icon.png" onload="bad()">`, root);
+    expect(result.markup).not.toContain('link');
+    expect(result.markup).not.toContain('other.test');
+    expect(result.resources).toEqual([]);
+  },
+);
 
 it('keeps embedded image bytes inertly inside an authenticated document', () => {
   const result = prepareAssetDocument(

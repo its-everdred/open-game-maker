@@ -17,6 +17,33 @@ afterEach(() => {
 });
 
 describe('authenticated dynamic media', () => {
+  it('reauthorizes media sources and posters when a pending node is cloned or imported', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => undefined);
+    const pending: ((value: AssetResult) => void)[] = [];
+    const request = vi.fn(() => new Promise<AssetResult>((resolve) => pending.push(resolve)));
+    let sequence = 0;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:copy-${sequence++}`);
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const originalClone = Node.prototype.cloneNode;
+    const originalImport = Document.prototype.importNode;
+    const adapter = installAssetMedia(root, 'game', 'build', { request });
+    dispose = adapter.dispose;
+    const video = document.createElement('video');
+    video.poster = 'poster.png';
+    const source = document.createElement('source');
+    source.src = 'movie.mp4';
+    video.append(source);
+    const clone = video.cloneNode(true) as HTMLVideoElement;
+    const imported = document.importNode(video, true);
+    expect(request).toHaveBeenCalledTimes(6);
+    for (const finish of pending) finish(result('media'));
+    await vi.waitFor(() => expect(imported.querySelector('source')?.getAttribute('src')).toMatch(/^blob:/u));
+    expect(clone.querySelector('source')?.src).toBe(`${root}movie.mp4`);
+    expect(imported.poster).toBe(`${root}poster.png`);
+    adapter.dispose();
+    expect(Node.prototype.cloneNode).toBe(originalClone);
+    expect(Document.prototype.importNode).toBe(originalImport);
+  });
   it('authenticates audio, video poster and source assignments with typed blobs', async () => {
     const request = vi.fn().mockResolvedValue(result('bytes'));
     let count = 0;

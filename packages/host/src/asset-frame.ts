@@ -1,6 +1,7 @@
 import { serveAssetPort } from './asset-broker.js';
 
 const HANDSHAKE_TIMEOUT_MS = 10_000;
+const NAVIGATION_TIMEOUT_MS = 120_000;
 const INIT = 'ogm.asset.init';
 const READY = 'ogm.asset.ready';
 
@@ -106,6 +107,8 @@ export function bindAssetFrame(
     arm() {
       if (disposed || !initialLoaded || armed) throw new Error('frame is not ready to navigate');
       armed = true;
+      if (timer !== undefined) clearTimeout(timer);
+      timer = setTimeout(dispose, options.timeoutMs ?? NAVIGATION_TIMEOUT_MS);
     },
     dispose,
   };

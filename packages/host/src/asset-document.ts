@@ -385,6 +385,12 @@ export function prepareAssetDocument(
       }
       if (node.tagName === 'link') {
         const attrs = new Map(node.attrs.map((attr) => [attr.name, attr.value]));
+        const rel = (attrs.get('rel') ?? '').trim().toLowerCase().replace(/\s+/gu, ' ');
+        // A frame has no browser-tab icon. Drop these links before attaching the document so they cannot fetch.
+        if (['icon', 'shortcut icon', 'apple-touch-icon', 'apple-touch-icon-precomposed', 'mask-icon'].includes(rel)) {
+          parent.childNodes.splice(i--, 1);
+          continue;
+        }
         if (
           node.attrs.some(
             (attr) =>
@@ -392,7 +398,6 @@ export function prepareAssetDocument(
           )
         )
           throw new Error('unsupported link attribute');
-        const rel = (attrs.get('rel') ?? '').trim().toLowerCase();
         if (rel !== 'stylesheet' && rel !== 'modulepreload') throw new Error('unsupported link relation');
         const href = attrs.get('href');
         if (href === undefined) throw new Error('missing link target');

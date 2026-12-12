@@ -74,6 +74,12 @@ export function installAssetMedia(
   const oldPlay = Object.getOwnPropertyDescriptor(mediaProto, 'play');
   const oldPause = Object.getOwnPropertyDescriptor(mediaProto, 'pause');
   const oldLoad = Object.getOwnPropertyDescriptor(mediaProto, 'load');
+  const nodeProto = Node.prototype;
+  const cloneDescriptor = Object.getOwnPropertyDescriptor(nodeProto, 'cloneNode');
+  const nativeClone = nodeProto.cloneNode;
+  const documentProto = Document.prototype;
+  const importDescriptor = Object.getOwnPropertyDescriptor(documentProto, 'importNode');
+  const nativeImport = documentProto.importNode;
   const nativePlay = mediaProto.play;
   const nativePause = mediaProto.pause;
   const nativeLoad = mediaProto.load;
@@ -369,6 +375,34 @@ export function installAssetMedia(
       return media;
     },
   });
+  const rebindClone = (source: Node, copy: Node, deep?: boolean) => {
+    if (
+      (source instanceof HTMLMediaElement || source instanceof HTMLSourceElement) &&
+      (copy instanceof HTMLMediaElement || copy instanceof HTMLSourceElement)
+    ) {
+      for (const key of ['src', 'poster'] as const) {
+        const entry = states.get(source)?.get(key);
+        if (entry && (key === 'src' || copy instanceof HTMLVideoElement)) assign(copy, key, entry.original);
+      }
+    }
+    if (!deep) return;
+    for (let index = 0; index < source.childNodes.length; index += 1) {
+      const child = copy.childNodes[index];
+      if (child) rebindClone(source.childNodes[index]!, child, true);
+    }
+    if (source instanceof HTMLTemplateElement && copy instanceof HTMLTemplateElement)
+      rebindClone(source.content, copy.content, true);
+  };
+  const patchedClone = function (this: Node, deep?: boolean): Node {
+    const copy = nativeClone.call(this, deep);
+    rebindClone(this, copy, deep);
+    return copy;
+  };
+  const patchedImport = function (this: Document, source: Node, deep?: boolean): Node {
+    const copy = nativeImport.call(this, source, deep);
+    rebindClone(source, copy, deep);
+    return copy;
+  };
   Object.defineProperty(mediaProto, 'src', mediaSrcProperty);
   Object.defineProperty(sourceProto, 'src', sourceSrcProperty);
   Object.defineProperty(sourceProto, 'srcset', srcsetProperty);
@@ -380,13 +414,21 @@ export function installAssetMedia(
   Object.defineProperty(mediaProto, 'play', { configurable: true, writable: true, value: play });
   Object.defineProperty(mediaProto, 'pause', { configurable: true, writable: true, value: pause });
   Object.defineProperty(mediaProto, 'load', { configurable: true, writable: true, value: load });
+  Object.defineProperty(nodeProto, 'cloneNode', { configurable: true, writable: true, value: patchedClone });
+  Object.defineProperty(documentProto, 'importNode', { configurable: true, writable: true, value: patchedImport });
   globalThis.Audio = Audio;
   return {
     dispose() {
       if (disposed) return;
       disposed = true;
       for (const media of pendingPlays.keys()) cancelPlay(media);
-      for (const entry of entries) releaseEntry(entry);
+      for (const entry of entries) {
+        try {
+          releaseEntry(entry);
+        } catch {
+          // Continue releasing the remaining resources if one cleanup fails.
+        }
+      }
       if (globalThis.Audio === Audio) globalThis.Audio = NativeAudio;
       if (Object.getOwnPropertyDescriptor(mediaProto, 'src')?.set === mediaSrcProperty.set)
         Object.defineProperty(mediaProto, 'src', mediaSrc);
@@ -408,6 +450,8 @@ export function installAssetMedia(
       restore(mediaProto, 'play', play, oldPlay);
       restore(mediaProto, 'pause', pause, oldPause);
       restore(mediaProto, 'load', load, oldLoad);
+      restore(nodeProto, 'cloneNode', patchedClone, cloneDescriptor);
+      restore(documentProto, 'importNode', patchedImport, importDescriptor);
     },
   };
 }

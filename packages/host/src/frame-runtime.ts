@@ -98,11 +98,11 @@ export async function startFrameRuntime(options: {
       }
     };
     attempt(() => loader?.dispose());
+    attempt(() => media?.dispose());
     attempt(() => dynamicHtml?.dispose());
     attempt(() => images?.dispose());
     attempt(() => scripts?.dispose());
     attempt(() => xhr?.dispose());
-    attempt(() => media?.dispose());
     attempt(() => workers?.dispose());
     attempt(() => client.close());
     for (const cleanupStylesheet of stylesheetCleanups) attempt(cleanupStylesheet);
@@ -171,6 +171,7 @@ export async function startFrameRuntime(options: {
       };
     };
     const stylesheets: HTMLLinkElement[] = [];
+    const mediaResources: { element: Element; attribute: string; src: string; kind: string }[] = [];
     for (const resource of prepared.resources) {
       if (resource.kind === 'modulepreload') {
         const marker = markers.get(resource.marker);
@@ -228,10 +229,7 @@ export async function startFrameRuntime(options: {
               ? element?.tagName === 'VIDEO'
               : ['VIDEO', 'AUDIO', 'SOURCE'].includes(element?.tagName ?? '');
         if (!element || !validTag || !resource.attribute) throw new Error('invalid media marker');
-        const asset = await readResource(resource.src, MAX_RESOURCE_BYTES);
-        const blob = URL.createObjectURL(new Blob([asset.bytes], { type: asset.contentType }));
-        blobs.push(blob);
-        element.setAttribute(resource.attribute, blob + new URL(resource.src).hash);
+        mediaResources.push({ element, attribute: resource.attribute, src: resource.src, kind: resource.kind });
       }
     }
     for (const element of resourceElements.values()) element.removeAttribute('data-ogm-resource');
@@ -254,9 +252,17 @@ export async function startFrameRuntime(options: {
       },
     });
     previousFetch = globalThis.fetch;
-    runtimeFetch = createAssetFetch(root.href, options.gameId, options.buildId, client, previousFetch);
+    const progressCallbacks = new WeakMap<AbortSignal, () => void>();
+    runtimeFetch = createAssetFetch(
+      root.href,
+      options.gameId,
+      options.buildId,
+      client,
+      previousFetch,
+      progressCallbacks,
+    );
     globalThis.fetch = runtimeFetch;
-    xhr = installAssetXhr(root.href, runtimeFetch);
+    xhr = installAssetXhr(root.href, runtimeFetch, {}, progressCallbacks);
     images = installAssetImages(root.href, options.gameId, options.buildId, client);
     let dynamicBytes = 0;
     const dynamicStyles = new Map<string, { references: number; result: Promise<{ text: string; dispose(): void }> }>();
@@ -332,6 +338,16 @@ export async function startFrameRuntime(options: {
       };
     });
     media = installAssetMedia(root.href, options.gameId, options.buildId, client);
+    const eagerImages: Promise<void>[] = [];
+    for (const resource of mediaResources) {
+      resource.element.setAttribute(resource.attribute, resource.src);
+      if (
+        resource.kind === 'image' &&
+        resource.element instanceof HTMLImageElement &&
+        resource.element.getAttribute('loading')?.toLowerCase() !== 'lazy'
+      )
+        eagerImages.push(resource.element.decode().catch(() => undefined));
+    }
     scripts = installAssetScripts(root.href, client);
     if (typeof globalThis.Worker === 'function') workers = installAssetWorkers(root.href, client);
     const stylesheetLoads = stylesheets.map(
@@ -415,6 +431,7 @@ export async function startFrameRuntime(options: {
       markers.get(entry.marker)!.remove();
     }
     document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
+    await Promise.all(eagerImages);
     window.dispatchEvent(new Event('load'));
     return { dispose };
   } catch (error) {

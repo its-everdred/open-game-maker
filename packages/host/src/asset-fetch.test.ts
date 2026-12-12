@@ -32,6 +32,19 @@ it('reads build and shared assets through the selected game channel', async () =
   expect(request.mock.calls.map(([path]) => path)).toEqual(['data.json', 'assets/main.js', 'a/hash.webp']);
 });
 
+it('forwards trusted transfer progress for a registered XHR signal', async () => {
+  const progress = vi.fn();
+  const controller = new AbortController();
+  const callbacks = new WeakMap<AbortSignal, () => void>([[controller.signal, progress]]);
+  const request = vi.fn(async (_path: string, options: AssetRequestOptions) => {
+    options.onProgress?.();
+    return result('ok');
+  });
+  const fetch = createAssetFetch(root, 'game', 'build', { request }, globalThis.fetch, callbacks);
+  await fetch('file.bin', { signal: controller.signal });
+  expect(progress).toHaveBeenCalledOnce();
+});
+
 it('ignores unsupported multipart ranges as the games host does', async () => {
   const request = vi.fn(async () => result('whole file'));
   const fetch = createAssetFetch(root, 'game', 'build', { request });

@@ -59,7 +59,7 @@ it('opens hosted builds in the real app with the private session cookie', async 
     });
     expect(page.locator).toHaveBeenCalledWith('.game-frame iframe');
     expect(context.addCookies).toHaveBeenCalledWith([{ name: 'session', value: 'secret', url: 'https://app.example' }]);
-    expect(page.goto).toHaveBeenCalledWith('https://app.example/g/game?build=abc&seed=7');
+    expect(page.goto).toHaveBeenCalledWith('https://app.example/g/game?build=abc&seed=7&test=1');
     expect(JSON.stringify(page.goto.mock.calls)).not.toContain('secret');
   } finally {
     rmSync(dir, { recursive: true, force: true });

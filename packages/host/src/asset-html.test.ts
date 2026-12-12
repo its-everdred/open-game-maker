@@ -63,6 +63,41 @@ it('preserves resource-free declarations and immediate independent style updates
   }
 });
 
+it('honors explicit style clears while an inline asset is being rewritten', async () => {
+  let finish!: (result: { text: string; dispose(): void }) => void;
+  const rewrite = vi.fn(() => new Promise<{ text: string; dispose(): void }>((resolve) => (finish = resolve)));
+  const adapter = installAssetHtml(rewrite);
+  try {
+    const panel = document.createElement('div');
+    panel.innerHTML = '<div style="background:url(sprite.png)"></div>';
+    const item = panel.firstElementChild as HTMLElement;
+    item.style.background = '';
+    finish({ text: 'background:url(blob:art)', dispose: vi.fn() });
+    await Promise.resolve();
+    expect(item.style.background).toBe('');
+  } finally {
+    adapter.dispose();
+  }
+});
+
+it('preserves unchanged shorthand components when one pending style property changes', async () => {
+  let finish!: (result: { text: string; dispose(): void }) => void;
+  const adapter = installAssetHtml(() => new Promise((resolve) => (finish = resolve)));
+  try {
+    const panel = document.createElement('div');
+    panel.innerHTML = '<div style="background:center no-repeat url(sprite.png)"></div>';
+    const item = panel.firstElementChild as HTMLElement;
+    item.style.backgroundImage = 'none';
+    finish({ text: 'background:center no-repeat url(blob:art)', dispose: vi.fn() });
+    await Promise.resolve();
+    expect(item.style.backgroundImage).toBe('none');
+    expect(item.style.backgroundPosition).toContain('center');
+    expect(item.style.backgroundRepeat).toBe('no-repeat');
+  } finally {
+    adapter.dispose();
+  }
+});
+
 it('clears markup on null and resolves images inside templates', async () => {
   const request = vi.fn().mockResolvedValue({
     status: 200,
@@ -188,6 +223,7 @@ it('binds pending and already loaded styles on template clones', async () => {
     original.style.backgroundColor = 'blue';
     const late = template.content.cloneNode(true) as DocumentFragment;
     const second = late.querySelector('div')!;
+    expect(second.style.backgroundColor).toBe('blue');
     expect(rewrite).toHaveBeenCalledTimes(3);
     const dispose = vi.fn();
     releases.push(dispose);

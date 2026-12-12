@@ -106,6 +106,63 @@ it('does not renew or fetch assets when the frame closes during registration', a
   expect(fetch).toHaveBeenCalledOnce();
 });
 
+it.each(['server error', 'network error'])('retries one transient frame registration %s', async (failure) => {
+  const token = `bound.${'a'.repeat(43)}`;
+  const fetch = vi
+    .fn()
+    .mockImplementationOnce(() =>
+      failure === 'network error'
+        ? Promise.reject(new TypeError('offline'))
+        : Promise.resolve(new Response(null, { status: 503 })),
+    )
+    .mockResolvedValueOnce(Response.json({ binding: token, renewInMs: 3_600_000 }))
+    .mockResolvedValueOnce(new Response('asset'));
+  vi.stubGlobal('fetch', fetch);
+  const port = new Port();
+  const stop = serveAssetPort(port as unknown as MessagePort, 'game', 'build', { frameBinding: true });
+  port.receive({ id: 'one', path: 'game.js' });
+  await vi.waitFor(() => expect(port.postMessage.mock.calls.some(([message]) => message.status === 200)).toBe(true));
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    '/api/v1/artifacts/frame-bindings',
+    '/api/v1/artifacts/frame-bindings',
+    '/api/v1/artifacts/bytes/game/build/game.js',
+  ]);
+  expect(fetch.mock.calls[0]![1].body).toBe(fetch.mock.calls[1]![1].body);
+  stop();
+
+  fetch.mockReset().mockResolvedValue(new Response(null, { status: 404 }));
+  const denied = new Port();
+  const stopDenied = serveAssetPort(denied as unknown as MessagePort, 'game', 'build', { frameBinding: true });
+  denied.receive({ id: 'one', path: 'game.js' });
+  await vi.waitFor(() => expect(denied.postMessage.mock.calls.some(([message]) => message.status === 503)).toBe(true));
+  expect(fetch).toHaveBeenCalledOnce();
+  stopDenied();
+});
+
+it('retries a registration that stalls without exceeding the frame deadline', async () => {
+  vi.useFakeTimers();
+  const fetch = vi
+    .fn()
+    .mockImplementationOnce(() => new Promise<Response>(() => undefined))
+    .mockResolvedValueOnce(Response.json({ binding: `bound.${'a'.repeat(43)}`, renewInMs: 3_600_000 }))
+    .mockResolvedValueOnce(new Response('asset'));
+  vi.stubGlobal('fetch', fetch);
+  const port = new Port();
+  const stop = serveAssetPort(port as unknown as MessagePort, 'game', 'build', {
+    frameBinding: true,
+    idleTimeoutMs: 2_000,
+  });
+  try {
+    port.receive({ id: 'one', path: 'game.js' });
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(port.postMessage.mock.calls.some(([message]) => message.status === 200)).toBe(true);
+  } finally {
+    stop();
+    vi.useRealTimers();
+  }
+});
+
 it('renews once on a rejected binding even when the client clock is behind', async () => {
   const oldToken = `old.${'a'.repeat(43)}`;
   const newToken = `new.${'b'.repeat(43)}`;

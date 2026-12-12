@@ -281,7 +281,13 @@ export function installAssetImages(
     dispose() {
       if (disposed) return;
       disposed = true;
-      for (const entry of entries) releaseEntry(entry);
+      for (const entry of entries) {
+        try {
+          releaseEntry(entry);
+        } catch {
+          // Revoke failures must not prevent the rest of the frame from being released.
+        }
+      }
       if (proto.decode === patchedDecode) {
         if (oldDecode) Object.defineProperty(proto, 'decode', oldDecode);
         else delete (proto as Partial<HTMLImageElement>).decode;

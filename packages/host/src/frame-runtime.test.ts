@@ -58,6 +58,50 @@ afterEach(() => {
 });
 
 describe('experimental frame runtime', () => {
+  it('starts scripts without waiting for a slow media download', async () => {
+    mocks.read.mockResolvedValueOnce(
+      encode('<video preload="none" src="movie.mp4"></video><script>window.ready = true</script>'),
+    );
+    mocks.request.mockImplementation(() => new Promise(() => undefined));
+    const runtime = await startFrameRuntime(options);
+    expect(mocks.request).toHaveBeenCalledWith('movie.mp4', expect.objectContaining({ method: 'GET' }));
+    runtime.dispose();
+  });
+
+  it('starts controls-enabled media asynchronously so native controls can play it', async () => {
+    mocks.read.mockResolvedValueOnce(encode('<video controls preload="none" src="movie.mp4"></video>'));
+    mocks.request.mockImplementation(() => new Promise(() => undefined));
+    const runtime = await startFrameRuntime(options);
+    expect(mocks.request).toHaveBeenCalledWith('movie.mp4', expect.objectContaining({ method: 'GET' }));
+    runtime.dispose();
+  });
+
+  it('executes scripts before eager images arrive but delays the load event until they settle', async () => {
+    mocks.read.mockResolvedValueOnce(encode('<img src="cover.png"><script>window.ready = true</script>'));
+    let finish!: (result: { status: number; headers: Record<string, string>; body: ArrayBuffer }) => void;
+    mocks.request.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:image');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const events: string[] = [];
+    const replace = Comment.prototype.replaceWith;
+    vi.spyOn(Comment.prototype, 'replaceWith').mockImplementation(function (this: Comment, ...nodes) {
+      if (nodes[0] instanceof HTMLScriptElement) events.push('script');
+      replace.apply(this, nodes);
+    });
+    const onLoad = () => events.push('load');
+    window.addEventListener('load', onLoad);
+    try {
+      const started = startFrameRuntime(options);
+      await vi.waitFor(() => expect(events).toContain('script'));
+      expect(events).not.toContain('load');
+      finish({ status: 200, headers: { 'x-ogm-asset-content-type': 'image/png' }, body: encode('image') });
+      const runtime = await started;
+      expect(events).toEqual(['script', 'load']);
+      runtime.dispose();
+    } finally {
+      window.removeEventListener('load', onLoad);
+    }
+  });
   it('restores the native clone method after disposing both HTML and image adapters', async () => {
     const clone = Node.prototype.cloneNode;
     const importNode = Document.prototype.importNode;
@@ -423,6 +467,7 @@ describe('experimental frame runtime', () => {
     const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
     await expect(startFrameRuntime(options)).rejects.toThrow('integrity mismatch');
     expect(document.documentElement).toBe(originalRoot);
-    expect(revoke).toHaveBeenCalledWith('blob:cover');
+    expect(revoke).not.toHaveBeenCalled();
+    expect(mocks.request.mock.calls.map(([path]) => path)).not.toContain('cover.png');
   });
 });

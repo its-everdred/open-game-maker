@@ -116,7 +116,7 @@ async function openOne(
     const still = `open-${viewport}.png`;
     const png = await screenshot(join(outDir, still));
     const blank = isBlank(await pixelStats(page, png));
-    const renderer = await rendererString(page);
+    const renderer = await rendererString(target);
     const entries = collector.list();
     if (ttiMs === null) failures.push(`not interactive after ${timeoutMs}ms`);
     else if (ttiMs > timeoutMs) failures.push(`interactive after ${ttiMs}ms, over the ${timeoutMs}ms limit`);

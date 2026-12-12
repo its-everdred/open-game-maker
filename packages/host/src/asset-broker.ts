@@ -157,28 +157,52 @@ export function serveAssetPort(
       ? { token: body.binding, refreshAt: performance.now() + body.renewInMs }
       : null;
   };
-  let binding = frameId
-    ? Promise.resolve()
-        .then(() =>
+  const registerBinding = async (): Promise<FrameBinding | null> => {
+    const body = JSON.stringify({
+      id: frameId,
+      kind: limits.liveTicket ? 'live' : limits.previewTicket ? 'preview' : 'build',
+      game: gameId,
+      build: buildId,
+      ...(limits.liveTicket || limits.previewTicket ? { ticket: limits.liveTicket ?? limits.previewTicket } : {}),
+    });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      if (bindingController.signal.aborted) return null;
+      const request = new AbortController();
+      const cancel = () => request.abort();
+      bindingController.signal.addEventListener('abort', cancel, { once: true });
+      const timer = setTimeout(cancel, Math.max(1, Math.floor(idleTimeoutMs / 2)));
+      const stopped = new Promise<never>((_resolve, reject) =>
+        request.signal.addEventListener('abort', () => reject(new Error('frame registration stopped')), { once: true }),
+      );
+      try {
+        const response = await Promise.race([
           fetch('/api/v1/artifacts/frame-bindings', {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'content-type': 'application/json', 'x-ogm-artifact-request': '1' },
-            body: JSON.stringify({
-              id: frameId,
-              kind: limits.liveTicket ? 'live' : limits.previewTicket ? 'preview' : 'build',
-              game: gameId,
-              build: buildId,
-              ...(limits.liveTicket || limits.previewTicket
-                ? { ticket: limits.liveTicket ?? limits.previewTicket }
-                : {}),
-            }),
-            signal: bindingController.signal,
+            body,
+            signal: request.signal,
             redirect: 'error',
           }),
-        )
-        .then(readBinding)
-        .catch(() => null)
+          stopped,
+        ]);
+        if (response.status >= 500 && attempt === 0) {
+          void response.body?.cancel().catch(() => undefined);
+          continue;
+        }
+        return await Promise.race([readBinding(response), stopped]);
+      } catch {
+        if (bindingController.signal.aborted || attempt === 1) return null;
+      } finally {
+        clearTimeout(timer);
+        bindingController.signal.removeEventListener('abort', cancel);
+      }
+    }
+    return null;
+  };
+  let binding = frameId
+    ? Promise.resolve()
+        .then(registerBinding)
         .finally(() => clearTimeout(bindingTimer))
     : Promise.resolve(null);
   let renewal: Promise<FrameBinding | null> | undefined;

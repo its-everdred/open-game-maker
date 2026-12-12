@@ -130,7 +130,7 @@ export async function frameBootstrap(
     let live = true;
     const close = () => { live = false; closePort(); };
     try {
-      window.addEventListener('pagehide', close, { once: true });
+      window.addEventListener('pagehide', (event) => { if (!event.persisted) close(); });
       postMessage({ type: 'ogm.asset.ready', proof });
       queueMicrotask(() => {
         if (!live) return;

@@ -100,7 +100,7 @@ export class HostBridge {
         this.fatal('bridge-connect', error instanceof Error ? error.message : 'bridge connection failed');
       }
     });
-    this.armReadyTimer();
+    this.armReadyTimer(options.readyTimeoutMs ?? (options.authenticatedBoot ? 120_000 : undefined));
     const monitorIntervalMs = options.monitorIntervalMs ?? 250;
     if (monitorIntervalMs > 0) {
       this.monitorTimer = setInterval(() => this.monitorDrops(), monitorIntervalMs);

@@ -187,6 +187,8 @@ export async function openShell(browser: Browser, options: ShellOptions): Promis
       await context.addCookies([cookie]);
       if (options.scenario) entryUrl.searchParams.set('scenario', options.scenario);
       if (options.seed !== undefined) entryUrl.searchParams.set('seed', String(options.seed));
+      // The shell only exposes bridge readiness and scenarios in test mode.
+      entryUrl.searchParams.set('test', '1');
       await page.goto(entryUrl.href);
       await page.locator('.game-frame iframe').waitFor({ state: 'visible', timeout: 30_000 });
       const state = await page.waitForFunction(

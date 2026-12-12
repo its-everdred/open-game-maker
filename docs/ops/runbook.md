@@ -474,6 +474,8 @@ report passed, 1 a step failed or a look is unanswered, 64 bad usage, 65 no game
 For a room hosted inside the signed-in app, give `gm qa room` one Playwright storage state per client using
 `--storage-states <host-state>,<guest-state>`. The states must belong to distinct authorized users and stay outside
 the repository. Use the app game URL as `--url`; the journey can read and interact with the game iframe.
+The executor wrapper accepts the same list with `ops/bin/ogm-qa <slug> --storage-states <host-state>,<guest-state>`;
+provide one state for each client selected by `--clients`.
 For a journey using `roomClients` to verify reconnection, add `?test` to the app game URL and to the guest's
 invitation navigation. The check reads the host's room test state and requires the specified number of connected members.
 

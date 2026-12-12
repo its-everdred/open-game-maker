@@ -499,6 +499,17 @@ describe('HostBridge', () => {
     expect(onFatal).toHaveBeenCalledWith(expect.objectContaining({ code: 'ready-timeout' }));
   });
 
+  it('allows a slow authenticated bootstrap navigation before asset progress begins', () => {
+    vi.useFakeTimers();
+    const onFatal = vi.fn();
+    const { bridge } = harness(() => 'owner', { authenticatedBoot: true, monitorIntervalMs: 0, onFatal });
+    vi.advanceTimersByTime(60_000);
+    expect(onFatal).not.toHaveBeenCalled();
+    bridge.noteAuthenticatedBootProgress();
+    vi.advanceTimersByTime(30_000);
+    expect(onFatal).toHaveBeenCalledWith(expect.objectContaining({ code: 'ready-timeout' }));
+  });
+
   it('does not extend legacy startup when authenticated progress is reported', () => {
     vi.useFakeTimers();
     const onFatal = vi.fn();

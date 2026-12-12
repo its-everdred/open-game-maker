@@ -65,6 +65,44 @@ afterEach(() => {
 });
 
 describe('authenticated classic worker prototype', () => {
+  it('keeps a worker source alive while its authenticated download reports progress', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.stubGlobal('Worker', FakeWorker);
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:bootstrap');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    let finish!: (value: ReturnType<typeof response>) => void;
+    const request = vi.fn<(path: string, options: AssetRequestOptions) => Promise<ReturnType<typeof response>>>(
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    const adapter = installAssetWorkers(root, { request });
+    const worker = new Worker('worker.js') as unknown as FakeWorker;
+    const progress = request.mock.calls[0]![1] as AssetRequestOptions & { onProgress?: () => void };
+    await vi.advanceTimersByTimeAsync(25_000);
+    progress.onProgress?.();
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(worker.terminated).toBe(false);
+    finish(response());
+    await Promise.resolve();
+    expect(worker.sent).toHaveLength(1);
+    adapter.dispose();
+  });
+
+  it('keeps a worker source queued while other frame transfers make progress', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.stubGlobal('Worker', FakeWorker);
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:bootstrap');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const request = vi.fn<(path: string, options: AssetRequestOptions) => Promise<ReturnType<typeof response>>>(
+      () => new Promise(() => undefined),
+    );
+    const adapter = installAssetWorkers(root, { request });
+    const worker = new Worker('worker.js') as unknown as FakeWorker;
+    await vi.advanceTimersByTimeAsync(290_000);
+    request.mock.calls[0]![1].onQueueProgress?.();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(worker.terminated).toBe(false);
+    adapter.dispose();
+  });
   it('returns a native worker immediately and transfers only authenticated script bytes', async () => {
     vi.stubGlobal('Worker', FakeWorker);
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:bootstrap');
@@ -346,9 +384,34 @@ describe('authenticated classic worker prototype', () => {
     await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
     expect(request.mock.calls[1]![0]).toBe('sub/model.bin');
     expect(request.mock.calls[1]![1].maximumBytes).toBe(16 * 1024 * 1024);
+    request.mock.calls[1]![1].onProgress?.();
+    await vi.waitFor(() => expect(replies).toContainEqual({ type: 'fetch-progress', id: '1' }));
     const signal = request.mock.calls[1]![1].signal!;
     worker.terminate();
     expect(signal.aborted).toBe(true);
+    adapter.dispose();
+  });
+
+  it('keeps broker-queued worker reads alive while another authenticated read progresses', async () => {
+    vi.stubGlobal('Worker', FakeWorker);
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:bootstrap');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const request = vi
+      .fn<(path: string, options: AssetRequestOptions) => Promise<ReturnType<typeof response>>>()
+      .mockResolvedValueOnce(response())
+      .mockImplementation(() => new Promise(() => undefined));
+    const adapter = installAssetWorkers(root, { request });
+    const worker = new Worker('worker.js') as unknown as FakeWorker;
+    await vi.waitFor(() => expect(worker.sent).toHaveLength(1));
+    const port = worker.sent[0]!.transfer[1] as MessagePort;
+    const replies: unknown[] = [];
+    port.addEventListener('message', (event: MessageEvent) => replies.push(event.data));
+    port.start();
+    port.postMessage({ type: 'fetch', id: '0', method: 'GET', url: 'a.bin' });
+    port.postMessage({ type: 'fetch', id: '1', method: 'GET', url: 'b.bin' });
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+    request.mock.calls[1]![1].onProgress?.();
+    await vi.waitFor(() => expect(replies).toContainEqual({ type: 'fetch-queued', id: '1' }));
     adapter.dispose();
   });
 
@@ -394,6 +457,7 @@ describe('authenticated classic worker prototype', () => {
       EventTarget: Object.getPrototypeOf(Object.getPrototypeOf(new Request(root).signal)).constructor,
       Promise,
       Map,
+      Date,
       setTimeout,
       clearTimeout,
       queueMicrotask: (task: () => void) => microtasks.push(task),
@@ -428,7 +492,8 @@ describe('authenticated classic worker prototype', () => {
   });
 
   it('uses a private captured port for worker fetches, including cancellation', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const schedule = vi.spyOn(globalThis, 'setTimeout');
     const secret = 'c'.repeat(32);
     let receive!: (event: { data: unknown; ports: unknown[]; stopImmediatePropagation(): void }) => void;
     const control = {
@@ -470,6 +535,7 @@ describe('authenticated classic worker prototype', () => {
       Map,
       setTimeout,
       clearTimeout,
+      Date,
       queueMicrotask: (task: () => void) => tasks.push(task),
     });
     receive({
@@ -528,12 +594,46 @@ describe('authenticated classic worker prototype', () => {
     for (let id = 3; id <= 10; id++) respond(String(id));
     await Promise.all(requests);
 
+    const slow = self.fetch!('slow.bin');
+    const slowId = (send.mock.calls.at(-1)![0] as { id: string }).id;
+    await vi.advanceTimersByTimeAsync(30_000);
+    control.onmessage!(new MessageEvent('message', { data: { type: 'fetch-progress', id: slowId } }));
+    await vi.advanceTimersByTimeAsync(30_000);
+    control.onmessage!(
+      new MessageEvent('message', {
+        data: { type: 'fetch-result', id: slowId, status: 200, headers: {}, body: new ArrayBuffer(0) },
+      }),
+    );
+    await expect(slow).resolves.toMatchObject({ status: 200 });
+
+    send.mockClear();
+    const longQueue = Array.from({ length: 9 }, (_, index) => self.fetch!(`long-${index}.bin`));
+    const longOutcomes = Promise.allSettled(longQueue);
+    const ids = send.mock.calls.slice(0, 8).map(([message]) => (message as { id: string }).id);
+    await vi.advanceTimersByTimeAsync(290_000);
+    schedule.mockClear();
+    for (const [index, id] of ids.entries())
+      control.onmessage!(
+        new MessageEvent('message', { data: { type: index < 4 ? 'fetch-progress' : 'fetch-queued', id } }),
+      );
+    expect(schedule.mock.calls.length).toBeLessThanOrEqual(9);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(send).toHaveBeenCalledTimes(8);
+    respond(ids[0]!);
+    const queuedMessage = send.mock.calls.find(([message]) => message.url?.endsWith('long-8.bin'))?.[0] as
+      { id: string } | undefined;
+    expect(queuedMessage).toBeDefined();
+    respond(queuedMessage!.id);
+    for (const id of ids.slice(1)) respond(id);
+    const longResults = await longOutcomes;
+    expect(longResults.every((entry) => entry.status === 'fulfilled')).toBe(true);
+
     try {
       send.mockClear();
       const stalled = Array.from({ length: 9 }, (_, index) => self.fetch!(`stalled-${index}.bin`));
       const outcomes = Promise.allSettled(stalled);
       expect(send).toHaveBeenCalledTimes(8);
-      await vi.advanceTimersByTimeAsync(35_000);
+      await vi.advanceTimersByTimeAsync(305_000);
       expect((await outcomes).every((outcome) => outcome.status === 'rejected')).toBe(true);
       expect(send.mock.calls.some(([value]) => value.type === 'fetch' && value.url.endsWith('stalled-8.bin'))).toBe(
         true,

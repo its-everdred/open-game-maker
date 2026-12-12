@@ -99,6 +99,19 @@ export function installAssetHtml(rewriteStyle: (source: string, declarations: bo
   const bindStyles = (element: Element, target: Target, preserved = new Set<string>()) => {
     if (!target.style && target.sheet === undefined) return;
     const styled = element instanceof HTMLElement ? element : undefined;
+    if (styled && target.style) {
+      const safe = snapshot(styled.style);
+      let inserted = false;
+      for (const property of target.style.properties) {
+        if (!styled.style.getPropertyValue(property)) {
+          styled.style.setProperty(property, 'unset');
+          inserted = true;
+        }
+      }
+      // Preserve the resource-free declarations that a shorthand placeholder may reset.
+      if (inserted)
+        for (const [property, [value, priority]] of safe) styled.style.setProperty(property, value, priority);
+    }
     const baseline = styled ? snapshot(styled.style) : new Map<string, [string, string]>();
     const binding: Binding = {
       target,
@@ -124,8 +137,7 @@ export function installAssetHtml(rewriteStyle: (source: string, declarations: bo
             rewritten.children.forEach((node) => {
               if (node.type !== 'Declaration') return;
               const property = ident.decode(node.property);
-              if (!changed.has(property))
-                styled.style.setProperty(property, generate(node.value), node.important ? 'important' : '');
+              styled.style.setProperty(property, generate(node.value), node.important ? 'important' : '');
             });
             for (const property of changed) {
               const value = current.get(property);

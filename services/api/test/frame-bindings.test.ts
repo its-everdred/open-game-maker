@@ -7,6 +7,7 @@ import { ids, insertBuild, setup } from './release-fixtures.js';
 it('binds an opaque frame to its session, build and revocation epochs', async () => {
   const { deps, source } = setup();
   deps.config.previewOrigins = ['https://preview.example.test'];
+  deps.config.appOrigin = 'https://app.example.test/';
   const build = 'b_01BX5ZZKBKACTAV9WEVGEMMVRZ';
   insertBuild(deps, source, { id: build });
   let signedIn = true;
@@ -35,6 +36,15 @@ it('binds an opaque frame to its session, build and revocation epochs', async ()
       'content-type': 'application/json',
     };
     const body = JSON.stringify({ id, kind: 'build', game: ids.game, build });
+    expect(
+      (
+        await app.request(binding, {
+          method: 'POST',
+          headers: { ...headers, origin: 'https://app.example.test' },
+          body: body.replace(id, 'e'.repeat(32)),
+        })
+      ).status,
+    ).toBe(200);
     expect(
       (await app.request(binding, { method: 'POST', headers: { ...headers, 'sec-fetch-site': 'cross-site' }, body }))
         .status,

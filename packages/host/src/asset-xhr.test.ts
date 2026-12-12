@@ -164,6 +164,93 @@ it('fails a small queued read in bounded time when a retained response exhausts 
   }
 });
 
+it('lets a queued read wait for an active slow transfer while keeping a bounded queue deadline', async () => {
+  vi.useFakeTimers();
+  try {
+    let finish!: (value: Response) => void;
+    const fetch = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => (finish = resolve)))
+      .mockResolvedValue(new Response(null));
+    cleanup = installAssetXhr(root, fetch, { maxResponseBytes: 4, maxTotalBytes: 16 }).dispose;
+    const first = new XMLHttpRequest();
+    first.open('GET', 'slow');
+    first.send();
+    const second = new XMLHttpRequest();
+    const failed = vi.fn();
+    second.onerror = failed;
+    second.open('GET', 'queued');
+    second.send();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(failed).not.toHaveBeenCalled();
+    finish(new Response(null));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('still bounds queue admission when the active transfer never finishes', async () => {
+  vi.useFakeTimers();
+  try {
+    cleanup = installAssetXhr(
+      root,
+      vi.fn(() => new Promise<Response>(() => undefined)),
+      {
+        maxResponseBytes: 4,
+        maxTotalBytes: 16,
+      },
+    ).dispose;
+    const first = new XMLHttpRequest();
+    first.open('GET', 'stalled');
+    first.send();
+    const second = new XMLHttpRequest();
+    const failed = vi.fn();
+    second.onerror = failed;
+    second.open('GET', 'queued');
+    second.send();
+    await vi.advanceTimersByTimeAsync(299_999);
+    expect(failed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(failed).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('extends the admission deadline when the active authenticated transfer progresses', async () => {
+  vi.useFakeTimers();
+  try {
+    const progress = new WeakMap<AbortSignal, () => void>();
+    let activeSignal!: AbortSignal;
+    const fetch = vi.fn((_url: string, init: RequestInit) => {
+      activeSignal = init.signal!;
+      return new Promise<Response>(() => undefined);
+    });
+    cleanup = installAssetXhr(
+      root,
+      fetch as typeof globalThis.fetch,
+      { maxResponseBytes: 4, maxTotalBytes: 16 },
+      progress,
+    ).dispose;
+    const first = new XMLHttpRequest();
+    first.open('GET', 'slow');
+    first.send();
+    const second = new XMLHttpRequest();
+    const failed = vi.fn();
+    second.onerror = failed;
+    second.open('GET', 'queued');
+    second.send();
+    await vi.advanceTimersByTimeAsync(290_000);
+    progress.get(activeSignal)?.();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(failed).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('accepts empty credentials supplied by common asset loaders', async () => {
   const fetch = vi.fn().mockResolvedValue(new Response('ok'));
   cleanup = installAssetXhr(root, fetch).dispose;

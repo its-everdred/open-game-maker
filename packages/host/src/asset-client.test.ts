@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { MessageChannel } from 'node:worker_threads';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createAssetClient } from './asset-client.js';
+import { createAssetClient, type AssetRequestOptions, type AssetResult } from './asset-client.js';
 import { serveAssetPort } from './asset-broker.js';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -101,6 +101,158 @@ it('rejects outstanding requests when the channel closes', async () => {
   await expect(pending).rejects.toThrow('Asset channel closed');
   await expect(client.read('asset.bin')).rejects.toThrow('Asset channel closed');
   channel.port2.close();
+});
+
+it('reports authenticated transfer progress to the request consumer', async () => {
+  const port = {
+    onmessage: null as ((event: MessageEvent<unknown>) => void) | null,
+    postMessage: vi.fn(),
+    start: vi.fn(),
+    close: vi.fn(),
+  };
+  const client = createAssetClient(port as unknown as MessagePort);
+  const progress = vi.fn();
+  const pending = client.request('file.bin', { method: 'GET', onProgress: progress });
+  port.onmessage?.(new MessageEvent('message', { data: { type: 'started', id: '0' } }));
+  port.onmessage?.(new MessageEvent('message', { data: { type: 'progress', id: '0' } }));
+  expect(progress).toHaveBeenCalledTimes(2);
+  port.onmessage?.(
+    new MessageEvent('message', { data: { id: '0', status: 200, nonce: 'ok', body: new ArrayBuffer(1) } }),
+  );
+  await pending;
+  client.close();
+});
+
+it('reports shared-channel progress to reads waiting for a broker slot', async () => {
+  const port = {
+    onmessage: null as ((event: MessageEvent<unknown>) => void) | null,
+    postMessage: vi.fn(),
+    start: vi.fn(),
+    close: vi.fn(),
+  };
+  const client = createAssetClient(port as unknown as MessagePort);
+  const waiting = vi.fn();
+  const first = client.request('active.bin', { method: 'GET' });
+  const second = client.request('queued.bin', { method: 'GET', onQueueProgress: waiting });
+  port.onmessage?.(new MessageEvent('message', { data: { type: 'started', id: '0' } }));
+  expect(waiting).toHaveBeenCalledOnce();
+  port.onmessage?.(new MessageEvent('message', { data: { type: 'started', id: '1' } }));
+  port.onmessage?.(new MessageEvent('message', { data: { type: 'progress', id: '0' } }));
+  expect(waiting).toHaveBeenCalledOnce();
+  for (const id of ['0', '1'])
+    port.onmessage?.(new MessageEvent('message', { data: { id, status: 200, nonce: 'ok', body: new ArrayBuffer(1) } }));
+  await Promise.all([first, second]);
+  client.close();
+});
+
+it('does not expose pending requests to a game-patched map iterator during progress', async () => {
+  const port = {
+    onmessage: null as ((event: MessageEvent<unknown>) => void) | null,
+    postMessage: vi.fn(),
+    start: vi.fn(),
+    close: vi.fn(),
+  };
+  const client = createAssetClient(port as unknown as MessagePort);
+  const first = client.request('active.bin', { method: 'GET' });
+  const waiting = vi.fn();
+  const second = client.request('queued.bin', { method: 'GET', onQueueProgress: waiting });
+  const event = new MessageEvent('message', { data: { type: 'progress', id: '0' } });
+  const original = Map.prototype.values;
+  const originalGet = Map.prototype.get;
+  let exposed = false;
+  Map.prototype.get = function (this: Map<unknown, unknown>, key: unknown) {
+    const value = originalGet.call(this, key);
+    if (value && typeof value === 'object' && 'path' in value) exposed = true;
+    return value;
+  } as typeof Map.prototype.get;
+  Map.prototype.values = function (this: Map<unknown, unknown>) {
+    const iterator = original.call(this);
+    return {
+      [Symbol.iterator]: function* () {
+        for (const value of iterator) {
+          if (value && typeof value === 'object' && 'path' in value && value.path === 'queued.bin') exposed = true;
+          yield value;
+        }
+      },
+    } as MapIterator<unknown>;
+  } as typeof Map.prototype.values;
+  try {
+    port.onmessage?.(event);
+  } finally {
+    Map.prototype.values = original;
+    Map.prototype.get = originalGet;
+  }
+  expect(exposed).toBe(false);
+  expect(waiting).toHaveBeenCalledOnce();
+  for (const id of ['0', '1'])
+    port.onmessage?.(new MessageEvent('message', { data: { id, status: 200, nonce: 'ok', body: new ArrayBuffer(1) } }));
+  await Promise.all([first, second]);
+  client.close();
+});
+
+it('does not expose pending requests to inherited game-defined progress getters', async () => {
+  const port = {
+    onmessage: null as ((event: MessageEvent<unknown>) => void) | null,
+    postMessage: vi.fn(),
+    start: vi.fn(),
+    close: vi.fn(),
+  };
+  const client = createAssetClient(port as unknown as MessagePort);
+  const pending = client.request('file.bin', { method: 'GET' });
+  const event = new MessageEvent('message', { data: { type: 'progress', id: '0' } });
+  let exposed = false;
+  Object.defineProperty(Object.prototype, 'onProgress', {
+    configurable: true,
+    get() {
+      exposed = true;
+      return undefined;
+    },
+  });
+  try {
+    port.onmessage?.(event);
+  } finally {
+    Reflect.deleteProperty(Object.prototype, 'onProgress');
+  }
+  expect(exposed).toBe(false);
+  port.onmessage?.(
+    new MessageEvent('message', { data: { id: '0', status: 200, nonce: 'ok', body: new ArrayBuffer(1) } }),
+  );
+  await pending;
+  client.close();
+});
+
+it('ignores inherited progress callbacks when enqueuing a request', async () => {
+  const port = {
+    onmessage: null as ((event: MessageEvent<unknown>) => void) | null,
+    postMessage: vi.fn(),
+    start: vi.fn(),
+    close: vi.fn(),
+  };
+  const client = createAssetClient(port as unknown as MessagePort);
+  const options: AssetRequestOptions = { method: 'GET' };
+  const event = new MessageEvent('message', { data: { type: 'progress', id: '0' } });
+  let called = false;
+  Object.defineProperty(Object.prototype, 'onProgress', {
+    configurable: true,
+    get() {
+      return () => {
+        called = true;
+      };
+    },
+  });
+  let pending!: Promise<AssetResult>;
+  try {
+    pending = client.request('file.bin', options);
+    port.onmessage?.(event);
+  } finally {
+    Reflect.deleteProperty(Object.prototype, 'onProgress');
+  }
+  expect(called).toBe(false);
+  port.onmessage?.(
+    new MessageEvent('message', { data: { id: '0', status: 200, nonce: 'ok', body: new ArrayBuffer(1) } }),
+  );
+  await pending;
+  client.close();
 });
 
 it('queues a large preload burst and delivers all responses', async () => {
