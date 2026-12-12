@@ -388,7 +388,10 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     }
     try {
       if (runtimeState.current) runtimeState.current.dispose();
-      else bridge.close();
+      else {
+        host.dispose();
+        bridge.close();
+      }
     } catch {
       // Teardown is best-effort on a failed boot; preserve the boot error.
     }

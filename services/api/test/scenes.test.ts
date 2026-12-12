@@ -102,6 +102,19 @@ describe('shared scene store', () => {
     );
   });
 
+  it('reports repository scene files outside the scenes directory as unavailable', async () => {
+    const { root, game } = checkout();
+    const log = join(game, 'scenes', 'goblin-cave.revs.jsonl');
+    renameSync(log, join(game, 'goblin-cave.revs.jsonl'));
+    symlinkSync('../goblin-cave.revs.jsonl', log);
+    const { app } = await makeApp(setup(root));
+    const headers = asUser(ids.creator);
+    const base = `/api/v1/games/${ids.game}/scenes`;
+    const read = `${base}/goblin-cave?rev=1&hash=${sha256Canonical(cave())}`;
+    expect((await app.request(base, { headers })).status).toBe(503);
+    expect((await app.request(read, { headers })).status).toBe(503);
+  });
+
   it('serves locked model previews when unrelated scenery data is invalid', async () => {
     const { root, game } = checkout();
     const bytes = Buffer.from('model preview fixture');
@@ -180,6 +193,33 @@ describe('shared scene store', () => {
     ).toEqual({ head: next.head });
     expect(deps.db.select().from(schema.sceneHeads).all()).toEqual([]);
   });
+
+  it('reads a saved repository head when an unsaved shared head exists', async () => {
+    const { root, game } = checkout();
+    const deps = setup(root);
+    const scenes = join(game, 'scenes');
+    renameSync(scenes, `${scenes}-pending`);
+    const internal = agentApp(deps);
+    const blank = { head: { rev: 0, doc: emptyScene('dusk-helm', 'goblin-cave', 'smallscaleint') }, log: [] };
+    const seed = await internal.request(
+      '/internal/jobs/by-ticket/1300/scenes/goblin-cave/scoped/seed',
+      json(blank, { authorization: 'Bearer own', 'x-ogm-scene-game': 'dusk-helm' }),
+    );
+    expect(seed.status).toBe(200);
+    renameSync(`${scenes}-pending`, scenes);
+
+    const { app } = await makeApp(deps);
+    const base = `/api/v1/games/${ids.game}/scenes`;
+    const headers = asUser(ids.creator);
+    const ref = { scene: 'goblin-cave', rev: 1, hash: sha256Canonical(cave()) };
+    expect(await (await app.request(base, { headers })).json()).toEqual({ scenes: [ref] });
+    const response = await app.request(`${base}/${ref.scene}?rev=${ref.rev}&hash=${ref.hash}`, { headers });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ head: { rev: 1, doc: cave() } });
+    expect(deps.db.select().from(schema.sceneHeads).all()).toMatchObject([{ rev: 0 }]);
+    expect(deps.db.select().from(schema.sceneRevisions).all()).toEqual([]);
+  });
+
   it('lists, reads and opens an unseeded repository scene after its game is renamed', async () => {
     const { root } = checkout();
     const deps = setup(root);

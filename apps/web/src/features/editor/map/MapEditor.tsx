@@ -120,7 +120,7 @@ function MapEditorReady({
   const [tool, setTool] = useState<Tool>('select');
   const [group, setGroup] = useState<string>(pack?.groups[0] ?? '');
   const [armed, setArmed] = useState<string>();
-  const [selected, setSelected] = useState<TileRef>();
+  const [selection, setSelection] = useState<TileRef>();
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [layersOpen, setLayersOpen] = useState(false);
   const [hover, setHover] = useState<Cell>();
@@ -178,15 +178,20 @@ function MapEditorReady({
     const base = pack.layerFor(asset);
     return doc.layers[base] || adapter.id === SCENE_MODEL_PACK_ADAPTER ? base : undefined;
   };
+  let selected = selection;
+  if (selection?.objectId) {
+    const object = doc.objects[selection.objectId];
+    selected = object ? { layer: object.layer, cell: cellKey(object.pose), objectId: selection.objectId } : undefined;
+  }
   const selectedTile = selected ? tileAt(doc, selected) : undefined;
 
   function onPress(at: MapPointer): PressResult {
     if (tool === 'select') {
       if (!at.pick) {
-        setSelected(undefined);
+        setSelection(undefined);
         return 'pan';
       }
-      setSelected(at.pick);
+      setSelection(at.pick);
       editorSfx('pickup');
       stroke.current = {
         start: doc,
@@ -197,7 +202,7 @@ function MapEditorReady({
       };
       return 'drag';
     }
-    if (!at.cell) return 'pan';
+    if (!at.cell && !(tool === 'erase' && at.pick)) return 'pan';
     stroke.current = { start: doc, doc };
     applyStroke(at);
     return 'drag';
@@ -219,11 +224,13 @@ function MapEditorReady({
       setDragTo(current.to && cellKey(current.to) !== current.dragging.cell ? current.to : undefined);
       return;
     }
-    if (!at.cell) return;
-    const cellId = cellKey(at.cell);
-    if (current.last === cellId) return;
-    current.last = cellId;
-    if (tool === 'paint' && armed) {
+    const previous = current.doc;
+    if (tool === 'erase' && at.pick) {
+      current.doc = erase(current.doc, adapter, at.pick);
+    } else if (tool === 'paint' && armed && at.cell) {
+      const cellId = cellKey(at.cell);
+      if (current.last === cellId) return;
+      current.last = cellId;
       const layer = paintLayer(armed);
       if (layer) {
         if (!current.doc.layers[layer] && adapter.id === SCENE_MODEL_PACK_ADAPTER) {
@@ -231,10 +238,8 @@ function MapEditorReady({
         }
         current.doc = paint(current.doc, adapter, layer, at.cell, armed);
       }
-    } else if (tool === 'erase' && at.pick) {
-      current.doc = erase(current.doc, adapter, at.pick);
     }
-    setStrokeDoc(current.doc);
+    if (current.doc !== previous) setStrokeDoc(current.doc);
   }
 
   function onRelease(at: MapPointer) {
@@ -250,7 +255,7 @@ function MapEditorReady({
       if (next !== doc) {
         commit(next);
         editorSfx('drop');
-        setSelected({ ...current.dragging, cell: cellKey(to) });
+        setSelection({ ...current.dragging, cell: cellKey(to) });
       }
       return;
     }
@@ -347,7 +352,7 @@ function MapEditorReady({
                 if (copied.ref) {
                   commit(copied.doc);
                   editorSfx('drop');
-                  setSelected(copied.ref);
+                  setSelection(copied.ref);
                 }
               }}
             >
@@ -358,7 +363,7 @@ function MapEditorReady({
               onClick={() => {
                 commit(erase(doc, adapter, selected));
                 editorSfx('delete');
-                setSelected(undefined);
+                setSelection(undefined);
               }}
             >
               <Icon name="trash" />
@@ -415,7 +420,7 @@ function MapEditorReady({
                 if (entry.id === 'layers') setLayersOpen((open) => !open);
                 else {
                   setTool(entry.id);
-                  if (entry.id !== 'select') setSelected(undefined);
+                  if (entry.id !== 'select') setSelection(undefined);
                 }
               }}
             >
@@ -477,7 +482,7 @@ function MapEditorReady({
                   onClick={() => {
                     setArmed(asset);
                     setTool('paint');
-                    setSelected(undefined);
+                    setSelection(undefined);
                   }}
                 >
                   <Thumb sprites={draft.sprites} asset={asset} />

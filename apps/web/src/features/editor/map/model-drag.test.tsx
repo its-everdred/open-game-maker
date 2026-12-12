@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { SceneDoc } from '@ogm/contracts/browser';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MapCanvas as MapCanvasComponent, MapPointer } from './MapCanvas';
 
 const canvas = vi.hoisted(() => ({ current: undefined as unknown as Parameters<typeof MapCanvasComponent>[0] }));
@@ -16,7 +16,11 @@ const scene: SceneDoc = {
 };
 
 vi.mock('../api', () => ({
-  getEditorScene: vi.fn().mockImplementation(async () => ({ rev: 1, doc: structuredClone(scene), sprites: {} })),
+  getEditorScene: vi.fn().mockImplementation(async (_gameId: string, sceneId: string) => ({
+    rev: 1,
+    doc: { ...structuredClone(scene), scene: sceneId },
+    sprites: {},
+  })),
   saveEditorScene: vi.fn(),
 }));
 vi.mock('../sfx', () => ({ editorSfx: vi.fn() }));
@@ -24,12 +28,23 @@ vi.mock('../SceneryThumbnail', () => ({ SceneryThumbnail: () => null }));
 vi.mock('./MapCanvas', () => ({
   MapCanvas: (props: Parameters<typeof MapCanvasComponent>[0]) => {
     canvas.current = props;
-    return <div />;
+    return <div>{props.children}</div>;
   },
 }));
 
 import { modelPack } from './model-pack';
 import { MapEditor } from './MapEditor';
+import { getEditorScene } from '../api';
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+});
 
 afterEach(() => {
   cleanup();
@@ -38,13 +53,6 @@ afterEach(() => {
 });
 
 it('selects a tall model without moving it, and drags from the point where it was grabbed', async () => {
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    },
-  );
   render(<MapEditor gameId="game" scene="drag-test" />);
   await screen.findByRole('button', { name: 'Saved' });
   const pack = modelPack(scene);
@@ -77,4 +85,75 @@ it('selects a tall model without moving it, and drags from the point where it wa
     canvas.current.onRelease(end);
   });
   expect(canvas.current.doc.objects.wall!.pose).toEqual({ x: 5, y: 4 });
+});
+
+it('copies a selected model beside its restored position after undoing a move', async () => {
+  render(<MapEditor gameId="game" scene="undo-model-move" />);
+  await screen.findByRole('button', { name: 'Saved' });
+  const pack = modelPack(scene);
+  const start = { x: 4, y: 4 };
+  const end = { x: 8, y: 8 };
+  await act(async () => {
+    canvas.current.onPress({
+      point: pack.cellCenter(scene, start),
+      cell: start,
+      pick: { layer: 'objects', cell: '4,4', objectId: 'wall' },
+    });
+    canvas.current.onRelease({ point: pack.cellCenter(scene, end), cell: end });
+  });
+  expect(canvas.current.doc.objects.wall!.pose).toEqual(end);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(canvas.current.selected).toEqual({ layer: 'objects', cell: '4,4', objectId: 'wall' });
+  fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+
+  expect(canvas.current.doc.objects.wall!.pose).toEqual(start);
+  expect(Object.values(canvas.current.doc.objects).map(({ pose }) => pose)).toEqual([start, { x: 3, y: 3 }]);
+});
+
+async function openEraseTool(doc: SceneDoc) {
+  vi.mocked(getEditorScene).mockResolvedValueOnce({ rev: 1, doc, author: null, sprites: {} });
+  render(<MapEditor gameId={doc.game} scene={doc.scene} />);
+  await screen.findByRole('button', { name: 'Saved' });
+  fireEvent.click(screen.getByRole('button', { name: 'Erase' }));
+}
+
+it('erases the visible part of a model that extends beyond the map footprint', async () => {
+  const doc: SceneDoc = {
+    ...scene,
+    scene: 'erase-outside-map',
+    bounds: { width: 8, height: 8 },
+    objects: { wall: { asset: 'wall', layer: 'objects', pose: { x: 0, y: 0 } } },
+  };
+  await openEraseTool(doc);
+  const pack = modelPack(doc);
+  const center = pack.cellCenter(doc, { x: 0, y: 0 });
+  const point = { x: center.x, y: center.y - 64 };
+  expect(pack.cellAt(doc, point)).toBeUndefined();
+  const at = { point, pick: { layer: 'objects', cell: '0,0', objectId: 'wall' } };
+  await act(async () => {
+    expect(canvas.current.onPress(at)).toBe('drag');
+    canvas.current.onRelease(at);
+  });
+  expect(canvas.current.doc.objects).toEqual({});
+});
+
+it('erases different models along one stroke within the same ground cell', async () => {
+  const cell = { x: 4, y: 4 };
+  const doc: SceneDoc = {
+    ...scene,
+    scene: 'erase-stacked-models',
+    objects: { ...scene.objects, chest: { asset: 'chest', layer: 'objects', pose: cell } },
+  };
+  await openEraseTool(doc);
+  const pack = modelPack(doc);
+  const point = pack.cellCenter(doc, cell);
+  const wall = { point, cell, pick: { layer: 'objects', cell: '4,4', objectId: 'wall' } };
+  const chest = { point: { ...point, x: point.x + 8 }, cell, pick: { ...wall.pick, objectId: 'chest' } };
+  await act(async () => {
+    canvas.current.onPress(wall);
+    canvas.current.onDrag(chest);
+    canvas.current.onRelease(chest);
+  });
+  expect(canvas.current.doc.objects).toEqual({});
 });

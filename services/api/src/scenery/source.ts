@@ -72,10 +72,12 @@ function inside(root: string, path: string): boolean {
   return part === '' || (!part.startsWith('..') && !isAbsolute(part));
 }
 
+class OutsideDirectoryError extends Error {}
+
 export async function contained(root: string, path: string): Promise<string> {
   const base = await realpath(root);
   const target = await realpath(resolve(base, path));
-  if (!inside(base, target)) throw new Error('file outside allowed directory');
+  if (!inside(base, target)) throw new OutsideDirectoryError('file outside allowed directory');
   return target;
 }
 
@@ -203,7 +205,12 @@ async function readSceneIn(
     return { head: { rev, doc }, log };
   } catch (error) {
     const failure = error as NodeJS.ErrnoException;
-    if (strictIO && typeof failure.code === 'string' && typeof failure.syscall === 'string') throw error;
+    if (
+      strictIO &&
+      (error instanceof OutsideDirectoryError ||
+        (typeof failure.code === 'string' && typeof failure.syscall === 'string'))
+    )
+      throw error;
     return undefined;
   }
 }

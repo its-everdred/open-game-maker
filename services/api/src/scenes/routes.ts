@@ -75,7 +75,7 @@ export async function sharedScene(
 /** Runtime reads never seed or change the editor's shared store. */
 async function runtimeScene(c: { get(key: 'deps'): ApiBindings['Variables']['deps'] }, game: GameRow, scene: string) {
   const stored = readSceneHead(c.get('deps').db, game.id, scene);
-  if (stored) return stored;
+  if (stored && stored.rev > 0) return stored;
   const target = checkoutOf(c, game);
   if (!target) throw new HttpError(503, 'scene_source_unavailable');
   let files: Awaited<ReturnType<typeof readSceneFiles>>;
