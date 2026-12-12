@@ -3,9 +3,9 @@
 This is an export of the Claude Design canvas "OGM app: full UX":
 https://claude.ai/artifact/2ekq1AipAUJgJveNDJxRRr
 
-- Re-exported 2026-12-12 from version 1797064806-1ffe (earlier exports: 1797016371-0661, 1797031595-de98,
-  1797047536-afb5, 1797062506-120d).
-- 15 pages and 203 artboards. Paths are as in the artifact (`project/…`, `_blob/<id>`), and `project/canvas.json`
+- Re-exported 2026-12-12 from version 1797066771-e729 (earlier exports: 1797016371-0661, 1797031595-de98,
+  1797047536-afb5, 1797062506-120d, 1797064806-1ffe).
+- 15 pages and 225 artboards. Paths are as in the artifact (`project/…`, `_blob/<id>`), and `project/canvas.json`
   holds the layout, notes and page order.
 
 Other files in this folder:
@@ -52,21 +52,39 @@ Copy them in to see those images and hear those tracks.
 
 - **Start** (11): Main, TitleSound, SignIn, Join, Account, ProdTitle, ProdSignin, ProdJoinInvalid, ProdWelcome, ProdConnectGithub, ProdTitleSignedin
 - **Games** (14): Games, GamesOpen, GamesOpenPlayer, AccessEntry, Versions, Access, ProdGames, ProdGamesMenu, ProdGamesDetailGc, ProdGamesDetailTags, ProdSlugGc, ProdVersionsGc, ProdReleasesGc, ProdMergeGc
-- **New Game** (17): NgGenre, NgLook, NgAdjust, NgAdjustPacks, NgAdjustAssets, NgSummary, NgFonts, NgFontsSearch, NgFontsFilter, NgFontsPicked, NewGameChat, ProdNewGenre, ProdNewVibe, ProdNewFamily, ProdNewWorld, ProdNewPlayers, ProdNewView
+- **New Game** (23): NgGenre, NgLook, NgAdjust, NgAdjustPacks, NgAdjustAssets, NgSummary, NgFonts, NgFontsSearch, NgFontsFilter, NgFontsPicked, NewGameChat, ProdNewGenre, ProdNewVibe, ProdNewFamily, ProdNewWorld, ProdNewPlayers, ProdNewView, NgVibe, NgWorld, NgPlayers, NgLogo, NgLogoLandscape, NgLogoDesktop
 - **New Game: sound** (13): round 2 (latest): NgSoundA, NgSoundALandscape, NgSoundAEffects, NgSoundAEffectsLandscape, NgSoundB, NgSoundBLandscape, NgSoundFilters; round 1, superseded: NgMusicA, NgMusicALandscape, NgMusicB, NgMusicBLandscape, NgMusicC, NgMusicCLandscape
 - **Play** (13): PlayView, PauseMenuPlayer, PauseMenu, BugReport, LimitReached, ProdPlayGc, ProdPlayGcMenu, ProdSliceGc, ProdPlayRef, ProdShowcase, ProdLive, ProdNotFound, ProdPlayGcBug
-- **Edit** (15): Editor, EditMenu, EditorPicks, Visuals, Arena, CatEditorAnim, CatEditorMusic, AgentChat, VoiceLive, ProdEditGc, ProdAssetsGc, ProdEditShell, ProdEditShell844x390, ProdEditShell820x1180, ProdEditShell1180x820
+- **Edit** (20): Editor, EditMenu, EditorPicks, Visuals, Arena, CatEditorAnim, CatEditorMusic, AgentChat, VoiceLive, ProdEditGc, ProdAssetsGc, ProdEditShell, ProdEditShell844x390, ProdEditShell820x1180, ProdEditShell1180x820, VoiceLiveFull, VoiceLiveFullLandscape, VoiceLiveFullDesktop, ComposerCost, ComposerCostOver
 - **Play / Edit test** (14): CellarLinks, CellarPlay, CellarPlayLandscape, CellarPlayTablet, CellarVictoryPortrait, CellarDefeatPortrait, CellarVictoryLandscape, CellarDefeatLandscape, CellarVictoryTablet, CellarDefeatTablet, CellarStates, ProdPlayGcPe, ProdPlayGcMenuPe, ProdSliceGcPe
 - **Review & activity** (12): Review, Activity ("Activity · list"), ActivityBoard, TicketChat, BuildOrder ("Activity · timeline"), ActivityBuildOrder, ActivityListDesktop, ActivityBoardDesktop, BuildOrderDesktop ("Activity · timeline, desktop"), ActivityBuildOrderDesktop, ProdReviewQa, ProdReviewBlobs
 - **Catalogue** (19): CatHome, CatAnim, CatAnimCompare, CatAudio, CatModel, CatMap, CatFlag, CatAllowlist, CatAllowAdd, ProdCatalogue, ProdCatalogueFilters, AssetBrowser, ABCatalogue, ABNewGame, ABEditorPicks, ABChat, ABAllowlist, ABSound, ABCatalogueDesktop
-- **Settings & admin** (23): Settings, Resources, Admin, Users, UsersInvite, UserType, ProdSettings, ProdSettingsCredits, ProdSettingsEnergy, ProdAdmin, ProdAdminMembers, ProdAdminInvites, ProdAdminUsers, ProdAdminBudgets, ProdAdminEnergy, ProdAdminBuilds, ProdAdminBuildDetail, ProdAdminIntake, ResourcesGames, ResourcesAdmin, ResourcesDesktop, ResourcesGamesDesktop, ResourcesAdminDesktop
-- **Future** (5): Saves, Forks, MapBrowse, ExternalGames, ModelSettings
+- **Settings & admin** (31): Settings, Resources, Admin, Users, UsersInvite, UserType, ProdSettings, ProdSettingsCredits, ProdSettingsEnergy, ProdAdmin, ProdAdminMembers, ProdAdminInvites, ProdAdminUsers, ProdAdminBudgets, ProdAdminEnergy, ProdAdminBuilds, ProdAdminBuildDetail, ProdAdminIntake, ResourcesGames, ResourcesAdmin, ResourcesDesktop, ResourcesGamesDesktop, ResourcesAdminDesktop, SettingsGithubOff, AdminImport, AdminImportError, AdminImportDone, AdminMail, AdminMailOpen, AdminImportDesktop, AdminMailDesktop
+- **Future** (8): Saves, Forks, MapBrowse, ExternalGames, ModelSettings, SavesSlot, SavesLandscape, SavesDesktop
 - **Landscape & desktop** (31): TitleSoundLandscape, GamesLandscape, PauseLandscape, EditorLandscape, ArenaLandscape, AccessLandscape, UsersLandscape, CatHomeLandscape, NgAdjustLandscape, NgFontsLandscape, EditorDesktop, CatHomeDesktop, NgAdjustDesktop, NgFontsDesktop, DevPanelKit, ProdGamesLandscape, ProdPlayGcLandscape, ProdEditGcLandscape, ProdCatalogueLandscape, ProdSettingsLandscape, ProdGamesDesktop, ProdPlayGcDesktop, ProdEditGcDesktop, ProdCatalogueDesktop, ProdSettingsDesktop, ProdAdminDesktop, ProdAdminMembersDesktop, ProdAdminInvitesDesktop, ProdAdminBudgetsDesktop, ProdAdminBuildsDesktop, ProdAdminBuildDetailDesktop
 - **Open choices** (9): BannerA, BannerB, BannerC, ChatA, ChatB, StartA, StartB, PicksTabs, PanelDrawer
 - **Coverage** (1): Coverage
 - **System** (6): Tokens, Components, CatKit, ChatComposer, Themes, ThemeOptions
 
-## Changes since 1797062506-120d (this export)
+## Changes since 1797064806-1ffe (this export)
+
+The held-screens design pass. The Executor designed these screens on 2026-12-12, and Kevin has not looked at them yet
+(see `signoff.md`). 22 new artboards:
+
+- **Two-way voice, full screen** (#2617): VoiceLiveFull, VoiceLiveFullLandscape, VoiceLiveFullDesktop (Edit page).
+- **Composer cost estimate** (#2622): ComposerCost and ComposerCostOver (Edit page): the Minerals range beside Send once
+  there is text, and the over-balance state. ChatComposer and `chat.css` changed with it.
+- **Cloud saves** (#2618): Saves is now "Cloud saves (#2618)", plus SavesSlot, SavesLandscape and SavesDesktop (Future).
+- **GitHub in Settings** (#2616): SettingsGithubOff; Settings gained a GitHub row and grew to 390×970.
+- **Admin import and mail** (#2621): AdminImport, AdminImportError, AdminImportDone, AdminImportDesktop, AdminMail,
+  AdminMailOpen, AdminMailDesktop (the mail views are AdminImport with `view="mail"`). Admin changed with them.
+- **New Game steps** (#2580): NgVibe, NgWorld and NgPlayers; NgGenre and NgLook changed.
+- **New Game logo** (#2590): NgLogo, NgLogoLandscape, NgLogoDesktop.
+- **Resources** (#2539): Resources changed.
+- No handheld design pass was live in this version. No new `_blob/` file is referenced. The same 17 logo alt texts read
+  "Open Game Maker"; every other file matches the canvas's sha256.
+
+## Changes since 1797062506-120d
 
 - **Settings, wave 4** (#2583): one user list component for every list of users. `glass.css` adds `.ulist` (one glass
   card with divided rows) and `.ua` avatars coloured by role (admin blue, maker purple, player green, owner yellow).
