@@ -46,7 +46,8 @@ const slugSchema = z
 const titleSchema = z.string().min(1).max(80);
 const releaseVersion = z.string().min(1).max(32);
 const releaseSeq = z.number().int().nonnegative();
-const pakBytes = z.number().int().positive().max(MINI_BUNDLE_MAX_BYTES);
+const archiveBytes = z.number().int().positive();
+const miniPayloadBytes = archiveBytes.max(MINI_BUNDLE_MAX_BYTES);
 /** Relative ASCII path. No segment starts or ends with a dot. */
 export const pakPathSchema = z
   .string()
@@ -89,7 +90,8 @@ const pakShape = {
   icon: pakPathSchema,
   /** Every member except ogmpak.json itself. */
   files: z.record(pakPathSchema, pakFileSchema),
-  sizeBytes: pakBytes,
+  /** Sum of the listed members, excluding tar headers, padding, and the manifest itself. */
+  sizeBytes: miniPayloadBytes,
   scoreboards: z.array(scoreboardDeclSchema).max(8),
   saves: pakSavesSchema,
 };
@@ -110,13 +112,14 @@ export const ogmPakManifestSchema = z
     }),
   ])
   .superRefine((pak, ctx) => {
-    if (Object.hasOwn(pak.files, OGMPAK_MANIFEST_FILE))
-      ctx.addIssue({
-        code: 'custom',
-        path: ['files', OGMPAK_MANIFEST_FILE],
-        message: 'the manifest does not list itself',
-      });
-    const total = Object.values(pak.files).reduce((sum, file) => sum + file.size, 0);
+    let total = 0;
+    for (const [path, file] of Object.entries(pak.files)) {
+      total += file.size;
+      const root = path.split('/', 1)[0].toLowerCase();
+      if (root === OGMPAK_MANIFEST_FILE || root === HANDHELD_GAME_STAMP_FILE) {
+        ctx.addIssue({ code: 'custom', path: ['files', path], message: `reserved metadata path ${root}` });
+      }
+    }
     if (total !== pak.sizeBytes)
       ctx.addIssue({
         code: 'custom',
@@ -162,7 +165,7 @@ export const handheldGameStampSchema = z
     buildId: StableIdSchema,
     ...releaseFields,
     pakSha256: Sha256Schema,
-    pakSizeBytes: pakBytes,
+    pakSizeBytes: archiveBytes,
     /** Present when the pak arrived in an export zip; absent after a Wi-Fi update. */
     exportId: StableIdSchema.optional(),
     installedAt: IsoTimeSchema,
@@ -187,7 +190,7 @@ export const playerRuntimeSchema = z
     version: playerVersionSchema,
     url: z.url(),
     sha256: Sha256Schema,
-    sizeBytes: pakBytes,
+    sizeBytes: archiveBytes,
   })
   .superRefine((runtime, ctx) => {
     if (!matchesDeviceFileUrl(runtime.url, `runtime/${runtime.version}`)) {
@@ -208,7 +211,7 @@ export const handheldLibraryGameSchema = z
     url: z.url(),
     /** sha256 of the .ogmpak file; equals the installed game.json `pakSha256`. */
     sha256: Sha256Schema,
-    sizeBytes: pakBytes,
+    sizeBytes: archiveBytes,
   })
   .superRefine((game, ctx) => {
     releaseTriplet(game, ctx);
@@ -251,7 +254,7 @@ export const playerReleaseSchema = z.strictObject({
   version: playerVersionSchema,
   file: z.string().regex(/^ogm-player-[a-z0-9-]+-\d+\.\d+\.\d+\.zip$/u),
   sha256: Sha256Schema,
-  sizeBytes: pakBytes,
+  sizeBytes: miniPayloadBytes,
   builtAt: IsoTimeSchema,
   sources: z.strictObject({
     quickjsNg: z.string().regex(/^[0-9a-f]{7,40}$/u),
@@ -315,7 +318,7 @@ export const exportCompatSchema = z.strictObject({
 });
 export type ExportCompat = z.infer<typeof exportCompatSchema>;
 
-/** 201 (new) or 200 (cached by buildId + playerVersion + mode + firmware). */
+/** 201 for a new export or 200 for a reused shareable zip. */
 export const exportResponseSchema = z
   .strictObject({
     exportId: StableIdSchema,
@@ -326,7 +329,11 @@ export const exportResponseSchema = z
     mode: exportModeSchema,
     firmware: handheldFirmwareSchema,
     playerVersion: playerVersionSchema,
-    url: z.url(),
+    url: z.union([z.url(), z.string().regex(/^\/api\/v1\/games\/[^/?#]+\/exports\/[^/?#]+\/download$/u)]),
+    fileName: z
+      .string()
+      .max(255)
+      .regex(/^[A-Za-z0-9][A-Za-z0-9._+-]*\.zip$/u),
     sha256: Sha256Schema,
     sizeBytes: z.number().int().positive(),
     includesPairing: z.boolean(),

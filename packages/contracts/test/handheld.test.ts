@@ -6,12 +6,17 @@ import { toJSONSchema } from 'zod';
 import {
   comparePlayerVersions,
   deviceLibraryPath,
+  exportResponseSchema,
   exportsPath,
   handheldGameStampSchema,
   handheldLibrarySchema,
   handheldSchemas,
+  MINI_BUNDLE_MAX_BYTES,
+  ogmPakManifestSchema,
   type HandheldGameStamp,
   type HandheldLibrary,
+  type ExportResponse,
+  type OgmPakManifest,
 } from '../src/handheld.js';
 import { loadJson } from './helpers.js';
 
@@ -93,8 +98,10 @@ describe('handheld fixtures', () => {
 
 describe('handheld contract', () => {
   it('accepts an installed game before it has a release', () => {
-    const fixture = loadJson<HandheldGameStamp>('fixtures/handheld/game-stamp.json');
-    const { releaseId: _releaseId, releaseSeq: _releaseSeq, version: _version, ...unreleased } = fixture;
+    const unreleased = loadJson<HandheldGameStamp>('fixtures/handheld/game-stamp.json');
+    delete unreleased.releaseId;
+    delete unreleased.releaseSeq;
+    delete unreleased.version;
     expect(handheldGameStampSchema.parse(unreleased)).toEqual(unreleased);
   });
 
@@ -102,6 +109,35 @@ describe('handheld contract', () => {
     const fixture = loadJson<HandheldLibrary>('fixtures/handheld/library.json');
     const library = { ...fixture, runtime: null };
     expect(handheldLibrarySchema.parse(library)).toEqual(library);
+  });
+
+  it('accepts the export API’s origin-relative download URL', () => {
+    const fixture = loadJson<ExportResponse>('fixtures/handheld/export-response.json');
+    const response = { ...fixture, url: `/api/v1${exportsPath(fixture.gameId, fixture.exportId)}/download` };
+    expect(exportResponseSchema.parse(response)).toEqual(response);
+  });
+
+  it('rejects a download filename containing a path', () => {
+    const fixture = loadJson<ExportResponse>('fixtures/handheld/export-response.json');
+    const result = exportResponseSchema.safeParse({ ...fixture, fileName: '../game.zip' });
+    expect(result.error?.issues[0]?.path).toEqual(['fileName']);
+  });
+
+  it('accepts archive overhead beyond the Mini payload budget', () => {
+    const archiveSize = MINI_BUNDLE_MAX_BYTES + 12_288;
+    const stamp = loadJson<HandheldGameStamp>('fixtures/handheld/game-stamp.json');
+    expect(handheldGameStampSchema.safeParse({ ...stamp, pakSizeBytes: archiveSize }).success).toBe(true);
+
+    const library = loadJson<HandheldLibrary>('fixtures/handheld/library.json');
+    const games = [{ ...library.games[0], sizeBytes: archiveSize }];
+    expect(handheldLibrarySchema.safeParse({ ...library, games }).success).toBe(true);
+  });
+
+  it.each(['ogmpak.json', 'Game.JSON', 'game.json/nested.txt'])('reserves installed metadata path %s', (path) => {
+    const fixture = loadJson<OgmPakManifest>('fixtures/handheld/pak-manifest/ogm.json');
+    const files = { ...fixture.files, [path]: fixture.files['rights.json'] };
+    const result = ogmPakManifestSchema.safeParse({ ...fixture, files });
+    expect(result.error?.issues[0]?.path).toEqual(['files', path]);
   });
 
   it('compares Player versions numerically', () => {

@@ -52,7 +52,7 @@
     "pakSizeBytes": {
       "type": "integer",
       "exclusiveMinimum": 0,
-      "maximum": 25165824
+      "maximum": 9007199254740991
     },
     "exportId": {
       "type": "string",
