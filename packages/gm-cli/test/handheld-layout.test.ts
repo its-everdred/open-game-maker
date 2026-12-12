@@ -336,19 +336,19 @@ describe('handheld SD layouts', () => {
     await cp(bundleFixture, bundle, { recursive: true });
     const metadataPath = join(bundle, 'portable.json');
     const metadata = JSON.parse(await readFile(metadataPath, 'utf8')) as Record<string, unknown>;
-    delete metadata.entry;
     await rm(join(bundle, 'game'), { recursive: true });
     await writeFile(
       metadataPath,
       JSON.stringify({
         ...metadata,
+        entry: 'game/sample.gba',
         title: 'Sample ROM',
         kind: 'rom',
         rom: { system: 'gba', file: 'sample.gba', sram: 'srm' },
       }),
     );
-    await writeFile(join(bundle, 'sample.gba'), Buffer.alloc(1_024, 2));
-    await writeFile(join(bundle, 'sample.srm'), Buffer.alloc(32_768, 4));
+    await put(bundle, 'game/sample.gba', Buffer.alloc(1_024, 2));
+    await put(bundle, 'game/sample.srm', Buffer.alloc(32_768, 4));
     const pak = join(root, 'rom.ogmpak');
     await packPak(bundle, pak);
     const out = join(root, 'sd');
