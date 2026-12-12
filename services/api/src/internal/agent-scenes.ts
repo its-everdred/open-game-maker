@@ -78,7 +78,7 @@ export function agentSceneRoutes(opts: { identityForSecret: HookIdentityResolver
 
   return (
     new Hono<ApiBindings>()
-      .get('/jobs/by-ticket/:identifier/scenes/:scene', async (c) => {
+      .get('/jobs/by-ticket/:identifier/scenes/:scene/scoped', async (c) => {
         const found = await target(c);
         if ('error' in found) return found.error;
         const store = await sharedSceneForAgent(c, found.game, found.scene);
@@ -86,7 +86,7 @@ export function agentSceneRoutes(opts: { identityForSecret: HookIdentityResolver
         if (!store) return c.json({ error: { code: 'not_found' } }, 404);
         return c.json(store);
       })
-      // Version the write paths so an older API cannot accidentally accept a scoped CLI write.
+      // Version the paths so an older API cannot perform a scoped CLI request.
       .post('/jobs/by-ticket/:identifier/scenes/:scene/scoped/seed', async (c) => {
         const found = await target(c);
         if ('error' in found) return found.error;

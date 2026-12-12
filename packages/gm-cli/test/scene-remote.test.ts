@@ -18,6 +18,7 @@ function fakeApi() {
   const scopes: { token: string | undefined; workspace: string | undefined }[] = [];
   let legacy = false;
   let legacyAfterPush = false;
+  let seedOnLegacyRead = false;
   const server = createServer((req, res) => {
     let body = '';
     req.on('data', (chunk) => (body += chunk));
@@ -37,7 +38,24 @@ function fakeApi() {
       if (!legacy && req.headers['x-ogm-scene-game'] && req.headers['x-ogm-scene-game'] !== 'dusk-helm') {
         return send(403, { error: { code: 'game_mismatch' } });
       }
-      if (req.url === '/internal/jobs/by-ticket/1300/scenes/graveyard' && req.method === 'GET') {
+      if (
+        req.url === `/internal/jobs/by-ticket/1300/scenes/graveyard${legacy ? '' : '/scoped'}` &&
+        req.method === 'GET'
+      ) {
+        if (legacy && seedOnLegacyRead) {
+          store.head = {
+            rev: 1,
+            doc: {
+              schemaVersion: 1,
+              game: 'dusk-helm',
+              scene: 'graveyard',
+              packAdapter: 'smallscaleint',
+              layers: {},
+              objects: {},
+              hd2d: {},
+            },
+          };
+        }
         return store.head
           ? send(200, { head: store.head, log: store.log })
           : send(404, { error: { code: 'not_found' } });
@@ -80,6 +98,7 @@ function fakeApi() {
     server,
     useLegacyApi: () => (legacy = true),
     useLegacyAfterPush: () => (legacyAfterPush = true),
+    seedOnLegacyRead: () => (seedOnLegacyRead = true),
   };
 }
 
@@ -181,6 +200,16 @@ describe('gm scene through the shared store', () => {
     expect((await gm(['scene', 'push', 'dusk-helm', 'graveyard'], { cwd, env })).code).not.toBe(0);
     expect(api.store.head).toBeUndefined();
     expect(JSON.parse(readFileSync(copyPath(cwd), 'utf8'))).toEqual(copy);
+  });
+
+  it('does not trigger a legacy read that can initialize the shared store', async () => {
+    const { cwd, api, env } = await setup();
+    api.useLegacyApi();
+    api.seedOnLegacyRead();
+    expect(
+      (await gm(['scene', 'pull', 'dusk-helm', 'graveyard', '--pack', 'smallscaleint'], { cwd, env })).code,
+    ).not.toBe(0);
+    expect(api.store.head).toBeUndefined();
   });
 
   it('mirrors the saved revision even when the next API instance is older', async () => {

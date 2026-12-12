@@ -202,7 +202,7 @@ describe('shared scene store', () => {
       },
     );
     const internal = agentApp(deps);
-    const agentUrl = 'http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/goblin-cave';
+    const agentUrl = 'http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/goblin-cave/scoped';
     expect((await internal.request(agentUrl, { headers: { authorization: 'Bearer own' } })).status).toBe(403);
     expect(
       (
@@ -266,7 +266,7 @@ describe('shared scene store', () => {
       '/internal',
       agentSceneRoutes({ identityForSecret: async () => ({ repo: 'instance/games', slug: 'dusk-helm' }) }),
     );
-    const url = 'http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/goblin-cave';
+    const url = 'http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/goblin-cave/scoped';
     expect(
       (await internal.request(url, { headers: { authorization: 'Bearer own', 'x-ogm-scene-game': 'dusk-helm' } }))
         .status,
@@ -335,7 +335,7 @@ describe('shared scene store', () => {
     expect((await app.request(editor, { headers: creator })).status).toBe(200);
     expect((await app.request(`${editor}/revisions`, json({ baseRev: 1, doc }, creator))).status).toBe(200);
 
-    const url = 'http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/goblin-cave';
+    const url = 'http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/goblin-cave/scoped';
     const headers = {
       authorization: `Bearer ${secret}`,
       'x-ogm-preview-token': token,
@@ -350,17 +350,17 @@ describe('shared scene store', () => {
     expect(ticketAccess).toHaveBeenCalledWith(token, workspace, 'instance/games', '1301', deps);
     const siblingHeaders = { ...headers, 'x-ogm-scene-game': 'other-shared' };
     expect((await internal.request(url, { headers: siblingHeaders })).status).toBe(403);
-    expect((await internal.request(`${url}/scoped/seed`, json({}, siblingHeaders))).status).toBe(403);
-    expect((await internal.request(`${url}/scoped`, json({}, siblingHeaders))).status).toBe(403);
+    expect((await internal.request(`${url}/seed`, json({}, siblingHeaders))).status).toBe(403);
+    expect((await internal.request(`${url}`, json({}, siblingHeaders))).status).toBe(403);
     const wrongGame = { ...cave(), game: 'another-game', scene: 'stolen' };
     const wrongPush = await internal.request(
-      `${url.replace('/goblin-cave', '/stolen')}/scoped`,
+      `${url.replace('/goblin-cave', '/stolen')}`,
       json({ baseRev: 0, doc: wrongGame }, headers),
     );
     expect(wrongPush.status).toBe(400);
     expect(deps.db.select().from(schema.sceneHeads).where(eq(schema.sceneHeads.scene, 'stolen')).all()).toEqual([]);
     const blank = await internal.request(
-      `${url.replace('/goblin-cave', '/blank')}/scoped`,
+      `${url.replace('/goblin-cave', '/blank')}`,
       json({ baseRev: 0, doc: emptyScene('dusk-helm', 'blank', 'smallscaleint') }, headers),
     );
     expect(await blank.json()).toMatchObject({ ok: true, revision: null, store: null });
@@ -368,10 +368,9 @@ describe('shared scene store', () => {
     const zero = emptyScene('dusk-helm', 'zero', 'smallscaleint');
     const zeroUrl = url.replace('/goblin-cave', '/zero');
     expect(
-      (await internal.request(`${zeroUrl}/scoped/seed`, json({ head: { rev: 0, doc: zero }, log: [] }, headers)))
-        .status,
+      (await internal.request(`${zeroUrl}/seed`, json({ head: { rev: 0, doc: zero }, log: [] }, headers))).status,
     ).toBe(200);
-    const noChange = await internal.request(`${zeroUrl}/scoped`, json({ baseRev: 0, doc: zero }, headers));
+    const noChange = await internal.request(`${zeroUrl}`, json({ baseRev: 0, doc: zero }, headers));
     expect(await noChange.json()).toMatchObject({ ok: true, revision: null, store: null });
     const read = await internal.request(url, { headers });
     expect(read.headers.get('x-ogm-scene-game')).toBe('dusk-helm');
@@ -385,10 +384,7 @@ describe('shared scene store', () => {
     });
     pulled.head.doc.layers.extra = { kind: 'objects', order: 3 };
     pulled.head.doc.objects.torch = { asset: 'torch', layer: 'extra', pose: { x: 1, y: 1 } };
-    const push = await internal.request(
-      `${url}/scoped`,
-      json({ baseRev: pulled.head.rev, doc: pulled.head.doc }, headers),
-    );
+    const push = await internal.request(`${url}`, json({ baseRev: pulled.head.rev, doc: pulled.head.doc }, headers));
     expect(await push.json()).toMatchObject({
       ok: true,
       head: { rev: 3 },
@@ -410,12 +406,12 @@ describe('shared scene store', () => {
     if (!files) throw new Error('fixture');
     const deps = setup(root);
     const internal = agentApp(deps);
-    const url = 'http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/goblin-cave';
+    const url = 'http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/goblin-cave/scoped';
     const headers = { authorization: 'Bearer own', 'x-ogm-scene-game': 'dusk-helm' };
     renameSync(game, `${game}-offline`);
     expect((await internal.request(url, { headers })).status).toBe(503);
-    expect((await internal.request(`${url}/scoped/seed`, json(files, headers))).status).toBe(503);
-    expect((await internal.request(`${url}/scoped`, json({ baseRev: 0, doc: cave() }, headers))).status).toBe(503);
+    expect((await internal.request(`${url}/seed`, json(files, headers))).status).toBe(503);
+    expect((await internal.request(`${url}`, json({ baseRev: 0, doc: cave() }, headers))).status).toBe(503);
     expect(deps.db.select().from(schema.sceneHeads).all()).toEqual([]);
     renameSync(`${game}-offline`, game);
     const restored = await internal.request(url, { headers });
@@ -457,12 +453,12 @@ describe('shared scene store', () => {
     const head = (await created.json()) as { rev: number; doc: SceneDoc };
     expect(head.doc.layers.objects?.lockedBy).toBe('creator');
     const internal = agentApp(deps);
-    const path = 'http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/new-room';
+    const path = 'http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/new-room/scoped';
     const headers = { authorization: 'Bearer own', 'x-ogm-scene-game': 'dusk-helm' };
     const blocked = structuredClone(head.doc);
     blocked.objects.wall = { asset: 't1:kenney/wall', layer: 'objects', pose: { x: 1, y: 1 } };
     expect(
-      await (await internal.request(`${path}/scoped`, json({ baseRev: head.rev, doc: blocked }, headers))).json(),
+      await (await internal.request(`${path}`, json({ baseRev: head.rev, doc: blocked }, headers))).json(),
     ).toMatchObject({
       ok: false,
       conflicts: [expect.objectContaining({ unit: 'object:wall', reason: 'creator_locked' })],
@@ -471,7 +467,7 @@ describe('shared scene store', () => {
     allowed.layers['agent-objects'] = { kind: 'objects', order: 1 };
     allowed.objects.wall = { asset: 't1:kenney/wall', layer: 'agent-objects', pose: { x: 1, y: 1 } };
     expect(
-      await (await internal.request(`${path}/scoped`, json({ baseRev: head.rev, doc: allowed }, headers))).json(),
+      await (await internal.request(`${path}`, json({ baseRev: head.rev, doc: allowed }, headers))).json(),
     ).toMatchObject({
       ok: true,
       head: { rev: head.rev + 1 },
@@ -757,7 +753,7 @@ describe('shared scene store', () => {
 
     // The agent's daemon reads the same store for its own ticket.
     const internal = agentApp(deps);
-    const agentUrl = 'http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/goblin-cave';
+    const agentUrl = 'http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/goblin-cave/scoped';
     const auth = (secret: string) => ({ authorization: `Bearer ${secret}`, 'x-ogm-scene-game': 'dusk-helm' });
     expect((await internal.request(agentUrl)).status).toBe(401);
     expect((await internal.request(agentUrl, { headers: auth('other') })).status).toBe(404);
@@ -775,7 +771,7 @@ describe('shared scene store', () => {
     // Starting from the old base, the agent's change to Kevin's chest is refused; its other edit, alone, applies.
     const mine = cave();
     mine.layers.decor!.tiles!['2,2'] = { asset: CHEST, facing: 'W' };
-    const refused = await internal.request(`${agentUrl}/scoped`, json({ baseRev: 1, doc: mine }, auth('own')));
+    const refused = await internal.request(`${agentUrl}`, json({ baseRev: 1, doc: mine }, auth('own')));
     expect(await refused.json()).toMatchObject({
       ok: false,
       conflicts: [expect.objectContaining({ unit: 'tile:decor:2,2', reason: 'creator_locked', by: 'kevin' })],
@@ -783,7 +779,7 @@ describe('shared scene store', () => {
     const next = structuredClone(pulled.head.doc);
     next.layers.floor!.tiles!['3,3'] = { asset: GROUND, facing: 'E' };
     const pushed = (await (
-      await internal.request(`${agentUrl}/scoped`, json({ baseRev: 2, doc: next }, auth('own')))
+      await internal.request(`${agentUrl}`, json({ baseRev: 2, doc: next }, auth('own')))
     ).json()) as {
       ok: boolean;
       head: { rev: number; doc: SceneDoc };
@@ -806,7 +802,7 @@ describe('shared scene store', () => {
 
     // A seed never overwrites a store that exists.
     const seed = await internal.request(
-      `${agentUrl}/scoped/seed`,
+      `${agentUrl}/seed`,
       json({ head: { rev: 0, doc: cave() }, log: [] }, auth('own')),
     );
     expect(((await seed.json()) as { head: { rev: number } }).head.rev).toBe(3);
@@ -843,10 +839,10 @@ describe('shared scene store', () => {
     // An agent's seed may carry only agents' revisions, in order: a revision it names as Kevin's would lock units
     // against every other agent, and only the API records Kevin's saves.
     const internal = agentApp(deps);
-    const url = 'http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/crypt';
+    const url = 'http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/crypt/scoped';
     const seed = (log: SceneRevision[]) =>
       internal.request(
-        `${url}/scoped/seed`,
+        `${url}/seed`,
         json(
           { head: { rev: log.length, doc: { ...cave(), scene: 'crypt' } }, log },
           { authorization: 'Bearer own', 'x-ogm-scene-game': 'dusk-helm' },

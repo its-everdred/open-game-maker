@@ -515,7 +515,7 @@ describe('HostBridge', () => {
     bridge.close();
   });
 
-  it.each(['success', 'mixed'] as const)('bounds repeated %s scene results during startup', (kind) => {
+  it.each(['success', 'mixed', 'repeated-read'] as const)('bounds repeated %s scene results during startup', (kind) => {
     vi.useFakeTimers();
     const onFatal = vi.fn();
     let now = 0;
@@ -528,10 +528,59 @@ describe('HostBridge', () => {
         'scenes.result',
         kind === 'mixed' && index % 2 === 0
           ? { requestId: `scene-${index}`, ok: false }
-          : { requestId: `scene-${index}`, ok: true, kind: 'list', scenes: [] },
+          : kind === 'repeated-read'
+            ? {
+                requestId: `scene-${index}`,
+                ok: true,
+                kind: 'read',
+                head: {
+                  rev: 1,
+                  doc: {
+                    schemaVersion: 1,
+                    game: 'game',
+                    scene: 'room',
+                    packAdapter: 'models-3d',
+                    layers: {},
+                    objects: {},
+                    hd2d: {},
+                  },
+                },
+              }
+            : { requestId: `scene-${index}`, ok: true, kind: 'list', scenes: [] },
       );
     }
     expect(onFatal).toHaveBeenCalledWith(expect.objectContaining({ code: 'ready-timeout' }));
+    bridge.close();
+  });
+
+  it('allows a large pool to keep making progress beyond two minutes', () => {
+    vi.useFakeTimers();
+    const onFatal = vi.fn();
+    let now = 0;
+    const { bridge, inbound } = harness(() => 'owner', { readyTimeoutMs: 10, onFatal, now: () => now });
+    for (let index = 0; index < 20; index++) {
+      now = index * 10_000;
+      vi.advanceTimersByTime(8);
+      bridge.send('scenes.result', {
+        requestId: `scene-${index}`,
+        ok: true,
+        kind: 'read',
+        head: {
+          rev: 1,
+          doc: {
+            schemaVersion: 1,
+            game: 'game',
+            scene: `scene-${index}`,
+            packAdapter: 'models-3d',
+            layers: {},
+            objects: {},
+            hd2d: {},
+          },
+        },
+      });
+    }
+    expect(onFatal).not.toHaveBeenCalled();
+    inbound(ready());
     bridge.close();
   });
 

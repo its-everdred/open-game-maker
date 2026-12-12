@@ -561,7 +561,7 @@ describe('published scene pool', () => {
       '/internal',
       agentSceneRoutes({ identityForSecret: async () => ({ repo: 'instance/games', slug: 'fork-game' }) }),
     );
-    const sceneUrl = 'http://127.0.0.1/internal/jobs/by-ticket/1301/scenes/goblin-cave';
+    const sceneUrl = 'http://127.0.0.1/internal/jobs/by-ticket/1301/scenes/goblin-cave/scoped';
     const forkHeaders = { authorization: 'Bearer fork', 'x-ogm-scene-game': 'fork-game' };
     expect(await (await internal.request(sceneUrl, { headers: forkHeaders })).json()).toMatchObject({
       head: { rev: 1, doc: { game: 'source-game' } },

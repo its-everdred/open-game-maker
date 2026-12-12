@@ -33,7 +33,7 @@ export function sceneRemote(ctx: GmContext, ticket: string, game: string, scene:
     `/internal/jobs/by-ticket/${encodeURIComponent(ticket)}/scenes/${encodeURIComponent(scene)}`,
     api.url,
   );
-  async function call(suffix: '' | '/scoped' | '/scoped/seed', init: RequestInit = {}): Promise<Response> {
+  async function call(suffix: '/scoped' | '/scoped/seed', init: RequestInit = {}): Promise<Response> {
     try {
       const secret = (await readFile(api!.secretFile, 'utf8')).trim();
       if (!secret) throw new Error('missing credential');
@@ -83,7 +83,7 @@ export function sceneRemote(ctx: GmContext, ticket: string, game: string, scene:
   return {
     /** The store, or undefined when neither the API nor the game's main checkout has this scene yet. */
     async get(): Promise<RemoteStore | undefined> {
-      const response = await call('');
+      const response = await call('/scoped');
       if (response.status === 404) return undefined;
       return parsed(response, StoreSchema);
     },

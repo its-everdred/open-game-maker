@@ -65,6 +65,7 @@ export class HostBridge {
   private readyPayload: ReadyPayload | undefined;
   private readyTimer: ReturnType<typeof setTimeout> | undefined;
   private sceneActivityStartedAt: number | undefined;
+  private readonly startupScenes = new Set<string>();
   private sceneStartupFailures = 0;
   private sceneFailureStartedAt: number | undefined;
   private monitorTimer: ReturnType<typeof setInterval> | undefined;
@@ -129,6 +130,14 @@ export class HostBridge {
     if (!this.readyPayload && parsed.data.t === 'scenes.result') {
       const now = this.now();
       this.sceneActivityStartedAt ??= now;
+      if (parsed.data.payload.ok && parsed.data.payload.kind === 'read') {
+        const doc = parsed.data.payload.head.doc;
+        const key = `${doc.game}/${doc.scene}`;
+        if (!this.startupScenes.has(key) && this.startupScenes.size < 1_000) {
+          this.startupScenes.add(key);
+          this.sceneActivityStartedAt = now;
+        }
+      }
       // A retry loop must not keep the loading screen alive forever, even if some requests succeed.
       if (now - this.sceneActivityStartedAt < 120_000) {
         if (parsed.data.payload.ok) {
