@@ -568,8 +568,9 @@ describe('StudioMenu', () => {
     expect(screen.getByRole('region', { name: 'Activity' })).toBeVisible();
   });
 
-  it.each(['owner', 'admin'])('shows running workers and opens game activity for the %s', (viewer) => {
+  it.each(['owner', 'admin', 'collaborator'])('shows running workers and opens game activity for the %s', (viewer) => {
     const owner = viewer === 'owner';
+    const admin = viewer === 'admin';
     const game = { id: 'game-1', title: 'Forest', ownerId: owner ? 'user-1' : 'other-creator' };
     state.session = { data: { user: { id: 'user-1' } } };
     const otherGame = { id: 'game-2', title: 'Other game', ownerId: 'user-1' };
@@ -581,11 +582,14 @@ describe('StudioMenu', () => {
     if (owner) {
       state.jobs.games = [game, otherGame];
       state.workers = activeWorkers;
-    } else {
+    } else if (admin) {
       state.jobs.games = [otherGame];
       state.admin = { data: { platformRole: 'admin', capability: 'creator' }, attested: true };
       state.adminReviewGames = { games: [activityGame, { ...otherGame, slug: 'other' }] };
       state.activityWorkers = activeWorkers;
+    } else {
+      state.jobs.games = [otherGame];
+      state.workers = activeWorkers;
     }
     const onModeChange = vi.fn();
     const controls: GameMenuControls = {
@@ -617,12 +621,23 @@ describe('StudioMenu', () => {
       </MemoryRouter>,
     );
 
-    expect(workerHooks.observed).toHaveBeenLastCalledWith(owner ? [game] : []);
-    if (!owner) expect(workerHooks.activity).toHaveBeenLastCalledWith([activityGame], 'user-1');
+    expect(workerHooks.observed).toHaveBeenLastCalledWith(owner ? [game] : admin ? [] : [{ id: game.id }]);
+    if (admin) expect(workerHooks.activity).toHaveBeenLastCalledWith([activityGame], 'user-1');
+    else expect(workerHooks.activity).not.toHaveBeenCalled();
     fireEvent.click(within(screen.getByRole('group', { name: 'Mode' })).getByRole('button', { name: 'Play' }));
     expect(onModeChange).toHaveBeenCalledExactlyOnceWith('play');
     fireEvent.click(screen.getByRole('button', { name: '1 agent working on this game' }));
-    expect(screen.getByTestId('editor-location')).toHaveTextContent('/all/activity?game=game-1');
+    if (viewer === 'collaborator') {
+      expect(screen.getByTestId('editor-location')).toHaveTextContent('/g/game-1?mode=edit');
+      const menu = screen.getByRole('dialog', { name: 'Menu' });
+      expect(within(menu).getByRole('heading', { name: 'Activity' })).toBeVisible();
+      fireEvent.click(within(menu).getByRole('button', { name: 'Back' }));
+      fireEvent.click(within(menu).getByRole('button', { name: 'Close menu' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      expect(within(menu).queryByRole('heading', { name: 'Activity' })).not.toBeInTheDocument();
+    } else {
+      expect(screen.getByTestId('editor-location')).toHaveTextContent('/all/activity?game=game-1');
+    }
   });
 
   it('does not describe build progress while a creator is playing', () => {

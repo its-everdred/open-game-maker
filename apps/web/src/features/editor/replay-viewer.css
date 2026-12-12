@@ -18,6 +18,29 @@
   padding: 14px;
 }
 
+@media (width < 1100px) and (height > 500px), (orientation: portrait) and (height <= 500px) {
+  body:has(.studio-editor-activity) .game-stage {
+    --edit-replay-top: calc(var(--safe-t) + 128px);
+  }
+
+  body:has(.studio-editor-activity) .game-stage:has(> .edit-game-back) {
+    --edit-replay-top: calc(var(--safe-t) + 186px);
+  }
+
+  body:has(.studio-editor-activity) .game-stage:has(> .map-editor) {
+    --edit-replay-top: calc(2 * var(--edit-bar) + 76px);
+  }
+
+  /* The trigger is inside the stage, which starts below the editor bar. */
+  body:has(.studio-editor-activity) .replay-viewer-toggle {
+    top: calc(var(--edit-replay-top) - var(--edit-bar));
+  }
+
+  body:has(.studio-editor-activity) .replay-viewer.ogm-glass-pane {
+    top: var(--edit-replay-top);
+  }
+}
+
 .replay-viewer-header,
 .replay-viewer-events {
   display: flex;

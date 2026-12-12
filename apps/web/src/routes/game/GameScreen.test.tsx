@@ -1192,6 +1192,9 @@ describe('GameScreen', () => {
     renderGame('/g/game?mode=edit&room=room-1');
 
     fireEvent.click(await screen.findByRole('button', { name: 'Resources' }));
+    const editor = screen.getByRole('region', { name: 'Play and edit' });
+    expect(editor.querySelector('[data-game-underlay]')).toHaveAttribute('inert');
+    expect(within(screen.getByRole('group', { name: 'Mode' })).getByRole('button', { name: 'Play' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Back to games' }));
     await act(async () => finishLeave());
 

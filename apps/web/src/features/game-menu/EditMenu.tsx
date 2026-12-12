@@ -32,6 +32,7 @@ export type EditMenuAction = {
 
 type EditMenuProps = {
   open: boolean;
+  openActivity?: boolean;
   onClose(): void;
   cards: readonly ReviewCard[];
   reviewsEntry?: ReactElement;
@@ -77,6 +78,7 @@ type EditMenuProps = {
  */
 export function EditMenu({
   open,
+  openActivity,
   onClose,
   cards,
   reviewsEntry,
@@ -124,6 +126,10 @@ export function EditMenu({
     ...(toolGame?.canManageAccess ? (['access'] as const) : []),
     ...(switches.length ? (['settings'] as const) : []),
   ];
+
+  useEffect(() => {
+    if (open && openActivity) setView('activity');
+  }, [open, openActivity]);
 
   useEffect(() => {
     if (open) {

@@ -1071,9 +1071,11 @@ export function GameScreen({
     },
     [canCreate, canEdit, mode, roomPeer, searchParams, setSearchParams],
   );
+  const leavingRoom = useRef(false);
+  const [roomLeaving, setRoomLeaving] = useState(false);
   const requestMode = useCallback(
     (nextMode: 'play' | 'edit') => {
-      if (room.snapshot?.role === 'peer') return;
+      if (leavingRoom.current || room.snapshot?.role === 'peer') return;
       if (nextMode === 'edit' && !canEdit) return;
       if (nextMode === 'play' && editorWritePending(sessionStore?.getState().saved)) return;
       if (room.snapshot?.role === 'host') {
@@ -1083,7 +1085,6 @@ export function GameScreen({
     },
     [canEdit, room.session, room.snapshot?.role, sessionStore, setMode],
   );
-  const leavingRoom = useRef(false);
   const leaveRoom = useCallback(
     async (destination = '/all') => {
       if (leavingRoom.current) return;
@@ -1092,6 +1093,7 @@ export function GameScreen({
         return;
       }
       leavingRoom.current = true;
+      setRoomLeaving(true);
       try {
         await room.session?.leave();
       } catch {
@@ -1100,6 +1102,7 @@ export function GameScreen({
         clearRoomGrant();
         frameRef.current?.dispose();
         leavingRoom.current = false;
+        setRoomLeaving(false);
         void navigate(destination);
       }
     },
@@ -1406,7 +1409,7 @@ export function GameScreen({
         isGameRoute && mode === 'edit'
           ? {
               mode,
-              modeDisabled: room.snapshot?.role === 'peer' || savingEditorChanges,
+              modeDisabled: room.snapshot?.role === 'peer' || savingEditorChanges || roomLeaving,
               title: game.data?.title,
               onModeChange: requestMode,
               onBack: () => void leaveRoom(),
@@ -1422,6 +1425,7 @@ export function GameScreen({
       playMenuControls,
       requestMode,
       room.snapshot?.role,
+      roomLeaving,
       savingEditorChanges,
     ],
   );
@@ -1772,7 +1776,7 @@ export function GameScreen({
         manifest={editorManifest}
         editorSearch={searchParams.toString()}
         onCatalogueNavigate={(path) => navigate(path)}
-        suspendEditorPortals={!isGameRoute}
+        suspendEditorPortals={!isGameRoute || roomLeaving}
         requestedAssetSlot={
           searchParams.has('assetPicker')
             ? {
@@ -1937,7 +1941,7 @@ export function GameScreen({
       <div
         data-game-underlay
         style={{ display: 'contents', visibility: isGameRoute ? 'visible' : 'hidden' }}
-        inert={!isGameRoute}
+        inert={!isGameRoute || roomLeaving}
       >
         {mode === 'edit' && <EditorSaveStatus saved={savedLabel(editStartup ?? sessionView?.saved)} />}
         <GameEditWorkspace

@@ -137,6 +137,7 @@ body:has(.edit-workspace:not(.is-playing)) > :not([hidden]) > .dev-panel-host .d
 
 .edit-workspace .hd2d-layer > .hd2d-panel {
   left: var(--edit-panel-left);
+  max-width: calc(100% - var(--edit-panel-left) - var(--safe-r) - 8px);
 }
 
 .edit-workspace .edit-game-back {

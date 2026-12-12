@@ -99,6 +99,19 @@ test('turning the phone turns the edit preview', async ({ page }, testInfo) => {
   await expect.poll(async () => ratio(await box(page, '.game-stage'))).toBeGreaterThan(1);
 });
 
+test('the editor Activity banner leaves Replay usable in phone portrait', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'the test sets its own viewport');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openEditor(page, { runningWorker: true });
+  await expect(page.getByRole('button', { name: '1 agent working on this game' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Replay', exact: true }).click();
+  const replay = page.getByRole('region', { name: 'Replay viewer' });
+  await expect(replay).toBeVisible();
+  await replay.getByRole('button', { name: 'Close replay viewer' }).click();
+  await expect(replay).toHaveCount(0);
+});
+
 test('the editor menu stays on-screen with large text and full resource balances', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'the test sets its own viewport');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -113,7 +126,7 @@ test('the editor menu stays on-screen with large text and full resource balances
       { ...reading, id: 'fal', label: 'fal' },
     ],
   };
-  await openEditor(page, energy);
+  await openEditor(page, { energy });
   await expect(
     page.getByRole('button', { name: /Minerals 100 percent remaining, Gas 100 percent remaining/ }),
   ).toBeVisible();
@@ -126,7 +139,10 @@ test('the editor menu stays on-screen with large text and full resource balances
   }
 });
 
-async function openEditor(page: Page, energy?: EnergyView) {
+async function openEditor(
+  page: Page,
+  { energy, runningWorker }: { energy?: EnergyView; runningWorker?: boolean } = {},
+) {
   await installAuthRoutes(page, { signedIn: true });
   await installGameApi(page);
   await page.route('**/api/v1/me/commands**', (route) => route.fulfill({ json: { commands: [], sessions: [] } }));
@@ -137,7 +153,16 @@ async function openEditor(page: Page, energy?: EnergyView) {
   await page.route('**/api/v1/me/executor/thread', (route) => route.fulfill({ status: 403, json: {} }));
   await page.route('**/api/v1/notifications?*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/v1/games/game/branches', (route) => route.fulfill({ json: { branches: [] } }));
-  await page.route('**/api/v1/games', (route) => route.fulfill({ json: { games: [] } }));
+  await page.route('**/api/v1/games', (route) =>
+    route.fulfill({ json: { games: runningWorker ? [{ id: 'game', title: 'Goblin Cellar', ownerId: 'u1' }] : [] } }),
+  );
+  if (runningWorker) {
+    await page.route('**/api/v1/games/game/workers', (route) =>
+      route.fulfill({
+        json: { workers: [{ ticket: '12', title: 'Build the cellar', percent: 50, etaSeconds: 10, running: true }] },
+      }),
+    );
+  }
   await page.route('**/api/v1/budget/status', (route) => route.fulfill({ json: { unitLabel: 'coins' } }));
   if (energy) await page.route('**/api/v1/energy', (route) => route.fulfill({ json: energy }));
   await page.goto('/g/game?mode=edit&test', { waitUntil: 'domcontentloaded' });

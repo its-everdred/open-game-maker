@@ -84,7 +84,7 @@ const MAX_TRACKED_BUILDS = 100;
 const activeBuildsByCreator = new Map<string, Set<string>>();
 
 // The circle whose detail shows in the sheet under the row; one at a time.
-type Sheet = 'volume' | 'bug' | 'builds' | 'energy';
+type Sheet = 'volume' | 'bug' | 'builds' | 'energy' | 'game-activity';
 
 export function StudioMenu() {
   const root = useRef<HTMLDivElement>(null);
@@ -191,13 +191,23 @@ export function StudioMenu() {
     editor && activityPrincipal && !trackedGames.length
       ? adminReviewGames.data?.games.find((item) => item.id === gameId)
       : undefined;
-  const { workers: adminActivityWorkers } = useWorkers(
-    adminActivityGame ? [adminActivityGame] : [],
+  const collaboratorGame =
+    editor &&
+    activityPrincipal &&
+    gameId &&
+    controls?.editorGameId === gameId &&
+    !trackedGames.length &&
+    !adminActivityGame
+      ? { id: gameId }
+      : undefined;
+  const additionalActivityGame = adminActivityGame ?? collaboratorGame;
+  const { workers: additionalEditorWorkers } = useWorkers(
+    additionalActivityGame ? [additionalActivityGame] : [],
     undefined,
     activityPrincipal,
-    true,
+    !collaboratorGame,
   );
-  const editorWorkers = adminActivityGame ? adminActivityWorkers : workers;
+  const editorWorkers = additionalActivityGame ? additionalEditorWorkers : workers;
   const reviewGames =
     admin.data?.capability === 'player' && !adminReviewGames.data ? [] : (adminReviewGames.data?.games ?? trackedGames);
   const readOnlyReviewGames = readOnlyGameIds(adminReviewGames.data?.games ?? [], creatorId, admin.data?.capability);
@@ -919,7 +929,14 @@ export function StudioMenu() {
               <GlassEditorActivityBanner
                 className="studio-editor-activity"
                 count={editorWorkers.filter((worker) => worker.running).length}
-                onOpen={() => editor.onNavigate(`/all/activity?game=${encodeURIComponent(gameId)}`)}
+                onOpen={() => {
+                  if (collaboratorGame) {
+                    setSheet('game-activity');
+                    setOpen(true);
+                  } else {
+                    editor.onNavigate(`/all/activity?game=${encodeURIComponent(gameId)}`);
+                  }
+                }}
               />
             )}
           </FocusZone>
@@ -1023,6 +1040,7 @@ export function StudioMenu() {
         <EditMenu
           key={reviewPrincipal ? reviewViewKey : 'no-review'}
           open={open}
+          openActivity={sheet === 'game-activity'}
           onClose={close}
           reviewsEntry={open && canCreate && !isShowcase ? reviewEntry : undefined}
           cards={isShowcase ? [] : editCards}

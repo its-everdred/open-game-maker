@@ -112,6 +112,12 @@ test('lighting clears the developer picks and hides when the map maker opens', a
   await expect(page.getByRole('button', { name: 'Arena', exact: true })).toBeVisible();
   expect(intersects(await box(page, '.hd2d-panel'), await box(page, '.dev-panel-picks'))).toBe(false);
 
+  await page.setViewportSize({ width: 400, height: 390 });
+  const panel = await box(page, '.hd2d-panel');
+  expect(panel.x + panel.width).toBeLessThanOrEqual(400);
+  expect(intersects(panel, await box(page, '.dev-panel-picks'))).toBe(false);
+  await page.getByRole('button', { name: 'Weather', exact: true }).click();
+
   release();
   await expect(page.getByLabel('Map', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Lighting' })).toHaveCount(0);
