@@ -268,6 +268,7 @@ const routes = new Hono<ApiBindings>()
           granted: granted.has(game.id),
           gameAccess: access.get(game.id),
         }).ok;
+        const viewerMedia = media.get(game.id);
         return {
           ...gameResponse(game),
           creatorName: creatorNames.get(game.id),
@@ -286,8 +287,11 @@ const routes = new Hono<ApiBindings>()
               }).ok),
           canPlay,
           ...(game.releaseState === 'coming_soon'
-            ? publicCardMedia(game.id, cardMedia.get(game.id))
-            : media.get(game.id)),
+            ? {
+                ...publicCardMedia(game.id, cardMedia.get(game.id)),
+                ...(canPlay && viewerMedia?.trailerUrl ? { trailerUrl: viewerMedia.trailerUrl } : {}),
+              }
+            : viewerMedia),
           stats: stats.get(game.id),
           lastPlayedAt: playedAt.get(game.id) ?? null,
           live: live.has(game.id),
@@ -309,10 +313,18 @@ const routes = new Hono<ApiBindings>()
         gameAccess,
       }),
     );
+    const [viewerMediaByGame, cardMediaByGame] = await Promise.all([
+      gameMedia(c.get('deps'), [game.id], { principal, headers: c.req.raw.headers }),
+      game.releaseState === 'coming_soon' ? gameMedia(c.get('deps'), [game.id]) : undefined,
+    ]);
+    const viewerMedia = viewerMediaByGame.get(game.id);
     const media =
       game.releaseState === 'coming_soon'
-        ? publicCardMedia(game.id, (await gameMedia(c.get('deps'), [game.id])).get(game.id))
-        : (await gameMedia(c.get('deps'), [game.id], { principal, headers: c.req.raw.headers })).get(game.id);
+        ? {
+            ...publicCardMedia(game.id, cardMediaByGame?.get(game.id)),
+            ...(viewerMedia?.trailerUrl ? { trailerUrl: viewerMedia.trailerUrl } : {}),
+          }
+        : viewerMedia;
     const stats = gameStats(c.get('deps').db, [game]);
     return c.json({
       ...gameResponse(game),
