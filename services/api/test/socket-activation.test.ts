@@ -20,7 +20,7 @@ if s.fileno() != 3:
 os.set_inheritable(3, True)
 print(s.getsockname()[1], flush=True)
 for line in sys.stdin:
-    subprocess.Popen(['sh', '-c', 'LISTEN_PID=$$ LISTEN_FDS=1 LISTEN_FDNAMES=internal exec "$@"', 'sh', *sys.argv[1:], line.strip()], pass_fds=(3,))
+    subprocess.Popen(['sh', '-c', 'LISTEN_PID=$$ LISTEN_FDS=1 LISTEN_FDNAMES=internal exec "$@"', 'sh', *sys.argv[1:], line.strip(), str(s.getsockname()[1])], pass_fds=(3,))
 `;
 
 // One API generation: the real listen and shutdown code around a handler where /slow takes 800 ms.
@@ -34,8 +34,11 @@ const server = createServer((request, response) => {
   say('request ' + request.url);
   setTimeout(() => response.end(tag), request.url === '/slow' ? 800 : 0);
 });
-// Port 1 is privileged: binding it instead of using the inherited socket fails the generation.
-const mode = listenOn(server, 'internal', 1, '127.0.0.1');
+// Binding the holder's port instead of using the inherited socket fails the generation.
+const configuredPort = Number(process.argv[2]) + (tag === 'mismatch' ? 1 : 0);
+const mode = listenOn(server, 'internal', configuredPort, '127.0.0.1', {
+  onMismatch: () => { say('mismatch'); process.exit(1); },
+});
 server.once('listening', () => say('listening ' + mode));
 process.once('SIGTERM', () => void shutdown({
   stop: () => {},
@@ -126,18 +129,63 @@ describe('API socket activation (#2377)', () => {
     expect(await queued).toEqual({ status: 200, body: 'b' });
     expect(lines.some(on('b', 'listening systemd'))).toBe(true);
   }, 15_000);
+
+  it('exits before accepting requests when an inherited listener uses the wrong port', async () => {
+    holder = spawn('python3', ['-c', HOLDER, process.execPath, '--input-type=module', '-e', GENERATION]);
+    const lines: Line[] = [];
+    let portReady: (port: number) => void = () => {};
+    const port = new Promise<number>((resolve) => (portReady = resolve));
+    const mismatch = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('mismatched listener did not exit')), 5_000);
+      createInterface({ input: holder!.stdout }).on('line', (text) => {
+        if (/^\d+$/.test(text)) {
+          portReady(Number(text));
+          return;
+        }
+        const line = JSON.parse(text) as Line;
+        lines.push(line);
+        if (line.pid) pids.push(line.pid);
+        if (line.event === 'mismatch') {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+    });
+    let served = false;
+    const pending = get({ host: '127.0.0.1', port: await port, path: '/queued', agent: false });
+    pending.on('response', () => (served = true));
+    pending.on('error', () => {});
+    await new Promise<void>((resolve) => pending.on('socket', (socket) => socket.once('connect', resolve)));
+    holder.stdin.write('mismatch\n');
+    await mismatch;
+    expect(served).toBe(false);
+    expect(lines.some((line) => line.event?.startsWith('listening'))).toBe(false);
+    expect(lines.some((line) => line.event?.startsWith('request'))).toBe(false);
+    pending.destroy();
+  });
 });
 
 describe('listenOn', () => {
   const recorder = () => {
     const calls: unknown[][] = [];
-    return { calls, server: { listen: (...args: unknown[]) => calls.push(args) } as never };
+    const listeners: (() => void)[] = [];
+    const address = { port: 8788, address: '127.0.0.1' };
+    return {
+      calls,
+      listeners,
+      address,
+      server: {
+        listen: (...args: unknown[]) => calls.push(args),
+        once: (_event: string, listener: () => void) => listeners.push(listener),
+        address: () => address,
+      } as never,
+    };
   };
 
   it('uses the descriptor systemd passed under the name', () => {
     const { calls, server } = recorder();
     const env = { LISTEN_PID: '42', LISTEN_FDS: '2', LISTEN_FDNAMES: 'internal:public' };
-    expect(listenOn(server, 'public', 8788, '127.0.0.1', env, 42)).toBe('systemd');
+    expect(listenOn(server, 'public', 8788, '127.0.0.1', { env, pid: 42 })).toBe('systemd');
     expect(calls).toEqual([[{ fd: 4 }]]);
   });
 
@@ -149,8 +197,29 @@ describe('listenOn', () => {
       { LISTEN_PID: '42', LISTEN_FDS: '1', LISTEN_FDNAMES: 'public:internal' },
     ]) {
       const { calls, server } = recorder();
-      expect(listenOn(server, 'internal', 8787, '127.0.0.1', env, 42)).toBe('bound');
+      expect(listenOn(server, 'internal', 8787, '127.0.0.1', { env, pid: 42 })).toBe('bound');
       expect(calls).toEqual([[8787, '127.0.0.1']]);
     }
+  });
+
+  it('rejects a swapped inherited port before the internal listener can serve', () => {
+    const { listeners, server } = recorder();
+    const env = { LISTEN_PID: '42', LISTEN_FDS: '2', LISTEN_FDNAMES: 'internal:public' };
+    const mismatch = (actual: number | undefined): never => {
+      throw new Error(`refused ${actual}`);
+    };
+    listenOn(server, 'internal', 8787, '127.0.0.1', { env, pid: 42, onMismatch: mismatch });
+    expect(() => listeners[0]!()).toThrow('refused 8788');
+  });
+
+  it('rejects an inherited listener bound outside loopback even on the expected port', () => {
+    const { listeners, address, server } = recorder();
+    address.address = '0.0.0.0';
+    const env = { LISTEN_PID: '42', LISTEN_FDS: '1', LISTEN_FDNAMES: 'internal' };
+    const mismatch = (): never => {
+      throw new Error('refused non-loopback');
+    };
+    listenOn(server, 'internal', 8788, '127.0.0.1', { env, pid: 42, onMismatch: mismatch });
+    expect(() => listeners[0]!()).toThrow('refused non-loopback');
   });
 });

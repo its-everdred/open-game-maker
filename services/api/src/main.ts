@@ -453,19 +453,22 @@ const publicServer = createAdaptorServer({
   hostname: API_HOST,
 });
 // 'listening' fires on a later tick, so these handlers registered after listen() still run.
-const socket = listenOn(server as Server, 'internal', env.OGM_API_PORT, API_HOST);
-const publicSocket = listenOn(publicServer as Server, 'public', env.OGM_PUBLIC_API_PORT, API_HOST);
-// Log the bound port: a systemd socket keeps its rendered port until ogm-host-setup.sh runs again.
-const logListening = (s: Server, event: string, socket: string, configured: number) => () => {
+const mismatch = (listener: string) => (): never => {
+  log({ event: 'socket_port_mismatch', listener });
+  process.exit(1);
+};
+const socket = listenOn(server as Server, 'internal', env.OGM_API_PORT, API_HOST, {
+  onMismatch: mismatch('listening'),
+});
+const publicSocket = listenOn(publicServer as Server, 'public', env.OGM_PUBLIC_API_PORT, API_HOST, {
+  onMismatch: mismatch('public_listening'),
+});
+const logListening = (s: Server, event: string, socket: string) => () => {
   const port = (s.address() as AddressInfo | null)?.port;
   log({ event, host: API_HOST, port, socket });
-  if (port !== configured) log({ event: 'socket_port_mismatch', listener: event, port, configured });
 };
-server.once('listening', logListening(server as Server, 'listening', socket, env.OGM_API_PORT));
-publicServer.once(
-  'listening',
-  logListening(publicServer as Server, 'public_listening', publicSocket, env.OGM_PUBLIC_API_PORT),
-);
+server.once('listening', logListening(server as Server, 'listening', socket));
+publicServer.once('listening', logListening(publicServer as Server, 'public_listening', publicSocket));
 process.once('SIGTERM', () => {
   void shutdown({
     stop: () => {
