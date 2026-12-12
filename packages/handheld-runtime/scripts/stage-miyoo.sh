@@ -38,7 +38,8 @@ printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.
     fail "invalid runtime version"
 
 packages=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-pkg="$packages/handheld-runtime/pkg/miyoo"
+source_root="$packages/handheld-runtime"
+pkg="$source_root/pkg/miyoo"
 profile="$packages/host/src/profiles/miyoo-mini-flip.json"
 for source in "$pkg/launch.sh" "$pkg/run.sh" "$pkg/config.json"; do
     if grep -q "$(printf '\r')" "$source"; then
@@ -75,16 +76,17 @@ trap 'exit 1' HUP INT TERM
 card="$scratch/card"
 app="$card/App/OGM"
 runtime="$card/OGM/runtime/$version"
-mkdir -p "$app" "$runtime/bin" "$runtime/etc" "$runtime/js" "$runtime/lib"
+mkdir -p "$app" "$runtime/bin" "$runtime/etc" "$runtime/js" "$runtime/lib" "$runtime/LICENSES"
 install -m 644 "$pkg/config.json" "$pkg/icon.png" "$app/"
 install -m 755 "$pkg/launch.sh" "$app/"
 install -m 755 "$pkg/run.sh" "$runtime/"
 install -m 755 -- "$binary" "$runtime/bin/ogmrt"
 install -m 644 -- "$js/player.js" "$js/host.js" "$runtime/js/"
 install -m 644 "$profile" "$runtime/etc/profile.json"
+install -m 644 -- "$source_root/LICENSES/"* "$runtime/LICENSES/"
 printf '%s\n' "$version" > "$card/OGM/runtime/current"
-"$packages/handheld-runtime/scripts/check-needed.sh" "$runtime/bin/ogmrt" "$runtime/lib"
-pack="$packages/handheld-runtime/scripts/pack-runtime.mjs"
+"$source_root/scripts/check-needed.sh" "$runtime/bin/ogmrt" "$runtime/lib"
+pack="$source_root/scripts/pack-runtime.mjs"
 
 if "$pak"; then
     mkdir "$scratch/pak"

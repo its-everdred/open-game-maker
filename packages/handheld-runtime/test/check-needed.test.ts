@@ -7,6 +7,7 @@ import { expect, test } from 'vitest';
 
 const check = fileURLToPath(new URL('../scripts/check-needed.sh', import.meta.url));
 const stage = fileURLToPath(new URL('../scripts/stage-miyoo.sh', import.meta.url));
+const packageTest = fileURLToPath(new URL('./pkg-run.sh', import.meta.url));
 const codeAddress = 0x10000;
 
 function armExecutable(entry: number, { codeSize = 4, availableBytes = 4, truncatedDataSegment = false } = {}): Buffer {
@@ -83,6 +84,18 @@ test.each([
   const unbacked = checkExecutable(armExecutable(entry + 4));
   expect(unbacked.status).toBe(1);
   expect(unbacked.stderr).toContain('no executable LOAD segment');
+});
+
+test('ships third-party notices in the card and both archives', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'ogm-package-layout-'));
+  try {
+    const binary = join(directory, 'ogmrt');
+    writeFileSync(binary, armExecutable(codeAddress), { mode: 0o755 });
+    const result = spawnSync('sh', [packageTest, '--layout', binary], { encoding: 'utf8' });
+    expect(result.status, result.stderr).toBe(0);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('staging leaves the card unpublished when an archive appears during preparation', () => {

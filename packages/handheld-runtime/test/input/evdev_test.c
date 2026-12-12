@@ -45,6 +45,76 @@ static void expect_events(ogm_input_t *input, const int32_t *expected,
   ogm_input_clear(input);
 }
 
+static void fill_with_key_pairs(ogm_input_t *input, int writer, int32_t *expected,
+                                size_t count) {
+  // Poll between small writes so the test also works with a 4 KiB pipe.
+  for (size_t i = 0; i < count; i++) {
+    const struct input_event event = {
+        .type = EV_KEY, .code = 42, .value = i % 2 == 0};
+    expected[i * 2] = event.code;
+    expected[i * 2 + 1] = event.value;
+    check(write(writer, &event, sizeof(event)) == sizeof(event), "queue key");
+    check(ogm_input_tick(input, 0) == 0, "poll queued key");
+  }
+}
+
+static void test_queue_limits(void) {
+  int fd[2];
+  check(pipe(fd) == 0, "open queue test pipe");
+  char path[64];
+  snprintf(path, sizeof(path), "/proc/self/fd/%d", fd[0]);
+  ogm_input_t input;
+  check(ogm_input_open(&input, path, NULL) == 0 && input.fd >= 0, "open input");
+  device_fd = input.fd;
+
+  int32_t expected[2 * OGM_INPUT_QUEUE];
+  const struct input_event press = {.type = EV_KEY, .code = 57, .value = 1};
+  check(write(fd[1], &press, sizeof(press)) == sizeof(press), "queue early key");
+  check(ogm_input_tick(&input, 0) == 0, "poll early key");
+  expected[0] = 57;
+  expected[1] = 1;
+  fill_with_key_pairs(&input, fd[1], expected + 2, OGM_INPUT_QUEUE - 1);
+  const struct input_event release = {.type = EV_KEY, .code = 42, .value = 0};
+  check(write(fd[1], &release, sizeof(release)) == sizeof(release),
+        "queue key beyond capacity");
+  check(ogm_input_tick(&input, 0) == 0, "poll full queue");
+  expect_events(&input, expected, OGM_INPUT_QUEUE, "preserve early queued key");
+  check(ogm_input_tick(&input, 0) == 0, "poll after draining full queue");
+  const int32_t tail[] = {42, 0};
+  expect_events(&input, tail, 1, "read deferred key after draining");
+
+  key_query_available = true;
+  memset(device_keys, 0, sizeof(device_keys));
+  device_keys[28 / BITS_PER_WORD] |= 1UL << (28 % BITS_PER_WORD);
+  fill_with_key_pairs(&input, fd[1], expected, OGM_INPUT_QUEUE - 1);
+  const struct input_event resync[] = {
+      {.type = EV_SYN, .code = SYN_DROPPED},
+      {.type = EV_SYN, .code = SYN_REPORT},
+      {.type = EV_KEY, .code = 57, .value = 1},
+  };
+  check(write(fd[1], resync, sizeof(resync)) == sizeof(resync), "queue resync");
+  check(ogm_input_tick(&input, 0) == 0, "poll resync with one free slot");
+  expected[2 * (OGM_INPUT_QUEUE - 1)] = 28;
+  expected[2 * (OGM_INPUT_QUEUE - 1) + 1] = 1;
+  expect_events(&input, expected, OGM_INPUT_QUEUE, "preserve keys across resync");
+  device_keys[57 / BITS_PER_WORD] |= 1UL << (57 % BITS_PER_WORD);
+  check(ogm_input_tick(&input, 0) == 0, "poll retained snapshot and next event");
+  const int32_t restored[] = {42, 0, 57, 0, 57, 1};
+  expect_events(&input, restored, 3, "finish snapshot before later input");
+
+  fill_with_key_pairs(&input, fd[1], expected, OGM_INPUT_QUEUE - 1);
+  close(fd[1]);
+  check(ogm_input_tick(&input, 0) == 0, "poll disconnect with one free slot");
+  expected[2 * (OGM_INPUT_QUEUE - 1)] = 28;
+  expected[2 * (OGM_INPUT_QUEUE - 1) + 1] = 0;
+  expect_events(&input, expected, OGM_INPUT_QUEUE, "preserve keys at disconnect");
+  check(ogm_input_tick(&input, 0) == 0, "poll disconnected input after drain");
+  const int32_t disconnected[] = {42, 0, 57, 0};
+  expect_events(&input, disconnected, 2, "finish releasing after disconnect");
+  ogm_input_close(&input);
+  close(fd[0]);
+}
+
 int main(void) {
   int fd[2];
   check(pipe(fd) == 0, "open pipe");
@@ -110,5 +180,6 @@ int main(void) {
   expect_events(&input, disconnected, 2, "clear held keys on disconnect");
   ogm_input_close(&input);
   close(fd[0]);
+  test_queue_limits();
   return 0;
 }

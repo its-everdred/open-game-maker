@@ -327,6 +327,10 @@ static int parse_data(JSContext *ctx, JSValueConst value, file_data *data) {
     const uint8_t *bytes = JS_GetArrayBuffer(ctx, &size, data->buffer);
     if (!bytes)
       return -1;
+    if (offset > size || data->size > size - offset) {
+      JS_ThrowTypeError(ctx, "ogm.fs typed array is outside its buffer");
+      return -1;
+    }
     data->bytes = bytes + offset;
     return 0;
   }

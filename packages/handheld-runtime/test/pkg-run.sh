@@ -38,6 +38,7 @@ test -x "$runtime/run.sh"
 test -x "$runtime/bin/ogmrt"
 test -d "$runtime/lib"
 cmp "$runtime/etc/profile.json" "$root/../host/src/profiles/miyoo-mini-flip.json"
+diff -r "$root/LICENSES" "$runtime/LICENSES"
 
 tar -tf "$scratch/$archive.ogmpak" > "$scratch/pak.list"
 mkdir "$scratch/pak"
@@ -51,6 +52,7 @@ import { join } from 'node:path';
 
 const [scratch, app, runtime, version] = process.argv.slice(2);
 const runtimeMembers = [
+  'LICENSES/README.md', 'LICENSES/quickjs-ng.txt', 'LICENSES/sha256.txt', 'LICENSES/stb.txt',
   'bin/ogmrt', 'etc/profile.json', 'js/host.js', 'js/player.js', 'run.sh',
 ];
 const pakMembers = [...runtimeMembers, 'runtime.json']

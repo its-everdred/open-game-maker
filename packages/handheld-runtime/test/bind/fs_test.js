@@ -39,6 +39,15 @@ check(fs.stat(`${saves}/bytes`).size === 3, 'binary write view');
 check(String(new Uint8Array(fs.readBytes(`${saves}/bytes`, 1, 1))) === '255', 'binary range');
 check(fs.readBytes(`${saves}/bytes`, 20).byteLength === 0, 'past EOF');
 
+const buffer = new ArrayBuffer(4, { maxByteLength: 8 });
+const tracking = new Uint16Array(buffer, 2);
+buffer.resize(8);
+tracking.set([12, 34, 56]);
+const resized = `${saves}/resized`;
+fs.writeAtomic(resized, tracking);
+check(String(new Uint16Array(fs.readBytes(resized))) === '12,34,56', 'grown binary write view');
+fs.remove(resized);
+
 fs.writeAtomic(`${app}/value`, 'App ✓');
 fs.append(`${run}/log`, 'line 1\n');
 fs.append(`${run}/log`, 'line 2\n');
