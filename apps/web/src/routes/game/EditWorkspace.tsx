@@ -22,6 +22,7 @@ type EditWorkspaceProps = {
   editor?: ReactNode;
   editing?: boolean;
   panelChat?: boolean;
+  panelMapOpen?: boolean;
   onPanelMap?(): void;
   onPanelMapClose?(): void;
   /** When the agent last replied (epoch ms); a newer reply while the chat is closed marks the bubble unread. */
@@ -86,6 +87,7 @@ export function EditWorkspace({
   editor,
   editing = true,
   panelChat = false,
+  panelMapOpen = false,
   onPanelMap,
   onPanelMapClose,
   lastReply = 0,
@@ -105,6 +107,8 @@ export function EditWorkspace({
         closeChat: () => setOpen(false),
         map: () => onPanelMap?.(),
         closeMap: () => onPanelMapClose?.(),
+        mapOpen: panelMapOpen,
+        chatOpen: open,
       }}
     >
       <div
@@ -166,12 +170,14 @@ export function GameEditWorkspace({
   conversation,
   editing,
   panelChat,
+  panelMapOpen,
   onPanelMap,
   onPanelMapClose,
 }: {
   game: ReactNode;
   editor?: ReactNode;
   panelChat?: boolean;
+  panelMapOpen?: boolean;
   onPanelMap?(): void;
   onPanelMapClose?(): void;
   conversation: ComponentProps<typeof EditConversation>;
@@ -199,6 +205,7 @@ export function GameEditWorkspace({
       editor={editor}
       editing={editing}
       panelChat={panelChat}
+      panelMapOpen={panelMapOpen}
       onPanelMap={onPanelMap}
       onPanelMapClose={onPanelMapClose}
       lastReply={lastReply}

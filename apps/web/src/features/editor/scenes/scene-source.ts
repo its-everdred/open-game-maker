@@ -37,7 +37,13 @@ export async function loadScenes(gameId: string, source: string | null): Promise
   if (source === 'fixture') return (FIXTURES[gameId] ?? []).map((scene) => ({ ...scene, title: sceneTitle(scene.id) }));
   try {
     const { scenes } = await getEditorScenes(gameId);
-    return scenes.map(({ id, rev, author, ticket }) => ({ id, title: sceneTitle(id), rev, author, ticket }));
+    return scenes.map(({ id, name, rev, author, ticket }) => ({
+      id,
+      title: name ?? sceneTitle(id),
+      rev,
+      author,
+      ticket,
+    }));
   } catch {
     /* A game with no checkout to read has no scenes to list; the strip stays out of the way. */
     return [];
@@ -56,8 +62,8 @@ export function scenarioCards(scenarios: readonly string[], scenes: readonly Sce
 }
 
 /**
- * Whether + can make a scene. Not yet: the editor can't write a scene document, and the game can't load one, so a new
- * chip would vanish on reload while the game kept showing the last scenario.
+ * The + action needs a blank-scene adapter for the running game. Save map can already copy an open scene under a
+ * different name using the open scene's adapter and assets.
  */
 export function canCreateScene(): boolean {
   return false;

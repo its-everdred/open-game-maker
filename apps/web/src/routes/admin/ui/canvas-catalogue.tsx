@@ -23,6 +23,8 @@ import {
   GlassWantButtons,
 } from '../../../components/glass';
 import type { Collection, Entry } from './catalogue';
+import { EDITOR_ASSET_ENTRIES } from './editor-catalogue';
+import { editorMenuCatalogueItem } from './editor-menu-catalogue';
 
 const sampleAssets = {
   landscape: '/proto/art/town.png',
@@ -475,6 +477,8 @@ export const EDITOR_COLLECTION: Collection = {
       'glass',
       () => <PicksDemo />,
     ),
+    ...EDITOR_ASSET_ENTRIES,
+    editorMenuCatalogueItem,
   ],
 };
 

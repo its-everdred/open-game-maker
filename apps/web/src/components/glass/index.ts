@@ -19,6 +19,7 @@ export {
   GlassMenuItem,
   GlassResourceChip,
   GlassResourceMeter,
+  GlassReviewRow,
   GlassTag,
   GlassToast,
 } from './GlassChrome';
@@ -36,6 +37,8 @@ export { MapPreview } from './catalogue/MapPreview';
 export { ModelPreview } from './catalogue/ModelPreview';
 export { SheetPreview } from './catalogue/SheetPreview';
 export { GlassAssetFlag } from './GlassAssetFlag';
+export { GlassEditorChip, GlassEditorSearch, GlassEditorThumbnail } from './GlassEditorAssets';
+export { GlassEditorTile } from './GlassEditorTile';
 export { GlassChatStep, GlassEmptyState } from './GlassFeedback';
 export {
   GlassAdjustTile,

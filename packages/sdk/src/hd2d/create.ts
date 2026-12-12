@@ -11,6 +11,7 @@ import {
   type ParticlesTarget,
   type WindSettings,
 } from './particles/index.js';
+import { ownPixelFinish } from './pixel-finish.js';
 import { createFrameGovernor, DEFAULT_FRAME_BUDGET, type FrameBudget, type Hd2dQuality } from './quality.js';
 import { emitterEffect, parseHd2dScene, type Hd2dSceneConfig } from './scene.js';
 
@@ -125,6 +126,10 @@ export function createHd2d(target: Hd2dTarget, config: Hd2dSceneConfig, options:
   let focus = makeFocus();
   let particles = makeParticles();
 
+  const canvasStyle = ('three' in target ? target.three.renderer.domElement : target.phaser.scene.game?.canvas)?.style;
+  const pixelFinish = canvasStyle ? ownPixelFinish(canvasStyle) : undefined;
+  pixelFinish?.apply(scene.atmosphere.pixelArt);
+
   const setQuality = (next: Hd2dQuality) => {
     if (next === quality) return;
     quality = next;
@@ -161,6 +166,7 @@ export function createHd2d(target: Hd2dTarget, config: Hd2dSceneConfig, options:
       const previous = scene;
       scene = parseHd2dScene(next);
       authored = scene;
+      pixelFinish?.apply(scene.atmosphere.pixelArt);
       lighting.apply(scene.lighting);
       // A renamed, late-spawned or respawned hero rebinds focus; the same document re-applied repairs a stale one.
       if (findHero(scene.focus.hero) !== boundHero) {
@@ -186,6 +192,7 @@ export function createHd2d(target: Hd2dTarget, config: Hd2dSceneConfig, options:
     },
     dispose() {
       link.unlink();
+      pixelFinish?.dispose();
       particles.dispose();
       focus.dispose();
       core.dispose();

@@ -17,6 +17,7 @@ import { HintStrip } from './HintStrip';
 import { Inspector, controlContext, type ControlContext } from './Inspector';
 import { EditorAssetPicker } from './EditorAssetPicker';
 import { editorAssetCatalogueUrl } from './asset-picker-navigation';
+import type { LightingPanelOptions } from './hd2d/Hd2dPanel';
 import type { InstanceCountChange } from './instanceCount';
 import { Palette } from './Palette';
 import { Rail } from './Rail';
@@ -42,6 +43,7 @@ type EditorChromeProps = {
   panelState?: Readonly<Record<string, { visible: boolean; values?: Record<string, unknown> }>>;
   captureLook?(): Promise<string | undefined>;
   compareRoot?: HTMLElement | null;
+  lighting?: LightingPanelOptions;
   onCommand(command: EditorCommand): void;
   onTool(tool: string): void;
   onUndo(): void;
@@ -77,6 +79,7 @@ export function EditorChrome({
   panelState,
   captureLook,
   compareRoot,
+  lighting,
   onTool,
   onUndo,
   onRedo,
@@ -257,11 +260,13 @@ export function EditorChrome({
             document.body,
           )
         : null}
-      {manifest.editorPanels && defaults && onPanelAction && onPanelRevert && onPanelSave
+      {(manifest.editorPanels?.length || lighting) && defaults && onPanelAction && onPanelRevert && onPanelSave
         ? createPortal(
-            <div hidden={suspendEditorPortals}>
+            <div className="editor-panel-portal" hidden={suspendEditorPortals}>
               <DevPanelHost
-                panels={manifest.editorPanels}
+                panels={manifest.editorPanels ?? []}
+                palette={palette.items}
+                lighting={lighting}
                 panelState={panelState}
                 controls={allControls}
                 doc={session.doc}

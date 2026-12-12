@@ -373,7 +373,7 @@ describe('StudioMenu', () => {
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toHaveClass('ogm-edit-menu-sheet');
   });
 
   it.each([

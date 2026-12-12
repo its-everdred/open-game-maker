@@ -104,7 +104,10 @@ export type SceneWrite = {
   source: SceneSource;
   label: string;
   now: Date;
+  createOnly?: boolean;
 };
+
+export class SceneAlreadyExistsError extends Error {}
 
 /**
  * Commit one writer's document on the current head. A scene nobody has saved yet starts empty at revision 0, as
@@ -113,18 +116,21 @@ export type SceneWrite = {
 export function writeScene(db: Db, gameId: string, write: SceneWrite): CommitSceneResult {
   return db.transaction((tx) => {
     const store = readScene(tx, gameId, write.doc.scene);
+    if (write.createOnly && store) throw new SceneAlreadyExistsError();
     const head: SceneHead = store?.head ?? {
       rev: 0,
       doc: { ...write.doc, layers: {}, objects: {}, hd2d: {} },
     };
     const result = commitScene({ head, log: store?.log ?? [], ...write });
     if (!result.ok || !result.revision) return result;
+    const name = write.createOnly ? write.label.trim() : '';
+    const revision = name ? { ...result.revision, name } : result.revision;
     tx.insert(schema.sceneRevisions)
       .values({
         gameId,
         scene: write.doc.scene,
         rev: result.revision.rev,
-        revision: JSON.stringify(result.revision),
+        revision: JSON.stringify(revision),
       })
       .run();
     const doc = JSON.stringify(result.head.doc);
@@ -136,7 +142,7 @@ export function writeScene(db: Db, gameId: string, write: SceneWrite): CommitSce
         set: { rev: result.head.rev, doc, updatedAt },
       })
       .run();
-    return result;
+    return { ...result, revision };
   });
 }
 

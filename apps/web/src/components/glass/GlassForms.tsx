@@ -17,15 +17,21 @@ export function GlassSegmented({
   options,
   onValueChange,
   disabled = false,
+  density,
 }: {
   label: string;
   value: string;
   options: readonly Segment[];
   onValueChange(value: string): void;
   disabled?: boolean;
+  density?: 'compact' | 'tight';
 }) {
   return (
-    <div className="ogm-glass-segmented" role="group" aria-label={label}>
+    <div
+      className={density ? `ogm-glass-segmented ogm-segmented-${density}` : 'ogm-glass-segmented'}
+      role="group"
+      aria-label={label}
+    >
       {options.map((option) => (
         <button
           key={option.value}

@@ -141,6 +141,7 @@ export function getScenerySource(gameId: string, branch = 'main', buildId?: stri
 export function getEditorScenes(gameId: string): Promise<{
   scenes: {
     id: string;
+    name?: string;
     rev: number;
     author: string;
     updatedAt: string;
@@ -155,6 +156,7 @@ export function getEditorScenes(gameId: string): Promise<{
 export type EditorScene = {
   rev: number;
   doc: SceneDoc;
+  name?: string;
   author: string | null;
   sprites: Record<string, { facings: Record<string, string> }>;
 };
@@ -167,7 +169,7 @@ export function getEditorScene(gameId: string, scene: string): Promise<EditorSce
 export function saveEditorScene(
   gameId: string,
   scene: string,
-  body: { baseRev: number; doc: SceneDoc; label?: string },
+  body: { baseRev: number; doc: SceneDoc; label?: string; createOnly?: true },
 ): Promise<{ rev: number; doc: SceneDoc; saved: boolean }> {
   return api(`/games/${segment(gameId)}/editor/scenes/${segment(scene)}/revisions`, { method: 'POST', json: body });
 }

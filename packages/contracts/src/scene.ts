@@ -118,6 +118,8 @@ export const SceneRevisionSchema = z.strictObject({
   author: SceneAuthorSchema,
   source: SceneSourceSchema,
   label: z.string(),
+  /** The display name chosen when the creator saved a new scene. */
+  name: z.string().trim().min(1).max(200).optional(),
   createdAt: IsoTime,
   changes: z.array(SceneChangeSchema),
   docHash: z.string().regex(/^[0-9a-f]{64}$/),

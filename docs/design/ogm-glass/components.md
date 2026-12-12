@@ -64,5 +64,8 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Font tile | `GlassFontTile` | A selectable font sample with name, category and licence. |
 | Slider reset | `GlassSlider` | Editor setting sliders can show a changed marker and an accessible reset button. |
 | Dev panel controls | `GlassDevControl`, `GlassDevControlGroup`, `GlassDevSwatches`, `GlassDevAction` | Grouped settings with an optional changed marker and reset action, using the library inputs. |
-| Dev panel and actions | `GlassDevPanel`, `GlassDevPanelActions` | Header with an unsaved change count, grouped body and Revert / Save as default footer. |
+| Dev panel and actions | `GlassDevPanel`, `GlassDevPanelActions` | Strong pane with a heading, scrolling body and fixed action footer. Bottom sheet in portrait and right drawer in landscape. Header actions carry the change count, collapse toggle or compare controls. Use Revert and Save as default or the Map footer. |
+| Map asset picks | `GlassEditorSearch`, `GlassEditorChip`, `GlassEditorThumbnail` | Search input with a leading icon, compact filter chips, and square thumbnails with a selected border. Use compact `GlassSegmented` for Type, Set and Tags. |
+| Arena and character choices | `GlassEditorTile` | A palette tile with an optional thumbnail and placed count, or a class image with a selected border. |
+| Featured review and work | `GlassReviewRow`, `GlassActivityRow` | The Edit menu uses an orange-tinted review row with an overlapping thumbnail stack when available. Compact work rows have optional media and percentages, a progress edge, and open their activity detail. |
 | Editor picks rail | `GlassEditorPicks`, `GlassEditorPick` | Labelled icon buttons for the tools a game exposes, in the editor's established order. |

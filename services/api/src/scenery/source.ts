@@ -145,6 +145,7 @@ export async function readScenerySource(
 
 export type SceneSummary = {
   id: string;
+  name?: string;
   rev: number;
   /** Who wrote the head revision. */
   author: string;
@@ -162,13 +163,14 @@ export function sceneSummary(id: string, log: readonly SceneRevision[]): SceneSu
   for (const revision of log) {
     if (revision.author.startsWith('agent:')) agents[revision.author.slice('agent:'.length)] = revision.rev;
   }
-  const first = log[0]!.author;
+  const first = log[0]!;
   return {
     id,
+    name: first.name,
     rev: last.rev,
     author: last.author,
     updatedAt: last.createdAt,
-    ...(first.startsWith('agent:') ? { ticket: first.slice('agent:'.length) } : {}),
+    ...(first.author.startsWith('agent:') ? { ticket: first.author.slice('agent:'.length) } : {}),
     agents,
   };
 }

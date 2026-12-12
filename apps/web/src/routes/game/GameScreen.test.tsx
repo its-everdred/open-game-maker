@@ -1,3 +1,4 @@
+import { HD2D_FOREST_DEFAULTS } from '@gm/sdk/hd2d';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
@@ -7,6 +8,7 @@ import type { OgmHost } from '../../app/testHook';
 import { GameMenuProvider, useGameMenu } from '../../app/GameMenu';
 import { App } from '../../app/App';
 import { bugContext } from '../../features/bug-report';
+import type { Hd2dReport } from '../../features/editor/frame';
 import { GamesScreen } from '../games/GamesScreen';
 import { route as gameRoute } from './route';
 
@@ -16,8 +18,8 @@ type MockFrameState = {
   firstFrame?: boolean;
   back?: { enabled: boolean; label?: string };
   manifest?: unknown;
+  hd2d?: Hd2dReport;
   editorPanels?: Record<string, { visible: boolean; values?: Record<string, unknown> }>;
-  hd2d?: { doc: unknown; weather?: string };
   error?: string;
   errorCode?: string;
   load?: { phase: 'boot' | 'ready' | 'stream'; loaded: number; total: number; done: boolean };
@@ -821,7 +823,8 @@ describe('GameScreen', () => {
     await waitFor(() => expect(document.querySelector('.ogm-editor-picker[aria-label="Music"]')).not.toBeNull());
     expect(screen.getByTestId('location-search')).toHaveTextContent('?mode=edit&v=main&scene=map');
     expect(screen.getByTestId('location-search')).not.toHaveTextContent('assetPicker');
-    fireEvent.click(screen.getByRole('button', { name: 'Lighting' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Detailed lighting' }));
     const lightingDraft = screen.getByRole('slider', { name: 'Brightness' });
     fireEvent.change(lightingDraft, { target: { value: '0.6' } });
     const mapDraft = screen.getByRole('textbox', { name: 'Map draft' });
@@ -836,6 +839,7 @@ describe('GameScreen', () => {
     expect(document.querySelector('.editor-asset-picker')).toBeNull();
     expect(document.querySelector('[data-game-underlay]')).toHaveAttribute('inert');
     expect(editorUnderlay).not.toBeVisible();
+    expect(screen.queryByRole('dialog', { name: 'Detailed lighting' })).toBeNull();
     expect(document.querySelector('.game-screen.is-editing')).not.toBeNull();
     expect(screen.getByTestId('location-search')).toHaveTextContent('mode=edit');
     expect(screen.getByTestId('location-search')).toHaveTextContent('v=main');
@@ -845,10 +849,12 @@ describe('GameScreen', () => {
     expect(host.controller.pause).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Return to editor' }));
     expect(editorUnderlay).toBeVisible();
-    expect(screen.getByRole('slider', { name: 'Brightness' })).toHaveValue('0.6');
     expect(screen.getByRole('textbox', { name: 'Map draft' })).toHaveValue('unsaved map');
     expect(host.controller.setMode).toHaveBeenLastCalledWith('play');
     expect(host.controller.resume).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Detailed lighting' }));
+    expect(screen.getByRole('slider', { name: 'Brightness' })).toHaveValue('0.6');
   });
 
   it.each([
@@ -1719,6 +1725,39 @@ describe('GameScreen', () => {
       expect(searchHistory.filter((search) => search.includes('mode=edit'))).toEqual([]);
     },
   );
+
+  it('edits runtime lighting when the game declares no editor panels', async () => {
+    renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    const onState = host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState;
+    act(() =>
+      onState?.({
+        bridgeState: 'ready',
+        dropped: 0,
+        manifest: {
+          id: 'cellar',
+          capabilities: [],
+          palette: { categories: [], items: [] },
+          tools: [],
+        },
+        hd2d: { doc: HD2D_FOREST_DEFAULTS },
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Visuals' }));
+    const panel = within(screen.getByRole('region', { name: 'Visuals' }));
+    const rays = panel.getByRole('slider', { name: 'God rays' });
+    await waitFor(() => expect(rays).toBeEnabled());
+    fireEvent.change(rays, { target: { value: '0.41' } });
+    await waitFor(() =>
+      expect(host.controller.applyHd2d).toHaveBeenCalledWith(
+        expect.objectContaining({
+          lighting: expect.objectContaining({ shafts: expect.objectContaining({ intensity: 0.41 }) }),
+        }),
+        undefined,
+      ),
+    );
+    expect(editorApi.getEditorBaseline).not.toHaveBeenCalled();
+  });
 
   it('opens declared developer panels and dispatches actions in edit mode', async () => {
     host.mountGameFrame.mockImplementationOnce(() => host.controller);

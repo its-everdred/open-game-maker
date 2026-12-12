@@ -706,6 +706,7 @@ export function StudioMenu() {
     <NeedsYou
       key={reviewPrincipal ? `${reviewViewKey}:${gameId ?? 'all'}` : 'no-review'}
       creatorId={reviewPrincipal}
+      inline={isEdit}
       initialOpen={Boolean(tasksLink && tasksLink.creatorId === reviewPrincipal)}
       initialCard={tasksLink && tasksLink.creatorId === reviewPrincipal ? tasksLink.card : undefined}
       onOpenChange={(next) => {
@@ -985,7 +986,12 @@ export function StudioMenu() {
         <EditMenu
           key={reviewPrincipal ? reviewViewKey : 'no-review'}
           open={open}
-          onClose={close}
+          onClose={() => {
+            trigger.current?.focus();
+            close();
+          }}
+          editorLayout={isEdit}
+          jobs={visibleJobs}
           reviewsEntry={open && canCreate && !isShowcase ? reviewEntry : undefined}
           cards={isShowcase ? [] : editCards}
           sessions={isShowcase ? [] : editSessions}

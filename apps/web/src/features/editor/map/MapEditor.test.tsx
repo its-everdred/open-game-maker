@@ -1,36 +1,85 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ComponentProps } from 'react';
+import type { SceneDoc } from '@ogm/contracts/browser';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { MemoryRouter, useSearchParams } from 'react-router';
+import { ApiError } from '../../../lib/api/client';
 
-vi.mock('../api', () => ({
-  getEditorScene: vi.fn().mockResolvedValue({
-    rev: 1,
-    author: null,
-    doc: {
-      game: 'game',
-      scene: 'cellar',
-      layers: { floor: { kind: 'tiles', order: 0 }, decor: { kind: 'tiles', order: 1 } },
-    },
-    sprites: { stone: { facings: { E: '/stone.png' } } },
-  }),
+const { getEditorScene, getEditorScenes, saveEditorScene } = vi.hoisted(() => ({
+  getEditorScene: vi.fn(),
+  getEditorScenes: vi.fn(),
   saveEditorScene: vi.fn(),
 }));
+const thumbnailCalls = vi.hoisted(() => vi.fn());
+vi.mock('../api', () => ({ getEditorScene, getEditorScenes, saveEditorScene }));
+vi.mock('./map-palette', async (load) => {
+  const original = await load<typeof import('./map-palette')>();
+  return {
+    ...original,
+    spriteThumbnail: (...args: Parameters<typeof original.spriteThumbnail>) => {
+      thumbnailCalls();
+      return original.spriteThumbnail(...args);
+    },
+  };
+});
+
 vi.mock('./MapCanvas', () => ({
-  MapCanvas: ({ children }: { children?: ReactNode }) => <div className="map-canvas">{children}</div>,
+  MapCanvas: ({
+    children,
+    onPress,
+    onRelease,
+    onHover,
+    inset,
+  }: ComponentProps<typeof import('./MapCanvas').MapCanvas>) => (
+    <div
+      className="map-canvas"
+      data-testid="map-canvas"
+      data-right-inset={inset.right}
+      onMouseMove={(event) => {
+        const cell = { x: Math.floor(event.clientX / 2), y: 0 };
+        onHover({ point: cell, cell });
+      }}
+    >
+      {[0, 1].map((x) => (
+        <button
+          key={x}
+          onClick={() => {
+            const cell = { x, y: 0 };
+            const at = { point: cell, cell };
+            onPress(at);
+            onRelease(at);
+          }}
+        >
+          Paint cell {x}
+        </button>
+      ))}
+      {children}
+    </div>
+  ),
 }));
+vi.mock('../sfx', () => ({ editorSfx: vi.fn() }));
 vi.mock('./pack', () => ({
   packFor: () => ({ groups: ['floor'], layerFor: () => 'floor', adapter: { facings: () => ['E'] } }),
   assetLabels: (assets: string[]) => new Map(assets.map((asset) => [asset, asset])),
 }));
 import { MapEditor } from './MapEditor';
+import { SceneStrip } from '../scenes/SceneStrip';
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+const opened = {
+  rev: 1,
+  author: 'kevin',
+  doc: {
+    game: 'game',
+    scene: 'cellar',
+    layers: { floor: { kind: 'tiles', order: 0 }, decor: { kind: 'tiles', order: 1 } },
+  },
+  sprites: { stone: { facings: { E: '/stone.png' } } },
+};
 
-it('builds the map maker chrome from the UI library', async () => {
+beforeEach(() => {
+  vi.resetAllMocks();
+  getEditorScene.mockResolvedValue(opened);
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -38,17 +87,25 @@ it('builds the map maker chrome from the UI library', async () => {
       disconnect() {}
     },
   );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it('builds the map maker chrome from the UI library', async () => {
   const { container } = render(<MapEditor gameId="game" scene="cellar" />);
 
   const undo = await screen.findByRole('button', { name: 'Undo' });
-  for (const name of ['Undo', 'Redo', 'Saved', 'Select and move', 'Paint', 'Erase', 'Layers']) {
+  for (const name of ['Redo', 'Select and move', 'Paint', 'Erase', 'Layers']) {
     expect(screen.getByRole('button', { name })).toHaveClass('ogm-glass-orb');
   }
-  expect(undo.parentElement).toHaveClass('ogm-glass-pane', 'map-pill');
+  expect(undo.parentElement).toHaveClass('ogm-dev-panel-actions');
   expect(screen.getByRole('toolbar', { name: 'Tools' })).toHaveClass('ogm-glass-pane');
   expect(container.querySelector('.map-tray')).toHaveClass('ogm-glass-pane');
   expect(screen.getByRole('button', { name: 'Select and move' })).toHaveAttribute('aria-pressed', 'true');
-  expect(screen.getByRole('button', { name: 'Saved' })).not.toHaveClass('ogm-tone-go');
+  expect(screen.getByRole('button', { name: 'Save map' })).toHaveClass('ogm-tone-go');
 
   fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
   const layers = screen.getByRole('list', { name: 'Layers' });
@@ -58,4 +115,192 @@ it('builds the map maker chrome from the UI library', async () => {
   }
   fireEvent.click(screen.getByRole('button', { name: 'Floor' }));
   expect(screen.getByRole('button', { name: 'Floor' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('fits the map beside a landscape tray wider than half of the map surface', async () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly measure: () => void) {}
+      observe(element: HTMLElement) {
+        if (!element.classList.contains('map-tray')) return;
+        Object.defineProperties(element, {
+          offsetLeft: { value: 244 },
+          offsetWidth: { value: 340 },
+          offsetHeight: { value: 360 },
+        });
+        Object.defineProperty(element.parentElement, 'offsetWidth', { value: 660 });
+        element.style.setProperty('--ogm-dev-panel-layout', 'side');
+        this.measure();
+      }
+      disconnect() {}
+    },
+  );
+  render(<MapEditor gameId="side-tray" scene="cellar" />);
+  await waitFor(() => expect(screen.getByTestId('map-canvas')).toHaveAttribute('data-right-inset', '416'));
+});
+
+it('uses the locked palette with catalogue metadata for search, sets and tags', async () => {
+  getEditorScene.mockResolvedValue({
+    ...opened,
+    sprites: { ...opened.sprites, pine: { facings: { E: '/pine.png' } } },
+  });
+  render(
+    <MapEditor
+      gameId="map-filters"
+      scene="cellar"
+      catalogue={{
+        groups: [{ id: 'nature', label: 'Nature' }],
+        packs: [{ id: 'forest', label: 'Forest set' }],
+        items: [
+          { id: 'pine', label: 'Pine', pack: 'forest', group: 'nature', tag: 'Tree', tags: ['forest'] },
+          { id: 'unlocked', label: 'Unlocked', pack: 'forest', group: 'nature', tag: 'Tree' },
+        ],
+      }}
+    />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Nature' }));
+  expect(screen.getByRole('button', { name: 'pine' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Unlocked' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Set' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Forest set' }));
+  expect(screen.queryByRole('button', { name: /^stone$/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Tags' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Forest' }));
+  expect(screen.getByRole('button', { name: 'pine' })).toBeVisible();
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search assets' }), { target: { value: 'unmatched' } });
+  expect(screen.queryByRole('button', { name: 'pine' })).not.toBeInTheDocument();
+  expect(screen.getByText('No matching assets')).toBeVisible();
+});
+
+it('keeps asset thumbnails mounted while the pointer moves between map cells', async () => {
+  render(<MapEditor gameId="map-hover" scene="cellar" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'stone' }));
+  thumbnailCalls.mockClear();
+  const canvas = screen.getByTestId('map-canvas');
+  fireEvent.mouseMove(canvas, { clientX: 2 });
+  fireEvent.mouseMove(canvas, { clientX: 3 });
+  fireEvent.mouseMove(canvas, { clientX: 4 });
+  expect(thumbnailCalls).not.toHaveBeenCalled();
+});
+
+it('creates a named map from the editor and reopens it from the real scene strip', async () => {
+  const onSaved = vi.fn();
+  saveEditorScene.mockRejectedValueOnce(new ApiError(409, {})).mockResolvedValueOnce({ rev: 1, saved: true });
+  const editor = render(<MapEditor gameId="map-save" scene="cellar" onSaved={onSaved} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Save map' }));
+  const dialog = screen.getByRole('dialog', { name: 'Save map' });
+  const save = within(dialog).getByRole('button', { name: 'Save' });
+  expect(save).toBeDisabled();
+  const input = within(dialog).getByRole('textbox', { name: 'Scene name' });
+  fireEvent.change(input, { target: { value: '  ' } });
+  expect(save).toBeDisabled();
+  fireEvent.change(input, { target: { value: 'Cellar!' } });
+  fireEvent.click(save);
+  expect(await screen.findByRole('alert')).toHaveTextContent('already uses that name');
+  expect(saveEditorScene).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: 'Hall of Statues' } });
+  fireEvent.click(save);
+  expect(await screen.findByRole('alert')).toHaveTextContent('already uses that name');
+  expect(onSaved).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: 'Hall of Lanterns' } });
+  fireEvent.click(save);
+  await waitFor(() => expect(onSaved).toHaveBeenCalledWith('hall-of-lanterns'));
+  expect(saveEditorScene).toHaveBeenLastCalledWith('map-save', 'hall-of-lanterns', {
+    baseRev: 0,
+    createOnly: true,
+    doc: { ...opened.doc, scene: 'hall-of-lanterns' },
+    label: 'Hall of Lanterns',
+  });
+  editor.unmount();
+
+  const name = 'Hall of Lanterns';
+  getEditorScenes.mockResolvedValue({ scenes: [{ id: 'hall-of-lanterns', name, rev: 1, author: 'kevin' }] });
+  getEditorScene.mockResolvedValue({ ...opened, name, doc: { ...opened.doc, scene: 'hall-of-lanterns' } });
+  function ReopenedScene() {
+    const [params] = useSearchParams();
+    const scene = params.get('scene');
+    return scene && <MapEditor gameId="map-save" scene={scene} />;
+  }
+  render(
+    <MemoryRouter initialEntries={['/g/map-save?mode=edit&rev=4']}>
+      <SceneStrip gameId="map-save" panelOpen />
+      <ReopenedScene />
+    </MemoryRouter>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Hall of Lanterns, changed by you, revision 1' }));
+  expect(await screen.findByRole('region', { name: 'Map' })).toBeVisible();
+  expect(getEditorScene).toHaveBeenLastCalledWith('map-save', 'hall-of-lanterns');
+  fireEvent.click(screen.getByRole('button', { name: 'Save map' }));
+  expect(screen.getByRole('textbox', { name: 'Scene name' })).toHaveValue(name);
+});
+
+it('rebases edits and undo onto the merged revision returned while painting', async () => {
+  let finishSave: (value: unknown) => void = () => {};
+  saveEditorScene.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishSave = resolve;
+    }),
+  );
+  saveEditorScene.mockImplementationOnce(async (_game, _scene, { doc }) => ({ rev: 3, doc, saved: true }));
+  render(<MapEditor gameId="map-pending" scene="cellar" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'stone' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Paint cell 0' }));
+  const save = screen.getByRole('button', { name: 'Save map' });
+  fireEvent.click(save);
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Save map' })).getByRole('button', { name: 'Save' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(save).toHaveAttribute('aria-busy', 'true');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Paint cell 1' }));
+  const sent = saveEditorScene.mock.calls[0]?.[2] as { doc: SceneDoc };
+  expect(sent.doc.layers.floor?.tiles).toEqual({ '0,0': { asset: 'stone', facing: 'E' } });
+  const merged = structuredClone(sent.doc);
+  merged.layers.floor!.tiles!['0,0'] = { asset: 'stone', facing: 'E', lockedBy: 'creator' };
+  merged.layers.floor!.tiles!['2,0'] = { asset: 'agent-stone', facing: 'E' };
+  finishSave({ rev: 2, doc: merged, saved: true });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(save).toHaveAttribute('data-unchanged', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
+
+  fireEvent.click(save);
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Save map' })).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(save).toHaveAttribute('data-unchanged', 'true'));
+  expect(saveEditorScene.mock.calls[1]?.[2]).toMatchObject({
+    baseRev: 2,
+    doc: {
+      layers: {
+        floor: {
+          tiles: {
+            '0,0': { asset: 'stone', lockedBy: 'creator' },
+            '1,0': { asset: 'stone' },
+            '2,0': { asset: 'agent-stone' },
+          },
+        },
+      },
+    },
+  });
+});
+
+it('updates the reopened map when a save from its previous mount finishes', async () => {
+  let finishSave: (value: unknown) => void = () => {};
+  saveEditorScene.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishSave = resolve;
+    }),
+  );
+  const editor = render(<MapEditor gameId="map-reopen-during-save" scene="cellar" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'stone' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Paint cell 0' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save map' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Save map' })).getByRole('button', { name: 'Save' }));
+  const sent = saveEditorScene.mock.calls[0]?.[2] as { doc: SceneDoc };
+  editor.unmount();
+  render(<MapEditor gameId="map-reopen-during-save" scene="cellar" />);
+  const save = await screen.findByRole('button', { name: 'Save map' });
+  await act(async () => finishSave({ rev: 2, doc: sent.doc, saved: true }));
+  expect(save).toHaveAttribute('data-unchanged', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(save).toHaveAttribute('data-unchanged', 'false');
 });
