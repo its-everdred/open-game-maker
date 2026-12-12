@@ -4033,6 +4033,7 @@
                 "manifest": {
                   "type": "object",
                   "properties": {
+                    "wasmRuntime": {},
                     "editorPanels": {
                       "maxItems": 6,
                       "type": "array",
