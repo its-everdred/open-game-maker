@@ -10,7 +10,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import console from 'node:console';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -19,9 +19,17 @@ import { OWN, walk } from './ui-audit.mjs';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 export const BASELINE = 'apps/web/tools/ui-gate-baseline.json';
-const ROOTS = ['apps/web/src', 'apps/site/src', 'apps/site/factory', 'apps/site/public', 'packages/host/src'];
-/* The library itself and the token files are the only places allowed to define the look. */
-const ALLOWED = [/^apps\/web\/src\/components\/glass\//, /^apps\/web\/src\/(?:glass-)?tokens\.css$/];
+const ROOTS = [
+  'apps/web/src',
+  'apps/web/public',
+  'apps/site/src',
+  'apps/site/factory',
+  'apps/site/public',
+  'packages/host/src',
+];
+const WEB_ENTRY = 'apps/web/index.html';
+const SOURCE_PATHS = [WEB_ENTRY, ...ROOTS];
+const ALLOWED = [/^apps\/web\/src\/components\/glass\//, /^apps\/web\/src\/glass-tokens\.css$/];
 
 const STYLE_PROPERTY =
   /\bstyle\s*\.\s*(?:setProperty\(\s*['"]([\w-]+)['"]\s*,|([a-z]\w*)\s*=)|(?:^|[\s{;,'"`])((?:-{1,2})?[a-z][\w-]*)\s*:/gi;
@@ -65,7 +73,7 @@ function selectorRules(line, css) {
 }
 
 /** The rules one source line breaks. Line-based on purpose: the baseline counts per file, so a miss is cheap. */
-export function lineRules(file, line) {
+export function lineRules(file, line, checkSelector = true) {
   const rules = [];
   const css = file.endsWith('.css');
   const html = file.endsWith('.html');
@@ -73,7 +81,10 @@ export function lineRules(file, line) {
     const own = OWN.find(([, pattern]) => pattern.test(line));
     if (own) rules.push(`raw-${own[0].replace(/ \/ /g, '-').replace(/ /g, '-')}`);
   }
-  rules.push(...selectorRules(html ? line.replace(/<\/?style\b[^>]*>/gi, '') : line, css));
+  if (checkSelector) {
+    const embeddedCss = html && /<style\b[^>]*>/i.test(line);
+    rules.push(...selectorRules(embeddedCss ? line.replace(/<\/?style\b[^>]*>/gi, '') : line, css || embeddedCss));
+  }
   let recipe = false;
   let colour = COLOUR.test(line);
   for (const match of line.matchAll(STYLE_PROPERTY)) {
@@ -108,30 +119,93 @@ export function stripComments(source) {
 
 export function isGatedSource(file) {
   return (
-    ROOTS.some((root) => file.startsWith(`${root}/`)) &&
-    /\.(?:css|html|tsx?)$/.test(file) &&
+    (file === WEB_ENTRY || ROOTS.some((root) => file.startsWith(`${root}/`))) &&
+    /\.(?:css|html|[jt]sx?|mjs)$/.test(file) &&
     !/\.(?:test|spec)\.|\/test\/|\.d\.ts$/.test(file) &&
     !ALLOWED.some((pattern) => pattern.test(file))
   );
 }
 
+const lineBreaks = (source) => source.split('\n').length - 1;
+
+function applyStylesheetRules(source, firstLine, lines) {
+  const blocks = [[]];
+  let line = firstLine;
+  let start = 0;
+  let parens = 0;
+  // Ignore delimiters inside strings and functions, such as the semicolon in a data URL.
+  for (const { 0: token, index } of source.matchAll(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|[(){};\n]/g)) {
+    if (token === '\n' || token.length > 1) {
+      line += lineBreaks(token);
+      continue;
+    }
+    if (token === '(') parens++;
+    if (token === ')') parens = Math.max(0, parens - 1);
+    if (parens || token === ')') continue;
+
+    const chunk = source.slice(start, index);
+    const active = blocks.at(-1);
+    if (token === '{') {
+      const selector = chunk.trimStart();
+      const rules = selectorRules(selector.replace(/\s+/g, ' ') + ' {', true);
+      if (rules.size) {
+        const selectorStart = line - lineBreaks(selector);
+        const remaining = new Set(rules);
+        selector.split('\n').forEach((part, index) => {
+          for (const rule of selectorRules(part + ' {', true)) {
+            if (!rules.has(rule)) continue;
+            lines[selectorStart + index].add(rule);
+            remaining.delete(rule);
+          }
+        });
+        for (const rule of remaining) lines[selectorStart].add(rule);
+      }
+      blocks.push([...new Set([...active, ...rules])]);
+    } else {
+      const declaration = chunk.trimStart();
+      if (/^[-\w]+\s*:/.test(declaration)) {
+        const declarationLine = line - lineBreaks(declaration);
+        for (const rule of active) lines[declarationLine].add(rule);
+      }
+      if (token === '}' && blocks.length > 1) blocks.pop();
+    }
+    start = index + 1;
+  }
+}
+
+/** The broken rules on each source line, retaining stylesheet context for controls, cards and modals. */
+export function sourceRules(file, source) {
+  const clean = stripComments(source);
+  const css = file.endsWith('.css');
+  const html = file.endsWith('.html');
+  const lines = clean.split('\n').map((line) => new Set(lineRules(file, line, !css)));
+  if (css) applyStylesheetRules(clean, 0, lines);
+  if (html) {
+    for (const match of clean.matchAll(/<style\b[^>]*>([\s\S]*?)(?:<\/style\s*>|$)/dgi)) {
+      applyStylesheetRules(match[1], lineBreaks(clean.slice(0, match.indices[1][0])), lines);
+    }
+  }
+  return lines.map((rules) => [...rules]);
+}
+
 function scanSource(file, source, result) {
-  stripComments(source)
-    .split('\n')
-    .forEach((line, index) => {
-      for (const rule of lineRules(file, line)) ((result[file] ??= {})[rule] ??= []).push(index + 1);
-    });
+  sourceRules(file, source).forEach((rules, index) => {
+    for (const rule of rules) ((result[file] ??= {})[rule] ??= []).push(index + 1);
+  });
 }
 
 /** { file: { rule: [line, ...] } } for every UI source file outside the library. */
 export function scanSources(root = repo) {
   const result = {};
-  for (const dir of ROOTS) {
-    for (const path of walk(join(root, dir)).sort()) {
-      const file = relative(root, path).split(sep).join('/');
-      if (!isGatedSource(file)) continue;
-      scanSource(file, readFileSync(path, 'utf8'), result);
-    }
+  const entry = join(root, WEB_ENTRY);
+  const paths = ROOTS.map((dir) => join(root, dir))
+    .filter(existsSync)
+    .flatMap(walk);
+  if (existsSync(entry)) paths.push(entry);
+  for (const path of paths.sort()) {
+    const file = relative(root, path).split(sep).join('/');
+    if (!isGatedSource(file)) continue;
+    scanSource(file, readFileSync(path, 'utf8'), result);
   }
   return result;
 }
@@ -226,7 +300,7 @@ function originMain() {
 
 function initialBaseline(base) {
   const result = {};
-  const files = git(['ls-tree', '-r', '--name-only', '-z', base, '--', ...ROOTS]).split('\0');
+  const files = git(['ls-tree', '-r', '--name-only', '-z', base, '--', ...SOURCE_PATHS]).split('\0');
   for (const file of files) {
     if (isGatedSource(file)) scanSource(file, git(['show', `${base}:${file}`]), result);
   }
@@ -251,7 +325,7 @@ function baseBaseline() {
     '--diff-filter=R',
     baseRef,
     '--',
-    ...ROOTS,
+    ...SOURCE_PATHS,
   ]).split('\0');
   const renames = new Map();
   for (let index = 0; index + 2 < paths.length; index += 3) {

@@ -12,6 +12,7 @@ import {
   grown,
   lineRules,
   scanSources,
+  sourceRules,
   stripComments,
 } from '../tools/ui-gate.mjs';
 
@@ -19,6 +20,8 @@ describe('UI library gate', () => {
   it('names each kind of styling outside the library', () => {
     expect(lineRules('a.tsx', '<button className="x">')).toEqual(['raw-button']);
     expect(lineRules('a.tsx', '<div role="dialog">')).toEqual(['raw-modal-sheet']);
+    expect(lineRules('overlay.ts', "document.createElement('dialog')")).toEqual(['raw-modal-sheet']);
+    expect(lineRules('overlay.ts', "document.createElement('progress')")).toEqual(['raw-progress-bar']);
     expect(lineRules('a.ts', "el.style.cssText = 'box-shadow: 0 0 4px #000'")).toEqual([
       'glass-recipe',
       'colour-literal',
@@ -66,6 +69,29 @@ describe('UI library gate', () => {
     expect(lineRules('screen.css', '.scorecard { margin: var(--space); }')).toEqual([]);
   });
 
+  it('checks grouped selectors and each declaration inside real HTML stylesheets', () => {
+    const file = 'apps/site/factory/index.html';
+    const source = [
+      '<style>',
+      '  main > button,',
+      '  .notice-card',
+      '  {',
+      '    background: var(--surface);',
+      "    content: '};';",
+      '  }',
+      '  main {',
+      '    padding: var(--space);',
+      '  }',
+      '</style>',
+    ].join('\n');
+    const rules = sourceRules(file, source);
+    expect(rules[1]).toEqual(['element-styling']);
+    expect(rules[2]).toEqual(['card-modal-styling']);
+    expect(rules[4]).toEqual(['element-styling', 'card-modal-styling']);
+    expect(rules[5]).toEqual(rules[4]);
+    expect(rules[8]).toEqual([]);
+  });
+
   it('ignores ticket numbers in comments', () => {
     const source = stripComments('/* core #2422 */\nconst a = 1; // see #abc\nconst url = "https://x.test/#fff";\n');
     expect(source).not.toContain('#2422');
@@ -82,17 +108,25 @@ describe('UI library gate', () => {
     };
     write('apps/web/src/screen.tsx', '<button>One</button>\n<button>Two</button>\n');
     write('apps/web/src/components/glass/Glass.tsx', '<button className="glass-btn">\n');
-    write('apps/web/src/tokens.css', ':root { --ink: #f2ead6; }\n');
+    write('apps/web/index.html', '<style>main button { padding: 4px; }</style>\n');
+    write('apps/web/public/control.js', "const control = document.createElement('button');\n");
+    write('apps/web/src/glass-tokens.css', ':root { --ink: #f2ead6; }\n');
+    write('apps/web/src/tokens.css', ':root {\n  --ink: #f2ead6;\n}\ninput { color: var(--ink); }\n');
     write('apps/site/src/site.css', '.card { box-shadow: 0 1px 2px var(--shade); }\n');
     write('apps/site/factory/index.html', '<button>Open</button>\n');
     write('apps/site/public/factory/factory.css', '.toolbar button { padding: 4px; }\n');
+    write('apps/site/public/factory/control.mjs', "control.style.boxShadow = '0 0 4px var(--shade)';\n");
     write('packages/host/src/overlay.ts', "const b = document.createElement('button');\n");
     const current = counts(scanSources(root));
     expect(current).toEqual({
       'apps/site/factory/index.html': { 'raw-button': 1 },
+      'apps/site/public/factory/control.mjs': { 'glass-recipe': 1 },
       'apps/site/public/factory/factory.css': { 'element-styling': 1 },
       'apps/site/src/site.css': { 'card-modal-styling': 1, 'glass-recipe': 1 },
+      'apps/web/index.html': { 'element-styling': 1 },
+      'apps/web/public/control.js': { 'raw-button': 1 },
       'apps/web/src/screen.tsx': { 'raw-button': 2 },
+      'apps/web/src/tokens.css': { 'colour-literal': 1, 'element-styling': 1 },
       'packages/host/src/overlay.ts': { 'raw-button': 1 },
     });
     const baseline = { ...current, 'apps/web/src/screen.tsx': { 'raw-button': 1 } };

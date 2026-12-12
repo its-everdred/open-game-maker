@@ -247,8 +247,16 @@ export function collectReviewTickets(source: Source, run: Run, mediaFromText: (t
       ...prs.filter((pr) => trusted(pr.author) && reference.test(pr.body)).map((pr) => pr.body),
     ];
     /* A UI card lists the library components its PRs use and flags styling added outside the library (core #2424). */
-    const uiPrs = issue.labels?.some(({ name }) => name === 'role:ui')
-      ? prs.filter((pr) => pr.number && trusted(pr.author) && reference.test(pr.body))
+    const uiTicket = issue.labels?.some(({ name }) => name === 'role:ui');
+    const uiPrs = uiTicket
+      ? prs.filter(
+          (pr) =>
+            pr.number &&
+            trusted(pr.author) &&
+            [...pr.body.matchAll(/^[ \t]*(?:Closes|Refs)[ \t]+(#\d+(?:[ \t]*(?:,|and)[ \t]*#\d+)*)/gim)].some(
+              ([, tickets]) => reference.test(tickets!),
+            ),
+        )
       : [];
     const uiDiffs = uiPrs.map((pr) => {
       try {
@@ -257,12 +265,13 @@ export function collectReviewTickets(source: Source, run: Run, mediaFromText: (t
         return null;
       }
     });
-    const readableUiDiffs = uiDiffs.filter((diff): diff is string => diff !== null);
-    const ui = issue.labels?.some(({ name }) => name === 'role:ui')
+    const uiSummaries = uiDiffs.filter((diff): diff is string => diff !== null).map(uiLibraryUse);
+    const ui = uiTicket
       ? {
-          ...uiLibraryUse(readableUiDiffs.join('\n')),
-          available: readableUiDiffs.length > 0,
-          ...(readableUiDiffs.length < uiDiffs.length ? { incomplete: true } : {}),
+          used: [...new Set(uiSummaries.flatMap(({ used }) => used))].sort(),
+          outside: [...new Set(uiSummaries.flatMap(({ outside }) => outside))].sort(),
+          available: uiSummaries.length > 0,
+          ...(uiSummaries.length < uiDiffs.length ? { incomplete: true } : {}),
         }
       : undefined;
     const requiresPlay =

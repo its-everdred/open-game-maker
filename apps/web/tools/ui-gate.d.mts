@@ -4,6 +4,7 @@ export const BASELINE: string;
 export function isGatedSource(file: string): boolean;
 export function lineRules(file: string, line: string): string[];
 export function stripComments(source: string): string;
+export function sourceRules(file: string, source: string): string[][];
 export function scanSources(root?: string): Record<string, Record<string, number[]>>;
 export function counts(found: Record<string, Record<string, number[]>>): Table;
 export function assertTable(table: unknown, name: string): Table;

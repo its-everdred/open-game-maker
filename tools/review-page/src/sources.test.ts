@@ -309,18 +309,37 @@ it('summarises UI library use on role:ui review tickets from the PR diff', () =>
     if (args[0] === 'issue' && args[1] === 'list')
       return JSON.stringify([{ number: 12, title: 'Shop', body: '', labels: [{ name: 'role:ui' }] }]);
     if (args[0] === 'issue') return JSON.stringify({ comments: [] });
-    if (args[0] === 'pr' && args[1] === 'diff')
-      return '+++ b/apps/web/src/shop.css\n+.shop { border: 1px solid var(--rim); }\n+++ b/apps/web/src/Shop.tsx\n+<GlassButton>';
+    if (args[0] === 'pr' && args[1] === 'diff') {
+      if (args[2] === '43')
+        return [
+          '+++ b/apps/web/src/components/glass/index.ts',
+          "+export { GlassSeparate } from './GlassSeparate';",
+          '+++ b/apps/web/src/Supplemental.tsx',
+          '+<GlassInput />',
+        ].join('\n');
+      return [
+        '+++ b/apps/web/src/shop.css',
+        '+.shop { border: 1px solid var(--rim); }',
+        '+++ b/apps/web/src/Shop.tsx',
+        '+<GlassButton><GlassSeparate /></GlassButton>',
+      ].join('\n');
+    }
     return JSON.stringify([
-      { number: 40, body: 'Closes #12\nshot.png', author: { login: 'worker' } },
+      { number: 40, body: 'Refs #8, #12\nshot.png', author: { login: 'worker' } },
       { number: 41, body: 'Closes #12', author: { login: 'stranger' } },
+      { number: 42, body: 'Closes #52\n\n## Related work\nOverlap: #12', author: { login: 'worker' } },
+      { number: 43, body: 'Closes #12', author: { login: 'worker' } },
     ]);
   };
   const cards = collectReviewTickets({ ...source, trustedAuthors: ['worker'] }, run, () => [
     { kind: 'img', src: 'shot.png' },
   ]);
-  expect(cards[0]?.ui).toEqual({ used: ['GlassButton'], outside: ['apps/web/src/shop.css'], available: true });
-  expect(calls.filter((args) => args[1] === 'diff').map((args) => args[2])).toEqual(['40']);
+  expect(cards[0]?.ui).toEqual({
+    used: ['GlassButton', 'GlassInput'],
+    outside: ['apps/web/src/shop.css'],
+    available: true,
+  });
+  expect(calls.filter((args) => args[1] === 'diff').map((args) => args[2])).toEqual(['40', '43']);
 });
 
 it('collects UI PR metadata when the review evidence is only on the Command', () => {

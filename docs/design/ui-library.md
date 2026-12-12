@@ -40,11 +40,11 @@ with its import line. The data is `apps/web/src/routes/admin/ui/catalogue.tsx`; 
 
 ## The CI gate
 
-`node apps/web/tools/ui-gate.mjs` runs in `pnpm --filter @ogm/web lint`, so in CI `required`. It fails a change that adds,
-outside the library and the token files, in `apps/web/src`, the marketing site's `src`, `factory` and `public`
-directories, or the game host overlay (`packages/host/src`): a raw `<button>`, `<input>`, `<select>`, dialog,
-progress bar, tab, toast or `Pill`; a `box-shadow`, `border` or `backdrop-filter` (glass recipe); a raw colour or
-gradient; or CSS that styles a native form control, button, dialog, progress element, or a local card or modal selector.
+`node apps/web/tools/ui-gate.mjs` runs in `pnpm --filter @ogm/web lint`, so in CI `required`. It checks the web app's
+`index.html`, `src`, and `public`, the marketing site's `src`, `factory` and `public` directories, and the game host overlay
+(`packages/host/src`). It flags raw controls, dialogs, progress bars, tabs, toasts and `Pill`; glass recipes
+(`box-shadow`, `border`, `backdrop-filter`); raw colours and gradients; and CSS that styles native controls, dialogs,
+progress elements, or local card or modal selectors. The library and generated glass tokens are exempt.
 Existing violations are counted per file and rule in `apps/web/tools/ui-gate-baseline.json`. A file may not go above
 its count, and the baseline may only shrink. To lower the counts after a migration, run
 `node apps/web/tools/ui-gate.mjs --update` and commit the baseline. Stage a rename before running `--update` so existing

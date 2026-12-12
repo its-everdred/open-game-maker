@@ -4,24 +4,24 @@
     "raw-button": 2
   },
   "apps/site/public/factory/factory.css": {
-    "card-modal-styling": 10,
+    "card-modal-styling": 59,
     "colour-literal": 35,
     "glass-recipe": 8
   },
   "apps/site/public/factory/responsive.css": {
-    "card-modal-styling": 4,
+    "card-modal-styling": 10,
     "colour-literal": 16,
     "glass-recipe": 12
   },
   "apps/site/public/factory/sections.css": {
     "colour-literal": 28,
-    "element-styling": 6,
+    "element-styling": 29,
     "glass-recipe": 17
   },
   "apps/site/src/docs.css": {
-    "card-modal-styling": 7,
+    "card-modal-styling": 29,
     "colour-literal": 19,
-    "element-styling": 2,
+    "element-styling": 13,
     "glass-recipe": 13
   },
   "apps/site/src/docs/pages.ts": {
@@ -42,8 +42,11 @@
   },
   "apps/site/src/site.css": {
     "colour-literal": 2,
-    "element-styling": 3,
+    "element-styling": 25,
     "glass-recipe": 6
+  },
+  "apps/web/index.html": {
+    "colour-literal": 3
   },
   "apps/web/src/app/ScreenErrorBoundary.tsx": {
     "raw-button": 1
@@ -60,12 +63,12 @@
   },
   "apps/web/src/app/chrome.css": {
     "colour-literal": 2,
-    "element-styling": 10,
+    "element-styling": 50,
     "glass-recipe": 11
   },
   "apps/web/src/app/reviews.css": {
     "colour-literal": 5,
-    "element-styling": 2,
+    "element-styling": 17,
     "glass-recipe": 16
   },
   "apps/web/src/app/router.tsx": {
@@ -75,7 +78,7 @@
     "raw-modal-sheet": 1
   },
   "apps/web/src/components/glass-controls.css": {
-    "element-styling": 5,
+    "element-styling": 18,
     "glass-recipe": 4
   },
   "apps/web/src/components/pill.css": {
@@ -87,7 +90,7 @@
     "raw-progress-bar": 1
   },
   "apps/web/src/features/bug-report/bug.css": {
-    "element-styling": 2,
+    "element-styling": 10,
     "glass-recipe": 1
   },
   "apps/web/src/features/build-chat/AiurComposer.tsx": {
@@ -117,11 +120,11 @@
     "raw-button": 3
   },
   "apps/web/src/features/build-chat/chat.css": {
-    "element-styling": 4,
+    "element-styling": 29,
     "glass-recipe": 9
   },
   "apps/web/src/features/build-chat/command-card.css": {
-    "element-styling": 2,
+    "element-styling": 5,
     "glass-recipe": 1
   },
   "apps/web/src/features/build-chat/command-card.tsx": {
@@ -131,7 +134,7 @@
     "glass-recipe": 3
   },
   "apps/web/src/features/build-chat/dock.css": {
-    "element-styling": 2,
+    "element-styling": 7,
     "glass-recipe": 7
   },
   "apps/web/src/features/commands-inbox/CommandOptions.tsx": {
@@ -167,13 +170,13 @@
     "glass-recipe": 2
   },
   "apps/web/src/features/commands-inbox/review-deck.css": {
-    "card-modal-styling": 2,
+    "card-modal-styling": 22,
     "colour-literal": 1,
-    "element-styling": 2,
+    "element-styling": 19,
     "glass-recipe": 10
   },
   "apps/web/src/features/commands-inbox/review-glass.css": {
-    "card-modal-styling": 4,
+    "card-modal-styling": 29,
     "glass-recipe": 4
   },
   "apps/web/src/features/editor/DevPanelControls.tsx": {
@@ -215,11 +218,11 @@
     "raw-input": 2
   },
   "apps/web/src/features/editor/dev-panel.css": {
-    "element-styling": 9,
+    "element-styling": 41,
     "glass-recipe": 12
   },
   "apps/web/src/features/editor/editor.css": {
-    "element-styling": 9,
+    "element-styling": 22,
     "glass-recipe": 11
   },
   "apps/web/src/features/editor/hd2d/Hd2dPanel.tsx": {
@@ -229,7 +232,7 @@
     "raw-toggle": 1
   },
   "apps/web/src/features/editor/hd2d/hd2d-panel.css": {
-    "element-styling": 3,
+    "element-styling": 20,
     "glass-recipe": 8
   },
   "apps/web/src/features/editor/library/AssetLibrary.tsx": {
@@ -237,7 +240,7 @@
     "raw-input": 1
   },
   "apps/web/src/features/editor/library/asset-library.css": {
-    "element-styling": 2,
+    "element-styling": 12,
     "glass-recipe": 4
   },
   "apps/web/src/features/editor/map/MapEditor.tsx": {
@@ -245,11 +248,11 @@
     "raw-tabs": 2
   },
   "apps/web/src/features/editor/map/map-editor.css": {
-    "element-styling": 13,
+    "element-styling": 48,
     "glass-recipe": 2
   },
   "apps/web/src/features/editor/replay-viewer.css": {
-    "element-styling": 1,
+    "element-styling": 4,
     "glass-recipe": 2
   },
   "apps/web/src/features/editor/scenes/SceneStrip.tsx": {
@@ -276,7 +279,7 @@
     "raw-button": 1
   },
   "apps/web/src/features/energy/energy.css": {
-    "element-styling": 2,
+    "element-styling": 4,
     "glass-recipe": 1
   },
   "apps/web/src/features/energy/limit-reached.css": {
@@ -332,12 +335,12 @@
   },
   "apps/web/src/features/game-menu/family/menu-family.css": {
     "colour-literal": 20,
-    "element-styling": 22,
+    "element-styling": 92,
     "glass-recipe": 21
   },
   "apps/web/src/features/game-menu/game-menu.css": {
     "colour-literal": 5,
-    "element-styling": 5,
+    "element-styling": 22,
     "glass-recipe": 13
   },
   "apps/web/src/features/room/InviteButton.tsx": {
@@ -414,24 +417,24 @@
     "glass-recipe": 2
   },
   "apps/web/src/features/worker-builds/build-tracker.css": {
-    "element-styling": 1,
+    "element-styling": 10,
     "glass-recipe": 16
   },
   "apps/web/src/features/worker-builds/command-review-card.css": {
-    "element-styling": 3,
+    "element-styling": 21,
     "glass-recipe": 2
   },
   "apps/web/src/features/worker-builds/re-review-checkbox.css": {
-    "element-styling": 8,
+    "element-styling": 22,
     "glass-recipe": 2
   },
   "apps/web/src/features/worker-builds/review-inbox.css": {
-    "card-modal-styling": 2,
-    "element-styling": 3,
+    "card-modal-styling": 11,
+    "element-styling": 20,
     "glass-recipe": 5
   },
   "apps/web/src/features/worker-builds/review-matrix.css": {
-    "element-styling": 3
+    "element-styling": 11
   },
   "apps/web/src/features/worker-builds/ticket-scenes.css": {
     "glass-recipe": 1
@@ -446,7 +449,7 @@
     "raw-button": 3
   },
   "apps/web/src/routes/activity/activity.css": {
-    "card-modal-styling": 6,
+    "card-modal-styling": 30,
     "glass-recipe": 1
   },
   "apps/web/src/routes/admin/Budgets.tsx": {
@@ -486,8 +489,8 @@
     "glass-recipe": 3
   },
   "apps/web/src/routes/admin/admin.css": {
-    "card-modal-styling": 1,
-    "element-styling": 5,
+    "card-modal-styling": 6,
+    "element-styling": 19,
     "glass-recipe": 15
   },
   "apps/web/src/routes/admin/builds/BuildsList.tsx": {
@@ -497,7 +500,7 @@
     "raw-select": 1
   },
   "apps/web/src/routes/admin/glass-users.css": {
-    "element-styling": 4,
+    "element-styling": 23,
     "glass-recipe": 4
   },
   "apps/web/src/routes/admin/ui/catalogue.tsx": {
@@ -506,14 +509,14 @@
     "raw-toast": 1
   },
   "apps/web/src/routes/admin/ui/ui-library.css": {
-    "card-modal-styling": 1,
+    "card-modal-styling": 5,
     "glass-recipe": 2
   },
   "apps/web/src/routes/audio-debug/route.tsx": {
     "raw-button": 2
   },
   "apps/web/src/routes/auth.css": {
-    "card-modal-styling": 2,
+    "card-modal-styling": 11,
     "glass-recipe": 6
   },
   "apps/web/src/routes/catalogue-detail/FlagForGame.tsx": {
@@ -526,14 +529,14 @@
     "raw-button": 8
   },
   "apps/web/src/routes/catalogue/catalogue-screen.css": {
-    "card-modal-styling": 5,
+    "card-modal-styling": 33,
     "glass-recipe": 14
   },
   "apps/web/src/routes/connect/ConnectGitHubScreen.tsx": {
     "raw-button": 5
   },
   "apps/web/src/routes/connect/connect.css": {
-    "card-modal-styling": 3,
+    "card-modal-styling": 6,
     "glass-recipe": 3
   },
   "apps/web/src/routes/game/EditWorkspace.tsx": {
@@ -568,13 +571,13 @@
     "glass-recipe": 4
   },
   "apps/web/src/routes/game/game-prototype.css": {
-    "card-modal-styling": 2,
-    "element-styling": 23,
+    "card-modal-styling": 5,
+    "element-styling": 86,
     "glass-recipe": 32
   },
   "apps/web/src/routes/game/game.css": {
-    "card-modal-styling": 9,
-    "element-styling": 10,
+    "card-modal-styling": 50,
+    "element-styling": 39,
     "glass-recipe": 31
   },
   "apps/web/src/routes/game/merge/ConflictCard.tsx": {
@@ -585,7 +588,7 @@
     "raw-button": 13
   },
   "apps/web/src/routes/game/merge/merge.css": {
-    "element-styling": 10,
+    "element-styling": 29,
     "glass-recipe": 10
   },
   "apps/web/src/routes/game/releases/PublishDialog.tsx": {
@@ -599,7 +602,7 @@
     "raw-button": 2
   },
   "apps/web/src/routes/game/releases/releases.css": {
-    "element-styling": 1,
+    "element-styling": 7,
     "glass-recipe": 5
   },
   "apps/web/src/routes/game/versions/NewVersionDialog.tsx": {
@@ -622,7 +625,7 @@
     "raw-button": 5
   },
   "apps/web/src/routes/game/versions/versioning.css": {
-    "element-styling": 7,
+    "element-styling": 33,
     "glass-recipe": 15
   },
   "apps/web/src/routes/games/GameDetail.tsx": {
@@ -638,8 +641,8 @@
     "raw-chip-tag": 2
   },
   "apps/web/src/routes/games/game-access.css": {
-    "card-modal-styling": 1,
-    "element-styling": 3,
+    "card-modal-styling": 8,
+    "element-styling": 14,
     "glass-recipe": 8
   },
   "apps/web/src/routes/games/games-list.css": {
@@ -649,11 +652,11 @@
     "glass-recipe": 2
   },
   "apps/web/src/routes/games/games.css": {
-    "element-styling": 3,
+    "element-styling": 15,
     "glass-recipe": 8
   },
   "apps/web/src/routes/glass-kit.module.css": {
-    "element-styling": 10,
+    "element-styling": 25,
     "glass-recipe": 5
   },
   "apps/web/src/routes/live/LiveScreen.tsx": {
@@ -677,17 +680,17 @@
     "raw-button": 8
   },
   "apps/web/src/routes/new/adjust-assets.css": {
-    "element-styling": 1
+    "element-styling": 3
   },
   "apps/web/src/routes/new/new-prototype.css": {
     "glass-recipe": 5
   },
   "apps/web/src/routes/new/new.css": {
-    "element-styling": 3,
+    "element-styling": 19,
     "glass-recipe": 27
   },
   "apps/web/src/routes/new/sound-step.css": {
-    "element-styling": 1,
+    "element-styling": 5,
     "glass-recipe": 8
   },
   "apps/web/src/routes/review-play-test/screen.tsx": {
@@ -709,7 +712,7 @@
     "raw-input": 1
   },
   "apps/web/src/routes/review/review-screen.css": {
-    "element-styling": 5,
+    "element-styling": 36,
     "glass-recipe": 10
   },
   "apps/web/src/routes/settings/SettingsAccount.tsx": {
@@ -719,7 +722,7 @@
     "raw-button": 1
   },
   "apps/web/src/routes/settings/settings.css": {
-    "element-styling": 2,
+    "element-styling": 15,
     "glass-recipe": 9
   },
   "apps/web/src/routes/showcase/ShowcasePlay.tsx": {
@@ -727,7 +730,7 @@
     "raw-button": 1
   },
   "apps/web/src/routes/showcase/showcase-play.css": {
-    "element-styling": 1,
+    "element-styling": 11,
     "glass-recipe": 1
   },
   "apps/web/src/routes/signin/PasskeyOffer.tsx": {
@@ -745,6 +748,10 @@
   },
   "apps/web/src/routes/title/title.css": {
     "glass-recipe": 8
+  },
+  "apps/web/src/tokens.css": {
+    "colour-literal": 299,
+    "element-styling": 15
   },
   "packages/host/src/overlay.ts": {
     "colour-literal": 10,
