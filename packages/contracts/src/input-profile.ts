@@ -86,30 +86,38 @@ export const inputProfileSchema = z
       profile.source.kind === 'evdev'
         ? (['keys', profile.source.keys] as const)
         : (['buttons', profile.source.buttons] as const);
-    const nativeCodes = new Map<HostButton, string>();
-    const recordPosition = (button: HostButton, path: string[]) => {
-      const firstMapping = nativeCodes.get(button);
+    const nativeCodes = new Map<HostButton | z.infer<typeof axisNameSchema>, string>();
+    const recordPosition = (position: HostButton | z.infer<typeof axisNameSchema>, path: string[]) => {
+      const firstMapping = nativeCodes.get(position);
       if (firstMapping === undefined) {
-        nativeCodes.set(button, path.join('.'));
+        nativeCodes.set(position, path.join('.'));
       } else {
-        ctx.addIssue({ code: 'custom', path, message: `duplicate position ${button} (also ${firstMapping})` });
+        ctx.addIssue({ code: 'custom', path, message: `duplicate position ${position} (also ${firstMapping})` });
       }
+    };
+    const recordButton = (button: HostButton, path: string[]) => {
+      recordPosition(button, path);
       if (!buttons.has(button)) {
         ctx.addIssue({ code: 'custom', path, message: `${button} is not in controls.buttons` });
       }
     };
     for (const [code, button] of Object.entries(table ?? {})) {
-      recordPosition(button, ['source', field, code]);
+      recordButton(button, ['source', field, code]);
     }
 
     if (profile.source.kind === 'sdl-joystick' && profile.source.hat) {
       for (const direction of ['up', 'down', 'left', 'right'] as const) {
-        recordPosition(direction, ['source', 'hat']);
+        recordButton(direction, ['source', 'hat']);
       }
     }
-    if (table && profile.source.kind !== 'evdev') {
-      for (const [code, axis] of Object.entries(profile.source.axes ?? {})) {
-        if (axis === 'l2' || axis === 'r2') recordPosition(axis, ['source', 'axes', code]);
+    if (profile.source.kind !== 'evdev' && profile.source.axes !== undefined) {
+      if (!table) {
+        ctx.addIssue({ code: 'custom', path: ['source', 'axes'], message: 'W3C axes need an explicit button table' });
+      }
+      for (const [code, axis] of Object.entries(profile.source.axes)) {
+        const path = ['source', 'axes', code];
+        if (axis === 'l2' || axis === 'r2') recordButton(axis, path);
+        else recordPosition(axis, path);
       }
     }
 

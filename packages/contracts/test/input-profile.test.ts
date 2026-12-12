@@ -114,6 +114,29 @@ describe('input profiles', () => {
     expect(inputProfileSchema.parse(browserProfile)).toEqual(browserProfile);
   });
 
+  it.each(['sdl-joystick', 'w3c'] as const)('rejects duplicate stick axes in an explicit %s mapping', (kind) => {
+    const profile = loadJson<InputProfile>('fixtures/input-profile/profile/steam-deck.json');
+    const mappedProfile = {
+      ...profile,
+      controls: { ...profile.controls, sticks: 1, buttons: ['south', 'east', 'start'] },
+      source: {
+        kind,
+        buttons: { '0': 'south', '1': 'east', '2': 'start' },
+        axes: { '0': 'leftX', '1': 'leftY', '2': 'leftX' },
+      },
+      system: { pause: 'start' },
+    } satisfies InputProfile;
+
+    const result = inputProfileSchema.safeParse(mappedProfile);
+    expect(result.error?.issues[0]?.path).toEqual(['source', 'axes', '2']);
+  });
+
+  it('requires explicit browser buttons when declaring native axes', () => {
+    const profile = loadJson<InputProfile>('fixtures/input-profile/profile/steam-deck.json');
+    const result = inputProfileSchema.safeParse({ ...profile, source: { kind: 'w3c', axes: { '0': 'leftX' } } });
+    expect(result.error?.issues[0]?.path).toEqual(['source', 'axes']);
+  });
+
   it('registers the profile schema and keeps its emitted file current', () => {
     const stem = 'input-profile.profile.v1';
     expect(Object.keys(inputProfileSchemas)).toEqual([stem]);
