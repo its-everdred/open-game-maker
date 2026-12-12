@@ -31,25 +31,33 @@ record_bad() {
 pending_for() {
     [ -n "$1" ] && [ -f "$runtime/pending" ] || return 1
     pending_version=$(sed -n '2p' "$runtime/pending")
-    # One-line counters from older downloads apply to the selected runtime.
-    [ -z "$pending_version" ] || [ "$pending_version" = "$1" ]
+    # A one-line counter can survive a rollback that restored current but
+    # was interrupted before removing pending.
+    if [ -z "$pending_version" ]; then
+        [ "$1" != "$previous" ]
+    else
+        [ "$pending_version" = "$1" ]
+    fi
 }
 
 rollback() {
     [ -n "$previous" ] && [ "$previous" != "$current" ] &&
         [ -f "$runtime/$previous/run.sh" ] || return 1
-    record_bad "$current" && write_pointer current "$previous" || return 1
-    # Keep the rollback pointer durable before clearing the trial marker.
-    sync || return 1
-    rm -f "$runtime/pending" || return 1
-    printf '%s rolled back %s -> %s\n' "$(date +%s)" "$current" "$previous" >> "$runtime/rollback.log"
+    # Start the installed fallback even when the card cannot record the rollback.
     version=$previous
+    skipped=$current
+    if record_bad "$current" && write_pointer current "$previous" && sync; then
+        # Keep the rollback pointer durable before clearing the trial marker.
+        rm -f "$runtime/pending" || :
+        printf '%s rolled back %s -> %s\n' "$(date +%s)" "$current" "$previous" >> "$runtime/rollback.log" || :
+    fi
 }
 
 select_runtime() {
     current=$(read_pointer "$runtime/current") || current=
     previous=$(read_pointer "$runtime/previous") || previous=
     version=$current
+    skipped=
     if [ -n "$current" ] && grep -Fxq -e "$current" "$runtime/bad" 2>/dev/null; then
         rollback || return 1
     elif pending_for "$current"; then
@@ -62,9 +70,12 @@ select_runtime() {
                 next=1
                 [ "$attempts" != 1 ] || next=2
                 # A crash or power loss in the trial must still spend this attempt.
-                write_pointer pending "$(printf '%s\n%s' "$next" "$current")" && sync || return 1
-                # A missing run.sh is also a failed start.
-                return 0
+                if write_pointer pending "$(printf '%s\n%s' "$next" "$current")" && sync; then
+                    # A missing run.sh is also a failed start.
+                    return 0
+                fi
+                version=$previous
+                skipped=$current
                 ;;
         esac
     fi
@@ -80,7 +91,11 @@ while :; do
         exit 1
     }
     status=0
-    sh "$runtime/$version/run.sh" "$@" || status=$?
+    if [ -n "$skipped" ]; then
+        OGM_SKIPPED_RUNTIME="$skipped" sh "$runtime/$version/run.sh" "$@" || status=$?
+    else
+        sh "$runtime/$version/run.sh" "$@" || status=$?
+    fi
     if [ "$status" -eq 75 ] ||
         { [ "$status" -ne 0 ] && [ "$version" = "$current" ] && pending_for "$version"; }; then
         continue

@@ -73,7 +73,7 @@ async function setup(faults: Fault[] = [], tls = false, trailingSlashes = '') {
   startDaemon(tls ? join(scratch, 'cert.pem') : undefined, trailingSlashes);
 }
 
-function startDaemon(ca?: string, trailingSlashes = '') {
+function startDaemon(ca?: string, trailingSlashes = '', curl?: string) {
   daemon = spawn('sh', [join(pkg, 'update.sh'), 'daemon', String(process.pid)], {
     stdio: 'ignore',
     env: {
@@ -83,6 +83,7 @@ function startDaemon(ca?: string, trailingSlashes = '') {
       OGM_RUN: join(scratch, 'run') + trailingSlashes,
       OGM_RUNTIME: scratch,
       OGM_CA_FILE: ca ?? join(pkg, 'cacert.pem'),
+      ...(curl && { OGM_CURL: curl, OGM_CURL_WRAPPER: '' }),
     },
   });
 }
@@ -101,7 +102,7 @@ afterEach(async () => {
   if (scratch) await rm(scratch, { force: true, recursive: true });
 });
 
-async function request(path: string, fields: Record<string, string | number> = {}, timeout = 5_000) {
+async function queueRequest(path: string, fields: Record<string, string | number>) {
   const id = String(++sequence).padStart(12, '0');
   const base = join(net, id);
   const out = join(root, 'cache', 'result');
@@ -113,6 +114,11 @@ async function request(path: string, fields: Record<string, string | number> = {
       .join(''),
   );
   await rename(`${base}.tmp`, `${base}.req`);
+  return base;
+}
+
+async function request(path: string, fields: Record<string, string | number> = {}, timeout = 5_000) {
+  const base = await queueRequest(path, fields);
   let result: string | undefined;
   await expect
     .poll(
@@ -183,6 +189,46 @@ describe.skipIf(!curlAvailable)('Miyoo request daemon (requires curl)', () => {
         .map(({ status }) => status),
     ).toEqual([416, 200]);
   }, 12_000);
+
+  it('stops an active transfer before the daemon exits', async () => {
+    await setup();
+    await stopDaemon();
+    const curl = join(scratch, 'curl');
+    const pidFile = join(net, 'curl.pid');
+    await writeFile(
+      curl,
+      `#!/bin/sh
+[ "$2" != --version ] || exit 0
+printf '%s\\n' "$$" > "$OGM_RUN/net/curl.pid"
+exec sleep 30
+`,
+      { mode: 0o755 },
+    );
+    startDaemon(undefined, '', curl);
+    let pid = 0;
+    try {
+      await queueRequest(runtimePath, { resume: 1 });
+      await expect
+        .poll(
+          async () => {
+            pid = Number(await readFile(pidFile, 'utf8').catch(() => ''));
+            return pid;
+          },
+          { timeout: 3_000 },
+        )
+        .toBeGreaterThan(0);
+      await stopDaemon();
+      expect(() => process.kill(pid, 0)).toThrow(/ESRCH/);
+    } finally {
+      if (pid > 0) {
+        try {
+          process.kill(pid, 'SIGKILL');
+        } catch {
+          // The worker normally has already exited.
+        }
+      }
+    }
+  });
 
   it('blocks foreign auth and retries a slow library request while the caller stays responsive', async () => {
     await setup([{ route: 'library', kind: 'slow', ms: 1_500 }]);

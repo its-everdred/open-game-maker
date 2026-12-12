@@ -128,6 +128,7 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
   const root = (sys.env('OGM_ROOT') ?? '/mnt/SDCARD/OGM').replace(/\/+$/, '');
   const run = (sys.env('OGM_RUN') ?? '/tmp/ogm-run').replace(/\/+$/, '');
   const cache = `${root}/cache`;
+  const downloads = `${cache}/downloads`;
   const staged = `${cache}/staged`;
   const games = `${root}/games`;
   const data = `${root}/data`;
@@ -137,9 +138,11 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
   const credentialPath = `${data}/credential.json`;
   const allowHttp = sys.env('OGM_ALLOW_HTTP') === '1';
   const running = sys.env('OGM_RUNTIME')?.split('/').filter(Boolean).pop();
+  const skippedRuntime = sys.env('OGM_SKIPPED_RUNTIME');
   const listeners = new Set<(state: UpdateState) => void>();
   let queue: Promise<unknown> = Promise.resolve();
   let background: Promise<void> | undefined;
+  let backgroundRequested = false;
   let credential: Credential | null = null;
   let library: Library | null = null;
   let nextCheckAt = -Infinity;
@@ -220,6 +223,7 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
   }
 
   function fail(code: UpdateErrorCode): void {
+    if (code === 'offline' || code === 'timeout') nextCheckAt = -Infinity;
     change({ phase: code === 'offline' ? 'offline' : 'error', error: { code, message: messages[code] } });
   }
 
@@ -354,7 +358,13 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
     const bad = new Set(badVersions());
     return fs
       .list(runtimes)
-      .filter((version) => runtimeVersion.test(version) && !bad.has(version) && compareVersions(version, current) > 0)
+      .filter(
+        (version) =>
+          runtimeVersion.test(version) &&
+          version !== skippedRuntime &&
+          !bad.has(version) &&
+          compareVersions(version, current) > 0,
+      )
       .sort((a, b) => compareVersions(b, a))
       .find((version) => {
         const dir = `${runtimes}/${version}`;
@@ -456,7 +466,16 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
   }
 
   function downloadPath(item: UpdateItem): string {
-    return `${cache}/downloads/${item.sha256}.ogmpak`;
+    return `${downloads}/${item.sha256}.ogmpak`;
+  }
+
+  function removeObsoleteDownloads(items: UpdateItem[]): void {
+    const needed = new Set(items.map((item) => item.sha256));
+    for (const name of fs.list(downloads)) {
+      const match = /^([0-9a-f]{64})\.ogmpak(?:\.part)?$/.exec(name);
+      const path = `${downloads}/${name}`;
+      if (match && !needed.has(match[1]) && fs.stat(path)?.isDir === false) fs.remove(path);
+    }
   }
 
   function isDeferred(minRuntime?: string): boolean {
@@ -498,7 +517,12 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
     }
     const runtime = result.runtime;
     const current = runtimeInUse();
-    if (runtime && compareVersions(runtime.version, current) > 0 && !badVersions().includes(runtime.version)) {
+    if (
+      runtime &&
+      runtime.version !== skippedRuntime &&
+      compareVersions(runtime.version, current) > 0 &&
+      !badVersions().includes(runtime.version)
+    ) {
       const item: UpdateItem = {
         kind: 'runtime',
         key: 'runtime',
@@ -556,6 +580,7 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
       return;
     }
     const items = plan(parsed);
+    removeObsoleteDownloads(items);
     library = parsed;
     nextCheckAt = windowAfter(parsed.checkAfterSec);
     change({
@@ -633,7 +658,7 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
 
   async function stage(item: UpdateItem, auth: Credential): Promise<UpdateErrorCode | undefined> {
     const file = downloadPath(item);
-    fs.mkdirp(`${cache}/downloads`);
+    fs.mkdirp(downloads);
     const fetchError = await fetchPak(item, auth, file);
     if (fetchError) return fetchError;
     const dir = stagePath(item);
@@ -666,7 +691,6 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
     const items = state.items.filter((item) => item.status !== 'installed' && !alreadyStaged(item));
     if (!items.length || !credential) return;
     if (!sys.net().up) {
-      nextCheckAt = -Infinity;
       fail('offline');
       return;
     }
@@ -745,11 +769,19 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
       }, noRestart);
     },
     backgroundCheck() {
-      background ??= enqueue(async () => {
-        if (platform.nowMs() < nextCheckAt) return;
-        await check();
-        if (settings.autoDownload !== false && (state.phase === 'available' || state.phase === 'ready'))
-          await download(false);
+      if (background) {
+        // Retain a reconnect until the active request reports its result.
+        backgroundRequested = true;
+        return background;
+      }
+      background = enqueue(async () => {
+        do {
+          backgroundRequested = false;
+          if (platform.nowMs() < nextCheckAt) return;
+          await check();
+          if (settings.autoDownload !== false && (state.phase === 'available' || state.phase === 'ready'))
+            await download(false);
+        } while (backgroundRequested && sys.net().up);
       }, undefined).finally(() => {
         background = undefined;
       });

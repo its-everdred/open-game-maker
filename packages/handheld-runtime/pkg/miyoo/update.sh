@@ -55,27 +55,27 @@ trap 'exit 0' HUP INT TERM
 ) &
 watcher=$!
 
-run_curl() (
+run_curl() {
     set -f
     # Wrappers are used by the armhf harness. Let signals reach the actual process.
     # shellcheck disable=SC2086
     exec $curl_wrapper "$curl" -q "$@"
-)
+}
 
 choose_curl() {
     curl_wrapper=${OGM_CURL_WRAPPER:-}
     for curl in "${OGM_CURL:-}" "$OGM_RUNTIME/bin/curl"; do
-        [ -n "$curl" ] && run_curl --version >/dev/null 2>&1 && return 0
+        [ -n "$curl" ] && (run_curl --version) >/dev/null 2>&1 && return 0
     done
     curl_wrapper=
-    curl=$(command -v curl) && run_curl --version >/dev/null 2>&1
+    curl=$(command -v curl) && (run_curl --version) >/dev/null 2>&1
 }
 
-run_tool() (
+run_tool() {
     set -f
     # shellcheck disable=SC2086
     exec ${OGM_EXEC_WRAPPER:-} "$OGM_RUNTIME/bin/ogmrt" --tool "$@"
-)
+}
 
 wait_worker() {
     child_rc=0
@@ -84,7 +84,7 @@ wait_worker() {
 }
 
 request_curl() {
-    run_curl "$@" > "$answer" 2>/dev/null &
+    (run_curl "$@") > "$answer" 2>/dev/null &
     worker=$!
     wait_worker
 }
@@ -109,7 +109,7 @@ fix_clock() {
     request_curl -skI --proto '=https' --noproxy '*' --max-time 10 -- "$origin/healthz"
     [ "$child_rc" -eq 0 ] || return 1
     clock_date=$(awk 'tolower($1) == "date:" {sub(/^[^:]*:[ \t]*/, ""); sub(/\r$/, ""); print; exit}' "$answer")
-    [ -n "$clock_date" ] && run_tool setclock "$clock_date" || return 1
+    [ -n "$clock_date" ] && (run_tool setclock "$clock_date") || return 1
     if command -v hwclock >/dev/null 2>&1; then hwclock -w >/dev/null 2>&1 || :; fi
     printf '%s\n' http-date > "$OGM_RUN/clock-source"
 }
@@ -222,7 +222,7 @@ unpack() {
     [ ! -e "$out" ] && [ ! -L "$out" ] || return
     mkdir -p "${out%/*}" || return
     rm -rf "$out.tmp" || return
-    run_tool unpak "$in" "$out.tmp" >/dev/null 2>&1 &
+    (run_tool unpak "$in" "$out.tmp") >/dev/null 2>&1 &
     worker=$!
     wait_worker
     case $child_rc in

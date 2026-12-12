@@ -326,6 +326,26 @@ describe('Player updates', () => {
     expect(updater.state()).toMatchObject({ phase: 'upToDate', items: [], notice: expect.stringContaining('0.5.0') });
   });
 
+  it('skips the runtime declined by this launch without adding it to the bad versions', async () => {
+    const { fs, sys, platform, library, net } = harness();
+    library.games = [];
+    const env = sys.env.getMockImplementation()!;
+    sys.env.mockImplementation((name) => (name === 'OGM_SKIPPED_RUNTIME' ? newRuntime : env(name)));
+    const dir = `${runtime}/${newRuntime}`;
+    fs.put(`${dir}/run.sh`, '');
+    fs.json(`${dir}/runtime.json`, { v: 1, target: 'miyoo-mini', version: newRuntime });
+    fs.json(`${dir}/.ok`, { sha256: library.runtime!.sha256 });
+
+    const updater = createUpdater(platform);
+    await expect(updater.applyStagedOnStart()).resolves.toEqual({ restart: false });
+    await updater.backgroundCheck();
+
+    expect(net.get).toHaveBeenCalledOnce();
+    expect(updater.state()).toMatchObject({ phase: 'upToDate', items: [] });
+    expect(fs.readText(`${runtime}/current`)).toBe(`${oldRuntime}\n`);
+    expect(fs.readText(`${runtime}/bad`)).toBeNull();
+  });
+
   it('requests restart after the pointer swap even if status cannot be persisted', async () => {
     const { fs, platform, library } = harness();
     library.games = [];
@@ -436,6 +456,42 @@ describe('Player updates', () => {
     expect(updater.state().items.map((item) => item.status)).toEqual(['staged', 'staged']);
   });
 
+  it.each(['library check', 'download'])(
+    'rechecks when Wi-Fi reconnects before a %s reports its timeout',
+    async (phase) => {
+      const { fs, sys, platform, library, net } = harness();
+      library.runtime = null;
+      const [game] = library.games;
+      const download = `${root}/cache/downloads/${game.sha256}.ogmpak`;
+      const interrupted = deferred();
+      const finishTransfer = deferred();
+      const get = net.get.getMockImplementation()!;
+      const duringDownload = phase === 'download';
+      if (duringDownload) net.get.mockImplementationOnce(get);
+      net.get.mockImplementationOnce(async () => {
+        if (duringDownload) fs.put(`${download}.part`, 'game');
+        sys.net.mockReturnValue({ up: false });
+        interrupted.resolve();
+        await finishTransfer.promise;
+        return { status: 'error', http: 0, curl: 28, code: 'timeout', bytes: 4 };
+      });
+      const updater = createUpdater(platform);
+      const checking = updater.backgroundCheck();
+      await interrupted.promise;
+
+      sys.net.mockReturnValue({ up: true });
+      const reconnected = updater.backgroundCheck();
+      const interruptedAt = duringDownload ? 2 : 1;
+      expect(net.get).toHaveBeenCalledTimes(interruptedAt);
+      finishTransfer.resolve();
+      await Promise.all([checking, reconnected]);
+
+      expect(net.get).toHaveBeenCalledTimes(interruptedAt + 2);
+      expect(net.get).toHaveBeenLastCalledWith(game.url, download, expect.objectContaining({ resume: true }));
+      expect(updater.state().items[0]).toMatchObject({ status: 'staged' });
+    },
+  );
+
   it('keeps bearer authorization on the paired origin', async () => {
     const { platform, library, net } = harness();
     library.games[0].url = library.games[0].url.replace('ogm.example.test', 'cdn.example.test');
@@ -484,6 +540,38 @@ describe('Player updates', () => {
     await updater.backgroundCheck();
     expect(net.get).toHaveBeenLastCalledWith(game.url, download, expect.objectContaining({ resume: true }));
     expect(updater.state().phase).toBe('ready');
+  });
+
+  it('reclaims obsolete pak downloads after a valid library check and preserves the active partial', async () => {
+    const { fs, sys, platform, library, net } = harness();
+    library.runtime = null;
+    const [game] = library.games;
+    const downloads = `${root}/cache/downloads`;
+    const obsolete = `${downloads}/${digest('obsolete pak')}.ogmpak`;
+    const active = `${downloads}/${game.sha256}.ogmpak`;
+    fs.put(obsolete, 'obsolete pak');
+    fs.put(`${obsolete}.part`, 'obsolete');
+    fs.put(`${active}.part`, 'game');
+    fs.put(`${downloads}/readme.txt`, 'keep');
+
+    sys.net.mockReturnValueOnce({ up: false });
+    await createUpdater(platform).backgroundCheck();
+    expect(fs.readText(`${obsolete}.part`)).toBe('obsolete');
+    net.get.mockResolvedValueOnce({ status: 'error', http: 500, curl: 22, code: 'server', bytes: 0 });
+    await createUpdater(platform).backgroundCheck();
+    expect(fs.readText(`${obsolete}.part`)).toBe('obsolete');
+
+    const get = net.get.getMockImplementation()!;
+    net.get.mockImplementation(async (url, out, options) => {
+      if (out === active) expect(fs.readText(`${out}.part`)).toBe('game');
+      return get(url, out, options);
+    });
+    const updater = createUpdater(platform);
+    await updater.backgroundCheck();
+    expect(updater.state().phase).toBe('ready');
+    expect(fs.stat(obsolete)).toBeNull();
+    expect(fs.stat(`${obsolete}.part`)).toBeNull();
+    expect(fs.readText(`${downloads}/readme.txt`)).toBe('keep');
   });
 
   it('installs with one press while a background download is pending', async () => {
