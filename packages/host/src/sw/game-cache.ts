@@ -38,7 +38,7 @@ export function classifyGameRequest(request: Request, workerOrigin: string, clie
     return { strategy: 'pass' };
   }
   if (request.mode === 'navigate') {
-    const build = standaloneBuild(url);
+    const build = request.destination === 'document' ? standaloneBuild(url) : undefined;
     return build ? { strategy: 'network-first', build } : { strategy: 'pass' };
   }
   const client = clientUrl ? new URL(clientUrl) : undefined;
@@ -58,6 +58,7 @@ interface FetchEventLike extends ExtendableEventLike {
 
 interface WorkerClient {
   type: string;
+  frameType: string;
   url: string;
 }
 
@@ -119,7 +120,7 @@ async function launch(request: Request, build: OfflineBuild): Promise<Response> 
 
 async function serveAsset(event: FetchEventLike): Promise<Response> {
   const client = await worker.clients.get(event.clientId).catch(() => undefined);
-  const route = classifyGameRequest(event.request, worker.location.origin, client?.url);
+  const route = classifyGameRequest(event.request, worker.location.origin, topLevelWindowUrl(client));
   if (route.strategy === 'cache-first') {
     const { entry, cacheName } = route.build;
     const saved = await worker.caches
@@ -131,9 +132,15 @@ async function serveAsset(event: FetchEventLike): Promise<Response> {
   return fetch(event.request);
 }
 
+function topLevelWindowUrl(client: WorkerClient | undefined): string | undefined {
+  if (client?.type !== 'window') return undefined;
+  return client.frameType === 'top-level' || client.frameType === 'auxiliary' ? client.url : undefined;
+}
+
 async function handlePinMessage({ data, source }: MessageEventLike): Promise<boolean> {
-  if (!source || !('type' in source) || source.type !== 'window') return false;
-  const url = new URL(source.url);
+  const sourceUrl = source && 'type' in source ? topLevelWindowUrl(source) : undefined;
+  if (!sourceUrl) return false;
+  const url = new URL(sourceUrl);
   const build = url.origin === worker.location.origin ? standaloneBuild(url) : undefined;
   if (!build || pinOperations.has(build.cacheName)) return false;
   const message = data as { type: 'gm:pin-game' | 'gm:unpin-game'; assets?: unknown };
@@ -191,13 +198,12 @@ async function pinBuild(build: OfflineBuild, inventory: unknown): Promise<void> 
 
 async function download(url: string): Promise<Response> {
   const response = await fetch(url, { cache: 'no-store', credentials: 'omit', redirect: 'error' });
-  const directives =
-    response.headers
-      .get('cache-control')
-      ?.split(',')
-      .map((part) => part.trim().toLowerCase()) ?? [];
+  // Commas inside quoted directive values do not separate directives.
+  const cacheControl = response.headers.get('cache-control')?.replace(/"(?:[^"\\]|\\.)*"/gu, '[quoted]') ?? '';
+  const directives = cacheControl.split(',').map((part) => part.trim().toLowerCase());
   if (
     response.status !== 200 ||
+    cacheControl.includes('"') ||
     !directives.includes('public') ||
     directives.some((part) => /^(?:private|no-store)(?:[\s=]|$)/u.test(part))
   ) {
