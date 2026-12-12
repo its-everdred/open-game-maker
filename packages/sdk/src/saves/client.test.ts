@@ -396,6 +396,17 @@ describe('local save client', () => {
     expect(client.state('auto')).toBe('saved_local');
   });
 
+  it.each([Number.NaN, Number.POSITIVE_INFINITY])('rejects an invalid local save byte limit (%s)', async (maxBytes) => {
+    const store = await IndexedDbSaveStore.open(databaseName());
+    const client = new SaveClient({ ...localOptions, store, maxBytes });
+    clients.push(client);
+
+    await expect(client.put('auto', { ...save, reason: 'manual' })).rejects.toThrow(
+      'maxBytes must be a nonnegative safe integer',
+    );
+    expect(await store.pending()).toEqual([]);
+  });
+
   it('persists one explicit migration without changing the server ancestor', async () => {
     const store = await IndexedDbSaveStore.open(databaseName());
     const client = new SaveClient({ ...localOptions, store });

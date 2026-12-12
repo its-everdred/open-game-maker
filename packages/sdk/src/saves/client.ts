@@ -53,6 +53,7 @@ type LocalSaveOptions = SaveIdentity & {
   releaseId: string;
   profileId: string;
   profile?: Profile;
+  /** Maximum UTF-8 record size, as a nonnegative safe integer. */
   maxBytes?: number;
 };
 
@@ -191,6 +192,9 @@ export class SaveClient<S> {
   ): Promise<Extract<PutResult, { state: 'saved_local' }>> {
     const { store, gameId, deviceId, releaseId, buildId, profileId } = options;
     const maxBytes = options.maxBytes ?? (options.profile === 'mini' ? 64 * 1024 : 1024 * 1024);
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+      throw new TypeError('maxBytes must be a nonnegative safe integer');
+    }
     const slot = { game: gameId, profile: profileId, slot: slotId };
     const { reason, saveSchemaVersion } = save;
     if (!Number.isSafeInteger(saveSchemaVersion) || saveSchemaVersion < 0) {
