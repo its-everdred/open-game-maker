@@ -112,6 +112,7 @@ export type GlassAssetBrowserProps = {
   onToggle: (item: AssetBrowserItem) => void;
   onClear: () => void;
   onAllow?: (items: readonly AssetBrowserItem[]) => void;
+  onRestore?: (items: readonly AssetBrowserItem[]) => void;
   onDislike?: (items: readonly AssetBrowserItem[]) => void;
   onAttach?: (items: readonly AssetBrowserItem[]) => void;
   onOpenAsset?: (item: AssetBrowserItem) => void;

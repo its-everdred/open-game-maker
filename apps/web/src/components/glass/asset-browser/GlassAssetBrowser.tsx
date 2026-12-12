@@ -63,6 +63,7 @@ export function GlassAssetBrowser({
   onToggle,
   onClear,
   onAllow,
+  onRestore = onAllow,
   onDislike,
   onAttach,
   onOpenAsset,
@@ -401,9 +402,9 @@ export function GlassAssetBrowser({
           item={disliked}
           onClose={() => setDisliked(undefined)}
           onAllow={
-            onAllow
+            onRestore
               ? () => {
-                  onAllow([disliked]);
+                  onRestore([disliked]);
                   setDisliked(undefined);
                 }
               : undefined

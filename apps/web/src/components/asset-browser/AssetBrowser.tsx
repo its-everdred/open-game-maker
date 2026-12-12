@@ -756,6 +756,7 @@ export function AssetBrowser({
         choose([]);
       }}
       onAllow={hasSelectionVotes ? (items) => rateSelection(items, 'want') : undefined}
+      onRestore={canRate ? (items) => rating.mutate({ action: 'allow', items }) : undefined}
       onDislike={hasSelectionVotes ? (items) => rateSelection(items, 'avoid') : undefined}
       onAttach={
         onAttach &&
