@@ -1,7 +1,14 @@
 import type { ActionFrame } from '@ogm/contracts/input';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { deliverMenuFrame, setMenuActionKinds, setMenuControlInputs } from './host-frames.js';
+import {
+  deliverMenuFrame,
+  getHostInput,
+  setHostInput,
+  setMenuActionKinds,
+  setMenuControlInputs,
+  setMenuControlLayout,
+} from './host-frames.js';
 import { createMenu, type Menu } from './index.js';
 import { SdkHostApi } from '../core/host-api.js';
 
@@ -119,8 +126,15 @@ describe('createMenu', () => {
     expect(clicks).toEqual(['settings']);
   });
 
-  it("presses the focused item from the on-screen controller's A button, once while it is held", () => {
+  it('keeps the existing touch confirm when the physical controller confirms from the right', () => {
     const { root, clicks } = title();
+    setHostInput({
+      profileId: 'miyoo-mini-flip',
+      confirm: 'east',
+      back: 'south',
+      menu: { confirm: 'charge', back: 'attack' },
+      bindings: { attack: 'south', charge: 'east' },
+    });
     open({ root });
     deliverMenuFrame(frame('touch', { attack: true }));
     deliverMenuFrame(frame('touch', { attack: true }));
@@ -154,28 +168,63 @@ describe('createMenu', () => {
     expect(key('Escape').defaultPrevented).toBe(false);
   });
 
-  it("reads a connected gamepad directly while the game has focus, ignoring the host's copy", () => {
-    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+  it('acts on the host pad frames while the game has focus', () => {
     vi.mocked(document.hasFocus).mockReturnValue(true);
-    const buttons = Array.from({ length: 16 }, () => ({ pressed: false, touched: false, value: 0 }));
-    const pad = { index: 0, connected: true, buttons, axes: [0, 0, 0, 0] } as unknown as Gamepad;
     const { root, clicks } = title();
-    const menu = open({ root, getGamepads: () => [pad] });
-
-    deliverMenuFrame(frame('gamepad', { attack: true }));
-    expect(clicks).toEqual([]);
-
-    buttons[13]!.pressed = true;
-    vi.advanceTimersByTime(20);
+    const menu = open({ root });
+    deliverMenuFrame(frame('gamepad', {}, 5));
+    deliverMenuFrame(frame('gamepad', { move: { x: 0, y: 1 } }, 5));
     expect(menu.focused?.id).toBe('quit');
-    buttons[13]!.pressed = false;
-    buttons[12]!.pressed = true;
-    vi.advanceTimersByTime(20);
-    buttons[12]!.pressed = false;
-    buttons[0]!.pressed = true;
-    vi.advanceTimersByTime(20);
-    vi.advanceTimersByTime(20);
+    deliverMenuFrame(frame('gamepad', { move: { x: 0, y: -1 } }, 5));
+    deliverMenuFrame(frame('gamepad', { attack: true }, 5));
+    deliverMenuFrame(frame('gamepad', { attack: true }, 5));
     expect(clicks).toEqual(['play']);
+  });
+
+  it('navigates with the bound stick when only touch controls are hidden on the title', () => {
+    setMenuControlInputs({
+      actions: kinds,
+      controls: { gameplay: { layout: 'stick', stick: 'move', buttons: [] } },
+    });
+    setMenuControlLayout('none');
+    setHostInput({
+      profileId: 'generic-standard',
+      confirm: 'south',
+      back: 'east',
+      menu: { confirm: 'attack', back: 'charge' },
+      bindings: { move: 'leftStick', attack: 'south', charge: 'east' },
+    });
+    const { root } = title();
+    const menu = open({ root });
+    deliverMenuFrame(frame('gamepad', {}, 8));
+    deliverMenuFrame(frame('gamepad', { move: { x: 0, y: 1 } }, 8));
+    expect(menu.focused?.id).toBe('quit');
+  });
+
+  it.each([
+    { profileId: 'miyoo-mini-flip', confirm: 'east', back: 'south', accept: 'charge', cancel: 'attack' },
+    { profileId: 'steam-deck', confirm: 'south', back: 'east', accept: 'attack', cancel: 'charge' },
+  ] as const)('uses the host action names for $profileId', ({ profileId, confirm, back, accept, cancel }) => {
+    const input = {
+      profileId,
+      confirm,
+      back,
+      menu: { confirm: accept, back: cancel },
+      bindings: { [accept]: confirm, [cancel]: back, move: 'dpad' } as const,
+    };
+    setHostInput(input);
+    expect(getHostInput()).toBe(input);
+    const { root, clicks } = title();
+    const onBack = vi.fn();
+    const menu = open({ root, onBack });
+    deliverMenuFrame(frame('gamepad', {}, 6));
+    deliverMenuFrame(frame('gamepad', { [cancel]: true }, 6));
+    expect(onBack).toHaveBeenCalledOnce();
+    expect(clicks).toEqual([]);
+    deliverMenuFrame(frame('gamepad', { move: { x: 0, y: 1 } }, 6));
+    expect(menu.focused?.id).toBe('quit');
+    deliverMenuFrame(frame('gamepad', { [accept]: true }, 6));
+    expect(clicks).toEqual(['quit']);
   });
 
   it('gives input to the newest menu and hands it back when that menu closes', () => {
@@ -243,16 +292,14 @@ describe('createMenu', () => {
     expect(titleBack).not.toHaveBeenCalled();
   });
 
-  it('stops reading pads when a pad press closes the last menu', () => {
+  it('schedules no animation frame when a host pad press closes the last menu', () => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
-    vi.mocked(document.hasFocus).mockReturnValue(true);
-    const buttons = Array.from({ length: 16 }, () => ({ pressed: false, touched: false, value: 0 }));
-    const pad = { index: 1, connected: true, buttons, axes: [0, 0, 0, 0] } as unknown as Gamepad;
     const { root, clicks } = title();
-    const menu = open({ root, getGamepads: () => [pad] });
+    const menu = open({ root });
+    expect(vi.getTimerCount()).toBe(0);
     root.querySelector('#play')!.addEventListener('click', () => menu.dispose());
-    buttons[0]!.pressed = true;
-    vi.advanceTimersByTime(20);
+    deliverMenuFrame(frame('gamepad', {}, 7));
+    deliverMenuFrame(frame('gamepad', { attack: true }, 7));
     expect(clicks).toEqual(['play']);
     expect(vi.getTimerCount()).toBe(0);
   });

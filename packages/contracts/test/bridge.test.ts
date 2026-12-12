@@ -24,6 +24,42 @@ function issuePaths(schema: z.ZodType, value: unknown): string[] {
 }
 
 describe('bridge contract', () => {
+  it('carries the host menu positions and action names without requiring a modality', () => {
+    const message = {
+      v: 1,
+      id: 'host-input-1',
+      t: 'host.input',
+      payload: {
+        profileId: 'miyoo-mini-flip',
+        confirm: 'east',
+        back: 'south',
+        menu: { confirm: 'ok', back: 'cancel' },
+        bindings: { ok: 'east', cancel: 'south', move: 'dpad', aim: 'faceDiamond' },
+      },
+    };
+    expect(hostToGameSchema.parse(message)).toEqual(message);
+    expect(bridgeJson(message)).toBe(true);
+    const invalid = { ...message, payload: { ...message.payload, bindings: { ok: 'a' } } };
+    expect(hostToGameSchema.safeParse(invalid).success).toBe(false);
+    expect(bridgeJson(invalid)).toBe(false);
+  });
+
+  it('accepts confirm position overrides without requiring them on older settings frames', () => {
+    const message = {
+      v: 1,
+      id: 'settings-1',
+      t: 'settings',
+      payload: { mute: false, volume: 1, textScale: 1, reduceMotion: false },
+    };
+    const overridden = { ...message, payload: { ...message.payload, confirmButton: 'east' } };
+    expect(hostToGameSchema.parse(message)).toEqual(message);
+    expect(hostToGameSchema.parse(overridden)).toEqual(overridden);
+    expect(bridgeJson(overridden)).toBe(true);
+    expect(
+      hostToGameSchema.safeParse({ ...message, payload: { ...message.payload, confirmButton: 'top' } }).success,
+    ).toBe(false);
+  });
+
   it('carries runtime visibility and values for declared editor panels', () => {
     const message = {
       v: 1,

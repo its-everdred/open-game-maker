@@ -1,5 +1,5 @@
 import type { Tier } from '@ogm/contracts/assets';
-import { SDK_PROTOCOL, type GameToHost, type HostToGame } from '@ogm/contracts/bridge';
+import { SDK_PROTOCOL, type GameToHost, type HostInputPayload, type HostToGame } from '@ogm/contracts/bridge';
 import type { GameManifest } from '@ogm/contracts/game';
 import type { ActionFrame, RigInputMapping } from '@ogm/contracts/input';
 import type { InputProfile } from '@ogm/contracts/input-profile';
@@ -9,7 +9,7 @@ import { bindControlSet } from './binding.js';
 import { HostBridge, type HostFailure, type Role } from './bridge.js';
 import { HapticsController } from './haptics.js';
 import { GamepadPoller, type GamepadSystemButton } from './gamepad.js';
-import { profileFor } from './input-profile.js';
+import { profileFor, resolveConfirm } from './input-profile.js';
 import { TouchOverlay } from './overlay.js';
 import { SettingsController, type Settings } from './settings.js';
 import { ViewportTracker } from './viewport.js';
@@ -315,6 +315,15 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   let legacySelfControls = false;
   let frameMode = options.mode;
   let controlLayout = 'gameplay';
+  let confirmSetting: Settings['confirmButton'];
+  let hostInput: HostInputPayload | undefined;
+  let sentHostInput: string | undefined;
+  const publishHostInput = (): void => {
+    if (!hostInput) return;
+    const serialized = JSON.stringify(hostInput);
+    if (serialized === sentHostInput) return;
+    if (bridge.send('host.input', hostInput)) sentHostInput = serialized;
+  };
   const updateGamepad = (contextChanged = false): void => {
     gamepads.setSystemButtons({
       // HX-01 calls a handheld's dedicated Menu its home button and reserves Start for pause on every profile.
@@ -324,14 +333,30 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     if (!controlInputs) return;
     const controls = controlInputs.controls;
     const selected = controls && Object.hasOwn(controls, controlLayout) ? controls[controlLayout] : undefined;
-    if (!selected) return gamepads.setMapping(options.inputMapping?.gamepad, controlInputs.actions, contextChanged);
-    const { actions, mapping } = bindControlSet({
+    const bound = bindControlSet({
       set: selected,
       actions: controlInputs.actions,
       profile: activeProfile,
+      confirmSetting,
       explicit: options.inputMapping?.gamepad,
     });
+    const { actions, mapping } = bound;
     gamepads.setMapping(mapping, actions, contextChanged, false);
+
+    const confirm = resolveConfirm(activeProfile, confirmSetting);
+    const back = confirm === 'south' ? 'east' : 'south';
+    const atPosition = (position: typeof confirm) =>
+      Object.keys(mapping).find((action) => actions[action] === 'button' && mapping[action] === position);
+    hostInput = {
+      profileId: activeProfile.id,
+      confirm,
+      back,
+      menu: selected
+        ? { confirm: bound.confirm, back: bound.back }
+        : { confirm: atPosition(confirm), back: atPosition(back) },
+      bindings: mapping,
+    };
+    publishHostInput();
   };
   gamepads.onFrame(sendInputFrame);
   const viewport = new ViewportTracker({
@@ -358,6 +383,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     legacySelfControls = legacyTouch === 'self';
     const normalizedManifest: GameManifest = { ...manifest, inputs };
     controlInputs = inputs;
+    sentHostInput = undefined;
     updateGamepad();
     const sticks = Object.values(inputs.actions).filter((kind) => kind === 'stick').length;
     const touch = options.inputMapping?.touch ?? (sticks > 1 ? 'two-stick' : 'stick');
@@ -439,6 +465,10 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
       haptics.setSettings(value);
       overlay.setTouchSide(value.touchSide ?? 'right');
       settings.set(value);
+      const previousConfirm = resolveConfirm(activeProfile, confirmSetting);
+      confirmSetting = value.confirmButton;
+      // A held position must be released before the new confirm/back interpretation can act.
+      if (resolveConfirm(activeProfile, confirmSetting) !== previousConfirm) updateGamepad(true);
     },
     releaseAudio: () => audioOutput?.release(),
     dispose,

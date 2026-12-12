@@ -539,6 +539,8 @@ export type PlayerSettings = {
   effectIntensity?: number;
   gameOptions?: Record<string, boolean | string | number>;
   keyboardBindings?: Record<string, string>;
+  /** Face position that confirms in menus. Auto follows the active input profile. */
+  confirmButton?: 'auto' | 'south' | 'east';
 };
 
 /** A4 §6 host surface plus test-hook registration. */

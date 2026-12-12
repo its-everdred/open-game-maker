@@ -54,6 +54,9 @@ function normalizeSettings(value: Record<string, unknown>, fallback: PlayerSetti
     reduceFlash: typeof value.reduceFlash === 'boolean' ? value.reduceFlash : false,
     shakeStrength: finiteBound(value.shakeStrength, 0, 1, 1),
     effectIntensity: finiteBound(value.effectIntensity, 0, 1, 1),
+    ...(value.confirmButton === 'south' || value.confirmButton === 'east'
+      ? { confirmButton: value.confirmButton }
+      : {}),
   };
 }
 

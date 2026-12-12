@@ -7,6 +7,7 @@ import {
   type TextareaHTMLAttributes,
 } from 'react';
 import { GlassOrb } from './Glass';
+import { glassEnterActivation } from './activation';
 import './glass.css';
 import './glass-slider.css';
 
@@ -33,6 +34,7 @@ export function GlassSegmented({
           disabled={disabled || option.disabled}
           aria-label={option.ariaLabel}
           aria-pressed={option.value === value}
+          onKeyDown={glassEnterActivation}
           onClick={() => onValueChange(option.value)}
         >
           {option.label}
