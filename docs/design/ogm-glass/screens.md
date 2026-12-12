@@ -14,8 +14,11 @@ Canvas: https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM. Each link opens that 
 | Home / game selection | [Home](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Home) | existing | `/all` GamesScreen | #1419, #1405 (Coming soon card) |
 | Home, card tilts toward the thumb | [HomeTilt](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-HomeTilt) | existing | `/all` Tile, `tilt.ts` | #2160, #2161 |
 | Game sheet | [GameSheet](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-GameSheet) | existing | GameDetail | #1419 |
-| New Game steps | [NewGame](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-NewGame) | existing | `/new` NewGameScreen, shared New Game controls in `/admin/ui#new-game` | #1419, #1424, #2537 |
-| New Game interview | [NewGameChat](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-NewGameChat) | Monday | scope-chat | #1424, #1412, #1413 |
+| New Game steps | NgGenre, NgVibe, NgLook, NgWorld, NgPlayers | existing | `/new` NewGameScreen, shared New Game controls in `/admin/ui#new-game` | #1419, #1424, #2537, #2580 |
+| New Game asset adjustment | NgAdjust, NgAdjustPacks, NgAdjustLandscape, NgAdjustDesktop | existing | `/new?step=adjust` AdjustStep | #2580 |
+| New Game asset summary | NgSummary | existing | `/new?step=summary` AdjustSummary | #2580 |
+| New Game Fonts | NgFonts, NgFontsSearch, NgFontsFilter, NgFontsPicked, NgFontsLandscape, NgFontsDesktop | existing | `/new?step=fonts` FontsStep | #2580 |
+| New Game interview | [NewGameChat](https://claude.ai/artifact/2ekq1AipAUJgJveNDJxRRr#artboard-NewGameChat) | existing | `/new?step=talk` ScopeChat, with draft Command replies and the shared composer | #1424, #1412, #1413, #2580 |
 | Play view + touch controls | [PlayView](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PlayView) | existing | `/g/:id` GameScreen, PlatformHud | #1420, #1394 |
 | Play view, floating stick under the thumb | [PlayStick](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PlayStick) | existing | host overlay (`packages/host/src/overlay.ts`) | #1542 |
 | Pause menu (play) | [PauseMenu](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PauseMenu) | existing | PlatformHud, game-menu/family | #1420, #2155 |

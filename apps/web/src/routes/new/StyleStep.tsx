@@ -17,22 +17,20 @@ export function StyleStep({
   families,
   selected,
   other,
-  full,
+  otherMaxLength,
   suggestedTags = [],
   suggestedBy,
-  onFull,
   onOtherChange,
   onSelect,
 }: {
   families: CatalogFamily[];
   selected: string[];
   other: string | undefined;
-  full: boolean;
+  otherMaxLength?: number;
   /** Use tags the picked genres suggest; their packs and styles come first (#1540). */
   suggestedTags?: readonly string[];
   /** The picked genre those tags come from; its badge marks the promoted styles and sets. */
   suggestedBy?: Option;
-  onFull(): void;
   onOtherChange(value: string | undefined): void;
   onSelect(id: string, camera: string | undefined): void;
 }) {
@@ -136,9 +134,23 @@ export function StyleStep({
   return (
     <div className="new-style-step" ref={root}>
       {view.kind === 'families' ? (
-        <div className="new-option-grid" role="group" aria-label="What should it look like?">
-          <FamilyStep families={familyOptions} suggestedBy={suggestedBy} onOpen={openFamily} />
-          <OtherTile title="Style" value={other} full={full} onFull={onFull} onChange={onOtherChange} />
+        <div className="new-option-grid" role="group" aria-label="What should it look like?" data-layout="look">
+          <FamilyStep
+            families={familyOptions}
+            catalog={families}
+            selected={selected[0]}
+            suggestedTags={suggestedTags}
+            suggestedBy={suggestedBy}
+            onOpen={openFamily}
+          />
+          <OtherTile
+            title="Style"
+            value={other}
+            maxLength={otherMaxLength}
+            full={false}
+            look
+            onChange={onOtherChange}
+          />
         </div>
       ) : null}
 

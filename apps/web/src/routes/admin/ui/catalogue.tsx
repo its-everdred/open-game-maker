@@ -6,6 +6,7 @@ import {
   AssetTile,
   AudioAssetTile,
   CatalogueChip,
+  CatalogueSearch,
   GlassActivityBanner,
   GlassActivityRow,
   GlassButton,
@@ -75,6 +76,11 @@ function Row({ children }: { children: ReactNode }) {
   return <div className="ui-demo-row">{children}</div>;
 }
 
+function CatalogueSearchDemo() {
+  const [query, setQuery] = useState('Serif');
+  return <CatalogueSearch value={query} onChange={setQuery} clearLabel="Clear font search" />;
+}
+
 function SwitchDemo() {
   const [on, setOn] = useState(true);
   const [off, setOff] = useState(false);
@@ -117,6 +123,23 @@ function OptionDemo() {
           onClick={() => setPicked(name)}
         />
       ))}
+      <GlassOption
+        label="Solo"
+        icon={<Icon name="ng-single" />}
+        material="catalogue"
+        catalogueSize="tall"
+        accent="info"
+        selected={picked === 'solo'}
+        onClick={() => setPicked('solo')}
+      />
+      <GlassOption
+        label="Other"
+        icon={<Icon name="ng-other" />}
+        material="look"
+        accent="info"
+        selected={picked === 'other'}
+        onClick={() => setPicked('other')}
+      />
     </Row>
   );
 }
@@ -732,6 +755,9 @@ export const COLLECTIONS: Collection[] = [
         demo: () => (
           <Row>
             <CatalogueChip>Dungeon</CatalogueChip>
+            <CatalogueChip selected outlined>
+              Serif
+            </CatalogueChip>
             <LicenceBadge kind="CC0" />
             <UsedInBadge count={2} />
             <div className="ui-demo-tile">
@@ -765,10 +791,11 @@ export const COLLECTIONS: Collection[] = [
         id: 'catalogue-tools',
         name: 'CatalogueSearch, CatalogueIcon, CatalogueDetail, EditorPicker',
         status: 'use',
-        rule: 'Search, icons, detail page and the editor asset picker. The picker waits for saves before adding assets.',
+        rule: 'Search, icons, detail page and the editor asset picker. Pass clearLabel to offer a Clear action when the search contains text.',
         importLine: lib('CatalogueSearch', 'CatalogueIcon', 'CatalogueDetail', 'EditorPicker'),
         exports: ['CatalogueSearch', 'CatalogueIcon', 'CatalogueDetail', 'EditorPicker'],
         material: 'glass',
+        demo: () => <CatalogueSearchDemo />,
       },
       {
         id: 'asset-previews',

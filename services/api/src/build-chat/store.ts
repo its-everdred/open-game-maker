@@ -128,8 +128,16 @@ export function findCommand(sqlite: Sqlite, jobId: string, identifier: string): 
   );
 }
 
-// A product question (#612) waits for a voice session and is never shown one by one, so the chat leaves its row out.
 export function shownInChat(row: ChatRow): boolean {
+  // Older draft polls stored every transcript role as agent text under an unhyphenated hash.
+  if (
+    row.jobId.startsWith('draft:') &&
+    row.actor === 'agent' &&
+    row.kind === 'text' &&
+    /^m_[0-9a-f]{32}$/u.test(row.id)
+  )
+    return false;
+  // A product question (#612) waits for a voice session, so the chat leaves its row out.
   return parseCommand(row)?.text_only !== true;
 }
 

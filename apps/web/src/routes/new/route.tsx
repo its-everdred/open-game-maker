@@ -12,7 +12,7 @@ function MakerScreen() {
   if (me.isError) return null;
   if (me.data?.user?.id !== session?.user?.id || me.data?.capability !== 'creator')
     return <Navigate to="/all" replace />;
-  return <NewGameScreen />;
+  return <NewGameScreen canAnswerCommands={me.data.commandOwner === true} />;
 }
 
 export const route: ScreenRoute = {

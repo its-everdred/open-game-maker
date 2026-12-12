@@ -1,4 +1,6 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render as renderUi, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { type CatalogFamily } from './catalog';
@@ -126,15 +128,18 @@ function set(id: string, label: string): CatalogFamily['sets'][number] {
   };
 }
 
+function render(element: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  return renderUi(<QueryClientProvider client={client}>{element}</QueryClientProvider>);
+}
+
 function renderStep(onSelect = vi.fn()) {
   render(
     <StyleStep
       families={families}
       selected={[]}
       other={undefined}
-      full={false}
 
-      onFull={vi.fn()}
       onOtherChange={vi.fn()}
       onSelect={onSelect}
     />,
@@ -181,8 +186,6 @@ describe('StyleStep', () => {
         families={[family('pixel-art', 'Pixel art', [choice])]}
         selected={[]}
         other={undefined}
-        full={false}
-        onFull={vi.fn()}
         onOtherChange={vi.fn()}
         onSelect={onSelect}
       />,
@@ -204,8 +207,6 @@ describe('StyleStep', () => {
         families={[family('pixel-art', 'Pixel art', [choice])]}
         selected={[]}
         other={undefined}
-        full={false}
-        onFull={vi.fn()}
         onOtherChange={vi.fn()}
         onSelect={onSelect}
       />,
@@ -231,8 +232,6 @@ describe('StyleStep', () => {
         families={[family('pixel-art', 'Pixel art', [choice, set('another', 'Another')])]}
         selected={[]}
         other={undefined}
-        full={false}
-        onFull={vi.fn()}
         onOtherChange={vi.fn()}
         onSelect={onSelect}
       />,
@@ -259,8 +258,6 @@ describe('StyleStep', () => {
         families={[family('pixel-art', 'Pixel art', [choice])]}
         selected={[]}
         other={undefined}
-        full={false}
-        onFull={vi.fn()}
         onOtherChange={vi.fn()}
         onSelect={onSelect}
       />,
@@ -286,8 +283,6 @@ describe('StyleStep', () => {
         families={[family('pixel-art', 'Pixel art', [set('another', 'Another'), choice])]}
         selected={[]}
         other={undefined}
-        full={false}
-        onFull={vi.fn()}
         onOtherChange={vi.fn()}
         onSelect={onSelect}
       />,
@@ -316,8 +311,6 @@ describe('StyleStep', () => {
         families={[family('pixel-art', 'Pixel art', [choice])]}
         selected={[]}
         other={undefined}
-        full={false}
-        onFull={vi.fn()}
         onOtherChange={vi.fn()}
         onSelect={onSelect}
       />,
@@ -339,8 +332,6 @@ describe('StyleStep', () => {
         families={[family('pixel-art', 'Pixel art', [choice])]}
         selected={[]}
         other={undefined}
-        full={false}
-        onFull={vi.fn()}
         onOtherChange={vi.fn()}
         onSelect={onSelect}
       />,
@@ -358,8 +349,6 @@ describe('StyleStep', () => {
         families={[family('pixel-art', 'Pixel art', [choice])]}
         selected={[]}
         other={undefined}
-        full={false}
-        onFull={vi.fn()}
         onOtherChange={vi.fn()}
         onSelect={onSelect}
       />,
@@ -396,9 +385,7 @@ describe('StyleStep', () => {
         families={[generated]}
         selected={[]}
         other={undefined}
-        full={false}
 
-        onFull={vi.fn()}
         onOtherChange={vi.fn()}
         onSelect={vi.fn()}
       />,
@@ -428,9 +415,7 @@ describe('StyleStep', () => {
         families={[generated]}
         selected={[]}
         other={undefined}
-        full={false}
 
-        onFull={vi.fn()}
         onOtherChange={vi.fn()}
         onSelect={vi.fn()}
       />,
@@ -530,9 +515,7 @@ describe('StyleStep', () => {
         families={v6Families}
         selected={[]}
         other={undefined}
-        full={false}
 
-        onFull={vi.fn()}
         onOtherChange={vi.fn()}
         onSelect={vi.fn()}
       />,
@@ -591,7 +574,7 @@ describe('StyleStep library controls (core 2423)', () => {
   it('draws the family tiles as glass options and the set grid back control as an orb', () => {
     renderStep();
     for (const label of ['Chunky low poly', 'Pixel art', 'Flat cartoon', 'Isometric', 'Sketch']) {
-      expect(screen.getByRole('button', { name: label })).toHaveClass('ogm-glass-option', 'ogm-option-catalogue');
+      expect(screen.getByRole('button', { name: label })).toHaveClass('ogm-glass-option', 'ogm-option-look');
     }
     fireEvent.click(screen.getByRole('button', { name: 'Pixel art' }));
     expect(screen.getByRole('button', { name: 'Back to styles' })).toHaveClass('ogm-glass-orb');

@@ -34,8 +34,11 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Picture choice | `GlassPictureChoice` | A Command option: media (16:10) over a Fredoka 15 label and an optional orange caps line (Builder's pick); near-clear fill, 1 px `glass.edge` rim, radius 12; pressed = orange rim and glow; read-only while the builder has not asked yet (core #2478). |
 | Note field | `GlassNoteField` | A review note: textarea plus its Re-review checkbox and dictate button in one radius-20 box, field fill, 1 px `glass.edge` rim; the caps label above the text is optional (core #2478). |
 | Option tile | `.opt` | New Game tiles: 92 px, icon in the option's hue, near-clear fill; selected fills 14% of the hue, edge ends in the hue, hue glow. |
+| New Game choices | `.qt`, `.look`, `.pickn` | `GlassOption` provides the catalogue choice, tall player choice and illustrated Look choice. `GlassPickCapacity` shows the total capacity and filled picks. |
 | Game cover | `.cover` | Fixed aspect (16:9 spotlight and desktop, 4:3 phone grid), bottom shade, Fredoka name, badges top left (Coming soon purple, Private tag). |
 | Asset tile | `AssetTile` | Catalogue image, name, pack and licence. Its image loads lazily and releases an in-flight request when the tile or image changes. |
+| Catalogue search | `CatalogueSearch` | Search with dictation. Pass `clearLabel` to offer a Clear action while the field contains text. Clearing returns focus to the field. |
+| Catalogue filter | `CatalogueChip` | Toggle a catalogue filter. Set `outlined` for the Fonts filter's selected outline. |
 | New game | `.orb.new` 64 | Round yellow + at bottom right (Kevin 2026-11-13). |
 | Touch controls | PlayView artboard | Translucent glass pads with action icons, never letters (core #1394). |
 | Toast | Components artboard | Strong pane pill: icon, one line, one action. |
@@ -57,11 +60,14 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Empty state | `GlassEmptyState` | A centred message in a pane, with an optional icon and next action. |
 | Want / don't want | `GlassWantButtons` | Two named buttons for asset preferences. Use the sound variant for Like and Dislike. |
 | Adjust tile | `GlassAdjustTile` | Set, pack or asset preview with drill and usage counts, licence and preference buttons. |
+| Adjust pack row | `GlassAdjustPackRow` | Desktop detail panel row with a thumbnail, asset count, usage badge and pack preference buttons. |
+| Asset count | `GlassAssetCount` | Summary tile pairing a type icon with the count of wanted assets. |
 | Drill tally | `GlassDrillTally` | Accessible count of wanted and unwanted items. |
 | Step dots | `GlassStepDots` | Current, complete and upcoming steps with a single accessible progress label. |
 | Summary row | `GlassSummaryRow` | A selected or avoided asset with optional image, detail, usage count and a way back to the pick. |
 | Font preview card | `GlassFontPreview` | The title and game text over cover art, using the selected faces. |
 | Font tile | `GlassFontTile` | A selectable font sample with name, category and licence. |
+| Font style toggles | `GlassFontStyles` | Bold and italic controls beside a font-slot label. A face can disable a style it cannot supply. |
 | Slider reset | `GlassSlider` | Editor setting sliders can show a changed marker and an accessible reset button. |
 | Dev panel controls | `GlassDevControl`, `GlassDevControlGroup`, `GlassDevSwatches`, `GlassDevAction` | Grouped settings with an optional changed marker and reset action, using the library inputs. |
 | Dev panel and actions | `GlassDevPanel`, `GlassDevPanelActions` | Header with an unsaved change count, grouped body and Revert / Save as default footer. |

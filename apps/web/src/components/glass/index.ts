@@ -39,9 +39,13 @@ export { GlassAssetFlag } from './GlassAssetFlag';
 export { GlassChatStep, GlassEmptyState } from './GlassFeedback';
 export {
   GlassAdjustTile,
+  GlassAdjustPackRow,
+  GlassAssetCount,
   GlassDrillTally,
   GlassFontPreview,
+  GlassFontStyles,
   GlassFontTile,
+  GlassPickCapacity,
   GlassStepDots,
   GlassSummaryRow,
   GlassWantButtons,
