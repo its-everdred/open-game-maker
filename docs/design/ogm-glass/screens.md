@@ -2,6 +2,8 @@
 
 The New Game flow has no camera question; the selected style card’s source pack supplies the camera.
 
+Use `GlassButton glow` for the signed coloured bottom glow on standalone primary actions. See the button examples at `/admin/ui#buttons`.
+
 Canvas: https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM. Each link opens that artboard. Status: **existing** (restyle of a shipped screen), **Monday** (new for the 2026-11-30 launch), **future** (designed now, built later). Audit: routes in `apps/web/src/routes/*/route.tsx` at core main ed58582f2, captured at 390×844 and 1280×800 with the mocked API.
 
 | Screen | Artboard | Status | Route / code today | Tickets |
@@ -117,5 +119,7 @@ replaces that row of stills with real artboards on their page.
 | Workflow indicator in chat | `DsWorkflowinchat01`–`05` | pending review | [prototype](https://claude.ai/artifact/6Nzcdw1BwVajqb8tCJ311c), `workflow-2159/` | #2159 |
 
 The catalogue, New Game assets step, editor asset sheet, game allowlist and chat drawer use `GlassAssetBrowser` (core #2538). Start with asset type, then drill down with breadcrumbs. Visual assets group by look, style family and category. Pack filters and sorting stay available below the top level. Game-context browsers start on Allowed and can switch to All assets. Audio results show album art and the file's cached waveform and playback progress (core #2517). The Wave 3 approved artboards are pinned in PR #2603 at canvas `1797062506-120d`. Top-level categories show varied assets, review controls open above the current screen, and phone selection separates running vote totals from the selected group.
+
+New Game Sound (#2581) groups Music and Effects tracks by pack, with a review circle for each track or album. On phone, Skip and the glowing Next arrow float above the list, with scroll clearance for the last track and the selection pills. In short landscape, Next and search move into the header and filters sit beside the list. The shared review popup stages thumbs and notes for Talk. Finish saves permission choices through the game allowlist and dislikes.
 
 Chat's plus orb opens the shared asset browser in a bottom drawer (`ABChat`, core #2538). Select assets and press the message orb to add removable tags to the draft. The file attachment action remains in the drawer.

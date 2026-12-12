@@ -5,9 +5,16 @@ import type { AgreedScope, ScopeChoices } from '@ogm/contracts';
 import { GENRE_SUGGESTED_TAGS, suggestedTagsFor } from '@ogm/contracts/browser';
 
 import { registerTestApi } from '../../app/testHook';
-import { AssetBrowser } from '../../components/asset-browser/AssetBrowser';
-import { CatalogueIcon, GlassButton, GlassOrb, GlassStepDots, type AssetBrowserItem } from '../../components/glass';
-import { newGameAssetDraftKey, stageChatAssets } from '../../features/build-chat/asset-draft';
+import { AssetBrowser, type SoundRatings } from '../../components/asset-browser/AssetBrowser';
+import {
+  CatalogueIcon,
+  CatalogueSearch,
+  GlassButton,
+  GlassOrb,
+  GlassStepDots,
+  type AssetBrowserItem,
+} from '../../components/glass';
+import { newGameAssetDraftKey, readChatAssets, stageChatAssets } from '../../features/build-chat/asset-draft';
 import { ScopeChat } from '../../features/scope-chat';
 import { CatalogueDetailScreen } from '../catalogue-detail/CatalogueDetailScreen';
 import { AdjustSummary } from './AdjustSummary';
@@ -18,6 +25,7 @@ import { FontsStep } from './FontsStep';
 import { adjustStyleChoices, styleChoices, useCatalog, type CatalogPack } from './catalog';
 import { OptionTile } from './OptionTile';
 import { OtherTile } from './OtherTile';
+import { saveSoundDislikes } from './sound-review';
 import { StyleStep } from './StyleStep';
 import {
   STEP_ORDER,
@@ -35,6 +43,7 @@ import { useCreateGame } from './useCreateGame';
 import { admissionRefusal, admitNewGame, type AdmissionResult } from '../../features/scope-chat/admit';
 import './new.css';
 import './new-prototype.css';
+import './sound.css';
 
 const STEP_COLORS: Record<ChoiceKey, string> = {
   genre: 'var(--orange-b)',
@@ -73,14 +82,23 @@ export function NewGameScreen() {
   const [fonts, setFonts] = useState<NonNullable<ScopeChoices['fonts']>>({});
   const [assetPicks, setAssetPicks] = useState<readonly AssetBrowserItem[]>([]);
   const [soundPicks, setSoundPicks] = useState<readonly AssetBrowserItem[]>([]);
+  const [soundRatings, setSoundRatings] = useState<SoundRatings>({});
+  const sentSoundRatings = useRef<SoundRatings>({});
+  const soundReviewSnapshot = useRef<SoundRatings | null>(null);
+  const [soundReviewsLocked, setSoundReviewsLocked] = useState(false);
   const [assetPath, setAssetPath] = useState<readonly string[]>();
   const [soundPath, setSoundPath] = useState<readonly string[]>(['audio']);
+  const [soundQuery, setSoundQuery] = useState('');
   const browser = useRef<HTMLDivElement>(null);
   const adjust = useMemo(() => {
     const result = emptyAdjustSelection();
-    for (const { id } of [...assetPicks, ...soundPicks]) result.asset[id] = 'want';
+    for (const { id } of assetPicks) result.asset[id] = 'want';
+    for (const [id, rating] of Object.entries(soundRatings)) {
+      if (rating.kind === 'want') result.asset[id] = 'want';
+      if (rating.kind === 'avoid') delete result.asset[id];
+    }
     return result;
-  }, [assetPicks, soundPicks]);
+  }, [assetPicks, soundRatings]);
   const [previewId, setPreviewId] = useState<string>();
   const [summaryReady, setSummaryReady] = useState(false);
   const [finishing, setFinishing] = useState(false);
@@ -93,9 +111,11 @@ export function NewGameScreen() {
   const adjustStyles = useMemo(() => adjustStyleChoices(catalog.data ?? []), [catalog.data]);
   const step = validStep(search.get('step'));
   const stepIndex = PROTOTYPE_STEPS.indexOf(step);
-  const assetStep = step === 'adjust' || step === 'sound';
-  const picks = step === 'sound' ? soundPicks : assetPicks;
-  const setPicks = step === 'sound' ? setSoundPicks : setAssetPicks;
+  const soundStep = step === 'sound';
+  const pendingSoundReviews = soundStep ? Object.values(soundRatings).filter(({ pending }) => pending) : [];
+  const assetStep = step === 'adjust' || soundStep;
+  const picks = soundStep ? soundPicks : assetPicks;
+  const setPicks = soundStep ? setSoundPicks : setAssetPicks;
   const selectedFamily = families.find(({ id }) => id === choices.family?.picks[0]);
   const availableSettings = selectedFamily?.packs.some((pack) => pack.settings?.length)
     ? selectedFamily.packs.flatMap((pack) => pack.settings ?? [])
@@ -149,6 +169,14 @@ export function NewGameScreen() {
       gameId = await ensureGame(choices);
       const inventory = await loadAdjustInventory(adjust, adjustStyles, true);
       await saveAdjustSelection(gameId, adjust, inventory, api, adjustSaveState.current, adjustStyles);
+      if (Object.values(soundRatings).some(({ kind }) => kind === 'avoid')) {
+        // The dislike endpoint is idempotent and keeps its first note. Retrying must use the same review snapshot.
+        if (!soundReviewSnapshot.current) {
+          soundReviewSnapshot.current = soundRatings;
+          setSoundReviewsLocked(true);
+        }
+        await saveSoundDislikes(gameId, soundReviewSnapshot.current);
+      }
     } catch (error) {
       const refusal = admissionRefusal(error);
       if (refusal) return refusal;
@@ -235,22 +263,28 @@ export function NewGameScreen() {
   const selected = current ? (choices[current.key] ?? { picks: [] }) : undefined;
   const count = selected ? selected.picks.length + (selected.other ? 1 : 0) : 0;
   const next = () => go(PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk');
-  const dots = <GlassStepDots appearance="new-game" step={stepIndex + 1} total={PROTOTYPE_STEPS.length} />;
+  const dots = (
+    <GlassStepDots appearance={soundStep ? 'canvas' : 'new-game'} step={stepIndex + 1} total={PROTOTYPE_STEPS.length} />
+  );
 
   return (
-    <section className={`new-game-screen${assetStep ? ' new-game-asset-step' : ''}`}>
+    <section
+      className={`new-game-screen${assetStep ? ' new-game-asset-step' : ''}${soundStep ? ' new-game-sound-step' : ''}`}
+    >
       {assetStep ? (
         <header className="new-asset-head">
           <GlassOrb aria-label="Back" onClick={back}>
             <CatalogueIcon name="back" size={20} />
           </GlassOrb>
           <div>
-            <h1>{step === 'sound' ? 'Sound' : 'Assets'}</h1>
+            <h1>{soundStep ? 'Sound' : 'Assets'}</h1>
             {dots}
           </div>
-          <GlassOrb aria-label={picks.length ? 'Next' : 'Skip'} tone="info" onClick={next} disabled={!!previewId}>
-            <CatalogueIcon name="chevronRight" size={20} />
-          </GlassOrb>
+          {!soundStep && (
+            <GlassOrb aria-label={picks.length ? 'Next' : 'Skip'} tone="info" onClick={next} disabled={!!previewId}>
+              <CatalogueIcon name="chevronRight" size={20} />
+            </GlassOrb>
+          )}
         </header>
       ) : (
         <header className="new-game-head">
@@ -270,6 +304,12 @@ export function NewGameScreen() {
           </h1>
           {dots}
         </header>
+      )}
+
+      {soundStep && !previewId && (
+        <div className="new-sound-search">
+          <CatalogueSearch value={soundQuery} onChange={setSoundQuery} searchLabel="Search music and sound effects" />
+        </div>
       )}
 
       <div
@@ -294,9 +334,82 @@ export function NewGameScreen() {
                 key={step}
                 surface="newgame"
                 use="in-game"
-                initialPath={step === 'sound' ? soundPath : (assetPath ?? initialVisualPath(selectedFamily?.familyId))}
-                onPathChange={step === 'sound' ? setSoundPath : setAssetPath}
-                kinds={step === 'sound' ? SOUND_KINDS : undefined}
+                audioLayout={soundStep}
+                query={soundStep ? soundQuery : undefined}
+                soundRatings={soundStep ? soundRatings : undefined}
+                soundReviewsLocked={soundStep && soundReviewsLocked}
+                onSoundRate={
+                  soundStep
+                    ? (items, kind, note) => {
+                        if (soundReviewSnapshot.current) return;
+                        const at = new Date().toISOString();
+                        if (kind === null || note === '') {
+                          const ids = new Set(
+                            items
+                              .filter(({ id }) => {
+                                const current = soundRatings[id];
+                                return (
+                                  current && !(kind === undefined ? current.kind : kind) && !(note ?? current.note)
+                                );
+                              })
+                              .map(({ id }) => id),
+                          );
+                          const staged = readChatAssets(newGameAssetDraftKey).filter(({ id }) => ids.has(id));
+                          if (staged.length)
+                            stageChatAssets(
+                              newGameAssetDraftKey,
+                              staged.map((item) => ({ ...item, note: '', review: null })),
+                            );
+                          if (ids.size) {
+                            const remaining = { ...sentSoundRatings.current };
+                            for (const id of ids) delete remaining[id];
+                            sentSoundRatings.current = remaining;
+                          }
+                        }
+                        setSoundRatings((current) => {
+                          const next = { ...current };
+                          for (const { id, name, image } of items) {
+                            const text = note ?? current[id]?.note;
+                            const choice = kind === undefined ? current[id]?.kind : (kind ?? undefined);
+                            if (choice || text)
+                              next[id] = { id, name, image, kind: choice, note: text, at, pending: true };
+                            else delete next[id];
+                          }
+                          return next;
+                        });
+                      }
+                    : undefined
+                }
+                reviewQueue={
+                  pendingSoundReviews.length
+                    ? {
+                        count: pendingSoundReviews.length,
+                        up: pendingSoundReviews.filter(({ kind }) => kind === 'want').length,
+                        down: pendingSoundReviews.filter(({ kind }) => kind === 'avoid').length,
+                        notes: pendingSoundReviews.filter(({ note }) => note).length,
+                        onSend: () => {
+                          stageChatAssets(
+                            newGameAssetDraftKey,
+                            pendingSoundReviews.map(({ id, name, image, note, kind }) => ({
+                              id,
+                              name,
+                              image,
+                              note: note ?? '',
+                              review: kind ?? null,
+                            })),
+                          );
+                          const sent = Object.fromEntries(
+                            pendingSoundReviews.map((rating) => [rating.id, { ...rating, pending: false }]),
+                          );
+                          sentSoundRatings.current = { ...sentSoundRatings.current, ...sent };
+                          setSoundRatings((current) => ({ ...current, ...sent }));
+                        },
+                      }
+                    : undefined
+                }
+                initialPath={soundStep ? soundPath : (assetPath ?? initialVisualPath(selectedFamily?.familyId))}
+                onPathChange={soundStep ? setSoundPath : setAssetPath}
+                kinds={soundStep ? SOUND_KINDS : undefined}
                 initialSelection={picks}
                 onSelectionChange={setPicks}
                 onOpenAsset={(asset) => {
@@ -306,7 +419,7 @@ export function NewGameScreen() {
                   }
                   setPreviewId(asset.id);
                 }}
-                onAttach={(items) => stageChatAssets(newGameAssetDraftKey, items)}
+                onAttach={soundStep ? undefined : (items) => stageChatAssets(newGameAssetDraftKey, items)}
               />
             </div>
             {previewId && (
@@ -411,7 +524,24 @@ export function NewGameScreen() {
           </>
         )}
       </div>
-
+      {soundStep && !previewId && (
+        <footer className="new-sound-actions">
+          <GlassButton
+            className="new-sound-skip"
+            onClick={() => {
+              setSoundPicks([]);
+              // Skipping discards pending changes while keeping the exact reviews sent to Talk.
+              if (!soundReviewSnapshot.current) setSoundRatings(sentSoundRatings.current);
+              next();
+            }}
+          >
+            Skip
+          </GlassButton>
+          <GlassButton tone="info" glow aria-label="Next" onClick={next}>
+            <CatalogueIcon name="arrowRight" size={24} />
+          </GlassButton>
+        </footer>
+      )}
       {step !== 'talk' && !assetStep ? (
         <footer className="new-game-foot">
           <GlassButton
