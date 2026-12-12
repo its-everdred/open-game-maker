@@ -75,6 +75,7 @@ export function EditorAssetStrip({
     <>
       <GlassEditorStrip
         items={[...scenes, ...assets]}
+        revealItemId={scenes.find(({ pressed }) => pressed)?.id}
         onSearch={() => onOpenPicks('')}
         searchExpanded={picksQuery !== null}
       />

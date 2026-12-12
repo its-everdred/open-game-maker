@@ -1,4 +1,4 @@
-import { useId, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react';
 
 import { FocusZone, useFocusable } from '../../lib/input';
 import { CatalogueIcon } from './CatalogueIcon';
@@ -19,19 +19,42 @@ export function GlassEditorStrip({
   items,
   onSearch,
   searchExpanded,
+  revealItemId,
   className,
 }: {
   items: readonly GlassEditorStripItem[];
   onSearch: () => void;
   searchExpanded?: boolean;
+  revealItemId?: string;
   className?: string;
 }) {
   const focusZoneId = useId();
+  const thumbnails = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const scroller = thumbnails.current;
+    const item = scroller?.querySelector<HTMLElement>('[data-reveal-item]');
+    if (!scroller || !item) return;
+    const reveal = () => {
+      if (!scroller.clientWidth) return false;
+      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const options = { block: 'nearest', inline: 'nearest', behavior: reducedMotion ? 'instant' : 'smooth' } as const;
+      item.scrollIntoView?.(options);
+      return true;
+    };
+    // In compact landscape the strip may start hidden behind the chat dock.
+    if (reveal() || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (reveal()) observer.disconnect();
+    });
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [revealItemId]);
   return (
     <FocusZone id={focusZoneId}>
       <GlassPane className={className ? `ogm-editor-strip ${className}` : 'ogm-editor-strip'}>
         {items.length > 0 && (
           <div
+            ref={thumbnails}
             className="ogm-editor-strip-thumbnails"
             role="group"
             aria-label="Scenes and assets"
@@ -49,6 +72,7 @@ export function GlassEditorStrip({
                 aria-label={label}
                 title={label}
                 aria-pressed={pressed}
+                data-reveal-item={id === revealItemId ? '' : undefined}
                 disabled={disabled}
                 onClick={onSelect}
               >

@@ -295,7 +295,7 @@
 
 @media (pointer: coarse) {
   /* The host draws touch controls within the frame. Leave the editor's bottom controls outside that viewport. */
-  .edit-workspace:not(.is-playing) .game-frame {
+  .edit-workspace:not(.is-playing) :is(.game-frame, .editor-canvas-overlay) {
     height: max(1px, calc(100% - var(--edit-bottom-controls)));
   }
 }

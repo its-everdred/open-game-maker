@@ -84,3 +84,58 @@ it('scrolls the thumbnails with a mouse wheel and keeps search outside the scrol
   expect(thumbnails.scrollLeft).toBe(64);
   expect(thumbnails).not.toContainElement(screen.getByRole('button', { name: 'Search assets' }));
 });
+
+it('reveals the active scene when the strip becomes visible without following pressed assets', () => {
+  let resize!: ResizeObserverCallback;
+  const observe = vi.fn();
+  const disconnect = vi.fn();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = observe;
+      disconnect = disconnect;
+
+      constructor(callback: ResizeObserverCallback) {
+        resize = callback;
+      }
+    },
+  );
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  try {
+    const strip = (revealItemId?: string, assetPressed = false) => (
+      <GlassEditorStrip
+        items={[
+          { id: 'scene:forest', label: 'Forest', onSelect: vi.fn() },
+          { id: 'scene:cave', label: 'Cave', onSelect: vi.fn() },
+          { id: 'asset:stairs', label: 'Stairs', pressed: assetPressed, onSelect: vi.fn() },
+        ]}
+        onSearch={vi.fn()}
+        revealItemId={revealItemId}
+      />
+    );
+    const { rerender } = render(strip());
+    const thumbnails = screen.getByRole('group', { name: 'Scenes and assets' });
+    const cave = screen.getByRole('button', { name: 'Cave' });
+    const stairs = screen.getByRole('button', { name: 'Stairs' });
+    const forest = screen.getByRole('button', { name: 'Forest' });
+    cave.scrollIntoView = vi.fn();
+    stairs.scrollIntoView = vi.fn();
+    forest.scrollIntoView = vi.fn();
+
+    rerender(strip('scene:cave'));
+    expect(observe).toHaveBeenCalledWith(thumbnails);
+    expect(cave.scrollIntoView).not.toHaveBeenCalled();
+    Object.defineProperty(thumbnails, 'clientWidth', { value: 280 });
+    act(() => resize([], {} as ResizeObserver));
+    expect(cave.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    expect(disconnect).toHaveBeenCalledOnce();
+
+    rerender(strip('scene:cave', true));
+    expect(cave.scrollIntoView).toHaveBeenCalledOnce();
+    expect(stairs.scrollIntoView).not.toHaveBeenCalled();
+    rerender(strip('scene:forest', true));
+    expect(forest.scrollIntoView).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

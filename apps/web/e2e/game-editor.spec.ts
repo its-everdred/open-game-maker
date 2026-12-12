@@ -77,7 +77,13 @@ test('runs the cross-origin editor transaction, undo, and mode flow', async ({ p
   expect(await gameState(page)).toMatchObject({ headRev: before.headRev, selection: before.selection });
 
   await selectSkeleton(page);
-  await page.getByLabel('Editor canvas').click({ force: true, position: { x: 180, y: 120 } });
+  const canvas = page.getByLabel('Editor canvas');
+  if (testInfo.project.name === 'phone') {
+    const frame = page.locator('.game-frame');
+    await expect(frame).toBeVisible();
+    expect(await canvas.boundingBox()).toEqual(await frame.boundingBox());
+  }
+  await canvas.click({ force: true, position: { x: 180, y: 120 } });
   await expect.poll(() => api.transactions.length).toBe(1);
   expect(api.transactions[0]?.baseRev).toBe(4);
   await expect.poll(() => gameState(page).then((state) => state?.saved)).toBe('saved');

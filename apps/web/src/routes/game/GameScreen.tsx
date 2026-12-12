@@ -1880,7 +1880,7 @@ export function GameScreen({
               palette={editorManifest?.palette}
               selectedPrefab={pickedPrefab}
               onPickPrefab={
-                editorChrome && !sessionView?.readOnly && sessionStore
+                !mapOpen && editorChrome && !sessionView?.readOnly && sessionStore
                   ? (prefab) => {
                       setPickedPrefab(prefab);
                       setEditorPlaying(false);
