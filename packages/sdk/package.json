@@ -24,6 +24,10 @@
       "types": "./dist/net/index.d.ts",
       "import": "./dist/net/index.js"
     },
+    "./owned-data": {
+      "types": "./dist/owned-data/index.d.ts",
+      "import": "./dist/owned-data/index.js"
+    },
     "./assets": {
       "types": "./dist/assets/index.d.ts",
       "import": "./dist/assets/index.js"
