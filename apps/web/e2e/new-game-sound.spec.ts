@@ -208,7 +208,7 @@ test('floats the phone Sound actions over a scrollable list without hiding the l
   await expect(page.getByRole('heading', { name: 'Talk it through' })).toBeVisible();
 });
 
-test('plays, searches and selects an entire paginated album in the phone Sound step', async ({
+test('plays, searches, selects an album and preserves the reviews sent before skipping Sound', async ({
   page,
   isMobile,
 }, testInfo) => {
@@ -296,7 +296,13 @@ test('plays, searches and selects an entire paginated album in the phone Sound s
   await note.getByRole('button', { name: 'Done', exact: true }).click();
   await selected.getByRole('button', { name: 'Clear the selection' }).click();
   await page.getByRole('button', { name: 'Send 1 review to Talk' }).click();
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await album.getByRole('button', { name: /^Review Three Red Hearts Sanctuary/ }).click();
+  const unsent = page.getByRole('dialog', { name: 'Three Red Hearts Sanctuary' });
+  await unsent.getByRole('button', { name: 'Thumbs up' }).click();
+  await unsent.getByRole('textbox', { name: 'Note' }).fill('An unsent change.');
+  await unsent.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Send 1 review to Talk' })).toBeVisible();
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Talk it through' })).toBeVisible();
   await page.getByRole('textbox', { name: 'Message the builder' }).fill('Use a lively soundtrack.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();

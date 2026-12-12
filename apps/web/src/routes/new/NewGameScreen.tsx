@@ -83,6 +83,7 @@ export function NewGameScreen() {
   const [assetPicks, setAssetPicks] = useState<readonly AssetBrowserItem[]>([]);
   const [soundPicks, setSoundPicks] = useState<readonly AssetBrowserItem[]>([]);
   const [soundRatings, setSoundRatings] = useState<SoundRatings>({});
+  const sentSoundRatings = useRef<SoundRatings>({});
   const soundReviewSnapshot = useRef<SoundRatings | null>(null);
   const [soundReviewsLocked, setSoundReviewsLocked] = useState(false);
   const [assetPath, setAssetPath] = useState<readonly string[]>();
@@ -359,6 +360,11 @@ export function NewGameScreen() {
                               newGameAssetDraftKey,
                               staged.map((item) => ({ ...item, note: '', review: null })),
                             );
+                          if (ids.size) {
+                            const remaining = { ...sentSoundRatings.current };
+                            for (const id of ids) delete remaining[id];
+                            sentSoundRatings.current = remaining;
+                          }
                         }
                         setSoundRatings((current) => {
                           const next = { ...current };
@@ -392,12 +398,11 @@ export function NewGameScreen() {
                               review: kind ?? null,
                             })),
                           );
-                          setSoundRatings((current) => ({
-                            ...current,
-                            ...Object.fromEntries(
-                              pendingSoundReviews.map((rating) => [rating.id, { ...rating, pending: false }]),
-                            ),
-                          }));
+                          const sent = Object.fromEntries(
+                            pendingSoundReviews.map((rating) => [rating.id, { ...rating, pending: false }]),
+                          );
+                          sentSoundRatings.current = { ...sentSoundRatings.current, ...sent };
+                          setSoundRatings((current) => ({ ...current, ...sent }));
                         },
                       }
                     : undefined
@@ -525,7 +530,8 @@ export function NewGameScreen() {
             className="new-sound-skip"
             onClick={() => {
               setSoundPicks([]);
-              if (!soundReviewSnapshot.current) setSoundRatings({});
+              // Skipping discards pending changes while keeping the exact reviews sent to Talk.
+              if (!soundReviewSnapshot.current) setSoundRatings(sentSoundRatings.current);
               next();
             }}
           >
