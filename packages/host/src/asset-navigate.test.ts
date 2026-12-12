@@ -9,11 +9,14 @@ afterEach(() => {
 it('posts a private proof after the initial blank load', async () => {
   const sent: { action: string; target: string; method: string; proof: string }[] = [];
   vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (this: HTMLFormElement) {
+    // jsdom does not fire formdata while constructing FormData as browsers do.
+    const data = new FormData(this);
+    this.dispatchEvent(Object.assign(new Event('formdata'), { formData: data }));
     sent.push({
       action: this.action,
       target: this.target,
       method: this.method,
-      proof: this.querySelector('input')!.value,
+      proof: String(data.get('proof')),
     });
   });
   const frame = document.createElement('iframe');

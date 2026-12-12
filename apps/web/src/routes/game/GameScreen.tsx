@@ -111,6 +111,7 @@ const initialFrameState: GameFrameState = { bridgeState: 'connecting', dropped: 
 
 type GameTestState = {
   bridgeState: GameFrameState['bridgeState'];
+  errorCode?: string;
   headRev: number;
   lastSaveAt?: string;
   saved: string;
@@ -969,6 +970,7 @@ export function GameScreen({
 
   const testState: GameTestState = {
     bridgeState: frameState.bridgeState,
+    errorCode: frameState.errorCode,
     headRev: room.snapshot?.lastRev ?? sessionView?.headRev ?? activeSnapshot?.rev ?? 0,
     lastSaveAt,
     saved: sessionView?.saved ?? 'saved',
@@ -1826,20 +1828,24 @@ export function GameScreen({
       {/* The map maker edits the scene document, not the running build: a game that failed to load waits behind it. */}
       {playFailed && !(isScopeRoute && verified && !me.isError && !account.isError) ? (
         <div className="screen-error" role="alert">
-          <GlassButton
-            tone="go"
-            onClick={() => {
-              if (game.isError) void game.refetch();
-              if (me.isError) void me.refetch();
-              if (account.isError) void account.refetch();
-              if (designLoadFailed) void design.refetch();
-              if (activeSnapshot?.buildId === NO_BUILD_ID) void scenerySource.refetch();
-              if (linkedDesign.isError) void linkedDesign.refetch();
-              setFrameAttempt((attempt) => attempt + 1);
-            }}
-          >
-            Try again
-          </GlassButton>
+          {frameState.errorCode === 'runtime-unsupported' ? (
+            <p>This game isn’t available to play here yet.</p>
+          ) : (
+            <GlassButton
+              tone="go"
+              onClick={() => {
+                if (game.isError) void game.refetch();
+                if (me.isError) void me.refetch();
+                if (account.isError) void account.refetch();
+                if (designLoadFailed) void design.refetch();
+                if (activeSnapshot?.buildId === NO_BUILD_ID) void scenerySource.refetch();
+                if (linkedDesign.isError) void linkedDesign.refetch();
+                setFrameAttempt((attempt) => attempt + 1);
+              }}
+            >
+              Try again
+            </GlassButton>
+          )}
         </div>
       ) : null}
       {canEdit && pendingBuild ? (

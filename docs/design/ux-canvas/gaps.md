@@ -1,0 +1,98 @@
+# Canvas vs prod: gaps
+
+Each design artboard of the canvas export, set against the web app on core main (f75469f5b, 2026-12-11). Routes and
+components come from `apps/web/src` (grep and reading); "prod capture" means the canvas's own Prod screenshot of that
+screen. Status:
+
+- **shipped-matches**: prod builds this artboard (the code cites it or was built from it), no known layout difference.
+- **shipped-differs**: prod has the screen, but its layout or controls differ from the artboard.
+- **missing**: designed for the app, nothing in prod.
+- **design-only-concept**: a future or exploratory design, not planned for the current app.
+
+The "pick" column (Kevin, 2026-12-11) applies to shipped-differs rows: `canvas` or `prod` when one is clearly better,
+`kevin` when it is unclear. Every `kevin` row has a side-by-side still (artboard | prod) at
+`assets-local/review/ui-library-picks/screen-<name>.png` on the host.
+
+## Missing and differing, most central first
+
+Order: create → edit → play, then chat and voice, review, settings and theme, then the rest.
+
+| artboard | screen / feature | prod route / component in apps/web | status | pick | evidence | open tickets |
+|---|---|---|---|---|---|---|
+| Editor | Edit mode: top bar (Back, Play/Edit segmented control, Minerals/Gas chip, menu with badge), always-visible tool rail, asset strip, composer bar | `/g/:id?mode=edit`: `routes/game/EditWorkspace.tsx` (EditPlayBar, GameEditWorkspace), `features/editor/EditorChrome.tsx`, `Rail.tsx`, `Tools.tsx` | shipped-differs | canvas | Kevin's 2026-12-11 priority. Prod has a lone Play orb, the chat behind a bubble, and EditorChrome folded in a `<details>` that only mounts when the manifest declares a palette, tools, controls or panels (Goblin Cellar declares none, see ProdEditShell). | #2524, #2525 |
+| EditorLandscape, EditorDesktop | Editor at 844×390 and 1440×900 (chat as a right panel) | same as Editor | shipped-differs | canvas | follows Editor | #2524, #2525 |
+| EditorPicks | Editor picks: category rail, Map sheet (search, Type/Set/Tags, chips, grid, Undo/Save map) | `features/editor/panel-navigation.ts`, `DevPanelHost.tsx`, `library/AssetLibrary.tsx`, `map/MapEditor.tsx` | shipped-differs | canvas | same purpose, different layout. The library is an overlay, not a sheet. | #2526, #2486 |
+| Visuals | Visuals panel with SAVED/NOW split compare | `features/editor/hd2d/Hd2dPanel.tsx`, `SplitCompare.tsx`, `DevPanelHost.tsx` | shipped-differs | canvas | the controls exist. Prod's Hd2dPanel is a separate panel, not the dev-panel sheet with Revert/Save as default. | #2526, #1145 |
+| Arena, ArenaLandscape | Arena test ground (spawn palette, sliders) | `DevPanelHost.tsx` (arena category), game-declared | shipped-differs | canvas | panel host exists, its arena content is game-declared | #2526, #2487 |
+| EditMenu | Edit menu sheet: Play/chat/publish/bug orbs, Needs you, Work, 2-column grid | `features/game-menu/EditMenu.tsx`, `NeedsYou.tsx`, `app/StudioMenu.tsx` | shipped-differs | canvas | prod has Leave game, Sound and More orbs and a review section. The menu family (#2155) replaced this layout in prod. | #2526, #2155 |
+| AgentChat | Edit chat as a half sheet with composer | `routes/game/EditConversation.tsx`, `features/build-chat/AiurComposer.tsx` | shipped-differs | canvas | prod opens the same conversation from a bubble orb | #2525, #1450 |
+| ChatA, ChatB | Editor chat: half sheet or full screen | `EditConversation` (bottom sheet) | open choice | — | see Open choices | #2525 |
+| VoiceLive | Two-way voice: blurred game, breathing orb, transcript, mute/end/chat orbs | voice lives inside `AiurComposer.tsx` and `features/commands-inbox/decision-voice.tsx`; no full-screen view | missing | — | no route or component renders this view | #2490, #1425 |
+| PlayView | Play view, translucent glass touch pads, menu orb | `/g/:id`: `routes/game/GameScreen.tsx`, `PlatformHud.tsx`, `packages/host/src/overlay.ts` | shipped-matches | — | touch pads and stick come from the host overlay (#1542, #1394) | — |
+| PauseMenuPlayer, PauseMenu, PauseLandscape | Play menu (player; editor/admin) | `app/GameMenu.tsx`, `features/game-menu/family/PlayRoot.tsx`, `MenuPanel.tsx` | shipped-differs | prod | prod ships the newer approved menu family (#2155, approved 2026-12-08). These artboards predate it. | #2155 |
+| BugReport | Report a bug | `features/game-menu/BugComposer.tsx`, `features/bug-report/BugButton.tsx` | shipped-differs | kevin | prod is the bug composer inside the menu, the artboard a full sheet | #1802, #1450 |
+| NgGenre, NgLook | New Game: genre, look | `/new`: `routes/new/NewGameScreen.tsx`, `OptionTile.tsx`, `FamilyStep.tsx`, `StyleStep.tsx` | shipped-differs | kevin | prod's steps are genre, vibe, family, world, players, adjust, summary, fonts, sound, talk. Vibe, world and players have no artboard. Canvas note "Open choices 1". | #1424 |
+| NgSoundA, NgSoundALandscape, NgSoundFilters | New Game sound, round 2 A: list by artist with sort/filter sheet | `routes/new/SoundStep.tsx`, `sound-step.css` | shipped-differs | kevin | prod builds A (artist groups, like/dislike, sort and filter sheet). It differs from the Catalogue's audio rows (see consolidation.md). | #2517 |
+| NgSoundAEffects, NgSoundAEffectsLandscape | New Game sound effects tab | `SoundStep.tsx` (music only) | missing | — | SoundStep has no effects tab | — |
+| NgSoundB, NgSoundBLandscape | Sound round 2 B: album grid | not built | design-only-concept | — | alternative to A. Prod picked A. | — |
+| NgMusicA/B/C (+ landscape) | Sound round 1 variants | not built | design-only-concept | — | superseded by round 2 | — |
+| Games, GamesLandscape | Games list, one game per row; landscape grid and rail | `/all`: `routes/games/GamesScreen.tsx`, `Tile.tsx`, `GameCell.tsx`, `games-list.css`, `games-responsive.css` | shipped-differs | kevin | prod list matches the row layout. The landscape opened view (rail plus panel) differs: prod reflows the grid. | #2483 |
+| GamesOpen, GamesOpenPlayer | Opened game: X, tags, Play/Edit/cog | `routes/games/GameDetail.tsx` (Close game, tags, Play, Edit, settings cog) | shipped-matches | — | `GameDetail.tsx` lines 128–215 | — |
+| AccessEntry, Access, AccessLandscape | Game settings behind the cog; per-user Hide/Play/Edit | `features/game-menu/family/GameTools.tsx` (Hide/Play/Edit, Activity, Versions, Access, Settings tools) | shipped-differs | prod | prod ships the approved settings design (#2041, approved 2026-12-08) | #2041 |
+| Versions | Versions + publish | `routes/game/versions/VersionsScreen.tsx`, `PublishSection.tsx`, `family/VersionsTool.tsx` | shipped-differs | prod | approved settings design #2041 supersedes it | #2041 |
+| Review | Review question (A/B cards, note, send) | `/:slug/review`: `routes/review/ReviewScreen.tsx`, `features/commands-inbox/ReviewDeck.tsx`, `GlassPictureChoice`, `GlassNoteField` | shipped-differs | kevin | prod is a review deck (swipe/matrix), the artboard one question per screen | #1426 |
+| Activity | Activity list | `/all/activity`: `routes/activity/ActivityScreen.tsx`, `features/worker-builds/BuildTracker.tsx` | shipped-differs | kevin | same rows, different chrome | #1427 |
+| TicketChat | Ticket conversation | `features/worker-builds/TicketConversation.tsx`, `TicketDetail` | shipped-differs | canvas | the artboard uses the shared flat chat and composer. Prod's ticket chat has its own markup. | #1427 |
+| BuildOrder, BuildOrderDesktop | Build order lanes × phases | `features/worker-builds/BuildOrder.tsx` | shipped-differs | kevin | prod draws aiur's build order. The desktop lanes view is partial. | — |
+| BannerA/B/C | Activity indicator | none in prod | open choice | — | see Open choices | #2524 |
+| PicksTabs, PanelDrawer | Editor picks as bottom tabs or a side drawer | none | open choice | — | see Open choices | #2526 |
+| Settings | Settings (account, view-as, text size, touch side, voice) | `/settings`: `routes/settings/SettingsScreen.tsx`, `SettingsAccount.tsx`, `SettingsResources.tsx`, `features/settings/TextSizeSlider.tsx` | shipped-differs | prod | prod follows the approved settings design (#2041). Theme switch missing in both. | #2041, #2489 |
+| Account | Account + role switch | `routes/settings/SettingsAccount.tsx` (role, View as, name) | shipped-matches | — | view-as and role sections exist | — |
+| Resources | Minerals + Gas | `/settings/energy`: `features/energy/EnergyScreen.tsx` | shipped-differs | kevin | prod screen is the older Energy layout (12-02 capture blank, recaptured) | #2158, #1429 |
+| LimitReached | Limit reached sheet | `features/energy/LimitReached.tsx` | shipped-matches | — | built from this artboard (#2255) | — |
+| Admin, Users, UsersInvite, UserType, UsersLandscape | Admin oversight, users, invite, user type | `/admin/*`: `routes/admin/Oversight.tsx`, `GlassUsers.tsx`, `Users.tsx`, `Invites.tsx` | shipped-differs | prod | prod has 8 sections (members, budgets, energy, builds, intake…); the artboards cover 4. Canvas note "Open choices 4". | #2323 |
+| CatHome, CatHomeLandscape, CatHomeDesktop | Catalogue home | `/all/catalogue`: `routes/catalogue/CatalogueScreen.tsx`, `components/glass/Catalogue.tsx`, `CatalogueSearch.tsx` | shipped-differs | prod | prod ships the approved catalogue design (#2157, 2026-12-08), which supersedes CatHome | #2157, #2520, #2517 |
+| CatAnimCompare | Animation compare | `components/glass/catalogue/AnimationPreview.tsx` (compare only in the editor picker) | shipped-differs | canvas | compare exists in EditorPicker, not on the catalogue detail page | #1504 |
+| CatAllowlist, CatAllowAdd | Game allowlist and add | `/g/:id/assets`: `routes/game/allowlist/AllowlistScreen.tsx` ("Add to …", "Add from the catalogue") | shipped-differs | kevin | prod list is a plain list. The artboard uses cover tiles. | #1504 |
+| SignIn, Join | Sign in, invite join | `/signin`, `/join/:inviteToken`: `routes/signin/SignInScreen.tsx`, `routes/join` | shipped-differs | kevin | prod is a plain card (see ProdSignin). The artboard has the title art behind it. | — |
+| StartA, StartB | Start button: solid gloss or tinted glass | `routes/title/TitleScreen.tsx` (solid green Start) | open choice | — | prod ships A (solid) | — |
+| DevPanelKit | Dev panel kit (grouped controls, reset dots, Revert/Save) | `features/editor/DevPanel.tsx`, `DevPanelControls.tsx` | shipped-differs | canvas | controls exist. Panels still use the cream paper look (`--editor-panel`, ogm-glass/screens.md audit). | #2526 |
+
+## Matching and concept rows
+
+| artboard | screen / feature | prod route / component | status | evidence |
+|---|---|---|---|---|
+| Main, TitleSound, TitleSoundLandscape | Title + Start, tap for sound | `/`: `routes/title/TitleScreen.tsx`, `TitleTown.tsx`, `title.css` | shipped-matches | "Tap for sound" in TitleScreen; ProdTitle capture |
+| NgAdjust, NgAdjustPacks, NgAdjustAssets (+ landscape, desktop) | New Game adjust: sets, packs, assets | `routes/new/AdjustStep.tsx`, `AdjustAssetGrid.tsx` | shipped-matches | built after the 12-02 mirror |
+| NgSummary | Start with | `routes/new/AdjustSummary.tsx`, `step=summary` | shipped-matches | step list in NewGameScreen.tsx:49 |
+| NgFonts, NgFontsSearch, NgFontsFilter, NgFontsPicked (+ landscape, desktop) | Fonts step | `routes/new/FontsStep.tsx`, `font-catalog.ts` | shipped-matches | `step=fonts` |
+| NewGameChat | Interview | `step=talk`: `features/scope-chat/ScopeChat.tsx` | shipped-matches | — |
+| CatAnim, CatAudio, CatModel, CatMap | Catalogue asset previews | `components/glass/catalogue/{Animation,Audio,Model,Map}Preview.tsx` | shipped-matches | CSS files cite these artboards |
+| CatFlag | Useful for a game | `components/glass/GlassAssetFlag.tsx`, `routes/catalogue-detail/FlagForGame.tsx` | shipped-matches | ogm-glass/components.md |
+| CatEditorAnim, CatEditorMusic | Editor asset pickers | `components/glass/catalogue/EditorPicker.tsx` via `features/editor/EditorAssetPicker.tsx` | shipped-matches | #1525 |
+| CatKit, Components, Tokens | System pages | `apps/web/src/components/glass`, `glass-tokens.css` | see components.md | — |
+| CellarLinks, CellarPlay*, CellarVictory*, CellarDefeat*, CellarStates | Goblin Cellar's in-game UI | Open-Games `games/goblin-cellar` (not apps/web) | design-only-concept (for apps/web) | game UI, out of the app's scope |
+| Saves | Cloud saves | `features/editor/hud/saves.ts` only | design-only-concept | future (#1454 closed; #1386 for external games) |
+| Forks | Forks + contributions | `/g/:id/merge` is the merge plan only | design-only-concept | future |
+| MapBrowse | Map builder browse | none | design-only-concept | future (#2486) |
+| ExternalGames | External games | none | design-only-concept | #1380, #1384 |
+| ModelSettings | Model + effort | none | design-only-concept | #1458 |
+| Coverage | Coverage table | — | reference | 2026-12-02 audit, kept verbatim |
+
+## Prod mirror artboards (Prod*)
+
+The 69 `Prod*.dc.html` artboards each show one prod screenshot from `project/prod/`, all captured 2026-12-02 (QA creator,
+Chromium). They are prod by definition (shipped-matches). On 2026-12-11, 24 of the stills (22 screens, plus the two
+`Pe` copies) were recaptured on prod with the QA account and republished to the artifact, because the 12-02 stills
+showed broken game images, a blank game frame or a white page. Prod loads those images now. The list is in README.md.
+
+## Limits of this table
+
+- "shipped-differs" is judged from code structure and the canvas's prod stills, not from a pixel review of each screen.
+- The prod side of the `kevin` side-by-sides was captured 2026-12-11 with the QA account (a player in Kevin's family,
+  not an owner or admin). Four of them do not show the shipped screen, and that is itself a prod finding:
+  - Activity and BuildOrder: `/all/activity` shows "Some activity is unavailable".
+  - Resources: `/settings/energy` shows only "Sign in again" while the rest of the app is signed in.
+  - Review: `/qa-review/review` shows "Previews could not be loaded".
+  - CatAllowlist: `/g/<goblin cellar>/assets` opens the game, because QA is a player there, not the owner.
+- BuildOrder has no route of its own: it renders inside the Activity build tracker.

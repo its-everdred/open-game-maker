@@ -35,6 +35,7 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Note field | `GlassNoteField` | A review note: textarea plus its Re-review checkbox and dictate button in one radius-20 box, field fill, 1 px `glass.edge` rim; the caps label above the text is optional (core #2478). |
 | Option tile | `.opt` | New Game tiles: 92 px, icon in the option's hue, near-clear fill; selected fills 14% of the hue, edge ends in the hue, hue glow. |
 | Game cover | `.cover` | Fixed aspect (16:9 spotlight and desktop, 4:3 phone grid), bottom shade, Fredoka name, badges top left (Coming soon purple, Private tag). |
+| Asset tile | `AssetTile` | Catalogue image, name, pack and licence. Its image loads lazily and releases an in-flight request when the tile or image changes. |
 | New game | `.orb.new` 64 | Round yellow + at bottom right (Kevin 2026-11-13). |
 | Touch controls | PlayView artboard | Translucent glass pads with action icons, never letters (core #1394). |
 | Toast | Components artboard | Strong pane pill: icon, one line, one action. |
@@ -51,5 +52,17 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Visual update tile | VisualUpdates artboard, `.vu` | Not built (#1663). A still with its capture time pill (camera icon, 24 h time), how long ago on the newest, and its lane at the right; newest first, then a two-column grid. |
 | Review in chat | ChatReviews artboard, `.rv` | Not built (#1663). The open round inside the ticket chat: orange round pill and the question, A/B choice cards, a note well with dictate and the orange Send button. The chat's own bubbles and steps stay blue. |
 | Tasks scope switch | TasksScopeChat, TasksScopeGame, TasksScopeAll artboards, `.seg.scope` | Not built (#1663). Segmented switch under the Tasks header: This chat, the game's name, All games. A game groups cards by part of the game; all games groups by section and names the game in each card's meta line. |
-
 | Audio asset tile | Catalogue audio results | `AudioAssetTile` wraps `AssetTile` with a token-coloured file waveform and a separate play/pause orb; its filled portion follows playback. Missing or unsupported audio is a flat line. |
+| Chat step line | `GlassChatStep` | One progress line in the flat chat thread. Blue dot while running, green check on completion. |
+| Empty state | `GlassEmptyState` | A centred message in a pane, with an optional icon and next action. |
+| Want / don't want | `GlassWantButtons` | Two named buttons for asset preferences. Use the sound variant for Like and Dislike. |
+| Adjust tile | `GlassAdjustTile` | Set, pack or asset preview with drill and usage counts, licence and preference buttons. |
+| Drill tally | `GlassDrillTally` | Accessible count of wanted and unwanted items. |
+| Step dots | `GlassStepDots` | Current, complete and upcoming steps with a single accessible progress label. |
+| Summary row | `GlassSummaryRow` | A selected or avoided asset with optional image, detail, usage count and a way back to the pick. |
+| Font preview card | `GlassFontPreview` | The title and game text over cover art, using the selected faces. |
+| Font tile | `GlassFontTile` | A selectable font sample with name, category and licence. |
+| Slider reset | `GlassSlider` | Editor setting sliders can show a changed marker and an accessible reset button. |
+| Dev panel controls | `GlassDevControl`, `GlassDevControlGroup`, `GlassDevSwatches`, `GlassDevAction` | Grouped settings with an optional changed marker and reset action, using the library inputs. |
+| Dev panel and actions | `GlassDevPanel`, `GlassDevPanelActions` | Header with an unsaved change count, grouped body and Revert / Save as default footer. |
+| Editor picks rail | `GlassEditorPicks`, `GlassEditorPick` | Labelled icon buttons for the tools a game exposes, in the editor's established order. |

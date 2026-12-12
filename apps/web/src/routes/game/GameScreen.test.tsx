@@ -1163,6 +1163,22 @@ describe('GameScreen', () => {
     },
   );
 
+  it('explains unsupported runtimes without automatically reloading', async () => {
+    renderGame();
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(1));
+    act(() =>
+      host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
+        bridgeState: 'error',
+        dropped: 0,
+        errorCode: 'runtime-unsupported',
+        error: 'threads',
+      }),
+    );
+    expect(await screen.findByText(/isn.t available to play here yet/i)).toBeVisible();
+    expect(host.mountGameFrame).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
   it('retries a stalled load once, then shows Try again', async () => {
     renderGame();
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(1));
@@ -1409,6 +1425,19 @@ describe('GameScreen', () => {
     const game = (window.__ogmHost as OgmHost & { game?: { captureReplay?: () => Promise<unknown> } }).game;
     expect(game?.captureReplay).toBeTypeOf('function');
     expect(await game?.captureReplay?.()).toBeUndefined();
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    act(() =>
+      host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
+        bridgeState: 'error',
+        dropped: 0,
+        errorCode: 'runtime-unsupported',
+      }),
+    );
+    await waitFor(() =>
+      expect((window.__ogmHost as OgmHost & { game?: { errorCode?: string } }).game?.errorCode).toBe(
+        'runtime-unsupported',
+      ),
+    );
   });
 
   it('does not let a room watcher ask for a change', async () => {

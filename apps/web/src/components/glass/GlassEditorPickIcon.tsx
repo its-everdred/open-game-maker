@@ -1,14 +1,14 @@
 import type { GameManifest } from '@ogm/contracts/browser';
 
-type PanelId = NonNullable<GameManifest['editorPanels']>[number]['id'];
+export type EditorPickId = NonNullable<GameManifest['editorPanels']>[number]['id'] | 'chat';
 
 /** The editor pick icons from the approved OGM Glass artboard. */
-export function DevPanelIcon({ id }: { id: PanelId }) {
+export function GlassEditorPickIcon({ id }: { id: EditorPickId }) {
   return (
     <svg
-      viewBox={id === 'characters' ? '0 0.5 24 24' : id === 'audio' ? '-0.5 0 24 24' : '0 0 24 24'}
-      width="22"
-      height="22"
+      viewBox={id === 'characters' || id === 'chat' ? '0 0.5 24 24' : id === 'audio' ? '-0.5 0 24 24' : '0 0 24 24'}
+      width="20"
+      height="20"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -52,6 +52,7 @@ export function DevPanelIcon({ id }: { id: PanelId }) {
           <circle cx="17" cy="16" r="3" />
         </>
       )}
+      {id === 'chat' && <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-5 4v-4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />}
     </svg>
   );
 }

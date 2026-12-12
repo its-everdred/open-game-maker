@@ -11,6 +11,33 @@ afterEach(() => {
 });
 
 describe('createGameFrame', () => {
+  it('removes the game frame on an unsupported runtime failure', () => {
+    const container = document.createElement('div');
+    const onError = vi.fn();
+    const frame = createGameFrame({
+      container,
+      gamesOrigin: 'https://games.test',
+      appOrigin: 'https://app.test',
+      gameId: 'g1',
+      buildId: 'b1',
+      build: 'published',
+      mode: 'play',
+      playerIndex: 0,
+      capabilities: [],
+      role: () => 'player',
+      onError,
+    });
+    expect(container.querySelector('iframe')).not.toBeNull();
+    (frame.bridge as unknown as { receive(message: unknown): void }).receive({
+      v: 1,
+      id: 'unsupported-runtime',
+      t: 'error',
+      payload: { code: 'runtime-unsupported', message: 'threads' },
+    });
+    expect(onError).toHaveBeenCalledWith({ code: 'runtime-unsupported', message: 'threads' });
+    expect(container.querySelector('iframe')).toBeNull();
+  });
+
   it('binds authenticated navigation before appending and never puts draft grants in its URL', async () => {
     let connected!: (value: boolean) => void;
     const promise = new Promise<boolean>((resolve) => (connected = resolve));

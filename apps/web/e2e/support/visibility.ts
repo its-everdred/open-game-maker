@@ -5,9 +5,11 @@ const bridgePort = process.env.OGM_WEB_BRIDGE_PORT ?? '10001';
 export const bridgeOrigin = `http://127.0.0.1:${bridgePort}`;
 
 export function bridgeState(page: Page): Promise<string | undefined> {
-  return page.evaluate(
-    () => (window as Window & { __ogmHost?: { game?: { bridgeState: string } } }).__ogmHost?.game?.bridgeState,
-  );
+  return page.evaluate(() => {
+    const game = (window as Window & { __ogmHost?: { game?: { bridgeState: string; errorCode?: string } } }).__ogmHost
+      ?.game;
+    return game?.bridgeState === 'error' ? `error (${game.errorCode ?? 'unknown'})` : game?.bridgeState;
+  });
 }
 
 export function gameFrame(page: Page): Frame | undefined {

@@ -48,11 +48,8 @@ export function navigateAssetFrame(
       form.method = 'POST';
       form.action = destination.href;
       form.target = frame.name;
-      const field = frame.ownerDocument.createElement('input');
-      field.type = 'hidden';
-      field.name = 'proof';
-      field.value = binding.proof;
-      form.append(field);
+      // This POST carries transport data, not a user-facing form control.
+      form.addEventListener('formdata', (event) => event.formData.append('proof', binding.proof));
       frame.ownerDocument.body.append(form);
       try {
         form.submit();
