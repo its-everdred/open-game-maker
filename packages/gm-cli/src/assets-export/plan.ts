@@ -59,25 +59,31 @@ export type RightsBlocker = {
   reason: string;
 };
 
-export function exportPack(entry: Pick<LockEntry, 'id' | 'credit' | 'derived_from'>): string {
+export function exportSourceIds(entry: Pick<LockEntry, 'derived_from' | 'meta'>): string[] {
+  return [...new Set([...(entry.derived_from ?? []), ...(entry.meta?.generated?.derived_from ?? [])])];
+}
+
+export function exportPack(entry: Pick<LockEntry, 'id' | 'credit' | 'derived_from' | 'meta'>): string {
   if (!entry.id.startsWith('t3:')) return packOf(entry.id) ?? 'game-owned';
-  const sources = new Set(entry.derived_from?.filter((id) => !id.startsWith('t3:')).map(packOf));
+  const sources = new Set(
+    exportSourceIds(entry)
+      .filter((id) => !id.startsWith('t3:'))
+      .map(packOf),
+  );
   return (sources.size === 1 ? [...sources][0] : undefined) ?? entry.credit?.pack ?? 'game-owned';
 }
 
 /** First-party licences are declarations made in the game lock, backed by the corresponding credit record. */
-function hasFirstPartyLicense(entry: LockEntry, byId: ReadonlyMap<string, LockEntry>): boolean {
+function hasFirstPartyLicense(entry: LockEntry, sources: string[], byId: ReadonlyMap<string, LockEntry>): boolean {
   if (!entry.id.startsWith('t3:')) return false;
   if (entry.license === 'LicenseRef-creator-supplied') {
-    return entry.credit?.licenseSource === 'supplied for this game' && !entry.derived_from?.length;
+    return entry.credit?.licenseSource === 'supplied for this game' && sources.length === 0;
   }
   if (entry.license !== 'LicenseRef-made-by-agent' || entry.credit?.licenseSource !== 'created for this game') {
     return false;
   }
   const gamePrefix = entry.id.slice(0, entry.id.indexOf('/') + 1);
-  return (
-    entry.derived_from?.every((id) => id.startsWith(gamePrefix) && byId.get(id)?.license === entry.license) ?? true
-  );
+  return sources.every((id) => id.startsWith(gamePrefix) && byId.get(id)?.license === entry.license);
 }
 
 // The Pixabay track IDs in the Blobs lock reviewed for D23.
@@ -95,8 +101,8 @@ const D23_PIXABAY_TRACKS = new Set([
 ]);
 
 /** D23 provisionally covers the reviewed Blobs soundtrack while explicit personal-device confirmations are pending. */
-function reviewedBlobsSoundtrack(entry: LockEntry, row: LicenseRow): boolean {
-  const [source, extra] = entry.derived_from ?? [];
+function reviewedBlobsSoundtrack(entry: LockEntry, sources: string[], row: LicenseRow): boolean {
+  const [source, extra] = sources;
   const trackId = /^t1:pixabay-music-curated\/.+-(\d+)@2026-11-03$/.exec(source ?? '')?.[1];
   return (
     row.id === 'LicenseRef-Pixabay-Content-License' &&
@@ -108,12 +114,47 @@ function reviewedBlobsSoundtrack(entry: LockEntry, row: LicenseRow): boolean {
   );
 }
 
-type ExportSource = { status: ResolvedCard['status']; license: string; rights: LockRights };
+export type ExportSource = {
+  status: ResolvedCard['status'];
+  license: string;
+  rights: LockRights;
+  derivedFrom?: readonly string[];
+};
+
+function sourceLineage(
+  entry: LockEntry,
+  byId: ReadonlyMap<string, LockEntry>,
+  currentSources: ReadonlyMap<string, ExportSource> | undefined,
+): { ids: string[]; cycle?: string } {
+  const seen = new Set<string>();
+  const visiting = new Set<string>();
+  const pending = [{ id: entry.id, leaving: false }];
+  for (let item = pending.pop(); item; item = pending.pop()) {
+    const { id, leaving } = item;
+    if (leaving) {
+      visiting.delete(id);
+      continue;
+    }
+    if (visiting.has(id)) return { ids: [], cycle: id };
+    if (seen.has(id)) continue;
+    seen.add(id);
+    visiting.add(id);
+    pending.push({ id, leaving: true });
+    const locked = byId.get(id);
+    for (const source of locked ? exportSourceIds(locked) : []) pending.push({ id: source, leaving: false });
+    for (const source of currentSources?.get(id)?.derivedFrom ?? []) pending.push({ id: source, leaving: false });
+  }
+  seen.delete(entry.id);
+  return { ids: [...seen] };
+}
+
+function canonicalLicense(license: string): string {
+  return licenseFor(license)?.id ?? license;
+}
 
 function verifiedExportSource(source: ExportSource | undefined, lockedLicense: string): boolean {
   if (!source || source.status === 'quarantined' || source.status === 'rejected') return false;
-  const currentLicense = licenseFor(source.license)?.id ?? source.license;
-  return currentLicense === lockedLicense;
+  return canonicalLicense(source.license) === lockedLicense;
 }
 
 function validExportRights(rights: LockRights | undefined): rights is LockRights {
@@ -138,13 +179,14 @@ export function exportBlockers(
     const block = (code: RightsBlocker['code'], reason: string) => {
       blockers.push({ id: entry.id, pack, license: entry.license, code, reason });
     };
-    const sources = entry.derived_from ?? [];
+    const { ids: sources, cycle } = sourceLineage(entry, byId, currentSources);
+    if (cycle !== undefined) {
+      block('source-unverified', `Source ${cycle} forms a cycle in the asset provenance`);
+      continue;
+    }
     const additionalRights = [
       currentRights?.get(entry.id),
-      ...sources.flatMap((id) => [
-        id.startsWith('t3:') ? byId.get(id)?.rights : undefined,
-        currentSources?.get(id)?.rights ?? currentRights?.get(id),
-      ]),
+      ...sources.flatMap((id) => [byId.get(id)?.rights, currentSources?.get(id)?.rights ?? currentRights?.get(id)]),
     ].filter((rights) => rights !== undefined);
     if (!validExportRights(entry.rights) || !additionalRights.every(validExportRights)) {
       block('no-rights', 'Asset has missing or invalid rights');
@@ -155,11 +197,11 @@ export function exportBlockers(
       block('noassertion', 'No licence is asserted for this asset');
       continue;
     }
-    if (!row && !hasFirstPartyLicense(entry, byId)) {
+    if (!row && !hasFirstPartyLicense(entry, sources, byId)) {
       block('unknown-license', 'Licence is absent from the registry or lacks first-party provenance');
       continue;
     }
-    const isReviewedSoundtrack = row !== undefined && reviewedBlobsSoundtrack(entry, row);
+    const isReviewedSoundtrack = row !== undefined && reviewedBlobsSoundtrack(entry, sources, row);
     if (row?.id.startsWith('LicenseRef-') && !row.confirmed && !isReviewedSoundtrack) {
       block('unconfirmed-license', 'The licence terms have not been confirmed');
       continue;
@@ -169,11 +211,15 @@ export function exportBlockers(
       ...additionalRights,
       ...(row === undefined ? [] : [row.ceiling]),
     ]);
-    const unverifiedSource = sources.find((id) =>
-      id.startsWith('t3:')
-        ? id === entry.id || !byId.has(id)
-        : currentSources !== undefined && !verifiedExportSource(currentSources.get(id), row?.id ?? entry.license),
-    );
+    const lockedLicense = row?.id ?? entry.license;
+    const unverifiedSource = sources.find((id) => {
+      const source = byId.get(id);
+      if (source && (typeof source.license !== 'string' || canonicalLicense(source.license) !== lockedLicense)) {
+        return true;
+      }
+      if (id.startsWith('t3:')) return source === undefined;
+      return currentSources !== undefined && !verifiedExportSource(currentSources.get(id), lockedLicense);
+    });
     if (rights.redistribution === 'none') {
       block('no-redistribution', 'Effective rights prohibit redistribution');
     } else if (row?.id === 'CC-BY-ND-4.0' && sources.length > 0) {
@@ -182,8 +228,8 @@ export function exportBlockers(
       block('needs-in-game', 'Effective rights do not allow use in the game');
     } else if (unverifiedSource) {
       const reason = unverifiedSource.startsWith('t3:')
-        ? 'has no separate entry in the asset lock'
-        : 'has no usable current card with the locked licence';
+        ? 'needs a separate entry in the asset lock with the same licence'
+        : 'could not be verified under the locked licence';
       block('source-unverified', `Source ${unverifiedSource} ${reason}`);
     } else if (rights.audience === 'private') {
       if (mode === 'shareable') {

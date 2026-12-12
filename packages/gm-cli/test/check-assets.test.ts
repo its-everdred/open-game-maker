@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { BoundaryVerdict, type AssetCard, type AssetsLock } from '@ogm/contracts';
 
 import { gm, tempDir } from './helpers.js';
-import { ORC, SYNTY, WALL, preparedLibrary, useOrc } from './assets-fixture.js';
+import { ORC, SHEET, SYNTY, WALL, preparedLibrary, useOrc } from './assets-fixture.js';
 
 const ORC_FILE = 'packs/kenney-mini-dungeon/2.0/extracted/Models/GLB format/character-orc.glb';
 
@@ -241,6 +241,45 @@ describe('gm check assets', () => {
       });
     });
 
+    it('returns a structured refusal when a current library card cannot be read', async () => {
+      const cwd = tempDir();
+      const root = preparedLibrary();
+      expect((await useOrc(cwd, root)).code).toBe(0);
+      const sourcePath = join(root, 'packs/kenney-mini-dungeon/cards/character-orc.card.json');
+      rmSync(sourcePath);
+      symlinkSync('missing.card.json', sourcePath);
+
+      const result = await gm(['check', 'assets', '--artifact', '--export', 'shareable', '--json'], {
+        cwd,
+        env: { OGM_ASSETS_ROOT: root },
+      });
+
+      expect(result.code).toBe(1);
+      expect(BoundaryVerdict.parse(JSON.parse(result.out[0]!))).toMatchObject({
+        allowed: false,
+        reasons: expect.arrayContaining([
+          expect.objectContaining({ detail: expect.stringContaining(ORC) }),
+          expect.objectContaining({ detail: expect.stringContaining('current asset library could not be read') }),
+        ]),
+      });
+    });
+
+    it('returns a structured refusal when the shipped-asset directory cannot be read', async () => {
+      const cwd = tempDir();
+      writeBlobLock(cwd, 'door-bytes');
+      writeFileSync(join(cwd, 'a'), 'not a directory');
+
+      const result = await gm(['check', 'assets', '--artifact', '--export', 'shareable', '--json'], { cwd });
+
+      expect(result.code).toBe(1);
+      expect(BoundaryVerdict.parse(JSON.parse(result.out[0]!))).toEqual({
+        allowed: false,
+        reasons: [
+          expect.objectContaining({ path: 'a', detail: expect.stringContaining('shipped assets could not be read') }),
+        ],
+      });
+    });
+
     it('refuses a direct asset in a rejected collection', async () => {
       const cwd = tempDir();
       const root = preparedLibrary();
@@ -299,6 +338,79 @@ describe('gm check assets', () => {
             path: derivative.path,
             detail: `${derivative.id} export kenney-mini-dungeon CC0-1.0: Effective rights prohibit redistribution`,
           },
+        ],
+      });
+    });
+
+    it('rechecks a promoted sprite source chain across packs', async () => {
+      const cwd = tempDir();
+      const root = preparedLibrary();
+      const options = { cwd, env: { OGM_ASSETS_ROOT: root } };
+      const used = await gm(['assets', 'use', SHEET, '--family', 'chunky-low-poly', '--pov', 'iso'], options);
+      expect(used.code, used.err.join('\n')).toBe(0);
+      const collection = JSON.parse(
+        readFileSync(join(root, 'packs/kenney-mini-dungeon/collection.card.json'), 'utf8'),
+      ) as AssetCard;
+      const sourcePath = join(root, 'packs/kenney-mini-dungeon/cards/character-orc.card.json');
+      const source = JSON.parse(readFileSync(sourcePath, 'utf8')) as AssetCard;
+      const sprite = JSON.parse(
+        readFileSync(join(root, 'packs/kenney-mini-dungeon/cards/character-sheet.card.json'), 'utf8'),
+      ) as AssetCard;
+      function writePromotedCard(pack: string, source: string) {
+        const card = {
+          ...sprite,
+          id: `t1:${pack}/fixture@2.0`,
+          collection: `t1:${pack}@2.0`,
+          generated: {
+            made_by: 'ogm',
+            method: '3d-render',
+            derived_from: [source],
+            agent: { backend: 'codex', model: 'test', effort: 'high' },
+            skills: [],
+            tools: [],
+            recipe: { path: 'fixture/recipe.json', seed: 1, parameters: {} },
+            scores: {},
+            ticket: 1,
+            created_at: '2026-12-12T00:00:00Z',
+            approved_by_creator: true,
+            verdict_quote: 'Approved for fixture',
+          },
+        } satisfies AssetCard;
+        const set = join(root, 'sets', pack);
+        mkdirSync(join(set, 'cards'), { recursive: true });
+        writeFileSync(join(set, 'collection.card.json'), JSON.stringify({ ...collection, id: card.collection }));
+        writeFileSync(join(set, 'cards/fixture.card.json'), JSON.stringify(card));
+        return card;
+      }
+      const intermediate = writePromotedCard('generated-intermediate', ORC);
+      const promoted = writePromotedCard('generated-sprites', intermediate.id);
+
+      const lockPath = join(cwd, 'assets.lock.json');
+      const lock = JSON.parse(readFileSync(lockPath, 'utf8')) as AssetsLock;
+      const asset = lock.assets[0]!;
+      asset.id = promoted.id;
+      asset.meta = { generated: promoted.generated };
+      writeFileSync(lockPath, JSON.stringify(lock));
+      const check = () => gm(['check', 'assets', '--artifact', '--export', 'shareable', '--json'], options);
+      const allowed = await check();
+      expect(allowed.code, allowed.out.join('\n')).toBe(0);
+
+      const unrecorded = { ...asset, meta: undefined };
+      writeFileSync(lockPath, JSON.stringify({ ...lock, assets: [unrecorded] }));
+      const stale = await check();
+      expect(stale.code).toBe(1);
+      expect(stale.out[0]).toContain(`Current source ${intermediate.id} is missing from the lock`);
+      writeFileSync(lockPath, JSON.stringify(lock));
+
+      writeFileSync(sourcePath, JSON.stringify({ ...source, status: 'rejected' }));
+      const result = await check();
+      expect(result.code).toBe(1);
+      expect(BoundaryVerdict.parse(JSON.parse(result.out[0]!))).toEqual({
+        allowed: false,
+        reasons: [
+          expect.objectContaining({
+            detail: expect.stringContaining(`${promoted.id} export generated-sprites CC0-1.0: Source ${ORC}`),
+          }),
         ],
       });
     });

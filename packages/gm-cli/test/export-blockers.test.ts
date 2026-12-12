@@ -275,6 +275,34 @@ describe('exportBlockers', () => {
     ]);
   });
 
+  it.each(MODES)('refuses a changed licence on a derivative of a locked source in %s mode', (mode) => {
+    const sources = [
+      entry({ license: 'CC-BY-ND-4.0' }),
+      entry({ id: 't3:fixture-game/source', license: 'CC-BY-ND-4.0' }),
+    ];
+    for (const source of sources) {
+      const derivative = entry({ id: 't3:fixture-game/recoloured', derived_from: [source.id] });
+      expect(exportBlockers(lock(source, derivative), mode)).toEqual([
+        expect.objectContaining({
+          id: derivative.id,
+          code: 'source-unverified',
+          reason: expect.stringContaining(source.id),
+        }),
+      ]);
+    }
+  });
+
+  it('refuses a cycle of independently locked source entries', () => {
+    const first = 't3:fixture-game/ui/first';
+    const second = 't3:fixture-game/ui/second';
+    const assets = [entry({ id: first, derived_from: [second] }), entry({ id: second, derived_from: [first] })];
+    expect(exportBlockers(lock(...assets), 'shareable')).toEqual(
+      assets.map((asset) =>
+        expect.objectContaining({ id: asset.id, code: 'source-unverified', reason: expect.stringContaining('cycle') }),
+      ),
+    );
+  });
+
   it.each(MODES)('blocks placeholder-only rights from the lock or the current card in %s mode', (mode) => {
     const asset = entry();
     const placeholder: LockEntry['rights'] = { ...PUBLIC_FREE, uses: ['placeholder'] };
