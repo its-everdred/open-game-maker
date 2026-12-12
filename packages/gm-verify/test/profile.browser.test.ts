@@ -1,0 +1,216 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { expect, it } from 'vitest';
+
+import { launch } from '../src/browser.js';
+import { profileLaunchConfig } from '../src/profile/config.js';
+import { PROFILE_REPORT, verifyProfile } from '../src/profile/run.js';
+import { soloJourneySchema } from '../src/qa/journey.js';
+import { profileManifest } from './profile-fixture.js';
+
+function buildFixture(root: string, requestOutside = false) {
+  const dist = join(root, 'dist');
+  mkdirSync(dist);
+  writeFileSync(join(dist, 'mark.json'), '{"text":"Local marker loaded"}');
+  writeFileSync(
+    join(dist, 'dot.svg'),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="yellow"/></svg>',
+  );
+  writeFileSync(
+    join(dist, 'canvas-dot.svg'),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="blue"/></svg>',
+  );
+  writeFileSync(
+    join(dist, 'index.html'),
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Orbit Console</title>
+<link rel="icon" href="data:,">
+<style>body { color: #fff; background: #246; font: 40px sans-serif; } h1 { font-size: 48px; }</style></head>
+<body><h1>Orbit Console</h1><img width="8" height="8" src="./dot.svg" alt=""><p id="score"></p>
+<p id="mode">Playing</p><p id="marker"></p><p id="mini"></p><script src="./game.js"></script></body></html>`,
+  );
+  writeFileSync(
+    join(dist, 'game.js'),
+    `const byId = (id) => document.getElementById(id);
+const displayScore = () => byId('score').textContent = 'Score ' + (localStorage.score ?? 0);
+displayScore();
+if (window.fixtureMini) byId('mini').textContent = 'Mini prelude ran';
+globalThis.fixtureAudio = new AudioContext().createBuffer(1, 1024, 22050);
+globalThis.fixtureImage = new Image();
+fixtureImage.onload = () => document.createElement('canvas').getContext('2d').drawImage(fixtureImage, 0, 0);
+fixtureImage.src = './canvas-dot.svg';
+let held = new Set();
+let paused = false;
+function poll() {
+  const pad = navigator.getGamepads()[0];
+  const down = new Set(pad?.buttons.flatMap((button, index) => button.pressed ? [index] : []) ?? []);
+  if (down.has(9) && !held.has(9)) {
+    paused = !paused;
+    byId('mode').textContent = paused ? 'Paused' : 'Playing';
+  }
+  if (down.has(1) && !held.has(1) && !paused) {
+    localStorage.score = String(Number(localStorage.score ?? 0) + 1);
+    displayScore();
+    fetch('./mark.json').then((response) => response.json()).then(({text}) => {
+      byId('marker').textContent = (navigator.onLine ? 'Online ' : 'Offline ') + text;
+    });
+  }
+  held = down;
+  requestAnimationFrame(poll);
+}
+requestAnimationFrame(poll);
+${requestOutside ? "fetch('https://network.invalid/unbundled').catch(() => {});" : ''}
+`,
+  );
+  return dist;
+}
+
+it('plays all eleven authored Deck steps in both network states and measures the installed game', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ogm-profile-deck-'));
+  const browser = await launch(true);
+  try {
+    const dist = buildFixture(root);
+    const manifest = profileManifest();
+    const outDir = join(root, 'report');
+    const journey = soloJourneySchema.parse({
+      name: 'profile-deck',
+      profile: 'steam-deck',
+      steps: [
+        { do: 'expect', text: 'Orbit Console' },
+        { do: 'pad', buttons: ['east'], holdMs: 250 },
+        { do: 'expect', text: 'Local marker loaded' },
+        { do: 'pad', buttons: ['start'], holdMs: 250 },
+        { do: 'expect', text: 'Paused' },
+        { do: 'pad', buttons: ['start'], holdMs: 250 },
+        { do: 'expect', text: 'Playing' },
+        { do: 'goto', url: '{url}' },
+        { do: 'expect', text: 'Score 1' },
+        { do: 'pad', buttons: ['east'], holdMs: 250 },
+        { do: 'expect', text: 'Score 2' },
+      ],
+    });
+    const report = await verifyProfile(browser, {
+      dist,
+      outDir,
+      config: profileLaunchConfig('deck', manifest),
+      journey,
+      standalone: true,
+      title: manifest.title,
+      game: manifest.id,
+    });
+    expect(report.verdict, JSON.stringify(report.lanes)).toBe('pass');
+    expect(report.controller.id).toContain('Vendor: 28de Product: 11ff');
+    expect(report.peakBytes).toBeGreaterThan(0);
+    expect(report.smallestGlyphPx).toBeGreaterThanOrEqual(9);
+    expect(report.lanes.map((lane) => lane.network)).toEqual(['offline', 'online']);
+    for (const lane of report.lanes) {
+      expect(lane.steps.every((step) => step.ok && step.shot)).toBe(true);
+      expect(lane.steps).toHaveLength(11);
+      expect(lane.peak?.decodedImagesBytes).toBeGreaterThanOrEqual(512);
+      expect(lane.peak?.decodedAudioBytes).toBeGreaterThanOrEqual(4096);
+      const png = readFileSync(join(outDir, lane.still!));
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1280, 800]);
+    }
+    expect(JSON.parse(readFileSync(join(outDir, PROFILE_REPORT), 'utf8'))).toEqual(report);
+  } finally {
+    await browser.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('loads a Mini prelude before the game, and fails closed on an unbundled request', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ogm-profile-mini-'));
+  const manifest = profileManifest();
+  const config = profileLaunchConfig('mini', manifest);
+  const browser = await launch(true, false, true, config.flags);
+  try {
+    const report = await verifyProfile(browser, {
+      dist: buildFixture(root, true),
+      outDir: join(root, 'report'),
+      config,
+      standalone: true,
+      title: manifest.title,
+      game: manifest.id,
+      miniPrelude: 'window.fixtureMini = true;',
+      journey: soloJourneySchema.parse({
+        name: 'profile-mini',
+        profile: 'miyoo-mini-flip',
+        steps: [
+          { do: 'expect', text: 'Mini prelude ran' },
+          { do: 'pad', buttons: ['east'], holdMs: 350 },
+          { do: 'expect', text: 'Offline Local marker loaded' },
+        ],
+      }),
+    });
+    expect(report.miniPrelude).toBe(true);
+    expect(report.verdict).toBe('fail');
+    expect(report.lanes.map((lane) => lane.viewport)).toEqual([
+      { width: 752, height: 560 },
+      { width: 640, height: 480 },
+    ]);
+    for (const lane of report.lanes) {
+      expect(lane.booted).toBe(true);
+      expect(lane.steps).toHaveLength(3);
+      expect(lane.steps.every((step) => step.ok)).toBe(true);
+      expect(lane.errors).toContain('blocked request outside the installed build: https://network.invalid');
+    }
+  } finally {
+    await browser.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('drives a game through the existing host frame before and after an offline reload', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ogm-profile-host-'));
+  const browser = await launch(true);
+  const manifest = profileManifest();
+  try {
+    const dist = buildFixture(root);
+    const config = profileLaunchConfig('handheld-linux', manifest);
+    writeFileSync(
+      join(dist, 'game.js'),
+      `const host = new URL(document.referrer).origin;
+const transmit = (port, id, t, payload) => port.postMessage(JSON.stringify({v:1,id,t,payload}));
+const score = document.getElementById('score');
+score.textContent = 'Waiting for a host action';
+if (window.__ogmPad) throw new Error('the host fake pad leaked into the game');
+addEventListener('message', (event) => {
+  if (event.origin !== host || event.source !== parent || event.ports.length === 0) return;
+  const incoming = JSON.parse(event.data);
+  if (incoming.t !== 'hello') return;
+  const port = event.ports[0];
+  port.onmessage = ({data}) => {
+    const frame = JSON.parse(data);
+    if (frame.t === 'input.frame' && frame.payload.actions.select === true) score.textContent = 'Host pad action';
+  };
+  transmit(port, 'profile-ready', 'ready', {protocol: 1, marks: [], manifest: ${JSON.stringify(manifest)}});
+});
+parent.postMessage(JSON.stringify({v:1,id:'profile-hello',t:'hello',payload:{protocol:1}}), host);`,
+    );
+    const report = await verifyProfile(browser, {
+      config,
+      dist,
+      outDir: join(root, 'report'),
+      title: manifest.title,
+      game: manifest.id,
+      journey: soloJourneySchema.parse({
+        name: 'host-profile',
+        steps: [
+          { do: 'expect', text: 'Waiting for a host action' },
+          { do: 'pad', buttons: ['south'], holdMs: 350 },
+          { do: 'expect', text: 'Host pad action' },
+          { do: 'goto', url: '{url}' },
+          { do: 'expect', text: 'Waiting for a host action' },
+          { do: 'pad', buttons: ['south'], holdMs: 350 },
+          { do: 'expect', text: 'Host pad action' },
+        ],
+      }),
+    });
+    expect(report.verdict, JSON.stringify(report.lanes)).toBe('pass');
+    expect(report.lanes.every((lane) => lane.network === 'offline' && lane.steps.length === 7)).toBe(true);
+  } finally {
+    await browser.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
