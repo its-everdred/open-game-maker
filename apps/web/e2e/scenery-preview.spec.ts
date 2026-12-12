@@ -119,11 +119,14 @@ test('keeps models and painted sprites together in a no-build scene', async ({ p
     return route.fallback();
   });
   await page.goto('/g/game?mode=edit&test&v=draft');
-  await page.getByLabel('Game editor').click();
+  const editor = page.getByLabel('Game editor');
+  await editor.click();
   await expect(page.locator('.game-frame canvas')).toHaveAttribute('data-scenery-items', '0', { timeout: 30_000 });
   await expect(page.getByLabel('Scene items')).toContainText('tree');
   await page.getByRole('button', { name: 'Backdrops', exact: true }).click();
   await page.locator('.editor-palette').getByRole('button', { name: 'forest', exact: true }).click();
+  await editor.click();
+
   const canvas = page.getByLabel('Editor canvas');
   const bounds = (await canvas.boundingBox())!;
   const scale = Math.min(bounds.width / 640, bounds.height / 480);
@@ -131,8 +134,10 @@ test('keeps models and painted sprites together in a no-build scene', async ({ p
     position: { x: (bounds.width - 640 * scale) / 2 + 200 * scale, y: (bounds.height - 480 * scale) / 2 + 250 * scale },
   });
   await expect(page.getByRole('button', { name: 'Move scenery:tree', exact: true })).toBeVisible();
+  await editor.click();
   await page.getByRole('button', { name: 'Rocks', exact: true }).click();
   await page.getByRole('button', { name: 'rock', exact: true }).click();
+  await editor.click();
   await canvas.click({ position: { x: bounds.width * 0.75, y: bounds.height * 0.7 } });
   await expect(page.locator('.game-frame canvas')).toHaveAttribute('data-scenery-items', '1', { timeout: 30_000 });
   await expect(page.locator('.screen-error')).toHaveCount(0);
