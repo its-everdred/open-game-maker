@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect } from 'react';
 
 import type { BuildTimeline, Rollup } from '@ogm/contracts';
@@ -33,6 +33,7 @@ export const adminKeys = {
   gameplay: () => ['admin', 'gameplay'] as const,
   games: () => ['admin', 'games'] as const,
   mail: () => ['admin', 'mail'] as const,
+  mailMessage: () => ['admin', 'mail-message'] as const,
   intake: () => ['admin', 'intake'] as const,
   builds: () => ['admin', 'builds'] as const,
   timeline: (jobId: string) => ['admin', 'timeline', jobId] as const,
@@ -147,13 +148,12 @@ export async function importAdminGame(input: AdminImportGameInput): Promise<Admi
   return game;
 }
 
+function readAdminMail<T>(path: string, signal: AbortSignal) {
+  return withDeadline(signal, (requestSignal) => adminRequest<T>(path, { signal: requestSignal, cache: 'no-store' }));
+}
+
 function fetchAdminMail(unopened: boolean, signal: AbortSignal) {
-  return withDeadline(signal, (requestSignal) =>
-    adminRequest<{ mail: AdminMailMessage[] }>(unopened ? '/admin/mail?unopened=1' : '/admin/mail', {
-      signal: requestSignal,
-      cache: 'no-store',
-    }),
-  );
+  return readAdminMail<{ mail: AdminMailMessage[] }>(unopened ? '/admin/mail?unopened=1' : '/admin/mail', signal);
 }
 
 export function useAdminMail(unopened: boolean, enabled = true) {
@@ -163,6 +163,19 @@ export function useAdminMail(unopened: boolean, enabled = true) {
     queryKey: [...adminKeys.mail(), session?.user.id, session?.session?.id, unopened],
     queryFn: ({ signal }) => fetchAdminMail(unopened, signal),
     enabled: enabled && Boolean(session),
+    retry: false,
+    gcTime: 0,
+  });
+}
+
+export function useAdminMailMessage(id: string | undefined) {
+  const { data: session } = useSession();
+  return useQuery({
+    queryKey: [...adminKeys.mailMessage(), session?.user.id, session?.session?.id, id],
+    queryFn: id
+      ? ({ signal }) => readAdminMail<{ message: AdminMailMessage }>(`/admin/mail/${encodeURIComponent(id)}`, signal)
+      : skipToken,
+    enabled: Boolean(session),
     retry: false,
     gcTime: 0,
   });

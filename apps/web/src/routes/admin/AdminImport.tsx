@@ -16,6 +16,7 @@ import { ApiError } from '../../lib/api/client';
 import { useSession } from '../../lib/api/session';
 import { SettingsPage } from '../settings/SettingsPage';
 import { importAdminGame, useAdminBudget, useAllowedUsers } from './api';
+import { AdminError, needsFreshSignIn } from './AdminError';
 import type { AdminImportGameInput, AdminImportGameResult, AllowListRole } from './types';
 import './admin-import.css';
 
@@ -172,6 +173,15 @@ export function AdminImport() {
         >
           Import another
         </GlassButton>
+      </SettingsPage>
+    );
+  }
+
+  const directoryErrors = [budget.error, allowedUsers.error];
+  if (directoryErrors.some(needsFreshSignIn)) {
+    return (
+      <SettingsPage title="Import a game" back="/admin" layout="admin-tool">
+        <AdminError errors={directoryErrors} />
       </SettingsPage>
     );
   }

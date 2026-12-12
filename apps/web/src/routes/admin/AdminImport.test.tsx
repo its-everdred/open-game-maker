@@ -21,11 +21,17 @@ const userNames = [
   { email: 'player@example.test', name: 'Player' },
 ];
 
-function renderImport(onImport: (init: RequestInit) => Response | Promise<Response>) {
+function renderImport(
+  onImport: (init: RequestInit) => Response | Promise<Response>,
+  expiredProof?: 'budget' | 'users',
+) {
   const request = vi.fn(onImport);
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init: RequestInit) => {
+      if (expiredProof && url === `/api/v1/admin/${expiredProof}`) {
+        return Response.json({ error: 'fresh_sign_in_required' }, { status: 401 });
+      }
       if (url === '/api/v1/admin/budget') return Response.json({ accounts: ownerAccounts });
       if (url === '/api/v1/admin/users') return Response.json({ users: userNames });
       if (url === '/api/v1/admin/games/import') return request(init);
@@ -155,3 +161,14 @@ it('validates the repository URL and checkout before posting and reports registr
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('A daemon is already using this port.'));
   expect(screen.getByLabelText('Repository')).toHaveValue('example/source');
 });
+
+it.each(['budget', 'users'] as const)(
+  'prompts for sign-in when the %s lookup reports expired proof',
+  async (lookup) => {
+    const request = renderImport(() => imported(), lookup);
+
+    expect(await screen.findByRole('link', { name: 'Sign in again' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Import' })).not.toBeInTheDocument();
+    expect(request).not.toHaveBeenCalled();
+  },
+);

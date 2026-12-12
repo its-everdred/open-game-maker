@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { Icon } from '../../components/Icon';
 import { GlassOrb } from '../../components/glass';
@@ -18,9 +18,34 @@ export function SettingsPage({
   children: ReactNode;
 }) {
   const navigate = useNavigate();
+  const page = useRef<HTMLDivElement>(null);
+  const goBack = useCallback(() => navigate(back), [navigate, back]);
   const ground = layout === 'admin-tool' ? 'settings-admin-tool' : kit.g;
+
+  useEffect(() => {
+    if (layout !== 'admin-tool') return;
+    function onEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || event.isComposing) return;
+      const target = event.target;
+      if (target instanceof Element && target !== document.body) {
+        if (!page.current?.contains(target)) return;
+        // Native Escape can dismiss a picker or cancel text editing. The gamepad sends a synthetic key.
+        if (event.isTrusted && target.closest('input, select, textarea, [contenteditable="true"]')) return;
+      }
+      // A menu or dialog may be open while focus is on the document body.
+      const overlays = document.querySelectorAll(
+        'dialog[open], [aria-modal="true"], [aria-controls="studio-menu-panel"][aria-expanded="true"]',
+      );
+      if (Array.from(overlays).some((overlay) => !overlay.closest('[hidden], [inert]'))) return;
+      event.preventDefault();
+      void goBack();
+    }
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [goBack, layout]);
+
   return (
-    <div className={`${ground} settings-screen settings-glass`}>
+    <div ref={page} className={`${ground} settings-screen settings-glass`}>
       <div className={kit.glows} data-settings-glow aria-hidden="true">
         <i />
         <i />
@@ -28,7 +53,7 @@ export function SettingsPage({
         <i />
       </div>
       <header className="settings-glass-header">
-        <GlassOrb size="sm" aria-label="Back" onClick={() => navigate(back)}>
+        <GlassOrb size="sm" aria-label="Back" onClick={goBack}>
           <Icon name="caretLeft" />
         </GlassOrb>
         <h1>{title}</h1>

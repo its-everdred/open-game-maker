@@ -8,7 +8,7 @@ import { ApiError } from '../../lib/api/client';
 import kit from '../glass-kit.module.css';
 import { SettingsPage } from '../settings/SettingsPage';
 import { AdminError } from './AdminError';
-import { adminKeys, markAdminMailOpened, useAdminMail } from './api';
+import { adminKeys, markAdminMailOpened, useAdminMail, useAdminMailMessage } from './api';
 import type { AdminMailMessage } from './types';
 import './admin-mail.css';
 
@@ -86,7 +86,7 @@ function MailMessage({ message, onMarked }: { message: AdminMailMessage; onMarke
   const mark = useMutation({
     mutationFn: markAdminMailOpened,
     networkMode: 'always',
-    onSuccess: () => void client.invalidateQueries({ queryKey: adminKeys.mail() }),
+    onSuccess: () => client.invalidateQueries({ queryKey: adminKeys.mail() }),
   });
   const lostAccess = mark.error instanceof ApiError && [401, 403, 404].includes(mark.error.status);
   if (lostAccess) return <p role="alert">This message is no longer available.</p>;
@@ -131,21 +131,26 @@ export function AdminMail() {
   const unopenedOnly = search.get('unopened') === '1';
   const all = useAdminMail(false, !unopenedOnly);
   const unopened = useAdminMail(true, unopenedOnly || !messageId);
-  const current = unopenedOnly ? unopened : all;
+  const detail = useAdminMailMessage(messageId);
+  const list = unopenedOnly ? unopened : all;
+  const current = messageId ? detail : list;
   const count = unopened.data?.mail.length;
   const filter = unopenedOnly ? '?unopened=1' : '';
   const backToList = `/admin/mail${filter}`;
-  const messages = current.data?.mail ?? [];
-  const message = messages.find(({ id }) => id === messageId);
+  const messages = list.data?.mail ?? [];
+  const message = detail.data?.message;
 
   let content: ReactNode;
-  if (current.isPending || (!messageId && current.isStale && current.isFetching)) {
-    content = <p role="status">Loading mail…</p>;
+  if (current.isPending) {
+    content = <p role="status">{current.isPaused ? 'Waiting for a connection to load mail…' : 'Loading mail…'}</p>;
   } else if (current.isError) {
-    content =
-      current.error instanceof ApiError && [401, 403].includes(current.error.status) ? (
-        <AdminError errors={[current.error]} />
-      ) : (
+    const status = current.error instanceof ApiError ? current.error.status : undefined;
+    if (status === 401 || status === 403) {
+      content = <AdminError errors={[current.error]} />;
+    } else if (messageId && status === 404) {
+      content = <p role="status">This message is no longer available.</p>;
+    } else {
+      content = (
         <>
           <p role="alert">Could not load mail.</p>
           <GlassButton block onClick={() => void current.refetch()}>
@@ -153,6 +158,7 @@ export function AdminMail() {
           </GlassButton>
         </>
       );
+    }
   } else if (messageId) {
     content = message ? (
       <MailMessage key={message.id} message={message} onMarked={() => navigate(backToList, { replace: true })} />

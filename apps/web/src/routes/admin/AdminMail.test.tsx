@@ -1,9 +1,10 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminMail } from './AdminMail';
+import { adminKeys } from './api';
 import type { AdminMailMessage } from './types';
 
 vi.mock('../../lib/api/session', () => ({
@@ -39,6 +40,7 @@ function renderMail(path = '/admin/mail') {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -49,6 +51,7 @@ describe('admin mail', () => {
     const fetchMail = vi.fn(async (path: string, init?: RequestInit) => {
       if (path === '/api/v1/admin/mail') return Response.json({ mail: [row, alreadyOpened] });
       if (path === '/api/v1/admin/mail?unopened=1') return Response.json({ mail: row.openedAt ? [] : [row] });
+      if (path === '/api/v1/admin/mail/m_1') return Response.json({ message: row });
       if (path === '/api/v1/admin/mail/m_1/opened' && init?.method === 'POST') {
         row = { ...row, openedAt };
         return new Response(null, { status: 204 });
@@ -92,7 +95,7 @@ describe('admin mail', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
     const opened = await screen.findByRole('button', { name: /Game invitation/ });
-    expect(within(opened).getByRole('img', { name: 'Opened' })).toBeVisible();
+    expect(await within(opened).findByRole('img', { name: 'Opened' })).toBeVisible();
     fireEvent.click(opened);
     await screen.findByRole('heading', { name: 'Game invitation' });
     expect(screen.getByText('Opened').nextElementSibling?.querySelector('time')).toHaveAttribute('datetime', openedAt);
@@ -100,8 +103,9 @@ describe('admin mail', () => {
   }, 20_000);
 
   it('keeps a message visible and allows another attempt when the mark request fails', async () => {
-    const fetchMail = vi.fn(async (_path: string, init?: RequestInit) => {
+    const fetchMail = vi.fn(async (path: string, init?: RequestInit) => {
       if (init?.method === 'POST') return Response.json({ error: 'unavailable' }, { status: 503 });
+      if (path === '/api/v1/admin/mail/m_1') return Response.json({ message });
       return Response.json({ mail: [message] });
     });
     vi.stubGlobal('fetch', fetchMail);
@@ -113,5 +117,62 @@ describe('admin mail', () => {
     expect(screen.getByRole('heading', { name: 'Game invitation' })).toBeVisible();
     expect(screen.getByText('Not yet')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Mark opened' })).toBeEnabled();
+  });
+
+  it('opens a message by link after it leaves the current list', async () => {
+    const fetchMail = vi.fn(async (path: string) =>
+      path === '/api/v1/admin/mail/m_2' ? Response.json({ message: alreadyOpened }) : Response.json({ mail: [] }),
+    );
+    vi.stubGlobal('fetch', fetchMail);
+    renderMail('/admin/mail/m_2?unopened=1');
+
+    expect(await screen.findByRole('heading', { name: 'Sign-in link' })).toBeVisible();
+    expect(fetchMail).toHaveBeenCalledWith('/api/v1/admin/mail/m_2', expect.objectContaining({ cache: 'no-store' }));
+    expect(screen.queryByRole('button', { name: 'Mark opened' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByText('No unopened mail.')).toBeVisible();
+  });
+
+  it('keeps the focused mail row in place while refreshing the list', async () => {
+    let finishRefresh!: (response: Response) => void;
+    const refresh = new Promise<Response>((resolve) => (finishRefresh = resolve));
+    const fetchAll = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ mail: [message] }))
+      .mockReturnValue(refresh);
+    vi.stubGlobal('fetch', (path: string) =>
+      path === '/api/v1/admin/mail' ? fetchAll() : Promise.resolve(Response.json({ mail: [message] })),
+    );
+    const client = renderMail();
+    const row = await screen.findByRole('button', { name: /Game invitation/ });
+    row.focus();
+
+    try {
+      act(() => void client.invalidateQueries({ queryKey: adminKeys.mail() }));
+      await waitFor(() => expect(fetchAll).toHaveBeenCalledTimes(2));
+      expect(row).toBeVisible();
+      expect(row).toHaveFocus();
+      expect(screen.queryByText('Loading mail…')).not.toBeInTheDocument();
+    } finally {
+      finishRefresh(Response.json({ mail: [message] }));
+    }
+  });
+
+  it('explains that mail is waiting for a connection and loads on reconnect', async () => {
+    const fetchMail = vi.fn(async () => Response.json({ mail: [message] }));
+    vi.stubGlobal('fetch', fetchMail);
+    onlineManager.setOnline(false);
+
+    try {
+      renderMail();
+      expect(await screen.findByText('Waiting for a connection to load mail…')).toBeVisible();
+      expect(fetchMail).not.toHaveBeenCalled();
+
+      act(() => onlineManager.setOnline(true));
+      expect(await screen.findByRole('button', { name: /Game invitation/ })).toBeVisible();
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
   });
 });
