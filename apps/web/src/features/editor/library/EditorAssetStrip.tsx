@@ -86,23 +86,31 @@ export function EditorAssetStrip({
       />
       {picksQuery !== null && (
         <GlassDialog title="Map" className="ogm-bottom editor-picks-dialog" onClose={onClosePicks}>
-          <AssetLibrary
-            key={picksQuery}
-            gameId={gameId}
-            picks={{
-              query: picksQuery,
-              palette: placeablePalette,
-              onPickPrefab: onPickPrefab
-                ? (prefab) => {
-                    onPickPrefab(prefab);
-                    onClosePicks();
-                  }
-                : undefined,
+          <div
+            style={{ display: 'contents' }}
+            onKeyDown={(event) => {
+              // The dialog uses native focus. Let its controls handle Enter before spatial navigation does.
+              if (event.key === 'Enter') event.stopPropagation();
             }}
-          />
-          <GlassOrb size="sm" aria-label="Collapse panel" className="editor-picks-close" onClick={onClosePicks}>
-            <CatalogueIcon name="chevronDown" />
-          </GlassOrb>
+          >
+            <AssetLibrary
+              key={picksQuery}
+              gameId={gameId}
+              picks={{
+                query: picksQuery,
+                palette: placeablePalette,
+                onPickPrefab: onPickPrefab
+                  ? (prefab) => {
+                      onPickPrefab(prefab);
+                      onClosePicks();
+                    }
+                  : undefined,
+              }}
+            />
+            <GlassOrb size="sm" aria-label="Collapse panel" className="editor-picks-close" onClick={onClosePicks}>
+              <CatalogueIcon name="chevronDown" />
+            </GlassOrb>
+          </div>
         </GlassDialog>
       )}
     </>

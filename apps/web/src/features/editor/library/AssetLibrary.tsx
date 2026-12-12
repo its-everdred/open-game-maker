@@ -17,6 +17,7 @@ import {
   toggleTag,
   type BrowseBy,
   type LibraryFilter,
+  type SearchableLibraryItem,
 } from './library-filter';
 import './asset-library.css';
 
@@ -96,25 +97,43 @@ export function AssetLibrary({
   const [drag, setDrag] = useState<{ id: string; x: number; y: number }>();
   const sheet = useRef<HTMLDivElement>(null);
   const targetPressed = useRef(false);
-  const fallbackPalette = !library.isPending && !library.data?.items.length ? picks?.palette : undefined;
+  const catalogue = library.data;
+  const pickPrefab = picks?.onPickPrefab;
+  const palette = pickPrefab || (!library.isPending && !catalogue?.items.length) ? picks?.palette : undefined;
   const native = useMemo(() => {
-    if (!fallbackPalette?.items.length) return undefined;
-    const { categories, items } = fallbackPalette;
-    const data: EditorLibrary = {
-      groups: categories.filter(({ kind }) => kind === 'items'),
-      packs: [],
-      items: items.map(({ prefab, label, category, tag }) => ({
-        id: prefab,
+    if (!palette?.items.length) return undefined;
+    const groups = new Map(catalogue?.groups.map((group) => [group.id, group]));
+    for (const { id, label, kind } of palette.categories) {
+      if (kind === 'items' && !groups.has(id)) groups.set(id, { id, label });
+    }
+    const byAssetId = new Map(catalogue?.items.map((item) => [item.id, item]));
+    const linked = new Set<string>();
+    const prefabs = new Map<string, { prefab: string; thumbnail?: string }>();
+    const items = palette.items.map(({ prefab, label, category, tag, thumbnail, assetId }): SearchableLibraryItem => {
+      const id = `prefab:${prefab}`;
+      const card = typeof assetId === 'string' ? byAssetId.get(assetId) : undefined;
+      if (card) linked.add(card.id);
+      prefabs.set(id, { prefab, thumbnail: thumbnail ?? (card && libraryThumbUrl(gameId, card.id)) });
+      return {
+        ...card,
+        id,
         label,
-        group: category,
-        pack: '',
-        tag: tag ?? label,
-        tags: tag ? [tag] : undefined,
-      })),
+        searchLabel: card?.label,
+        group: card?.group ?? category,
+        pack: card?.pack ?? '',
+        tag: card?.tag ?? tag ?? label,
+        tags: tag ? [...(card?.tags ?? []), tag] : card?.tags,
+      };
+    });
+    const data: EditorLibrary = {
+      ...catalogue,
+      groups: [...groups.values()],
+      packs: catalogue?.packs ?? [],
+      items: [...items, ...(catalogue?.items.filter((item) => !linked.has(item.id)) ?? [])],
     };
-    return { data, pictures: new Map(items.map(({ prefab, thumbnail }) => [prefab, thumbnail])) };
-  }, [fallbackPalette]);
-  const data = native?.data ?? library.data;
+    return { data, prefabs };
+  }, [catalogue, gameId, palette]);
+  const data = native?.data ?? catalogue;
   const shown = useMemo(() => (data ? filterLibrary(data, filter) : []), [data, filter]);
   const browse = filter.browse ?? 'type';
   const chips = useMemo(() => (data ? finerChips(data, filter) : []), [data, filter]);
@@ -239,8 +258,14 @@ export function AssetLibrary({
         <LibraryGrid
           items={shown}
           armed={armed}
-          getThumbnail={(id) => (native ? native.pictures.get(id) : libraryThumbUrl(gameId, id))}
-          onSelect={native ? picks?.onPickPrefab : undefined}
+          getThumbnail={(id) => {
+            const item = native?.prefabs.get(id);
+            return item ? item.thumbnail : libraryThumbUrl(gameId, id);
+          }}
+          getSelection={(id) => {
+            const item = native?.prefabs.get(id);
+            return item && pickPrefab ? () => pickPrefab(item.prefab) : undefined;
+          }}
           onArm={(id, touch) => {
             setArmed((current) => (current === id ? undefined : id));
             targetPressed.current = false;
@@ -310,7 +335,7 @@ function LibraryGrid({
   items,
   armed,
   getThumbnail,
-  onSelect,
+  getSelection,
   onArm,
   onDrag,
   onDrop,
@@ -318,7 +343,7 @@ function LibraryGrid({
   items: readonly EditorLibraryItem[];
   armed?: string;
   getThumbnail(id: string): string | undefined;
-  onSelect?(id: string): void;
+  getSelection(id: string): (() => void) | undefined;
   onArm(id: string, touch: boolean): void;
   onDrag(drag: { id: string; x: number; y: number } | undefined): void;
   onDrop(id: string, x: number, y: number): void;
@@ -359,7 +384,7 @@ function LibraryGrid({
   const visible = items.slice(first * columns, last * columns);
 
   const down = (event: ReactPointerEvent<HTMLButtonElement>, id: string) => {
-    if (onSelect || event.button !== 0) return;
+    if (event.button !== 0) return;
     press.current = {
       id,
       pointerId: event.pointerId,
@@ -407,6 +432,7 @@ function LibraryGrid({
         {visible.map((item, offset) => {
           const index = first * columns + offset;
           const pictureUrl = getThumbnail(item.id);
+          const select = getSelection(item.id);
           return (
             <button
               key={item.id}
@@ -419,14 +445,16 @@ function LibraryGrid({
                 top: Math.floor(index / columns) * rowHeight,
                 width: tile,
               }}
-              onPointerDown={(event) => down(event, item.id)}
+              onPointerDown={(event) => {
+                if (!select) down(event, item.id);
+              }}
               onPointerMove={move}
               onPointerUp={up}
               onPointerCancel={cancel}
               onLostPointerCapture={cancel}
               onClick={(event) => {
                 /* Keyboard and assistive taps arrive as clicks with no pointer press. */
-                if (onSelect) onSelect(item.id);
+                if (select) select();
                 else if (event.detail === 0) onArm(item.id, false);
               }}
             >

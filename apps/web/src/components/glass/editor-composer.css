@@ -34,7 +34,9 @@
   --aiur-composer-button-size: 40px;
 }
 
-.ogm-editor-composer aiur-composer:is([data-recording], [data-voice-live]) > [slot='editor-chat'] {
+.ogm-editor-composer
+  aiur-composer:is([data-recording], [data-voice-live], [data-voice-starting])
+  > [slot='editor-chat'] {
   display: none;
 }
 

@@ -21,7 +21,7 @@ export function EditConversation({
   gameId,
   branchId,
   title,
-  job,
+  job: listedJob,
   admittedJobId,
   completedJobId,
   onAdmitted,
@@ -41,6 +41,8 @@ export function EditConversation({
   view: ConversationView;
 }) {
   const { data: session } = useSession();
+  // The job list may still show a previous conversation while the newly admitted job loads.
+  const job = admittedJobId && listedJob?.id !== admittedJobId ? undefined : listedJob;
   const { ref: minimiseRef, focusSelf: focusMinimise } = useFocusable({ focusable: view.open });
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const lastCompleted = useRef<string | undefined>(undefined);

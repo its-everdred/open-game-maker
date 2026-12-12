@@ -56,6 +56,7 @@ interface VoiceTranscript {
 }
 
 type OrderedCaption = CaptionLine & { speaker: 'you' | 'agent' };
+const EDITOR_VOICE_CANCELLED = Symbol();
 const VOICE_TAG =
   /\[(?:(?:warm|curious|excited|sad|angry|sarcastic|surprised|soft|mischievous|annoyed|appalled|thoughtful|nervous|frustrated|calm|flat|playful|cheerful|bright|apologetic|amused|delighted|serious|sincere|hopeful|proud|relieved|impressed|intrigued|interested|enthusiastic|energetic|confident|kind|dramatic|emphatic|eager|patient|quiet|loud|sympathetic|empathetic|tender|joyful|gleeful|wistful|amazed|smug|teasing|determined|hesitant|exasperated|skeptical|pleased|focused|resigned)(?:ally|ly)?(?: tone)?|gentle|gently|happy|happily|friendly|encouraging|reassuring|upbeat|deadpan|satisfied|whispers?|whispering|laughs?(?: softly)?|laughing|chuckles?|chuckling|giggles?|giggling|sighs?|sighing|crying|shouts?|shouting|clears throat|short pause|long pause|pauses?|exhales(?: sharply)?|inhales(?: deeply)?|gasps?|hesitates?|stammers?|smiles?|smiling|grins?|grinning|snorts?)\]/gi;
 
@@ -87,7 +88,8 @@ export function AiurComposer({
   const releaseLiveRef = useRef<(() => void) | undefined>(undefined);
   const microphoneMuted = useRef(false);
   const voiceStarting = useRef(false);
-  const cancelDictation = useRef<(() => void) | undefined>(undefined);
+  const cancelVoiceStartup = useRef<(() => void) | undefined>(undefined);
+  const cancelDictation = useRef<((reason?: typeof EDITOR_VOICE_CANCELLED) => void) | undefined>(undefined);
   const activeDictation = useRef<Dictation | undefined>(undefined);
   const dictationFailed = useRef(false);
   const preparedCapture = useRef<AudioContext | undefined>(undefined);
@@ -123,7 +125,8 @@ export function AiurComposer({
   }, [editorStyle, voiceLive, voiceTranscript]);
   useEffect(
     () => () => {
-      voiceRef.current?.end();
+      if (cancelVoiceStartup.current) cancelVoiceStartup.current();
+      else voiceRef.current?.end();
       releaseLiveRef.current?.();
       releaseLiveRef.current = undefined;
       cancelDictation.current?.();
@@ -268,6 +271,13 @@ export function AiurComposer({
     };
     const prepareVoiceCapture = (event: Event) => {
       if (!twoWay || !event.composedPath().includes(twoWay) || !element.hasAttribute('data-recording')) return;
+      if (editorStyle) {
+        // The pinned composer waits for the last dictation result before calling the live adapter.
+        showEditorVoiceStartup(() => cancelDictation.current?.(EDITOR_VOICE_CANCELLED));
+        queueMicrotask(() => {
+          if (cancelVoiceStartup.current) closeVoice?.focus();
+        });
+      }
       discardPrepared();
       try {
         preparedCapture.current = new AudioContext();
@@ -342,11 +352,25 @@ export function AiurComposer({
       const label = isLive() ? 'End voice conversation' : 'Talk live';
       if (twoWay.getAttribute('aria-label') !== label) twoWay.setAttribute('aria-label', label);
       if (!closeVoice) return;
-      const hide = !isVoiceActive();
+      const hide = !isVoiceActive() && !cancelVoiceStartup.current;
       if (closeVoice.hidden !== hide) closeVoice.hidden = hide;
       closeVoice.setAttribute('aria-label', 'Close voice');
     };
+    const showEditorVoiceStartup = (cancel: () => void) => {
+      cancelVoiceStartup.current = cancel;
+      element.setAttribute('data-voice-starting', '');
+      syncEditorVoice();
+    };
+    const clearEditorVoiceStartup = () => {
+      cancelVoiceStartup.current = undefined;
+      element.removeAttribute('data-voice-starting');
+    };
     const endLiveFromClose = (event: Event) => {
+      if (cancelVoiceStartup.current) {
+        event.stopImmediatePropagation();
+        cancelVoiceStartup.current();
+        return;
+      }
       if (!isLive()) return;
       event.stopImmediatePropagation();
       twoWay?.click();
@@ -368,7 +392,7 @@ export function AiurComposer({
     element.addEventListener('pointerdown', microphonePointer, true);
     element.addEventListener('click', microphoneKeyboard, true);
     const composerKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && closeVoice && isVoiceActive()) {
+      if (event.key === 'Escape' && closeVoice && (isVoiceActive() || cancelVoiceStartup.current)) {
         event.preventDefault();
         event.stopPropagation();
         closeVoice.click();
@@ -418,13 +442,14 @@ export function AiurComposer({
                 dictationFailed.current = false;
                 activeDictation.current = dictation;
                 let hadDictationText = false;
-                let resolveCancelled: () => void = () => {};
+                let settleCancelled: (reason?: typeof EDITOR_VOICE_CANCELLED) => void = () => {};
                 let cleanup: () => void = () => {};
                 let offLevel = () => {};
                 const result = new Promise<string>((resolve, reject) => {
-                  resolveCancelled = () => {
+                  settleCancelled = (reason) => {
                     cleanup();
-                    resolve('');
+                    if (reason) reject(reason);
+                    else resolve('');
                   };
                   const offTranscript = dictation.on('transcript', (value) => {
                     if (value.kind !== 'final') {
@@ -455,10 +480,9 @@ export function AiurComposer({
                 });
                 // The microphone or token can fail before the user releases the button.
                 void result.catch(() => {});
-                cancelDictation.current = () => {
+                cancelDictation.current = (reason) => {
                   dictation.cancel();
-                  cleanup();
-                  resolveCancelled();
+                  settleCancelled(reason);
                 };
                 dictation.pressStart();
                 return {
@@ -549,10 +573,20 @@ export function AiurComposer({
                   }
                 });
                 try {
-                  if (editorStyle) element.toggleAttribute('disabled', true);
-                  else if (input) input.readOnly = true;
-                  await voice.startFromGesture();
+                  const cancellation = editorStyle
+                    ? new Promise<never>((_, reject) => {
+                        showEditorVoiceStartup(() => reject(EDITOR_VOICE_CANCELLED));
+                      })
+                    : undefined;
+                  if (editorStyle) {
+                    element.toggleAttribute('disabled', true);
+                    syncEditorVoice();
+                    closeVoice?.focus();
+                  } else if (input) input.readOnly = true;
+                  const starting = voice.startFromGesture();
+                  await (cancellation ? Promise.race([starting, cancellation]) : starting);
                   if (voiceRef.current === voice) setVoiceLive(true);
+                  else if (editorStyle) throw EDITOR_VOICE_CANCELLED;
                 } catch (error) {
                   releaseLive();
                   if (releaseLiveRef.current === releaseLive) releaseLiveRef.current = undefined;
@@ -561,8 +595,12 @@ export function AiurComposer({
                   throw error;
                 } finally {
                   voiceStarting.current = false;
-                  if (editorStyle) element.removeAttribute('disabled');
-                  else if (input) input.readOnly = false;
+                  if (editorStyle) {
+                    const restoreFocus = element.shadowRoot?.activeElement === closeVoice && !voiceRef.current;
+                    clearEditorVoiceStartup();
+                    element.removeAttribute('disabled');
+                    if (restoreFocus && element.isConnected) element.focus();
+                  } else if (input) input.readOnly = false;
                 }
                 return {
                   stop: async () => {
@@ -651,6 +689,12 @@ export function AiurComposer({
     const onError = (event: Event) => {
       discardPrepared();
       const detail = (event as CustomEvent<ComposerErrorDetail>).detail;
+      if (cancelVoiceStartup.current && (detail.action === 'dictation' || detail.action === 'voice')) {
+        const restoreFocus = element.shadowRoot?.activeElement === closeVoice;
+        clearEditorVoiceStartup();
+        if (restoreFocus && element.isConnected) element.focus();
+      }
+      if (detail.error === EDITOR_VOICE_CANCELLED) return;
       const failure = describeComposerError(detail);
       setError(failure.text);
       reportComposerError(

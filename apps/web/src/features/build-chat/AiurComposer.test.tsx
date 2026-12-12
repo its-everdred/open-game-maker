@@ -194,6 +194,80 @@ it('blocks dictation and sending while the editor switches to live voice', async
   expect(composer.value).toBe('Keep this request');
 });
 
+it('can cancel Talk live while dictation is still finalizing', async () => {
+  fake.start.mockClear();
+  const { container, queryByRole } = render(
+    <AiurComposer jobId="job-1" voiceTarget={voiceTarget} postText={vi.fn()} editor={{ open: true, onOpen() {} }} />,
+  );
+  const composer = container.querySelector('aiur-composer')!;
+  const voice = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="voice"]')!;
+  const mic = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
+  const closeVoice = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="cancel"]')!;
+  await act(async () => mic.click());
+  await act(async () => {
+    fake.listeners.get('transcript')!({ kind: 'partial', text: 'Keep these words' });
+    voice.click();
+  });
+  expect(fake.start).not.toHaveBeenCalled();
+  expect(closeVoice.hidden).toBe(false);
+  expect(composer.shadowRoot!.activeElement).toBe(closeVoice);
+
+  await act(async () => closeVoice.click());
+
+  expect(fake.start).not.toHaveBeenCalled();
+  expect(closeVoice.hidden).toBe(true);
+  expect(composer.value).toBe('Keep these words');
+  expect(queryByRole('alert')).toBeNull();
+});
+
+it.each(['Close voice', 'Escape'])('cancels a pending editor voice connection with %s', async (action) => {
+  let finishStartup = () => {};
+  fake.start.mockClear().mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        finishStartup = resolve;
+      }),
+  );
+  fake.end.mockClear();
+  const onKeyDown = vi.fn();
+  const { container, queryByRole } = render(
+    <div onKeyDown={onKeyDown}>
+      <AiurComposer jobId="job-1" voiceTarget={voiceTarget} postText={vi.fn()} editor={{ open: true, onOpen() {} }} />
+    </div>,
+  );
+  const composer = container.querySelector('aiur-composer')!;
+  const voice = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="voice"]')!;
+  const mic = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
+  const closeVoice = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="cancel"]')!;
+  const input = composer.shadowRoot!.querySelector('textarea')!;
+  composer.value = 'Keep the cellar';
+  input.setSelectionRange(input.value.length, input.value.length);
+  await act(async () => mic.click());
+  await act(async () => {
+    voice.click();
+    fake.listeners.get('transcript')!({ kind: 'final', text: 'and make it brighter' });
+  });
+  expect(fake.start).toHaveBeenCalledOnce();
+  expect(closeVoice.hidden).toBe(false);
+  expect(composer.shadowRoot!.activeElement).toBe(closeVoice);
+  expect(input).toBeDisabled();
+
+  await act(async () => {
+    if (action === 'Close voice') closeVoice.click();
+    else closeVoice.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+  });
+  expect(onKeyDown).not.toHaveBeenCalled();
+  expect(fake.end).toHaveBeenCalledOnce();
+  expect(input).toBeEnabled();
+  expect(composer.value).toBe('Keep the cellar and make it brighter');
+  expect(queryByRole('alert')).toBeNull();
+
+  await act(async () => finishStartup());
+  expect(composer).not.toHaveAttribute('data-voice-live');
+  expect(closeVoice.hidden).toBe(true);
+  expect(queryByRole('alert')).toBeNull();
+});
+
 it('keeps editor voice styling isolated and consumes Escape before the surrounding sheet', async () => {
   const onKeyDown = vi.fn();
   const { container } = render(

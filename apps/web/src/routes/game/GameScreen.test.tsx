@@ -1,3 +1,4 @@
+import { destroy, init } from '@noriginmedia/norigin-spatial-navigation';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { emptyScene } from '@ogm/design-log';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -1979,6 +1980,17 @@ describe('GameScreen', () => {
     const dialog = screen.getByRole('dialog', { name: 'Map' });
     const search = within(dialog).getByRole('searchbox');
     expect(search).toHaveValue('Chest');
+    init({ shouldFocusDOMNode: true });
+    try {
+      for (const name of ['Chest', 'Collapse panel']) {
+        const control = within(dialog).getByRole('button', { name });
+        control.focus();
+        expect(control).toHaveFocus();
+        expect(fireEvent.keyDown(control, { key: 'Enter' })).toBe(true);
+      }
+    } finally {
+      destroy();
+    }
     fireEvent.keyDown(search, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Map' })).not.toBeInTheDocument();
     expect(chest).toHaveFocus();

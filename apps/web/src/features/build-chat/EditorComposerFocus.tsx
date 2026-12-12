@@ -36,7 +36,10 @@ export function EditorComposerFocus({
       };
       const observer = new MutationObserver(update);
       observer.observe(shadow, { subtree: true, attributes: true, attributeFilter: ['hidden', 'disabled'] });
-      observer.observe(composer, { attributes: true, attributeFilter: ['data-recording', 'data-voice-live'] });
+      observer.observe(composer, {
+        attributes: true,
+        attributeFilter: ['data-recording', 'data-voice-live', 'data-voice-starting'],
+      });
       const input = shadow.querySelector('textarea');
       const preserveCaret = (event: KeyboardEvent) => {
         // Native arrows edit text; synthetic gamepad arrows move spatial focus.
