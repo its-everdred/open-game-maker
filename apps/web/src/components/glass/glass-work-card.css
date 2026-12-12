@@ -224,9 +224,8 @@
 
   .ogm-work-card-activity.ogm-work-card-illustrated .ogm-work-card-media {
     inset: 0 0 0 auto;
-    --ogm-activity-card-image-mask: linear-gradient(270deg, black 0 34%, rgba(0, 0, 0, 0.5) 66%, transparent 100%);
-    -webkit-mask-image: var(--ogm-activity-card-image-mask);
-    mask-image: var(--ogm-activity-card-image-mask);
+    -webkit-mask-image: var(--ogm-component-activity-card-image-mask);
+    mask-image: var(--ogm-component-activity-card-image-mask);
   }
 
   .ogm-work-card-activity .ogm-work-card-copy {
@@ -263,9 +262,8 @@
 }
 
 .ogm-work-card-board .ogm-work-card-media {
-  --ogm-board-image-mask: linear-gradient(180deg, black 0 30%, rgba(0, 0, 0, 0.5) 62%, transparent 92%);
-  -webkit-mask-image: var(--ogm-board-image-mask);
-  mask-image: var(--ogm-board-image-mask);
+  -webkit-mask-image: var(--ogm-component-activity-board-image-mask);
+  mask-image: var(--ogm-component-activity-board-image-mask);
 }
 
 .ogm-work-card.ogm-work-card-board .ogm-work-card-copy {

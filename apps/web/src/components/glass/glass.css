@@ -257,12 +257,9 @@
   backdrop-filter: var(--ogm-glass-blur);
 }
 .ogm-card-surface {
-  --ogm-card-surface-fill: var(--card-fill, rgba(14, 13, 20, 0.3));
-  --ogm-card-surface-fill-hi: var(--card-fill-hi, rgba(14, 13, 20, 0.42));
-  --ogm-card-surface-gloss: var(
-    --card-gloss,
-    linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02) 45%, rgba(255, 255, 255, 0) 80%)
-  );
+  --ogm-card-surface-fill: var(--card-fill, var(--ogm-component-card-fill-fallback));
+  --ogm-card-surface-fill-hi: var(--card-fill-hi, var(--ogm-component-card-fill-hi-fallback));
+  --ogm-card-surface-gloss: var(--card-gloss, var(--ogm-component-card-gloss-fallback));
 }
 .ogm-glass-pane.ogm-card-surface {
   background: var(--ogm-card-surface-gloss), var(--ogm-card-surface-fill);
@@ -1236,7 +1233,7 @@ div.ogm-choice-picture {
 }
 .ogm-glass-select[data-appearance='scope'] {
   border-radius: var(--ogm-radius-pill);
-  background: var(--ogm-glass-gloss), rgba(26, 24, 36, 0.3);
+  background: var(--ogm-glass-gloss), var(--ogm-component-activity-scope-fill);
 }
 .ogm-glass-select[data-appearance='scope'] > select {
   min-width: 0;

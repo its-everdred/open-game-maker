@@ -210,6 +210,19 @@
     color-mix(in srgb, var(--ogm-ground-night) 30%, transparent) 70%,
     transparent 90%
   );
+  --ogm-component-activity-card-image-mask: linear-gradient(
+    270deg,
+    black 0 34%,
+    rgba(0, 0, 0, 0.5) 66%,
+    transparent 100%
+  );
+  --ogm-component-activity-board-image-mask: linear-gradient(
+    180deg,
+    black 0 30%,
+    rgba(0, 0, 0, 0.5) 62%,
+    transparent 92%
+  );
+  --ogm-component-activity-scope-fill: rgba(26, 24, 36, 0.3);
   --ogm-component-option-fill: rgba(255, 255, 255, 0.03);
   --ogm-component-option-selected-base: rgba(255, 255, 255, 0.02);
   --ogm-component-option-font: 700 calc(13px * var(--ogm-text-scale, 1))/1.1 var(--ogm-font-body);
