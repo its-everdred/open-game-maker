@@ -165,7 +165,7 @@ export function SignInScreen() {
               tone="go"
               size="lg"
               block
-
+              glow
               disabled={pending !== null}
               onClick={() =>
                 void run('google', () =>
@@ -211,7 +211,7 @@ export function SignInScreen() {
               onChange={(event) => setEmail(event.target.value)}
             />
           </GlassField>
-          <GlassButton tone="go" size="lg" block disabled={pending !== null} type="submit">
+          <GlassButton tone="go" size="lg" block glow disabled={pending !== null} type="submit">
             {pending === 'magic-link' ? 'Sending…' : 'Send sign-in link'}
           </GlassButton>
         </form>

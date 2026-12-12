@@ -91,10 +91,6 @@
   width: min(100%, 22rem);
 }
 
-.title-start.ogm-glass-button {
-  box-shadow: var(--ogm-component-action-shadow);
-}
-
 /* Tap for sound (prototypes/ogm-glass/TitleSound.html): a glass pill until the first tap starts the audio. The blue
    speaker orb sends out a ring and the pill breathes, every 2.4 s. */
 .title-sound {
