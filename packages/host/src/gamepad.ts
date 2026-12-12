@@ -295,6 +295,7 @@ export class GamepadPoller {
     const receive = this.options.onSystemButton;
     if (!receive) return;
     const { pause, back } = this.systemButtons;
+    const systemBack = this.systemBack;
     const previous = this.systemHeld.get(pad.index);
     const held = new Set(
       [...pause, ...(back ? [back] : [])].filter((button) => pad.buttons[HOST_BUTTONS.indexOf(button)]?.pressed),
@@ -303,7 +304,8 @@ export class GamepadPoller {
     if (this.mode !== 'play') return;
     if (pause.some((button) => held.has(button) && !previous?.has(button))) {
       receive('pause', playerIndex);
-    } else if (this.systemBack && held.has(this.systemBack) && !previous?.has(this.systemBack)) {
+    }
+    if (systemBack && held.has(systemBack) && !previous?.has(systemBack)) {
       receive('back', playerIndex);
     }
   }

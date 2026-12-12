@@ -61,21 +61,27 @@ export function bindControlSet({
   const explicitButtons = new Set(buttons.flatMap(({ action }) => (mapping[action] ? [mapping[action]!] : [])));
   const freeShoulders = SHOULDERS.filter((button) => physical.has(button) && !explicitButtons.has(button));
   const stickless = profile.controls.sticks === 0;
-  const faceDiamond =
+  const explicitDiamond = Object.entries(mapping).some(
+    ([action, binding]) => actions[action] === 'stick' && binding === 'faceDiamond',
+  );
+  const assignDiamond =
     stickless &&
     second &&
     !mapping[second] &&
+    !explicitDiamond &&
     !tap &&
     buttons.length <= 4 &&
     buttons.filter(({ action }) => !mapping[action]).length <= freeShoulders.length &&
     FACE.every((button) => physical.has(button) && !explicitButtons.has(button));
   if (first) mapping[first] ??= 'leftStick';
   if (second) {
-    mapping[second] ??= faceDiamond ? 'faceDiamond' : 'rightStick';
+    mapping[second] ??= assignDiamond ? 'faceDiamond' : 'rightStick';
     if (stickless && mapping[second] === 'rightStick') degraded.push(second);
   }
 
-  const pool = (faceDiamond ? SHOULDERS : DEFAULT_GAMEPAD_BUTTONS).filter((button) => physical.has(button));
+  const pool = (explicitDiamond || assignDiamond ? SHOULDERS : DEFAULT_GAMEPAD_BUTTONS).filter((button) =>
+    physical.has(button),
+  );
   const preferredConfirm = resolveConfirm(profile, confirmSetting);
   const preferredBack = preferredConfirm === 'south' ? 'east' : 'south';
   for (const { action, icon } of buttons) {

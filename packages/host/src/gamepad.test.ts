@@ -155,6 +155,20 @@ describe('GamepadPoller', () => {
     expect(onConnection).toHaveBeenLastCalledWith([]);
   });
 
+  it('reports independent Start and Select edges from the same sample', () => {
+    const buttons = Array<number>(17).fill(0);
+    buttons[8] = 1;
+    buttons[9] = 1;
+    const onSystemButton = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [pad(0, buttons)], onSystemButton });
+    poller.poll(0);
+    poller.poll(16);
+    expect(onSystemButton.mock.calls).toEqual([
+      ['pause', 0],
+      ['back', 0],
+    ]);
+  });
+
   it('sends one pause edge and preserves an explicitly bound Select action', () => {
     const onSystemButton = vi.fn();
     const frames = vi.fn();

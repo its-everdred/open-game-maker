@@ -88,6 +88,23 @@ it('moves buttons to the shoulders while face positions drive the second stick',
   expect(degraded).toEqual([]);
 });
 
+it('reserves the face buttons for an explicitly mapped diamond during automatic fill', () => {
+  const set = { ...twoStick, buttons: ['attack', 'dodge', 'heal'].map(button) };
+  const bound = bindControlSet({
+    set,
+    actions: twoStickActions,
+    profile: profileById('steam-deck'),
+    explicit: { aim: 'faceDiamond', attack: 'east' },
+  });
+  expect(bound.mapping).toEqual({
+    move: 'leftStick',
+    aim: 'faceDiamond',
+    attack: 'east',
+    dodge: 'l1',
+    heal: 'r1',
+  });
+});
+
 it('reserves system positions and degrades when there are too many shoulder actions', () => {
   const set = { ...twoStick, buttons: ['dodge', 'heal', 'charge', 'guard', 'attack'].map(button) };
   const { mapping, degraded } = bindControlSet({ set, actions: twoStickActions, profile: miyoo });
