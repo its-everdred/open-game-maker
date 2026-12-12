@@ -222,7 +222,12 @@ it('switches named control sets and releases a held action when the context chan
   );
   expect(layer.querySelector('[data-action="attack"]')).toBeNull();
   expect(layer.querySelector('[data-action="talk"] [data-icon="use"]')).not.toBeNull();
-  expect(mappings).toHaveBeenLastCalledWith({ talk: 'south' }, { move: 'stick', talk: 'button' }, true);
+  expect(mappings).toHaveBeenLastCalledWith(
+    { move: 'leftStick', talk: 'south' },
+    { move: 'stick', talk: 'button' },
+    true,
+    false,
+  );
   mappings.mockRestore();
   frame.dispose();
 });
@@ -251,9 +256,10 @@ it('maps a named menu confirm and back to the south and east buttons', () => {
   });
   game('host.controls', { layout: 'menu' });
   expect(mappings).toHaveBeenLastCalledWith(
-    { confirm: 'south', back: 'east' },
+    { move: 'leftStick', confirm: 'south', back: 'east' },
     { move: 'stick', confirm: 'button', back: 'button' },
     true,
+    false,
   );
   mappings.mockRestore();
   frame.dispose();
@@ -304,6 +310,7 @@ it('does not assign the same gamepad button to confirm and another action', () =
   expect(mappings).toHaveBeenLastCalledWith(
     { attack: 'west', interact: 'south' },
     { attack: 'button', interact: 'button' },
+    false,
     false,
   );
   frame.gamepads.poll(100);
@@ -462,8 +469,9 @@ it('binds a floating aim stick and its tap action on a gamepad', () => {
     marks: [],
   });
   expect(mappings).toHaveBeenLastCalledWith(
-    { attack: 'south' },
+    { move: 'leftStick', aim: 'rightStick', attack: 'south' },
     { move: 'stick', aim: 'stick', attack: 'button' },
+    false,
     false,
   );
   mappings.mockRestore();

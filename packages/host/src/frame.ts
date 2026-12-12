@@ -5,9 +5,10 @@ import type { ActionFrame, RigInputMapping } from '@ogm/contracts/input';
 import type { InputProfile } from '@ogm/contracts/input-profile';
 
 import { hostAudioOutput, type HostAudioOutputOptions } from './audio-output.js';
+import { bindControlSet } from './binding.js';
 import { HostBridge, type HostFailure, type Role } from './bridge.js';
 import { HapticsController } from './haptics.js';
-import { DEFAULT_GAMEPAD_BUTTONS, GamepadPoller, type GamepadMapping, type GamepadSystemButton } from './gamepad.js';
+import { GamepadPoller, type GamepadSystemButton } from './gamepad.js';
 import { profileFor } from './input-profile.js';
 import { TouchOverlay } from './overlay.js';
 import { SettingsController, type Settings } from './settings.js';
@@ -322,42 +323,13 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     const controls = controlInputs.controls;
     const selected = controls && Object.hasOwn(controls, controlLayout) ? controls[controlLayout] : undefined;
     if (!selected) return gamepads.setMapping(options.inputMapping?.gamepad, controlInputs.actions, contextChanged);
-    const actions: GameManifest['inputs']['actions'] = Object.create(null) as GameManifest['inputs']['actions'];
-    const sticks =
-      selected.layout === 'tap'
-        ? []
-        : [selected.stick, ...(selected.layout === 'two-stick' ? [selected.secondStick] : [])];
-    for (const action of sticks) {
-      if (action && controlInputs.actions[action] === 'stick') actions[action] = 'stick';
-    }
-    /* A floating aim stick's tap action has no on-screen button; a pad still gets a face button for it (#1590). */
-    const tap = selected.layout === 'two-stick' ? selected.secondStickTap : undefined;
-    const buttons: { action: string; icon?: string }[] = [
-      ...selected.buttons,
-      ...(tap && !selected.buttons.some((button) => button.action === tap) ? [{ action: tap }] : []),
-    ];
-    for (const button of buttons) {
-      if (controlInputs.actions[button.action] === 'button') actions[button.action] = 'button';
-    }
-    const explicit = options.inputMapping?.gamepad ?? {};
-    const bindings = Object.create(null) as GamepadMapping;
-    const used = new Set(buttons.flatMap(({ action }) => (Object.hasOwn(explicit, action) ? [explicit[action]!] : [])));
-    for (const { action, icon } of buttons) {
-      const preferred = icon === 'confirm' ? 'south' : icon === 'back' ? 'east' : undefined;
-      if (!Object.hasOwn(explicit, action) && preferred && !used.has(preferred)) {
-        bindings[action] = preferred;
-        used.add(preferred);
-      }
-    }
-    for (const { action } of buttons) {
-      if (Object.hasOwn(explicit, action) || Object.hasOwn(bindings, action)) continue;
-      const available = DEFAULT_GAMEPAD_BUTTONS.find((button) => !used.has(button));
-      if (available) {
-        bindings[action] = available;
-        used.add(available);
-      }
-    }
-    gamepads.setMapping({ ...bindings, ...explicit }, actions, contextChanged);
+    const { actions, mapping } = bindControlSet({
+      set: selected,
+      actions: controlInputs.actions,
+      profile: activeProfile,
+      explicit: options.inputMapping?.gamepad,
+    });
+    gamepads.setMapping(mapping, actions, contextChanged, false);
   };
   gamepads.onFrame(sendInputFrame);
   const viewport = new ViewportTracker({
