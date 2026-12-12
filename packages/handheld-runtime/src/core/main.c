@@ -15,6 +15,7 @@
 typedef struct {
   uint32_t tick;
   const char *path;
+  bool screen;
 } dump_t;
 
 typedef struct {
@@ -27,6 +28,9 @@ typedef struct {
   uint32_t ticks;
   dump_t *dumps;
   size_t dump_count;
+  int screen_w;
+  int screen_h;
+  bool rotate180;
   bool state_json;
   bool explicit_size;
   bool quiet;
@@ -48,6 +52,7 @@ static void usage(void) {
         "  --host <host.js>  --replay <r.bin|record.json>  --ticks <N>\n"
         "  --dump <T>:<path.png|.ppm>  --state-json  --trace <file.jsonl>  "
         "--stats-json <file>\n"
+        "  --dump-screen <T>:<path.png|.ppm>  --screen 640x480|752x560  --rotate180\n"
         "  --logical <W>x<H>  --seed <u32>  --pad-id <profile>\n"
         "  --test-api  --real-time  --quiet  --version\n",
         stderr);
@@ -91,12 +96,25 @@ static bool parse_logical(cli_t *cli, const char *value) {
   return true;
 }
 
-static bool parse_dump(cli_t *cli, const char *value) {
-  dump_t dump;
+static bool parse_dump(cli_t *cli, const char *value, bool screen) {
+  dump_t dump = {.screen = screen};
   if (!parse_uint(value, ':', &dump.path, &dump.tick) ||
       (!suffix(dump.path, ".png") && !suffix(dump.path, ".ppm")))
     return false;
   cli->dumps[cli->dump_count++] = dump;
+  return true;
+}
+
+static bool parse_screen(cli_t *cli, const char *value) {
+  if (!strcmp(value, "640x480")) {
+    cli->screen_w = 640;
+    cli->screen_h = 480;
+  } else if (!strcmp(value, "752x560")) {
+    cli->screen_w = 752;
+    cli->screen_h = 560;
+  } else {
+    return false;
+  }
   return true;
 }
 
@@ -109,6 +127,7 @@ static const char *parse_args(cli_t *cli, int argc, char **argv) {
       {"--quiet", &cli->quiet},
       {"--test-api", &cli->runtime.test_api},
       {"--real-time", &cli->runtime.real_time},
+      {"--rotate180", &cli->rotate180},
       {"--version", &cli->version},
   };
   const struct {
@@ -147,7 +166,10 @@ static const char *parse_args(cli_t *cli, int argc, char **argv) {
       *paths[index].value = value;
     } else if (!strcmp(flag, "--logical") && parse_logical(cli, value)) {
       continue;
-    } else if (!strcmp(flag, "--dump") && parse_dump(cli, value)) {
+    } else if ((!strcmp(flag, "--dump") || !strcmp(flag, "--dump-screen")) &&
+               parse_dump(cli, value, !strcmp(flag, "--dump-screen"))) {
+      continue;
+    } else if (!strcmp(flag, "--screen") && parse_screen(cli, value)) {
       continue;
     } else if (!strcmp(flag, "--ticks") &&
                parse_uint(value, '\0', NULL, &cli->ticks)) {
@@ -234,7 +256,12 @@ static int run_ticks(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
       return status;
     stats->ticks = tick + 1;
     while (next_dump < cli->dump_count && cli->dumps[next_dump].tick == tick) {
-      status = ogm_fb_dump(ogm_rt_fb(rt), cli->dumps[next_dump++].path);
+      const dump_t *dump = &cli->dumps[next_dump++];
+      const ogm_fb_t *fb = ogm_rt_fb(rt);
+      status = dump->screen
+                   ? ogm_fb_dump_screen(fb, dump->path, cli->screen_w,
+                                        cli->screen_h, cli->rotate180)
+                   : ogm_fb_dump(fb, dump->path);
       if (status)
         return status;
     }
@@ -321,6 +348,8 @@ static int run_game(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
 int main(int argc, char **argv) {
   cli_t cli = {
       .ticks = 600,
+      .screen_w = 640,
+      .screen_h = 480,
       .runtime = {.w = 320, .h = 240, .seed = 1, .pad_id = "generic-standard"}};
   cli.dumps = calloc((size_t)argc, sizeof(*cli.dumps));
   if (!cli.dumps) {

@@ -41,9 +41,10 @@ add_custom_command(
 
 file(GLOB core_sources CONFIGURE_DEPENDS "src/core/*.c")
 list(REMOVE_ITEM core_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/core/main.c")
-add_library(ogmcore STATIC ${core_sources} "${embedded_js}")
+file(GLOB gfx_sources CONFIGURE_DEPENDS "src/gfx/*.c" "src/bind/*.c")
+add_library(ogmcore STATIC ${core_sources} ${gfx_sources} "${embedded_js}")
 target_compile_options(ogmcore PRIVATE -Wall -Wextra -Werror -O2 -ffp-contract=off)
-target_include_directories(ogmcore PUBLIC src/core)
+target_include_directories(ogmcore PUBLIC src/core src/gfx PRIVATE src/bind)
 target_include_directories(ogmcore SYSTEM PRIVATE vendor/stb)
 target_link_libraries(ogmcore PUBLIC qjs_vendor)
 

@@ -9,9 +9,14 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "pretest": "pnpm --filter @ogm/contracts build",
     "test": "vitest run",
+    "test:browser": "cmake --preset x86-release && cmake --build --preset x86-release --target ogmrt --parallel 2 && node test/chromium-parity.mjs",
     "test:native": "cmake --workflow --preset x86"
   },
   "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "esbuild": "0.28.2",
+    "pixelmatch": "7.1.0",
+    "pngjs": "7.0.0",
     "vitest": "5.0.5",
     "zod": "4.6.7"
   }

@@ -42,6 +42,24 @@ OGMR v1 replays hold standard-gamepad button masks until the next record. Each t
 - `--game <dir>` resolves the entry and logical size from `portable.json` or `ogmpak.json`, with `game.js` as the default entry. With `--host <host.js> --game <dir>`, the host loads the game from the bundle-relative `ogm.entry`. With a positional bundle path, the runtime evaluates the host first and then the bundle.
 - `--ticks <N>` defaults to 600. Use `--ticks 0` to run until the bundle calls `ogm.exit(code)`.
 - `--dump <tick>:<path>` can be repeated. Use `.png` or `.ppm` and zero-based tick indices.
+- `--dump-screen <tick>:<path>` dumps the 2× RGB565 output as a PNG or PPM. Use `--screen 640x480` (the default) or `--screen 752x560`. Add `--rotate180` to turn the output by 180°.
 - `--state-json` prints the final state and its fingerprint. `--trace <file>` writes one fingerprint per tick, including its calculation in the tick's work units. `--stats-json <file>` writes the run summary. `--quiet` suppresses per-window performance lines.
 - `--seed <u32>` defaults to 1. `OGM_EPOCH_MS` overrides the virtual Date epoch. `--real-time` uses the host clock and QuickJS's default random generator.
 - `OGM_MEM_KB` sets the JavaScript heap cap in KiB. An uncaught out-of-memory error exits with status 3.
+
+## Mini canvas
+
+The runtime exposes the [Mini rendering subset](../sdk/src/mini/SUBSET.md) through
+`ogm.canvas`, `ogm.loadImage(path)` and `ogm.registerBitmapFont(definition, atlas)`.
+Close images when their pixels are no longer needed. `OGM_IMAGE_KB` sets the
+decoded pixel budget in KiB and defaults to 24576. `ogm.__imageBytes()` reports the
+current decoded byte count.
+
+Hosts can draw into a transparent framebuffer with `ogm_gfx_layer_*` and pass
+it as the overlay to `ogm_present_rgb565_overlay`. Presentation composites the
+overlay without changing the game framebuffer.
+
+Run `pnpm test:browser` from this package to compare the same conformance pages
+in ogmrt and Chromium. Install Chromium with `pnpm exec playwright install chromium`.
+After an SDK subset change, regenerate the checked-in header with
+`node scripts/gen-subset.mjs > src/bind/subset_gen.h`.

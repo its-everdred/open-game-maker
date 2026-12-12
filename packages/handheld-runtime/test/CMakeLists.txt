@@ -49,3 +49,24 @@ add_test(
     COMMAND ogmrt-core-api "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/core-api.js"
 )
 set_tests_properties(core-api PROPERTIES TIMEOUT 120)
+
+add_executable(ogmrt-gfx-test c/gfx_test.c)
+target_compile_options(ogmrt-gfx-test PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(ogmrt-gfx-test PRIVATE ogmcore)
+add_test(NAME gfx-kernels COMMAND ogmrt-gfx-test)
+
+file(GLOB conformance_pages CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/conformance"
+  "${CMAKE_CURRENT_SOURCE_DIR}/conformance/*.js")
+foreach(page IN LISTS conformance_pages)
+  get_filename_component(name "${page}" NAME_WE)
+  ogm_test("canvas-${name}" run_conformance "-DPAGE=${name}")
+endforeach()
+
+ogm_test(canvas-native-limits run_canvas_features)
+# Hashes calculated from the exact RGB888 pixels after expanding RGB565.
+ogm_test(canvas-present-640 run_canvas_features "-DSCREEN=640x480"
+  "-DEXPECTED_FRAME=720b664127878acf5c03e3d2b042e40a56d97619e130c741c1795d834ef856a9")
+ogm_test(canvas-present-752 run_canvas_features "-DSCREEN=752x560"
+  "-DEXPECTED_FRAME=50377f4e51d811d83fa139291ecb8d1fb692eed948caa5de587965e8d05700ff")
+ogm_test(canvas-present-rotate180 run_canvas_features "-DSCREEN=640x480" "-DROTATION=--rotate180"
+  "-DEXPECTED_FRAME=058fb47929128f496c33c2ca84cf191a54b3b43bd272885e37526ed3f3f8cf3a")
