@@ -5,10 +5,6 @@
     outline: none;
   }
 
-  .game-tile.is-tilting:hover {
-    transform: perspective(900px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
-  }
-
   .games-grid [role='gridcell']:has(> .game-cell-exiting) .game-tile {
     transform: none;
     transition: none;

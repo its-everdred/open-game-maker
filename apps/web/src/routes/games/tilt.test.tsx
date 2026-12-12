@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Tile } from './Tile';
@@ -94,7 +95,7 @@ it('still selects on a tap but not after a sideways slide', () => {
 it('follows the mouse on hover and leaves the opened game still', () => {
   const { tile } = renderTile();
   fireEvent.pointerMove(tile, { pointerType: 'mouse', clientX: 0, clientY: 100 });
-  expect(tile.style.getPropertyValue('--tilt-y')).toBe('-10.00deg');
+  expect(tile.style.getPropertyValue('--tilt-y')).toBe('-4.00deg');
   fireEvent.pointerLeave(tile, { pointerType: 'mouse' });
   expect(tile).not.toHaveClass('is-tilting');
   cleanup();
@@ -121,4 +122,15 @@ it('drops the mouse tilt when the card is clicked open', () => {
   fireEvent.click(tile);
   // The opened card stays visible in the desktop rail, so it must not keep the lean it had under the cursor.
   expect(tile).not.toHaveClass('is-tilting');
+});
+
+it('stops logo parallax under Reduce Motion even if the tile is still tilting', () => {
+  const css = readFileSync('src/routes/games/games-list.css', 'utf8');
+  const motionOnly =
+    css.match(/@media \(prefers-reduced-motion: no-preference\)\s*\{(?:[^{}]|\{[^{}]*\})*\}/)?.[0] ?? '';
+
+  expect(motionOnly).toContain('--tilt-px');
+  const remainingCss = css.replace(motionOnly, '');
+  expect(remainingCss).not.toContain('--tilt-px');
+  expect(remainingCss).toMatch(/\.game-cover \.game-logo\s*\{[^}]*transition: none/);
 });
