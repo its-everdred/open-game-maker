@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { posix } from 'node:path';
 
 import { isGatedSource, sourceRules, stripComments } from '../../../apps/web/tools/ui-gate.mjs';
 
@@ -8,9 +6,8 @@ import { isGatedSource, sourceRules, stripComments } from '../../../apps/web/too
  * What a UI PR's diff takes from the OGM UI library, for its review card: the library components its added lines use,
  * and the files where it adds styling outside the library. The CI gate is the enforcement; this summarizes its rules.
  */
-const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const barrelPath = 'apps/web/src/components/glass/index.ts';
-const libraryComponents = exportNames(readFileSync(join(repo, barrelPath), 'utf8'));
+const libraryPath = 'apps/web/src/components/glass';
+const barrelPath = `${libraryPath}/index.ts`;
 
 function exportNames(source: string): string[] {
   return [...source.matchAll(/export\s*\{([\s\S]*?)\}\s*from/g)]
@@ -21,12 +18,6 @@ function exportNames(source: string): string[] {
 function exportName(specifier: string): string | undefined {
   const match = specifier.trim().match(/^(?!type\s)(\w+)(?:\s+as\s+(\w+))?$/);
   return match?.[2] ?? match?.[1];
-}
-
-const exportSpecifier = /^((?:type\s+)?\w+(?:\s+as\s+\w+)?),$/;
-
-function isExportFragment(line: string): boolean {
-  return !line || exportSpecifier.test(line) || line === 'export {' || /^\} from ['"]/.test(line);
 }
 
 const gitEscapes: Record<string, string> = { a: '\x07', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' };
@@ -47,62 +38,99 @@ function diffPath(header: string): string {
 export interface UiLibraryUse {
   used: string[];
   outside: string[];
+  available: boolean;
+  incomplete?: true;
 }
 
-export function uiLibraryUse(diff: string): UiLibraryUse {
-  const components = new Set(libraryComponents);
-  const tags = new Set<string>();
-  const outside = new Set<string>();
+function addedLines(diff: string) {
+  const files = new Map<string, Map<number, string>>();
   let file = '';
-  let hunk: { lines: { added: boolean; source: string }[] } | undefined;
-  const scanHunk = () => {
-    if (!hunk) return;
-    // Keep context lines so block and HTML comments opened before an added line are stripped too.
-    const source = hunk.lines.map((line) => line.source).join('\n');
-    const clean = stripComments(source);
-    const lines = clean.split('\n');
-    const isBarrel = file === barrelPath;
-    if (isBarrel) {
-      for (const name of exportNames(clean)) components.add(name);
-    }
-    // A hunk may contain only the continuation of a named export list.
-    const exportFragment = isBarrel && lines.every((line) => isExportFragment(line.trim()));
-    const rules = isBarrel ? [] : sourceRules(file, source);
-    hunk.lines.forEach(({ added }, index) => {
-      if (!added) return;
-      const line = lines[index] ?? '';
-      if (isBarrel) {
-        const specifier = exportFragment && line.trim().match(exportSpecifier);
-        const name = specifier ? exportName(specifier[1]!) : undefined;
-        if (name) components.add(name);
-        return;
-      }
-      for (const match of line.matchAll(/<([A-Z]\w*)\b/g)) tags.add(match[1]!);
-      if (rules[index]?.length) outside.add(file);
-    });
-    hunk = undefined;
-  };
-  for (const line of diff.split('\n')) {
+  let lineNumber = 0;
+  for (const line of diff.split(/\r?\n/)) {
     if (line.startsWith('diff --git ')) {
-      scanHunk();
       file = '';
+      lineNumber = 0;
       continue;
     }
-    if (line.startsWith('+++ ')) {
-      scanHunk();
+    if (!lineNumber && line.startsWith('+++ ')) {
       file = diffPath(line);
       continue;
     }
-    if (line.startsWith('@@')) {
-      scanHunk();
-      hunk = { lines: [] };
-      continue;
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    if (hunk) lineNumber = Number(hunk[1]);
+    if (!lineNumber || !isGatedSource(file)) continue;
+    if (line.startsWith('+')) {
+      if (!files.has(file)) files.set(file, new Map());
+      files.get(file)!.set(lineNumber, line.slice(1));
     }
-    if (!hunk && line.startsWith('+') && !line.startsWith('+++')) hunk = { lines: [] };
-    if (!hunk || (file !== barrelPath && !isGatedSource(file))) continue;
-    if (line.startsWith('+') && !line.startsWith('+++')) hunk.lines.push({ added: true, source: line.slice(1) });
-    else if (line.startsWith(' ')) hunk.lines.push({ added: false, source: line.slice(1) });
+    if (line.startsWith('+') || line.startsWith(' ')) lineNumber++;
   }
-  scanHunk();
-  return { used: [...tags].filter((tag) => components.has(tag)).sort(), outside: [...outside].sort() };
+  return files;
+}
+
+function libraryImports(file: string, source: string) {
+  const names = new Map<string, string>();
+  const namespaces = new Set<string>();
+  for (const [, clause, from] of source.matchAll(/\bimport\s*(\{[^}]*\}|\*\s+as\s+\w+)\s*from\s*['"]([^'"]+)['"]/g)) {
+    if (!from!.startsWith('.')) continue;
+    const resolved = posix.join(posix.dirname(file), from!);
+    if (resolved !== libraryPath && !resolved.startsWith(`${libraryPath}/`)) continue;
+    if (clause!.startsWith('*')) {
+      namespaces.add(clause!.split(/\s+/).at(-1)!);
+    } else {
+      for (const specifier of clause!.slice(1, -1).split(',')) {
+        const local = exportName(specifier);
+        if (local) names.set(local, specifier.trim().split(/\s+/)[0]!);
+      }
+    }
+  }
+  return { names, namespaces };
+}
+
+export function uiLibraryUse(diff: string, readHead: (file: string) => string): UiLibraryUse {
+  const files = addedLines(diff);
+  const used = new Set<string>();
+  const outside = new Set<string>();
+  const candidates = new Set<string>();
+  let available = files.size === 0;
+  let incomplete = false;
+  for (const [file, added] of files) {
+    try {
+      const source = readHead(file);
+      const lines = source.split(/\r?\n/);
+      if ([...added].some(([line, expected]) => lines[line - 1] !== expected)) {
+        incomplete = true;
+        continue;
+      }
+      available = true;
+      const rules = sourceRules(file, source);
+      if ([...added.keys()].some((line) => rules[line - 1]?.length)) outside.add(file);
+      if (!/\.[jt]sx$/.test(file)) continue;
+      const clean = stripComments(source);
+      const cleanLines = clean.split('\n');
+      const { names, namespaces } = libraryImports(file, clean);
+      for (const line of added.keys()) {
+        for (const [, name, member] of cleanLines[line - 1]!.matchAll(/<([A-Z]\w*)(?:\.(\w+))?\b/g)) {
+          const exported = member ? (namespaces.has(name!) ? member : undefined) : names.get(name!);
+          if (exported) candidates.add(exported);
+        }
+      }
+    } catch {
+      incomplete = true;
+    }
+  }
+  if (candidates.size) {
+    try {
+      const components = new Set(exportNames(stripComments(readHead(barrelPath))));
+      for (const name of candidates) if (components.has(name)) used.add(name);
+    } catch {
+      incomplete = true;
+    }
+  }
+  return {
+    used: [...used].sort(),
+    outside: [...outside].sort(),
+    available,
+    ...(incomplete ? { incomplete: true } : {}),
+  };
 }

@@ -41,12 +41,20 @@ describe('UI library gate', () => {
   it('checks compact selectors, factory markup, and style assignments in the host', () => {
     expect(lineRules('a.css', '.screen button { padding: 4px; }')).toEqual(['element-styling']);
     expect(lineRules('a.tsx', '  .send button:disabled { opacity: 1; }')).toEqual(['element-styling']);
+    expect(lineRules('overlay.ts', 'main > button { padding: var(--space); }')).toEqual(['element-styling']);
     expect(lineRules('a.tsx', `  button[aria-pressed='true'] { opacity: 1; }`)).toEqual(['element-styling']);
     expect(lineRules('a.ts', '  input: { title: string },')).toEqual([]);
     expect(lineRules('a.ts', '  input,')).toEqual([]);
+    expect(lineRules('a.ts', 'count > input && onThreshold({ count });')).toEqual([]);
     expect(lineRules('a.ts', '  ...(input.stack ? { stack: input.stack } : {}),')).toEqual([]);
     expect(lineRules('a.html', '<button>Open</button>')).toEqual(['raw-button']);
+    expect(lineRules('a.html', '<BUTTON>Open</BUTTON>')).toEqual(['raw-button']);
+    expect(lineRules('a.html', '<button>Open</button><dialog>Settings</dialog>')).toEqual([
+      'raw-button',
+      'raw-modal-sheet',
+    ]);
     expect(lineRules('a.html', '<style>button { padding: 4px; }</style>')).toEqual(['element-styling']);
+    expect(lineRules('a.html', "control.style.boxShadow = 'var(--pop)';")).toEqual(['glass-recipe']);
     expect(lineRules('a.ts', "control.style.boxShadow = 'var(--pop)';")).toEqual(['glass-recipe']);
     expect(lineRules('a.ts', "control.style.setProperty('border', '1px solid var(--rim)');")).toEqual(['glass-recipe']);
     expect(lineRules('a.tsx', '<div style={{ borderTopColor: "var(--rim)" }}>')).toEqual(['glass-recipe']);
@@ -54,6 +62,9 @@ describe('UI library gate', () => {
     expect(lineRules('a.ts', "control.style.border = '0';")).toEqual([]);
     expect(lineRules('a.css', '.banner { color: rebeccapurple; }')).toEqual(['colour-literal']);
     expect(lineRules('a.tsx', '<div style={{ backgroundColor: "red" }}>')).toEqual(['colour-literal']);
+    expect(lineRules('a.tsx', '<div style={{ "--control-accent": "rebeccapurple" }}>')).toEqual(['colour-literal']);
+    expect(lineRules('a.tsx', '<div style={{ "border-color": "var(--rim)" }}>')).toEqual(['glass-recipe']);
+    expect(lineRules('a.ts', 'el.style.setProperty("--control-accent", "tomato");')).toEqual(['colour-literal']);
     expect(lineRules('a.ts', "const red = { name: 'blue' };")).toEqual([]);
     expect(lineRules('a.ts', "const label = { color: 'var(--fg)', mood: 'blue' };")).toEqual([]);
     expect(lineRules('a.css', ".banner { background: url('red flag.png'); }")).toEqual([]);
@@ -67,6 +78,13 @@ describe('UI library gate', () => {
       'card-modal-styling',
     ]);
     expect(lineRules('screen.css', '.scorecard { margin: var(--space); }')).toEqual([]);
+    expect(lineRules('screen.css', '.admin-dialog { padding: var(--space); }')).toEqual(['card-modal-styling']);
+    expect(lineRules('screen.css', '[role="alertdialog"] { padding: var(--space); }')).toEqual(['card-modal-styling']);
+    expect(sourceRules('screen.tsx', '<div className="login-modal"\n  style={{ padding: 12 }} />')).toEqual([
+      [],
+      ['card-modal-styling'],
+    ]);
+    expect(sourceRules('screen.tsx', '<GlassPane className="notice-card" style={{ marginTop: 12 }} />')).toEqual([[]]);
   });
 
   it('checks grouped selectors and each declaration inside real HTML stylesheets', () => {
@@ -90,6 +108,26 @@ describe('UI library gate', () => {
     expect(rules[4]).toEqual(['element-styling', 'card-modal-styling']);
     expect(rules[5]).toEqual(rules[4]);
     expect(rules[8]).toEqual([]);
+  });
+
+  it('checks declarations that span lines in CSS and HTML stylesheets', () => {
+    const style = [
+      '.banner {',
+      '  color:',
+      '    rebeccapurple;',
+      '  border:',
+      '    none;',
+      '  box-shadow:',
+      '    var(--shadow);',
+      '  background: var(',
+      '    --bg,',
+      '    #fff',
+      '  );',
+      '}',
+    ].join('\n');
+    const expected = [[], [], ['colour-literal'], [], [], [], ['glass-recipe'], [], [], ['colour-literal'], [], []];
+    expect(sourceRules('screen.css', style)).toEqual(expected);
+    expect(sourceRules('index.html', `<style>\n${style}\n</style>`)).toEqual([[], ...expected, []]);
   });
 
   it('ignores ticket numbers in comments', () => {
@@ -156,6 +194,17 @@ describe('UI library gate', () => {
       added: [],
       raised: [],
     });
+    const retiredDestination = { ...main, 'b.tsx': { 'raw-button': 4 } };
+    const newAtDestination = { 'b.tsx': { 'raw-button': 3 } };
+    expect(
+      decide({
+        current: newAtDestination,
+        baseline: newAtDestination,
+        main: retiredDestination,
+        update: false,
+        renames,
+      }).raised,
+    ).toEqual([{ file: 'b.tsx', rule: 'raw-button', count: 3, allowed: 2 }]);
     expect(decide({ current: raisedBaseline, baseline: main, main, update: true }).raised).toHaveLength(1);
     expect(decide({ current: raisedBaseline, baseline: main, main: null, update: true }).raised).toHaveLength(1);
     expect(decide({ current: main, baseline: main, main: null, update: false }).raised).toEqual([]);

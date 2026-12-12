@@ -2,96 +2,79 @@ import { expect, it } from 'vitest';
 
 import { uiLibraryUse } from './ui-library.js';
 
-const diff = [
-  '+++ b/apps/web/src/routes/shop/Shop.tsx',
-  '+      <GlassButton tone="go">Buy</GlassButton>',
-  '+      <GlassPane>',
-  '+      <AssetTile title="Dungeon" />',
-  '+      <EditorPicker />',
-  '+++ b/apps/web/src/routes/shop/shop.css',
-  '+.shop { display: grid; gap: var(--gap); } /* core #2424 */',
-  '+.shop-card { box-shadow: 0 2px 8px var(--shade); }',
-  '+++ b/apps/web/src/components/glass/glass.css',
-  '+.glass-new { backdrop-filter: var(--glass); }',
-  '+++ b/apps/web/src/routes/shop/Other.tsx',
-  '-      <button>Old</button>',
-  '+      <GlassOrb aria-label="Back" />',
-].join('\n');
-
-it('lists library components a UI PR adds and files that style outside the library', () => {
-  expect(uiLibraryUse(diff)).toEqual({
-    used: ['AssetTile', 'EditorPicker', 'GlassButton', 'GlassOrb', 'GlassPane'],
-    outside: ['apps/web/src/routes/shop/shop.css'],
-  });
-  expect(
-    uiLibraryUse(
-      [
-        '+++ b/apps/web/src/a.css',
-        '+.a { border-radius: 12px; }',
-        '+.b { color: oklch(70% 0.1 200); }',
-        '+.c { color: hwb(30 0% 0%); }',
-        '+.d { color: color(srgb 1 0 0); }',
-        '+++ b/apps/web/src/b.tsx',
-        '+style={{ borderRadius: 4 }}',
-        '+style={{ color: "lab(60% 20 30)" }}',
-      ].join('\n'),
-    ).outside,
-  ).toEqual(['apps/web/src/a.css', 'apps/web/src/b.tsx']);
-  expect(uiLibraryUse('+++ b/apps/web/src/a.tsx\n+<button className="x">')).toEqual({
-    used: [],
-    outside: ['apps/web/src/a.tsx'],
-  });
-  expect(uiLibraryUse('+++ b/apps/web/src/a.tsx\n+<GlassMadeUp />')).toEqual({ used: [], outside: [] });
-});
-
-it('ignores added source inside multiline block and HTML comments', () => {
-  expect(
-    uiLibraryUse(
-      [
-        'diff --git a/apps/web/src/commented.tsx b/apps/web/src/commented.tsx',
-        '+++ b/apps/web/src/commented.tsx',
-        '@@ -1,2 +1,4 @@',
-        ' {/*',
-        '+<GlassButton />',
-        '+<button className="example">',
-        ' */}',
-        'diff --git a/apps/site/factory/example.html b/apps/site/factory/example.html',
-        '+++ b/apps/site/factory/example.html',
-        '@@ -0,0 +1,3 @@',
-        '+<!--',
-        '+<button class="example">',
-        '+-->',
-      ].join('\n'),
-    ),
-  ).toEqual({ used: [], outside: [] });
-});
-
-it('recognizes added catalogue exports used by the same PR', () => {
-  const patch = [
-    'diff --git a/apps/web/src/Panel.tsx b/apps/web/src/Panel.tsx',
-    '--- /dev/null',
-    '+++ b/apps/web/src/Panel.tsx',
-    '@@ -0,0 +1,2 @@',
-    "+import { GlassTeaser, GlassThumbnail } from './components/glass';",
-    '+export const Panel = () => <GlassTeaser><GlassThumbnail /><NotCatalogue /></GlassTeaser>;',
-    'diff --git a/apps/web/src/components/glass/index.ts b/apps/web/src/components/glass/index.ts',
-    '--- a/apps/web/src/components/glass/index.ts',
-    '+++ b/apps/web/src/components/glass/index.ts',
-    '@@ -1 +1,2 @@',
-    " export { GlassButton } from './Glass';",
-    "+export { GlassTeaser } from './GlassTeaser';",
-    '@@ -3,2 +4,3 @@',
-    '   GlassInput,',
-    '+  Preview as GlassThumbnail,',
-    '   GlassOrb,',
-    '@@ -23,0 +25,3 @@',
-    '+const local = [',
-    '+  NotCatalogue,',
-    '+];',
+const barrel = 'apps/web/src/components/glass/index.ts';
+const exports = "export { AssetTile, EditorPicker, GlassButton, GlassOrb, GlassPane } from './Glass';";
+const fixture = (file: string, source: string) =>
+  [
+    'diff --git a/' + file + ' b/' + file,
+    '+++ b/' + file,
+    '@@ -0,0 +1 @@',
+    ...source.split('\n').map((line) => '+' + line),
   ].join('\n');
 
-  expect(uiLibraryUse(patch)).toEqual({ used: ['GlassTeaser', 'GlassThumbnail'], outside: [] });
-  expect(uiLibraryUse('+++ b/apps/web/src/Other.tsx\n+<GlassTeaser />').used).toEqual([]);
+function summarize(files: Record<string, string>) {
+  return uiLibraryUse(
+    Object.entries(files)
+      .map(([file, source]) => fixture(file, source))
+      .join('\n'),
+    (file) => files[file] ?? (file === barrel ? exports : ''),
+  );
+}
+
+it('lists catalogue imports used by added JSX and flags styles that the gate checks', () => {
+  expect(
+    summarize({
+      'apps/web/src/routes/shop/Shop.tsx': [
+        "import { AssetTile, EditorPicker, GlassButton as Buy } from '../../components/glass';",
+        "import * as Glass from '../../components/glass';",
+        "import { GlassPane } from './local';",
+        '<Buy><GlassOrb /><AssetTile /><EditorPicker /><Glass.GlassOrb /><GlassPane /></Buy>',
+      ].join('\n'),
+      'apps/web/src/routes/shop/shop.css': [
+        '.shop { display: grid; gap: var(--gap); } /* core #2424 */',
+        '.shop-card { box-shadow: 0 2px 8px var(--shade); }',
+      ].join('\n'),
+      'apps/web/src/components/glass/glass.css': '.glass-new { backdrop-filter: var(--glass); }',
+      'apps/web/src/a.css': '.a { border-radius: 12px; }\n.b { color: oklch(70% 0.1 200); }',
+      'apps/web/src/b.tsx': 'style={{ borderRadius: 4 }}\nstyle={{ color: "lab(60% 20 30)" }}',
+    }),
+  ).toEqual({
+    used: ['AssetTile', 'EditorPicker', 'GlassButton', 'GlassOrb'],
+    outside: ['apps/web/src/a.css', 'apps/web/src/b.tsx', 'apps/web/src/routes/shop/shop.css'],
+    available: true,
+  });
+  expect(summarize({ 'apps/web/src/a.tsx': '<button className="x">' }).outside).toEqual(['apps/web/src/a.tsx']);
+});
+
+it('ignores source inside multiline block and HTML comments', () => {
+  expect(
+    summarize({
+      'apps/web/src/commented.tsx': [
+        "import { GlassButton } from './components/glass';",
+        '{/*',
+        '<GlassButton />',
+        '<button className="example">',
+        '*/}',
+      ].join('\n'),
+      'apps/site/factory/example.html': '<!--\n<button class="example">\n-->',
+    }),
+  ).toEqual({ used: [], outside: [], available: true });
+});
+
+it('recognizes catalogue exports introduced by the same PR', () => {
+  expect(
+    summarize({
+      'apps/web/src/Panel.tsx': [
+        "import { GlassTeaser, GlassThumbnail, NotCatalogue } from './components/glass';",
+        'export const Panel = () => <GlassTeaser><GlassThumbnail /><NotCatalogue /></GlassTeaser>;',
+      ].join('\n'),
+      [barrel]: [
+        "export { GlassTeaser } from './GlassTeaser';",
+        "export { Preview as GlassThumbnail, type GlassProps } from './Glass';",
+      ].join('\n'),
+    }),
+  ).toEqual({ used: ['GlassTeaser', 'GlassThumbnail'], outside: [], available: true });
+  expect(summarize({ 'apps/web/src/Other.tsx': '<GlassTeaser />' }).used).toEqual([]);
 });
 
 it('reads Git-quoted paths when a UI stylesheet has a non-ASCII name', () => {
@@ -103,19 +86,38 @@ it('reads Git-quoted paths when a UI stylesheet has a non-ASCII name', () => {
     '+.sign { color: red; }',
   ].join('\n');
 
-  expect(uiLibraryUse(patch).outside).toEqual(['apps/web/src/café.css']);
+  expect(uiLibraryUse(patch, (file) => (file.endsWith('café.css') ? '.sign { color: red; }' : '')).outside).toEqual([
+    'apps/web/src/café.css',
+  ]);
 });
 
-it('flags a new declaration inside an unchanged card selector', () => {
+it('flags a new declaration when the unchanged selector falls outside the diff', () => {
+  const file = 'apps/web/src/panel.css';
   const patch = [
-    'diff --git a/apps/web/src/panel.css b/apps/web/src/panel.css',
-    '--- a/apps/web/src/panel.css',
-    '+++ b/apps/web/src/panel.css',
-    '@@ -1,2 +1,3 @@',
-    ' .account-card {',
+    'diff --git a/' + file + ' b/' + file,
+    '+++ b/' + file,
+    '@@ -3,4 +3,5 @@ code {',
+    '   display: grid;',
+    '   color: var(--ink);',
+    '   margin: var(--space);',
     '+  padding: var(--space-4);',
     ' }',
   ].join('\n');
+  const head = [
+    '.account-card {',
+    '  gap: var(--space);',
+    '  display: grid;',
+    '  color: var(--ink);',
+    '  margin: var(--space);',
+    '  padding: var(--space-4);',
+    '}',
+  ].join('\n');
 
-  expect(uiLibraryUse(patch).outside).toEqual(['apps/web/src/panel.css']);
+  expect(uiLibraryUse(patch, () => head).outside).toEqual([file]);
+  expect(uiLibraryUse(patch, () => head.replace('padding:', 'width:'))).toEqual({
+    used: [],
+    outside: [],
+    available: false,
+    incomplete: true,
+  });
 });

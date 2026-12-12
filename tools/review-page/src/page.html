@@ -681,7 +681,10 @@
           if (c.ui) {
             if (!c.ui.available) {
               card.append(
-                $('p', { class: 'take', text: 'UI library summary unavailable: no trusted PR diff could be read.' }),
+                $('p', {
+                  class: 'take',
+                  text: 'UI library summary unavailable. No trusted PR changes could be checked.',
+                }),
               );
             } else {
               card.append(
@@ -699,7 +702,7 @@
               card.append(
                 $('p', {
                   class: 'take',
-                  text: 'UI library summary is incomplete: one or more PR diffs could not be read.',
+                  text: 'UI library summary is incomplete. Some PR changes could not be checked.',
                 }),
               );
           }

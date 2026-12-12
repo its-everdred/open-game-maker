@@ -232,11 +232,18 @@ export function collectReviewTickets(source: Source, run: Run, mediaFromText: (t
           '--limit',
           '100',
           '--json',
-          'number,body,author',
+          'number,body,author,headRefOid,headRepository,headRepositoryOwner',
         ],
         source.checkout,
       ),
-    ) as { number?: number; body: string; author?: { login: string } }[];
+    ) as {
+      number?: number;
+      body: string;
+      author?: { login: string };
+      headRefOid?: string;
+      headRepository?: { name: string };
+      headRepositoryOwner?: { login: string };
+    }[];
     const reference = new RegExp(`#${issue.number}(?!\\d)`);
     const trusted = (author?: { login: string }) => !!author && (source.trustedAuthors ?? []).includes(author.login);
     const texts = [
@@ -247,7 +254,7 @@ export function collectReviewTickets(source: Source, run: Run, mediaFromText: (t
       ...prs.filter((pr) => trusted(pr.author) && reference.test(pr.body)).map((pr) => pr.body),
     ];
     /* A UI card lists the library components its PRs use and flags styling added outside the library (core #2424). */
-    const uiTicket = issue.labels?.some(({ name }) => name === 'role:ui');
+    const uiTicket = source.decideRepo === 'core' && issue.labels?.some(({ name }) => name === 'role:ui');
     const uiPrs = uiTicket
       ? prs.filter(
           (pr) =>
@@ -258,20 +265,50 @@ export function collectReviewTickets(source: Source, run: Run, mediaFromText: (t
             ),
         )
       : [];
-    const uiDiffs = uiPrs.map((pr) => {
+    const uiSummaries = uiPrs.flatMap((pr) => {
       try {
-        return run(source.gh ?? 'gh', ['pr', 'diff', String(pr.number), '--repo', source.repository], source.checkout);
+        if (!pr.headRefOid) return [];
+        const gh = source.gh ?? 'gh';
+        const diff = run(
+          gh,
+          ['pr', 'diff', String(pr.number), '--repo', source.repository, '--color=never'],
+          source.checkout,
+        );
+        const headRepo =
+          pr.headRepositoryOwner && pr.headRepository
+            ? `${pr.headRepositoryOwner.login}/${pr.headRepository.name}`
+            : source.repository;
+        return [
+          uiLibraryUse(diff, (file) => {
+            const path = file.split('/').map(encodeURIComponent).join('/');
+            return run(
+              gh,
+              [
+                'api',
+                '--method',
+                'GET',
+                `repos/${headRepo}/contents/${path}`,
+                '-f',
+                `ref=${pr.headRefOid}`,
+                '-H',
+                'Accept: application/vnd.github.raw+json',
+              ],
+              source.checkout,
+            );
+          }),
+        ];
       } catch {
-        return null;
+        return [];
       }
     });
-    const uiSummaries = uiDiffs.filter((diff): diff is string => diff !== null).map(uiLibraryUse);
     const ui = uiTicket
       ? {
           used: [...new Set(uiSummaries.flatMap(({ used }) => used))].sort(),
           outside: [...new Set(uiSummaries.flatMap(({ outside }) => outside))].sort(),
-          available: uiSummaries.length > 0,
-          ...(uiSummaries.length < uiDiffs.length ? { incomplete: true } : {}),
+          available: uiSummaries.some((summary) => summary.available),
+          ...(uiSummaries.length < uiPrs.length || uiSummaries.some((summary) => summary.incomplete)
+            ? { incomplete: true }
+            : {}),
         }
       : undefined;
     const requiresPlay =
@@ -287,7 +324,7 @@ export function collectReviewTickets(source: Source, run: Run, mediaFromText: (t
       .at(-1);
     const media = texts.flatMap((text) => mediaFromText(text || ''));
     const unique = [...new Map(media.map((item) => [item.src, item])).values()];
-    if (!unique.length && !play && !requiresPlay && !uiDiffs.length) return [];
+    if (!unique.length && !play && !requiresPlay && !uiPrs.length) return [];
     return [
       {
         key: `ticket-${source.key}-${source.id ? `${source.id}-` : ''}${issue.number}`,

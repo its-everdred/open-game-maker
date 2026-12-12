@@ -302,33 +302,53 @@ it('uses workpad and relevant PR media for human-review tickets', () => {
   expect(other[0]?.key).not.toBe(cards[0]?.key);
 });
 
-it('summarises UI library use on role:ui review tickets from the PR diff', () => {
+const shopSource =
+  "import { GlassButton, GlassSeparate } from './components/glass';\n<GlassButton><GlassSeparate /></GlassButton>";
+const shopCss = '.shop { border: 1px solid var(--rim); }';
+const supplementalSource = "import { GlassInput } from './components/glass';\n<GlassInput />";
+const patchFile = (file: string, text: string) =>
+  [
+    `diff --git a/${file} b/${file}`,
+    `+++ b/${file}`,
+    '@@ -0,0 +1 @@',
+    ...text.split('\n').map((line) => `+${line}`),
+  ].join('\n');
+const shopDiff = patchFile('apps/web/src/Shop.tsx', shopSource);
+const readUiTestFile = (args: string[]) => {
+  if (args[3]?.endsWith('/Shop.tsx')) return shopSource;
+  if (args[3]?.endsWith('/shop.css')) return shopCss;
+  if (args[3]?.endsWith('/Supplemental.tsx')) return supplementalSource;
+  if (args[3]?.endsWith('/components/glass/index.ts')) {
+    if (args.includes('ref=second-head')) return "export { GlassInput, GlassSeparate } from './Glass';";
+    return "export { GlassButton } from './Glass';";
+  }
+  throw new Error(`Unexpected path: ${args[3]}`);
+};
+
+it('summarises UI library use on core role:ui review tickets using each PR head', () => {
   const calls: string[][] = [];
   const run: Run = (_program, args) => {
     calls.push(args);
     if (args[0] === 'issue' && args[1] === 'list')
       return JSON.stringify([{ number: 12, title: 'Shop', body: '', labels: [{ name: 'role:ui' }] }]);
     if (args[0] === 'issue') return JSON.stringify({ comments: [] });
+    if (args[0] === 'api') return readUiTestFile(args);
     if (args[0] === 'pr' && args[1] === 'diff') {
-      if (args[2] === '43')
-        return [
-          '+++ b/apps/web/src/components/glass/index.ts',
-          "+export { GlassSeparate } from './GlassSeparate';",
-          '+++ b/apps/web/src/Supplemental.tsx',
-          '+<GlassInput />',
-        ].join('\n');
-      return [
-        '+++ b/apps/web/src/shop.css',
-        '+.shop { border: 1px solid var(--rim); }',
-        '+++ b/apps/web/src/Shop.tsx',
-        '+<GlassButton><GlassSeparate /></GlassButton>',
-      ].join('\n');
+      if (args[2] === '43') return patchFile('apps/web/src/Supplemental.tsx', supplementalSource);
+      return `${patchFile('apps/web/src/shop.css', shopCss)}\n${shopDiff}`;
     }
     return JSON.stringify([
-      { number: 40, body: 'Refs #8, #12\nshot.png', author: { login: 'worker' } },
+      { number: 40, body: 'Refs #8, #12\nshot.png', author: { login: 'worker' }, headRefOid: 'first-head' },
       { number: 41, body: 'Closes #12', author: { login: 'stranger' } },
       { number: 42, body: 'Closes #52\n\n## Related work\nOverlap: #12', author: { login: 'worker' } },
-      { number: 43, body: 'Closes #12', author: { login: 'worker' } },
+      {
+        number: 43,
+        body: 'Closes #12',
+        author: { login: 'worker' },
+        headRefOid: 'second-head',
+        headRepository: { name: 'fork' },
+        headRepositoryOwner: { login: 'worker' },
+      },
     ]);
   };
   const cards = collectReviewTickets({ ...source, trustedAuthors: ['worker'] }, run, () => [
@@ -340,6 +360,22 @@ it('summarises UI library use on role:ui review tickets from the PR diff', () =>
     available: true,
   });
   expect(calls.filter((args) => args[1] === 'diff').map((args) => args[2])).toEqual(['40', '43']);
+  expect(calls).toContainEqual([
+    'api',
+    '--method',
+    'GET',
+    'repos/worker/fork/contents/apps/web/src/Supplemental.tsx',
+    '-f',
+    'ref=second-head',
+    '-H',
+    'Accept: application/vnd.github.raw+json',
+  ]);
+  calls.length = 0;
+  const games = collectReviewTickets({ ...source, decideRepo: 'og', trustedAuthors: ['worker'] }, run, () => [
+    { kind: 'img', src: 'shot.png' },
+  ]);
+  expect(games[0]?.ui).toBeUndefined();
+  expect(calls.some(([program, command]) => program === 'api' || command === 'diff')).toBe(false);
 });
 
 it('collects UI PR metadata when the review evidence is only on the Command', () => {
@@ -347,8 +383,9 @@ it('collects UI PR metadata when the review evidence is only on the Command', ()
     if (args[0] === 'issue' && args[1] === 'list')
       return JSON.stringify([{ number: 12, title: 'Shop', body: '', labels: [{ name: 'role:ui' }] }]);
     if (args[0] === 'issue') return JSON.stringify({ comments: [] });
-    if (args[0] === 'pr' && args[1] === 'diff') return '+++ b/apps/web/src/Shop.tsx\n+<GlassButton />';
-    return JSON.stringify([{ number: 40, body: 'Closes #12', author: { login: 'worker' } }]);
+    if (args[0] === 'api') return readUiTestFile(args);
+    if (args[0] === 'pr' && args[1] === 'diff') return shopDiff;
+    return JSON.stringify([{ number: 40, body: 'Closes #12', author: { login: 'worker' }, headRefOid: 'first-head' }]);
   };
   const cards = collectReviewTickets({ ...source, trustedAuthors: ['worker'] }, run, () => []);
   expect(cards).toMatchObject([{ ticket: 12, ui: { used: ['GlassButton'], outside: [], available: true } }]);
@@ -360,13 +397,14 @@ it('marks UI review summaries unavailable or incomplete when trusted PR diffs fa
     if (args[0] === 'issue' && args[1] === 'list')
       return JSON.stringify([{ number: 12, title: 'Shop', body: '', labels: [{ name: 'role:ui' }] }]);
     if (args[0] === 'issue') return JSON.stringify({ comments: [] });
+    if (args[0] === 'api') return readUiTestFile(args);
     if (args[0] === 'pr' && args[1] === 'diff') {
-      if (args[2] === '40') return '+++ b/apps/web/src/Shop.tsx\n+<GlassButton />';
+      if (args[2] === '40') return shopDiff;
       throw new Error('diff unavailable');
     }
     return JSON.stringify([
-      { number: 40, body: 'Closes #12\none.png', author: { login: 'worker' } },
-      { number: 42, body: 'Closes #12\ntwo.png', author: { login: 'worker' } },
+      { number: 40, body: 'Closes #12\none.png', author: { login: 'worker' }, headRefOid: 'first-head' },
+      { number: 42, body: 'Closes #12\ntwo.png', author: { login: 'worker' }, headRefOid: 'second-head' },
     ]);
   };
   const cards = collectReviewTickets({ ...source, trustedAuthors: ['worker'] }, run, () => [
@@ -379,7 +417,7 @@ it('marks UI review summaries unavailable or incomplete when trusted PR diffs fa
       return JSON.stringify([{ number: 12, title: 'Shop', body: '', labels: [{ name: 'role:ui' }] }]);
     if (args[0] === 'issue') return JSON.stringify({ comments: [] });
     if (args[0] === 'pr' && args[1] === 'diff') throw new Error('diff unavailable');
-    return JSON.stringify([{ number: 40, body: 'Closes #12', author: { login: 'worker' } }]);
+    return JSON.stringify([{ number: 40, body: 'Closes #12', author: { login: 'worker' }, headRefOid: 'first-head' }]);
   };
   const unavailable = collectReviewTickets({ ...source, trustedAuthors: ['worker'] }, unavailableRun, () => [
     { kind: 'img', src: 'one.png' },

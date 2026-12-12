@@ -32,7 +32,7 @@ const SOURCE_PATHS = [WEB_ENTRY, ...ROOTS];
 const ALLOWED = [/^apps\/web\/src\/components\/glass\//, /^apps\/web\/src\/glass-tokens\.css$/];
 
 const STYLE_PROPERTY =
-  /\bstyle\s*\.\s*(?:setProperty\(\s*['"]([\w-]+)['"]\s*,|([a-z]\w*)\s*=)|(?:^|[\s{;,'"`])((?:-{1,2})?[a-z][\w-]*)\s*:/gi;
+  /\bstyle\s*\.\s*(?:setProperty\(\s*['"]([\w-]+)['"]\s*,|([a-z]\w*)\s*=)|(?:^|[\s{;,'"`])(['"]?)((?:-{1,2})?[a-z][\w-]*)\3\s*:/gi;
 const GLASS_PROPERTY =
   /^(?:-webkit-)?(?:backdrop-filter|box-shadow|border(?:-(?:(?:top|right|bottom|left|(?:block|inline)(?:-(?:start|end))?)(?:-(?:color|width|style))?|color|width|style|image(?:-[a-z]+)?))?)$/;
 const RESET = /^\s*(['"]?)(?:none|0|unset|inherit|initial)\1\s*(?:[;,}'"`)!]|$)/i;
@@ -57,55 +57,69 @@ const NAMED_COLOURS = new Set(
   ),
 );
 const ELEMENT = /(?:^|[\s,>+~(])(?:button|input|select|textarea|dialog|progress)(?![\w-])/i;
-const CARD_OR_MODAL = /[.#](?:[\w-]*[-_])?(?:card|modal)(?![a-z\d])/i;
-const EMBEDDED_SELECTOR = /^(?:[.#:[*]|(?:button|input|select|textarea|dialog|progress)(?![\w-]))/i;
+const CARD_OR_MODAL = /[.#](?:[\w-]*[-_])?(?:card|modal|dialog)(?![a-z\d])/i;
+const DIALOG_ROLE = /\[\s*role\s*=\s*(['"]?)(?:alert)?dialog\1\s*\]/i;
+const EMBEDDED_SELECTOR = /^(?:[.#:[*]|(?:button|input|select|textarea|dialog|progress)(?![\w-])|[a-z][\w-]*\s*[>+~])/i;
+const HTML_OWN = OWN.map(([kind, pattern]) => [kind, new RegExp(pattern.source, 'i')]);
 
 function selectorRules(line, css) {
   const rules = new Set();
   for (const [, candidate, ending] of line.matchAll(/(?:^|[{}])\s*([^{};]+?)\s*(?=(\{|,\s*$))/g)) {
     if (candidate.startsWith('@')) continue;
     const selector = candidate.replace(/\[[^\]]*\]/g, '');
-    if (!css && (ending !== '{' || !EMBEDDED_SELECTOR.test(selector) || /['"`=?]|:(?:\s|$)/.test(selector))) continue;
+    if (!css && (ending !== '{' || !EMBEDDED_SELECTOR.test(candidate) || /['"`=?]|:(?:\s|$)|&&|\|\|/.test(selector)))
+      continue;
     if (ELEMENT.test(selector)) rules.add('element-styling');
-    if (CARD_OR_MODAL.test(selector)) rules.add('card-modal-styling');
+    if (CARD_OR_MODAL.test(selector) || DIALOG_ROLE.test(candidate)) rules.add('card-modal-styling');
   }
   return rules;
 }
 
 /** The rules one source line breaks. Line-based on purpose: the baseline counts per file, so a miss is cheap. */
-export function lineRules(file, line, checkSelector = true) {
+export function lineRules(file, line) {
   const rules = [];
   const css = file.endsWith('.css');
   const html = file.endsWith('.html');
   if (!css) {
-    const own = OWN.find(([, pattern]) => pattern.test(line));
-    if (own) rules.push(`raw-${own[0].replace(/ \/ /g, '-').replace(/ /g, '-')}`);
+    for (const [kind, pattern] of html ? HTML_OWN : OWN) {
+      if (pattern.test(line)) rules.push(`raw-${kind.replace(/ \/ /g, '-').replace(/ /g, '-')}`);
+    }
   }
-  if (checkSelector) {
-    const embeddedCss = html && /<style\b[^>]*>/i.test(line);
-    rules.push(...selectorRules(embeddedCss ? line.replace(/<\/?style\b[^>]*>/gi, '') : line, css || embeddedCss));
-  }
+  const embeddedCss = html && /<style\b[^>]*>/i.test(line);
+  rules.push(...selectorRules(embeddedCss ? line.replace(/<\/?style\b[^>]*>/gi, '') : line, css || embeddedCss));
+  rules.push(...styleRules(line, css, html));
+  return rules;
+}
+
+function styleRules(source, css, html = false) {
   let recipe = false;
-  let colour = COLOUR.test(line);
-  for (const match of line.matchAll(STYLE_PROPERTY)) {
-    const name = match[1] ?? match[2] ?? match[3];
+  let colour = COLOUR.test(source);
+  for (const match of source.matchAll(STYLE_PROPERTY)) {
+    const name = match[1] ?? match[2] ?? match[4];
     const property =
-      css || html || match[1] || name.includes('-')
+      css || (html && !match[2]) || match[1] || name.includes('-')
         ? name.toLowerCase()
         : name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
-    const value = line.slice(match.index + match[0].length);
+    const value = source.slice(match.index + match[0].length);
     const glass = GLASS_PROPERTY.test(property);
     recipe ||= glass && !RESET.test(value);
-    if (colour || !(glass || COLOUR_PROPERTY.test(property) || (css && property.startsWith('--')))) continue;
+    const custom = property.startsWith('--') && (css || match[1] || match[3]);
+    if (colour || !(glass || COLOUR_PROPERTY.test(property) || custom)) continue;
     const quoted = /^\s*(['"])(.*?)\1/.exec(value);
-    const declaration = (quoted?.[2] ?? value.split(/[;}]|,\s*[\w-]+\s*:/, 1)[0]).replace(/\burl\([^)]*\)/gi, '');
-    colour = [...declaration.matchAll(/(?:^|[\s,'"])([a-z]+)(?=[\s,'"!)]|$)/gi)].some(([, word]) =>
-      NAMED_COLOURS.has(word.toLowerCase()),
-    );
+    const declaration = quoted?.[2] ?? value.split(/[;}]|,\s*[\w-]+\s*:/, 1)[0];
+    colour = namedColour(declaration) !== undefined;
   }
+  const rules = [];
   if (recipe) rules.push('glass-recipe');
   if (colour) rules.push('colour-literal');
   return rules;
+}
+
+function namedColour(value) {
+  const withoutUrls = value.replace(/\burl\([^)]*\)/gi, (url) => url.replace(/[^\n]/g, ' '));
+  return [...withoutUrls.matchAll(/(?:^|[\s,'"])([a-z]+)(?=[\s,'"!)]|$)/gi)].find(([, word]) =>
+    NAMED_COLOURS.has(word.toLowerCase()),
+  );
 }
 
 /* ponytail: regex comment strip, not a parser; a "//" or "/*" inside a string can hide a line. Use the TS AST if that bites. */
@@ -127,6 +141,27 @@ export function isGatedSource(file) {
 }
 
 const lineBreaks = (source) => source.split('\n').length - 1;
+
+function applyInlineCardRules(markup, lines, html) {
+  for (const { 0: tag, index } of markup.matchAll(/<[a-z][\w.:-]*\s+[^<>]*>/gi)) {
+    if (!html && /^[A-Z]/.test(tag[1])) continue;
+    const style = /\sstyle\s*=/.exec(tag);
+    if (!style) continue;
+    const classes = /\sclass(?:Name)?\s*=\s*\{?\s*(['"])(.*?)\1/i.exec(tag)?.[2];
+    const dialog = /\srole\s*=\s*(['"])(?:alert)?dialog\1/i.test(tag);
+    if (dialog || classes?.split(/\s+/).some((name) => CARD_OR_MODAL.test(`.${name}`))) {
+      lines[lineBreaks(markup.slice(0, index + style.index + 1))].add('card-modal-styling');
+    }
+  }
+}
+
+function colourLines(declaration, prefixLength) {
+  const literalLines = declaration.split('\n').flatMap((part, index) => (COLOUR.test(part) ? [index] : []));
+  if (literalLines.length) return literalLines;
+  const colour = namedColour(declaration.slice(prefixLength));
+  const end = prefixLength + (colour ? colour.index + colour[0].length : 0);
+  return [lineBreaks(declaration.slice(0, end))];
+}
 
 function applyStylesheetRules(source, firstLine, lines) {
   const blocks = [[]];
@@ -163,9 +198,16 @@ function applyStylesheetRules(source, firstLine, lines) {
       blocks.push([...new Set([...active, ...rules])]);
     } else {
       const declaration = chunk.trimStart();
-      if (/^[-\w]+\s*:/.test(declaration)) {
+      const declarationPrefix = /^[-\w]+\s*:\s*/.exec(declaration);
+      if (declarationPrefix) {
         const declarationLine = line - lineBreaks(declaration);
-        for (const rule of active) lines[declarationLine].add(rule);
+        const prefix = declarationPrefix[0];
+        const valueLine = declarationLine + lineBreaks(prefix);
+        for (const rule of active) lines[valueLine].add(rule);
+        for (const rule of styleRules(declaration, true)) {
+          if (rule === 'glass-recipe') lines[valueLine].add(rule);
+          else for (const index of colourLines(declaration, prefix.length)) lines[declarationLine + index].add(rule);
+        }
       }
       if (token === '}' && blocks.length > 1) blocks.pop();
     }
@@ -178,13 +220,17 @@ export function sourceRules(file, source) {
   const clean = stripComments(source);
   const css = file.endsWith('.css');
   const html = file.endsWith('.html');
-  const lines = clean.split('\n').map((line) => new Set(lineRules(file, line, !css)));
+  const stylesheets = [];
+  const markup = html
+    ? clean.replace(/<style\b[^>]*>([\s\S]*?)(?:<\/style\s*>|$)/gi, (tag, stylesheet, start) => {
+        stylesheets.push({ stylesheet, firstLine: lineBreaks(clean.slice(0, start + tag.indexOf('>') + 1)) });
+        return tag.replace(/[^\n]/g, ' ');
+      })
+    : clean;
+  const lines = markup.split('\n').map((line) => new Set(css ? [] : lineRules(file, line)));
   if (css) applyStylesheetRules(clean, 0, lines);
-  if (html) {
-    for (const match of clean.matchAll(/<style\b[^>]*>([\s\S]*?)(?:<\/style\s*>|$)/dgi)) {
-      applyStylesheetRules(match[1], lineBreaks(clean.slice(0, match.indices[1][0])), lines);
-    }
-  }
+  else applyInlineCardRules(markup, lines, html);
+  for (const { stylesheet, firstLine } of stylesheets) applyStylesheetRules(stylesheet, firstLine, lines);
   return lines.map((rules) => [...rules]);
 }
 
@@ -244,8 +290,13 @@ export function assertTable(table, name) {
  * New violations and baseline raises. A baseline allowance follows its file across a Git-detected rename.
  */
 export function decide({ current, baseline, main, update, renames = new Map() }) {
+  const destinations = new Set(renames.values());
   const allowed = main
-    ? Object.fromEntries(Object.entries(main).map(([file, rules]) => [renames.get(file) ?? file, rules]))
+    ? Object.fromEntries(
+        Object.entries(main)
+          .filter(([file]) => !destinations.has(file) || renames.has(file))
+          .map(([file, rules]) => [renames.get(file) ?? file, rules]),
+      )
     : baseline;
   return {
     added: update ? [] : grown(current, baseline),
