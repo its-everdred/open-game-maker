@@ -911,14 +911,14 @@ textarea.ogm-glass-input {
   right: 10px;
   height: 22px;
 }
-.ogm-option-device[aria-disabled='true'] {
+.ogm-option-device:is(:disabled, [aria-disabled='true']) {
   opacity: 1;
   cursor: default;
 }
-.ogm-option-device[aria-disabled='true']:has(.ogm-glass-status) {
+.ogm-option-device:is(:disabled, [aria-disabled='true']):has(.ogm-glass-status) {
   opacity: 0.55;
 }
-.ogm-option-device[aria-disabled='true']:has(.ogm-glass-status) .ogm-option-icon {
+.ogm-option-device:is(:disabled, [aria-disabled='true']):has(.ogm-glass-status) .ogm-option-icon {
   color: var(--ogm-ink-muted);
 }
 .ogm-option-device:focus {

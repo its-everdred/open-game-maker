@@ -145,8 +145,7 @@ export function DeckExportSheet({
                     material="device"
                     accent="go"
                     icon={icon}
-                    aria-disabled={!isDeck || loading}
-                    tabIndex={isDeck && !loading ? undefined : -1}
+                    disabled={!isDeck || loading}
                     badge={soon ? <GlassStatus tone="wait">Soon</GlassStatus> : undefined}
                     onClick={isDeck ? () => void selectDeck() : undefined}
                   />

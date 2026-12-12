@@ -50,8 +50,9 @@ read_string() {
 
 check_record() {
   [[ $record_id == "$id_hex" ]] || return 0
-  [[ $record_name == "$name_hex" && $record_exe == "$exe_hex" && $managed_start == -1 &&
-    -d $original ]] || fail 'Steam already uses the Open Game Maker shortcut ID.'
+  # Steam keeps the AppID when the user renames a shortcut.
+  [[ $record_exe == "$exe_hex" && $managed_start == -1 && -d $original ]] ||
+    fail 'Steam already uses the Open Game Maker shortcut ID.'
   managed_start=$record_start
   managed_end=$cursor
   launch_start=$record_launch_start
@@ -72,7 +73,7 @@ read_vdf() {
   [[ ${data[*]:0:11} == "$header" ]] || fail 'Invalid shortcuts.vdf header.'
 
   local length=${#data[@]} cursor=11 depth=1 type key value field_start
-  local record_start=0 record_id='' record_name='' record_exe='' record_launch=''
+  local record_start=0 record_id='' record_exe='' record_launch=''
   local record_launch_start=-1 record_launch_end=-1
   while ((cursor < length)); do
     field_start=$cursor
@@ -101,7 +102,7 @@ read_vdf() {
       [[ $type == 00 && $key =~ ^(3[0-9])+$ && ! ${slots[$key]+used} ]] ||
         fail 'Invalid shortcut index in shortcuts.vdf.'
       slots[$key]=1
-      record_start=$field_start record_id='' record_name='' record_exe='' record_launch=''
+      record_start=$field_start record_id='' record_exe='' record_launch=''
       record_launch_start=-1 record_launch_end=-1
       shortcut_count=$((shortcut_count + 1))
     fi
@@ -123,7 +124,6 @@ read_vdf() {
       # Steam has used both uppercase and lowercase names for these fields.
       case "$type:$key" in
         02:6170706964|02:4170704944|02:4170706964) record_id=$value ;;
-        01:6170706e616d65|01:4170704e616d65) record_name=$value ;;
         01:657865|01:457865) record_exe=$value ;;
         01:4c61756e63684f7074696f6e73|01:6c61756e63686f7074696f6e73)
           record_launch=$value
@@ -185,7 +185,7 @@ save_original() {
   pending_backup=''
 }
 
-replace_file() {
+stage_file() {
   local source=$1 destination=$2 source_hash destination_hash
   if [[ -f $destination ]]; then
     source_hash=$(sha256sum <"$source")
@@ -194,14 +194,12 @@ replace_file() {
   fi
   pending_file=$(mktemp "${destination%/*}/.ogm.XXXXXX")
   cp -- "$source" "$pending_file"
-  mv -T -- "$pending_file" "$destination"
-  pending_file=''
 }
 
-splice_vdf() {
+stage_vdf() {
   local start=$1 stop=$2
   local writer=${3:-}
-  pending_file=$(mktemp "$config/.ogm-shortcuts.XXXXXX")
+  pending_vdf=$(mktemp "$config/.ogm-shortcuts.XXXXXX")
   {
     if [[ -f $file ]]; then
       dd if="$file" iflag=count_bytes count="$start" status=none
@@ -216,28 +214,44 @@ splice_vdf() {
     else
       printf '\010\010'
     fi
-  } >"$pending_file"
-  mv -T -- "$pending_file" "$file"
-  pending_file=''
+  } >"$pending_vdf"
+}
+
+publish_vdf() {
+  mv -T -- "$pending_vdf" "$file"
+  pending_vdf=''
 }
 
 install_shortcut() {
-  local expected_launch
+  local expected_launch source index filename
   expected_launch=$(printf '%s' "$launch" | to_hex)
   for source in "${art_sources[@]}"; do
     [[ -s $art/$source && -f $art/$source ]] || fail "Missing Deck artwork: $source."
   done
+  # Prepare every write before replacing live artwork or the shortcut file.
+  mkdir -p -- "$grid"
+  for index in "${!art_sources[@]}"; do
+    filename=${art_files[index]}
+    stage_file "$art/${art_sources[index]}" "$grid/$filename"
+    if [[ $pending_file ]]; then
+      pending_art[$filename]=$pending_file
+      pending_file=''
+    fi
+  done
+  if ((managed_start == -1)); then
+    stage_vdf "$insert_at" "$insert_at" write_record
+  elif [[ $launch_hex != "$expected_launch" ]]; then
+    stage_vdf "$launch_start" "$launch_end" write_launch
+  fi
   if [[ ! -d $original ]]; then
     save_original
   fi
-  mkdir -p -- "$grid"
-  for index in "${!art_sources[@]}"; do
-    replace_file "$art/${art_sources[index]}" "$grid/${art_files[index]}"
+  for filename in "${!pending_art[@]}"; do
+    mv -T -- "${pending_art[$filename]}" "$grid/$filename"
   done
-  if ((managed_start == -1)); then
-    splice_vdf "$insert_at" "$insert_at" write_record
-  elif [[ $launch_hex != "$expected_launch" ]]; then
-    splice_vdf "$launch_start" "$launch_end" write_launch
+  pending_art=()
+  if [[ $pending_vdf ]]; then
+    publish_vdf
   fi
 }
 
@@ -250,13 +264,18 @@ uninstall_shortcut() {
     if [[ ! -f $original/shortcuts.vdf && $shortcut_count == 1 ]]; then
       rm -- "$file"
     else
-      splice_vdf "$managed_start" "$managed_end"
+      stage_vdf "$managed_start" "$managed_end"
+      publish_vdf
     fi
   fi
   for filename in "${art_files[@]}"; do
     if [[ -f $original/$filename ]]; then
       mkdir -p -- "$grid"
-      replace_file "$original/$filename" "$grid/$filename"
+      stage_file "$original/$filename" "$grid/$filename"
+      if [[ $pending_file ]]; then
+        mv -T -- "$pending_file" "$grid/$filename"
+        pending_file=''
+      fi
     else
       rm -f -- "$grid/$filename"
     fi
@@ -268,7 +287,8 @@ check_regular() {
   [[ ! -L $1 && ( ! -e $1 || -f $1 ) ]] || fail "Expected a regular file: $1."
 }
 
-case ${1:-} in
+operation=${1:-}
+case $operation in
   install)
     [[ $# == 5 ]] || fail 'Usage: shortcuts.sh install CONFIG HTTPS_ORIGIN ART BACKUP'
     config=$2 origin=$3 art=$4 backup=$5
@@ -287,8 +307,11 @@ file=$config/shortcuts.vdf
 grid=$config/grid
 original=$backup/original
 [[ ! -L $backup && ! -L $original ]] || fail 'Expected a regular backup directory.'
-if [[ $1 == uninstall && ! -d $original ]]; then
+if [[ $operation == uninstall && ! -d $original ]]; then
   exit 0
+fi
+if [[ ! -e $file && -f $original/shortcuts.vdf ]]; then
+  fail "Steam's shortcuts.vdf is missing. The original backup is at $original/shortcuts.vdf."
 fi
 check_regular "$file"
 [[ ! -L $grid && ( ! -e $grid || -d $grid ) ]] || fail 'Expected a regular Steam artwork directory.'
@@ -297,7 +320,6 @@ name='Open Game Maker'
 exe='"/usr/bin/flatpak"'
 id=$(steam_app_id "$exe$name")
 id_hex=$(write_uint32 "$id" | to_hex)
-name_hex=$(printf '%s' "$name" | to_hex)
 exe_hex=$(printf '%s' "$exe" | to_hex)
 art_sources=(portrait.png wide.png hero.png logo.png icon.png)
 art_files=("${id}p.png" "$id.png" "${id}_hero.png" "${id}_logo.png" "$id-icon.png")
@@ -308,13 +330,17 @@ declare -A slots=()
 shortcut_count=0 managed_start=-1 managed_end=-1 launch_start=-1 launch_end=-1 launch_hex='' insert_at=-1
 read_vdf
 
-pending_file='' pending_backup=''
+pending_file='' pending_vdf='' pending_backup=''
+declare -A pending_art=()
 cleanup() {
+  local path
   if [[ $pending_file ]]; then rm -f -- "$pending_file"; fi
+  if [[ $pending_vdf ]]; then rm -f -- "$pending_vdf"; fi
   if [[ $pending_backup ]]; then rm -rf -- "$pending_backup"; fi
+  for path in "${pending_art[@]}"; do rm -f -- "$path"; done
 }
 trap cleanup EXIT
-case $1 in
+case $operation in
   install) install_shortcut ;;
   uninstall) uninstall_shortcut ;;
 esac

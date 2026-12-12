@@ -40,10 +40,11 @@ beforeEach(() => {
 
 afterEach(() => rmSync(home, { recursive: true, force: true }));
 
-function install(origin = url) {
+function install(origin = url, env?: NodeJS.ProcessEnv) {
   return spawnSync('bash', [writer, 'install', config, origin, artDir, backup], {
     encoding: 'utf8',
     timeout: 20_000,
+    env,
   });
 }
 
@@ -94,6 +95,51 @@ describe.skipIf(process.platform !== 'linux')('Deck shortcuts.vdf writer', () =>
     expect(install('https://other.example.test')).toMatchObject({ status: 0, stderr: '' });
     const expected = Buffer.from(steamEdited.toString('latin1').replace(url, 'https://other.example.test'), 'latin1');
     expect(readFileSync(vdf)).toEqual(expected);
+  });
+
+  it('removes a shortcut renamed in Steam while keeping the rest of the library', () => {
+    writeFileSync(vdf, originalVdf);
+    expect(install()).toMatchObject({ status: 0, stderr: '' });
+    const renamed = readFileSync(vdf)
+      .toString('latin1')
+      .replace('appname\0Open Game Maker\0', 'appname\0OGM on Deck\0');
+    writeFileSync(vdf, Buffer.from(renamed, 'latin1'));
+
+    expect(uninstall()).toMatchObject({ status: 0, stderr: '' });
+    expect(readFileSync(vdf)).toEqual(originalVdf);
+  });
+
+  it('keeps the original backup when Steam loses the live shortcut file', () => {
+    writeFileSync(vdf, originalVdf);
+    expect(install()).toMatchObject({ status: 0, stderr: '' });
+    rmSync(vdf);
+
+    expect(install()).toMatchObject({ status: 1 });
+    expect(existsSync(vdf)).toBe(false);
+    const result = uninstall();
+    expect(result).toMatchObject({ status: 1 });
+    expect(result.stderr).toContain(join(backup, 'original', 'shortcuts.vdf'));
+    expect(readFileSync(join(backup, 'original', 'shortcuts.vdf'))).toEqual(originalVdf);
+  });
+
+  it('keeps the library and earlier artwork unchanged when a later artwork copy fails', () => {
+    const grid = join(config, 'grid');
+    const portrait = join(grid, `${appId}p.png`);
+    mkdirSync(grid);
+    writeFileSync(portrait, 'prior portrait');
+    writeFileSync(vdf, originalVdf);
+    const tools = join(home, 'bin');
+    mkdirSync(tools);
+    writeFileSync(
+      join(tools, 'cp'),
+      '#!/usr/bin/env bash\ncase "$2" in */wide.png) exit 1;; esac\nexec /usr/bin/cp "$@"\n',
+      { mode: 0o700 },
+    );
+
+    expect(install(url, { PATH: `${tools}:/usr/bin:/bin` })).toMatchObject({ status: 1 });
+    expect(readFileSync(vdf)).toEqual(originalVdf);
+    expect(readFileSync(portrait, 'utf8')).toBe('prior portrait');
+    expect(existsSync(backup)).toBe(false);
   });
 
   it('preserves a large library with long emulation shortcut options byte for byte', () => {

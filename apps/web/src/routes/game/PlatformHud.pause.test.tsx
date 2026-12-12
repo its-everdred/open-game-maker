@@ -77,7 +77,6 @@ describe('PlatformHud pause panel', () => {
     const panel = screen.getByRole('dialog', { name: 'Play on a handheld' });
     const steamDeck = within(panel).getByRole('button', { name: 'Steam Deck' });
     expect(steamDeck).toHaveFocus();
-    expect(within(panel).getByRole('button', { name: /Android handheld/ })).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(steamDeck);
     expect(downloadDeckInstaller).toHaveBeenCalledOnce();
     expect(await within(panel).findByText('ogm-deck-install.desktop')).toBeVisible();
@@ -92,6 +91,21 @@ describe('PlatformHud pause panel', () => {
     renderPaused();
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.queryByRole('button', { name: 'Download' })).not.toBeInTheDocument();
+  });
+
+  it('keeps keyboard focus in Download when interacting with unavailable devices or the backdrop', () => {
+    renderPaused({ build: 'published', playerOnly: true });
+    openPage('Download');
+    const panel = screen.getByRole('dialog', { name: 'Play on a handheld' });
+    const deck = within(panel).getByRole('button', { name: 'Steam Deck' });
+    const unavailable = within(panel).getByRole('button', { name: /Android handheld/ });
+    expect(unavailable).toBeDisabled();
+    unavailable.focus();
+    expect(deck).toHaveFocus();
+
+    expect(fireEvent.mouseDown(panel.parentElement!)).toBe(false);
+    fireEvent.keyDown(deck, { key: 'ArrowLeft' });
+    expect(within(panel).getByRole('button', { name: 'Close' })).toHaveFocus();
   });
 
   it('keeps Deck download failures retryable and backs out one step at a time', async () => {
@@ -129,7 +143,7 @@ describe('PlatformHud pause panel', () => {
     fireEvent.click(deck);
     const back = screen.getByRole('button', { name: 'Back' });
     expect(back).toHaveFocus();
-    expect(deck).toHaveAttribute('tabindex', '-1');
+    expect(deck).toBeDisabled();
     fireEvent.click(deck);
     const [signal] = vi.mocked(downloadDeckInstaller).mock.lastCall!;
     expect(signal?.aborted).toBe(false);
