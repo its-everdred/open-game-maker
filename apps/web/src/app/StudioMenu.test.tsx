@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { GameCommand } from '@ogm/contracts';
 import type { EnergyView } from '@ogm/contracts/browser';
+import type { WorkerBuild } from '../features/worker-builds/BuildTracker';
 import type { WorkerReview } from '../features/worker-builds/useWorkerReviews';
 import { buildChatJob } from '../features/build-chat/test-fixtures';
 
@@ -123,6 +124,7 @@ const state = vi.hoisted(() => ({
     state?: string;
     running?: boolean;
   }>,
+  activityWorkers: [] as WorkerBuild[],
 }));
 
 const sound = vi.hoisted(() => ({
@@ -135,7 +137,7 @@ const sound = vi.hoisted(() => ({
 const auth = vi.hoisted(() => ({ signOut: vi.fn() }));
 const report = vi.hoisted(() => ({ sendReport: vi.fn() }));
 const jobControls = vi.hoisted(() => ({ setJobPaused: vi.fn() }));
-const workerHooks = vi.hoisted(() => ({ observed: vi.fn() }));
+const workerHooks = vi.hoisted(() => ({ observed: vi.fn(), activity: vi.fn() }));
 const thread = vi.hoisted(() => ({ openThread: vi.fn(), closeThread: vi.fn() }));
 
 vi.mock('../features/build-chat/jobs', () => ({
@@ -144,7 +146,14 @@ vi.mock('../features/build-chat/jobs', () => ({
   setJobPaused: jobControls.setJobPaused,
 }));
 vi.mock('../features/worker-builds/useWorkers', () => ({
-  useWorkers: (games: unknown) => {
+  useWorkers: (games: readonly { id: string }[], _gameId?: string, creatorId?: string, activityMode = false) => {
+    if (activityMode) {
+      if (games.length && creatorId) {
+        workerHooks.activity(games, creatorId);
+        return { workers: state.activityWorkers, feeds: [] };
+      }
+      return { workers: [], feeds: [] };
+    }
     workerHooks.observed(games);
     return { workers: state.workers, feeds: [] };
   },
@@ -282,6 +291,7 @@ afterEach(() => {
   state.sessions = [];
   state.energy = { data: undefined };
   state.workers = [];
+  state.activityWorkers = [];
   state.threadAccess = false;
   state.unreadReplies = 0;
   state.newestThreadText = undefined;
@@ -292,6 +302,7 @@ afterEach(() => {
   report.sendReport.mockReset();
   jobControls.setJobPaused.mockReset();
   workerHooks.observed.mockReset();
+  workerHooks.activity.mockReset();
   vi.useRealTimers();
 });
 
@@ -557,14 +568,25 @@ describe('StudioMenu', () => {
     expect(screen.getByRole('region', { name: 'Activity' })).toBeVisible();
   });
 
-  it('shows only running workers in the editor banner and opens activity for that game', () => {
-    const game = { id: 'game-1', title: 'Forest', ownerId: 'user-1' };
+  it.each(['owner', 'admin'])('shows running workers and opens game activity for the %s', (viewer) => {
+    const owner = viewer === 'owner';
+    const game = { id: 'game-1', title: 'Forest', ownerId: owner ? 'user-1' : 'other-creator' };
     state.session = { data: { user: { id: 'user-1' } } };
-    state.jobs.games = [game, { id: 'game-2', title: 'Other game', ownerId: 'user-1' }];
-    state.workers = [
+    const otherGame = { id: 'game-2', title: 'Other game', ownerId: 'user-1' };
+    const activeWorkers = [
       { ticket: '12', title: 'Forest backdrop', percent: 50, etaSeconds: 10, running: true },
       { ticket: '13', title: 'Completed work', percent: 100, etaSeconds: null, running: false },
     ];
+    const activityGame = { ...game, slug: 'forest' };
+    if (owner) {
+      state.jobs.games = [game, otherGame];
+      state.workers = activeWorkers;
+    } else {
+      state.jobs.games = [otherGame];
+      state.admin = { data: { platformRole: 'admin', capability: 'creator' }, attested: true };
+      state.adminReviewGames = { games: [activityGame, { ...otherGame, slug: 'other' }] };
+      state.activityWorkers = activeWorkers;
+    }
     const onModeChange = vi.fn();
     const controls: GameMenuControls = {
       actions: [],
@@ -595,7 +617,8 @@ describe('StudioMenu', () => {
       </MemoryRouter>,
     );
 
-    expect(workerHooks.observed).toHaveBeenLastCalledWith([game]);
+    expect(workerHooks.observed).toHaveBeenLastCalledWith(owner ? [game] : []);
+    if (!owner) expect(workerHooks.activity).toHaveBeenLastCalledWith([activityGame], 'user-1');
     fireEvent.click(within(screen.getByRole('group', { name: 'Mode' })).getByRole('button', { name: 'Play' }));
     expect(onModeChange).toHaveBeenCalledExactlyOnceWith('play');
     fireEvent.click(screen.getByRole('button', { name: '1 agent working on this game' }));

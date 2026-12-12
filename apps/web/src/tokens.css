@@ -353,7 +353,8 @@ select {
   font: inherit;
 }
 
-:root:not([data-focus-input='pointer']) :focus-visible {
+:root:not([data-focus-input='pointer']) :focus-visible,
+:root[data-focus-input='keyboard'] [data-dom-navigation] :focus {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }

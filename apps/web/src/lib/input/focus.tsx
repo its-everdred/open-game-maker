@@ -13,7 +13,10 @@ export function initFocus(): void {
   window.addEventListener('keydown', () => setFocusInput('keyboard'), true);
   window.addEventListener('pointerdown', () => setFocusInput('pointer'), true);
   init({ shouldFocusDOMNode: true });
-  window.addEventListener(ZONE_EVENT, (e) => cycleZone((e as CustomEvent<'prev' | 'next'>).detail));
+  window.addEventListener(ZONE_EVENT, (e) => {
+    setFocusInput('keyboard');
+    cycleZone((e as CustomEvent<'prev' | 'next'>).detail);
+  });
 }
 
 function setFocusInput(input: 'keyboard' | 'pointer'): void {

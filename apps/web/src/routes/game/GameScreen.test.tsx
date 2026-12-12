@@ -141,6 +141,7 @@ vi.mock('../admin/api', async (importOriginal) => ({
 const branchList = vi.hoisted(() => ({ value: undefined as Array<{ id: string; name: string }> | undefined }));
 const roomOverride = vi.hoisted(() => ({
   enabled: false,
+  phase: 'playing' as 'playing' | 'editing',
   update: (paused: boolean): void => void paused,
   cancel: (): void => undefined,
   setConnected: (connected: boolean): void => void connected,
@@ -159,14 +160,15 @@ vi.mock('../../features/room/useRoomRuntime', async (importOriginal) => {
       const [connected, setConnected] = React.useState(true);
       roomOverride.update = setPaused;
       roomOverride.setConnected = setConnected;
+      const phase = roomOverride.phase;
       const snapshot = React.useMemo(
         () => ({
           status: connected ? 'connected' : 'connecting',
-          phase: 'playing',
+          phase,
           members: {},
           ...(paused ? { matchPause: { by: 'owner', name: 'Owner' } } : {}),
         }),
-        [paused, connected],
+        [paused, connected, phase],
       );
       return {
         session: roomOverride.session,
@@ -361,6 +363,7 @@ afterEach(() => {
   sessionStorage.removeItem('ogm.away.game');
   Reflect.deleteProperty(document, 'visibilityState');
   roomOverride.enabled = false;
+  roomOverride.phase = 'playing';
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -1175,6 +1178,25 @@ describe('GameScreen', () => {
 
     expect(await screen.findByRole('heading', { name: 'Games destination' })).toBeVisible();
     expect(host.controller.dispose).toHaveBeenCalled();
+  });
+
+  it('keeps the first editor destination while the room is leaving', async () => {
+    let finishLeave!: () => void;
+    const pendingLeave = new Promise<void>((resolve) => {
+      finishLeave = resolve;
+    });
+    const leave = vi.fn(() => pendingLeave);
+    roomOverride.enabled = true;
+    roomOverride.phase = 'editing';
+    Object.assign(roomOverride.session, { leave });
+    renderGame('/g/game?mode=edit&room=room-1');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Resources' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to games' }));
+    await act(async () => finishLeave());
+
+    expect(leave).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('heading', { name: 'Resources destination' })).toBeVisible();
   });
 
   it('reloads the game at its title when Back has no handler, leaving the online room first', async () => {

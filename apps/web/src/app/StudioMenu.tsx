@@ -186,6 +186,18 @@ export function StudioMenu() {
   } = useWorkers(trackedGames, undefined, reviewPrincipal);
   const workers = reviewPrincipal ? workerRows : [];
   const feeds = reviewPrincipal ? workerFeeds : [];
+  const activityPrincipal = admin.attested && admin.data?.capability === 'creator' ? actionPrincipal : undefined;
+  const adminActivityGame =
+    editor && activityPrincipal && !trackedGames.length
+      ? adminReviewGames.data?.games.find((item) => item.id === gameId)
+      : undefined;
+  const { workers: adminActivityWorkers } = useWorkers(
+    adminActivityGame ? [adminActivityGame] : [],
+    undefined,
+    activityPrincipal,
+    true,
+  );
+  const editorWorkers = adminActivityGame ? adminActivityWorkers : workers;
   const reviewGames =
     admin.data?.capability === 'player' && !adminReviewGames.data ? [] : (adminReviewGames.data?.games ?? trackedGames);
   const readOnlyReviewGames = readOnlyGameIds(adminReviewGames.data?.games ?? [], creatorId, admin.data?.capability);
@@ -906,7 +918,7 @@ export function StudioMenu() {
             {!open && gameId && (
               <GlassEditorActivityBanner
                 className="studio-editor-activity"
-                count={workers.filter((worker) => worker.running).length}
+                count={editorWorkers.filter((worker) => worker.running).length}
                 onOpen={() => editor.onNavigate(`/all/activity?game=${encodeURIComponent(gameId)}`)}
               />
             )}

@@ -31,7 +31,10 @@ it('enters a zone of library controls and moves past hidden or disabled actions'
     vi.spyOn(control, 'getClientRects').mockReturnValue([new DOMRect(0, 0, 40, 40)] as unknown as DOMRectList);
   }
 
+  fireEvent.pointerDown(document.body);
+  expect(document.documentElement).toHaveAttribute('data-focus-input', 'pointer');
   window.dispatchEvent(new CustomEvent(ZONE_EVENT, { detail: 'next' }));
+  expect(document.documentElement).toHaveAttribute('data-focus-input', 'keyboard');
   expect(back).toHaveFocus();
   fireEvent.keyDown(back, { key: 'ArrowRight' });
   expect(menu).toHaveFocus();

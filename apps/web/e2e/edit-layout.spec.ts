@@ -1,3 +1,4 @@
+import type { EnergyView } from '@ogm/contracts/browser';
 import { expect, test, type Page } from '@playwright/test';
 
 import { installAuthRoutes } from './fixtures/auth-routes';
@@ -61,6 +62,18 @@ for (const viewport of [
     const sheet = await box(page, '.edit-workspace-chat');
     await expect(page.locator('.edit-workspace-chat aiur-composer')).toBeVisible();
     expect(sheet.y + sheet.height, 'sheet sits on the bottom').toBeGreaterThanOrEqual(viewport.height - 1);
+    if (viewport.width === 390) {
+      const rail = parts.tools;
+      expect(intersects(sheet, rail), 'chat covers part of the rail on a phone').toBe(true);
+      const point = {
+        x: (Math.max(sheet.x, rail.x) + Math.min(sheet.x + sheet.width, rail.x + rail.width)) / 2,
+        y: (Math.max(sheet.y, rail.y) + Math.min(sheet.y + sheet.height, rail.y + rail.height)) / 2,
+      };
+      const chatReceivesPointer = await page
+        .locator('.edit-workspace-chat')
+        .evaluate((chat, { x, y }) => chat.contains(document.elementFromPoint(x, y)), point);
+      expect(chatReceivesPointer, 'chat receives pointer input where it covers the rail').toBe(true);
+    }
     await expect(page.locator('.edit-workspace-chat-bubble')).toHaveAttribute('aria-expanded', 'true');
     const openBubble = await box(page, '.edit-workspace-chat-bubble');
     expect(intersects(sheet, openBubble), 'bubble clear of the sheet').toBe(false);
@@ -89,17 +102,18 @@ test('turning the phone turns the edit preview', async ({ page }, testInfo) => {
 test('the editor menu stays on-screen with large text and full resource balances', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'the test sets its own viewport');
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.route('**/api/v1/energy', (route) =>
-    route.fulfill({
-      json: {
-        sources: [
-          { id: 'codex:test', stale: false, usedPercent: 0 },
-          { id: 'fal', stale: false, usedPercent: 0 },
-        ],
-      },
-    }),
-  );
-  await openEditor(page);
+  const reading = { stale: false, usedPercent: 0, basis: 'reported' as const, observedAt: null, resetsAt: null };
+  const energy: EnergyView = {
+    level: 'healthy',
+    preference: 'balanced',
+    windows: [],
+    services: [],
+    sources: [
+      { ...reading, id: 'codex:test', label: 'Codex' },
+      { ...reading, id: 'fal', label: 'fal' },
+    ],
+  };
+  await openEditor(page, energy);
   await expect(
     page.getByRole('button', { name: /Minerals 100 percent remaining, Gas 100 percent remaining/ }),
   ).toBeVisible();
@@ -112,7 +126,7 @@ test('the editor menu stays on-screen with large text and full resource balances
   }
 });
 
-async function openEditor(page: Page) {
+async function openEditor(page: Page, energy?: EnergyView) {
   await installAuthRoutes(page, { signedIn: true });
   await installGameApi(page);
   await page.route('**/api/v1/me/commands**', (route) => route.fulfill({ json: { commands: [], sessions: [] } }));
@@ -125,6 +139,7 @@ async function openEditor(page: Page) {
   await page.route('**/api/v1/games/game/branches', (route) => route.fulfill({ json: { branches: [] } }));
   await page.route('**/api/v1/games', (route) => route.fulfill({ json: { games: [] } }));
   await page.route('**/api/v1/budget/status', (route) => route.fulfill({ json: { unitLabel: 'coins' } }));
+  if (energy) await page.route('**/api/v1/energy', (route) => route.fulfill({ json: energy }));
   await page.goto('/g/game?mode=edit&test', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.edit-workspace')).toBeVisible();
 }

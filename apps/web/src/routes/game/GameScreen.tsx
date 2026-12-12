@@ -1083,12 +1083,15 @@ export function GameScreen({
     },
     [canEdit, room.session, room.snapshot?.role, sessionStore, setMode],
   );
+  const leavingRoom = useRef(false);
   const leaveRoom = useCallback(
     async (destination = '/all') => {
+      if (leavingRoom.current) return;
       if (editorWritePending(sessionStore?.getState().saved)) {
         pushToast('Wait for your changes to finish saving.');
         return;
       }
+      leavingRoom.current = true;
       try {
         await room.session?.leave();
       } catch {
@@ -1096,6 +1099,7 @@ export function GameScreen({
       } finally {
         clearRoomGrant();
         frameRef.current?.dispose();
+        leavingRoom.current = false;
         void navigate(destination);
       }
     },
