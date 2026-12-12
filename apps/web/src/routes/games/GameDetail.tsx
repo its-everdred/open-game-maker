@@ -9,16 +9,12 @@ import { Ambient } from './Ambient';
 import { CogGlyph } from './CogGlyph';
 import { CogTools } from '../../features/game-menu/family/GameTools';
 import { GameTrailer } from './GameTrailer';
-import showcaseRecords from './showcase-data.json';
+import { knownTagColor } from './tag-presentation';
 import { gameGenres, gameTags, genreIcon, type GameSummary } from './types';
 import { STATIC_STEPS } from '../new/options';
 
 type DetailTag = { key: string; label: string; color: string };
 type DetailStats = { played?: string; rating?: number; version?: string; plays?: string };
-
-const curatedColors = new Map(
-  showcaseRecords.flatMap((record) => record.displayTags.map((tag) => [tag.key, tag.color] as const)),
-);
 
 const genreKeys = new Set(STATIC_STEPS.genre.options.map(({ id }) => id));
 const playModeKeys = new Set(['coop', 'versus', 'online', 'bots', 'pass']);
@@ -26,7 +22,7 @@ const playModeKeys = new Set(['coop', 'versus', 'online', 'bots', 'pass']);
 const tagPalette = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple'].map((name) => `var(--${name}-b)`);
 
 function tagColor(key: string): string {
-  const known = curatedColors.get(key);
+  const known = knownTagColor(key);
   if (known) return known;
   const index = [...key].reduce((value, character) => (value * 31 + character.charCodeAt(0)) % tagPalette.length, 7);
   return tagPalette[index]!;

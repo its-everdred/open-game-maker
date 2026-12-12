@@ -1,4 +1,5 @@
 import records from './showcase-data.json';
+import { knownTagColor } from './tag-presentation';
 import type { GameSummary } from './types';
 
 export type Showcase = {
@@ -28,6 +29,11 @@ export function mergeShowcase(games: GameSummary[]): GameSummary[] {
   return games.map((game) => {
     if (!game.id.startsWith('showcase:')) return game;
     const record = records.find((record) => game.id === `showcase:${record.id}`);
-    return record ? { ...game, showcase: record } : game;
+    if (!record) return game;
+    const displayTags = record.displayTags.map((tag) => ({
+      ...tag,
+      color: knownTagColor(tag.key) ?? 'var(--aqua-b)',
+    }));
+    return { ...game, showcase: { ...record, displayTags } };
   });
 }

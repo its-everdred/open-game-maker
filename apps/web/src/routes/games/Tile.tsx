@@ -1,20 +1,13 @@
 import { DisplayImage } from './DisplayImage';
 import type { CSSProperties } from 'react';
-import records from './showcase-data.json';
 import { Icon } from '../../components/Icon';
 import { GlassTag } from '../../components/glass';
 import { Cover } from './Cover';
+import { knownTagColor } from './tag-presentation';
 import { tiltHandlers } from './tilt';
 import { gameGenres, genreIcon, type GameSummary, type JobView } from './types';
 
-const colors = new Map(records.flatMap((record) => record.displayTags.map((tag) => [tag.key, tag.color] as const)));
-const playerTags = new Set([
-  'solo',
-  'multiplayer',
-  ...records.flatMap((record) =>
-    record.displayTags.filter((tag) => tag.kind === 'players').flatMap((tag) => [tag.key, tag.label.toLowerCase()]),
-  ),
-]);
+const playerTags = new Set(['solo', 'multiplayer', 'coop', 'co-op 2', 'versus', 'versus 2', 'online']);
 
 type TileProps = {
   game: GameSummary;
@@ -150,7 +143,7 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
               {tags.map((tag) => (
                 <span
                   key={tag}
-                  style={{ '--tag-color': colors.get(genreIcon(tag)) ?? 'var(--aqua-b)' } as CSSProperties}
+                  style={{ '--tag-color': knownTagColor(genreIcon(tag)) ?? 'var(--aqua-b)' } as CSSProperties}
                 >
                   <Icon name={genreIcon(tag)} />
                 </span>
