@@ -4,6 +4,26 @@ import { CATALOG_KINDS, buildCatalog, buildIndex, searchCatalog, searchCatalogPa
 import { FIXTURE } from './helpers.js';
 
 describe('asset catalogue projection', () => {
+  it('sorts audio titles before paging and binds cursors to the order', async () => {
+    const catalogue = buildCatalog(await buildIndex(FIXTURE), [{ id: 'kenney-music-loops' }]);
+    const template = catalogue.assets.find((asset) => asset.kind === 'music' && !asset.cardType)!;
+    catalogue.assets = [
+      { ...template, id: 'a', title: 'Track 20' },
+      { ...template, id: 'b', title: 'Track 2' },
+      { ...template, id: 'c', title: 'Track 2' },
+    ];
+    const ascending = { kind: 'music' as const, audioSort: 'title-asc' as const };
+    const descending = { ...ascending, audioSort: 'title-desc' as const };
+    const first = searchCatalogPage(catalogue, ascending, 1);
+    expect(first.assets.map(({ id }) => id)).toEqual(['b']);
+    expect(searchCatalogPage(catalogue, ascending, 2, first.nextCursor!).assets.map(({ id }) => id)).toEqual([
+      'c',
+      'a',
+    ]);
+    expect(searchCatalogPage(catalogue, descending, 3).assets.map(({ id }) => id)).toEqual(['a', 'b', 'c']);
+    expect(() => searchCatalogPage(catalogue, descending, 2, first.nextCursor!)).toThrow(/another query/);
+  });
+
   it('filters editor candidates before pagination and scopes their cursors', async () => {
     const catalogue = buildCatalog(await buildIndex(FIXTURE), [{ id: 'kenney-mini-dungeon' }]);
     const template = catalogue.assets.find((asset) => asset.cardType !== 'collection')!;

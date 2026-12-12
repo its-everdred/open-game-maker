@@ -235,7 +235,7 @@ export function ActivityTimeline({ entries }: { entries: readonly ActivityEntry[
         </div>
       )}
       {spans.map(({ entry, start, end }) => (
-        <div className="activity-timeline-row" key={entry.key}>
+        <div className="activity-timeline-row" key={`${entry.bucket === 'closed' ? 'closed' : 'live'}:${entry.key}`}>
           <GlassButton
             tone="ghost"
             size="sm"

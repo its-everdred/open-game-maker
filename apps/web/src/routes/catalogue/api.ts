@@ -59,7 +59,9 @@ export type CatalogueAssetTile = Pick<
 export type Filters = { q: string; kind: string; style: string; pack: string; license: string; rights: string };
 /** Kind, style, pack and type take several values: an asset matches any one of them. `tag` takes one use tag. */
 /** `use` narrows to one rights use (the default `all` lists every asset); the other keys are filters. */
-export type Query = Partial<Record<keyof Filters | 'type' | 'tag' | 'genre' | 'use', string | string[]>>;
+export type Query = Partial<Record<keyof Filters | 'type' | 'tag' | 'genre' | 'use', string | string[]>> & {
+  audioSort?: 'title-asc' | 'title-desc';
+};
 
 export function cataloguePage(filters: Query, cursor?: string | null, signal?: AbortSignal, limit = 48): Promise<Page> {
   return catalogRequest(`/assets?${pageParams(filters, cursor, limit)}`, signal);

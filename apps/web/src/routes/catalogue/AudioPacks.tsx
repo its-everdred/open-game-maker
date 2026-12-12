@@ -164,6 +164,8 @@ export function AudioPacks({
               onDislike: rate && (() => rate('avoid')),
               onMessage: onNote
                 ? () => {
+                    // Do not let an in-flight album selection change which tracks the note describes.
+                    selectionGeneration.current++;
                     setNote('');
                     setNoteError(false);
                     setNoteOpen(true);
@@ -380,7 +382,8 @@ function AlbumTracks({
   onSelect,
   onOpen,
 }: AlbumProps) {
-  const filters = { ...query, pack: album.id };
+  const audioSort = sort === 'az' ? 'title-asc' : sort === 'za' ? 'title-desc' : undefined;
+  const filters: Query = { ...query, pack: album.id, audioSort };
   const key = ['sound-album', filters];
   const client = useQueryClient();
   const tracks = useInfiniteQuery({
@@ -398,7 +401,6 @@ function AlbumTracks({
   const rows = (tracks.data?.pages.flatMap(({ assets }) => assets) ?? []).filter(
     (asset) => asset.cardType !== 'collection',
   );
-  if (sort !== 'pack') rows.sort((a, b) => sortByTitle(sort, a, b));
   const cover = album.cover ?? rows.map(previewUrl).find(Boolean);
   const knownIds = completeAlbum?.map(({ asset }) => asset.id) ?? rows.map(({ id }) => id);
   const selectedCount = knownIds.filter((id) => selected.has(id)).length;

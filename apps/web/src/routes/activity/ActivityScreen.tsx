@@ -174,7 +174,7 @@ export function ActivityScreen() {
     jobs.isError ||
     allGames.isError;
   const retry = () => void queryClient.refetchQueries({ type: 'active' });
-  const liveKeys = new Set(live.map((entry) => entry.key));
+  // The worker and completed-ticket feeds refresh independently. Keep the completed record and its Play action.
   const closed: ActivityEntry[] = [
     ...closedJobs.map((job) => ({
       key: job.id,
@@ -200,7 +200,7 @@ export function ActivityScreen() {
           target: { gameId: ticket.gameId, ticket: ticket.ticket, title: ticket.title },
         }),
     })),
-  ].filter((entry) => !liveKeys.has(entry.key));
+  ];
   const gameNames =
     effectiveScope === 'all' && scopedGames.length > 1
       ? new Map(scopedGames.map(({ id, title }) => [id, title]))

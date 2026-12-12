@@ -144,11 +144,16 @@ export function SoundTrack({
   actions?: ReactNode;
   trackRef?: Ref<HTMLDivElement>;
 }) {
+  const durationId = useId();
   const info = (
     <>
       <span className="ogm-sound-track-title">{title}</span>
       <Waveform peaks={peaks} progress={progress} />
-      <span className="ogm-sound-track-duration" aria-label={duration ? undefined : 'Duration unavailable'}>
+      <span
+        id={durationId}
+        className="ogm-sound-track-duration"
+        aria-label={duration ? undefined : 'Duration unavailable'}
+      >
         {duration || '—'}
       </span>
     </>
@@ -182,6 +187,7 @@ export function SoundTrack({
           tone="ghost"
           embedded
           aria-label={title}
+          aria-describedby={duration ? durationId : undefined}
           aria-pressed={selected}
           onClick={onSelect}
           onKeyDown={activateGlassOnEnter}

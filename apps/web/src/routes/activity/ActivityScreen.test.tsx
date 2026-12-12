@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   workerMedia: false,
   cancelled: false,
   completed: false,
+  completedTicket: '21',
   adminJobs: false,
   closedJob: false,
   adminQuery: null as null | (() => Promise<unknown>),
@@ -81,7 +82,7 @@ vi.mock('../../features/worker-builds/usePastTickets', () => ({
         ? [
             {
               gameId: 'own',
-              ticket: '21',
+              ticket: state.completedTicket,
               title: 'Finished task',
               outcome: 'Completed',
               closedAt: '2026-11-01T10:00:00Z',
@@ -486,6 +487,26 @@ describe('Activity', () => {
     );
     expect(screen.getByRole('link', { name: 'Play Finished task' })).toHaveAttribute('href', '/g/own');
     state.completed = false;
+  });
+  it('keeps the completed ticket playable when the worker feed still reports it', () => {
+    state.capability = 'creator';
+    state.admin = false;
+    state.completed = true;
+    state.completedTicket = '12';
+    try {
+      render(
+        <MemoryRouter>
+          <ActivityScreen />
+        </MemoryRouter>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Timeline' }));
+      const timeline = within(screen.getByRole('region', { name: 'Activity timeline' }));
+      expect(timeline.getByRole('button', { name: 'own ticket, Working' })).toBeVisible();
+      expect(timeline.getByRole('link', { name: 'Play Finished task' })).toHaveAttribute('href', '/g/own');
+    } finally {
+      state.completedTicket = '21';
+      state.completed = false;
+    }
   });
   it('falls back to all games for an inaccessible game scope', () => {
     state.capability = 'creator';
