@@ -72,8 +72,24 @@ export async function postPrototypeReview(deps: AppDeps, game: Game, submission:
   const nextRelease = releaseCheckEnabled(deps) ? releaseCheck(deps, build.id) : undefined;
   if (nextRelease === 'failed') return error(404, 'published_build_not_found');
   if (nextRelease && currentPublishedBuild(deps, game.id) !== build.id) {
-    holdRound(deps.db, build.id, submission);
-    return { status: 202, body: { state: 'waiting', reason: 'release check pending' } };
+    const privateSkip =
+      nextRelease === 'passed' &&
+      game.visibility === 'private' &&
+      deps.db
+        .select({ id: schema.publishChecks.id })
+        .from(schema.publishChecks)
+        .where(
+          and(
+            eq(schema.publishChecks.gameId, game.id),
+            eq(schema.publishChecks.buildId, build.id),
+            eq(schema.publishChecks.publishResult, 'skipped_private'),
+          ),
+        )
+        .get();
+    if (!privateSkip) {
+      holdRound(deps.db, build.id, submission);
+      return { status: 202, body: { state: 'waiting', reason: 'release check pending' } };
+    }
   }
   const record = latestPlayCheck(deps.db, build.id);
   const passed = phonePass(record);

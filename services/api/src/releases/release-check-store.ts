@@ -52,6 +52,20 @@ export function releaseCheckEnabled(deps: AppDeps): boolean {
   return deps.config.gameReleaseCheck === true && deps.config.artifactReleaseGate === true;
 }
 
+export function canAutomaticallyPublish(
+  deps: AppDeps,
+  game: { id: string; visibility: string; publishedReleaseId: string | null },
+): boolean {
+  if (game.visibility === 'listed' || game.publishedReleaseId !== null) return true;
+  // A withdrawal leaves no pointer but the game was already eligible for automatic releases.
+  return !!deps.sqlite
+    .prepare(
+      `SELECT 1 FROM releases r JOIN app_meta m ON m.key = ? || r.id
+       WHERE r.game_id = ? LIMIT 1`,
+    )
+    .get(failedReleasePrefix, game.id);
+}
+
 export function releaseFailed(deps: AppDeps, releaseId: string): boolean {
   return !!deps.sqlite.prepare('SELECT 1 FROM app_meta WHERE key = ?').get(failedReleasePrefix + releaseId);
 }

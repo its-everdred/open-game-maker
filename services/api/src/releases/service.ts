@@ -22,13 +22,20 @@ import {
 import { withPublishLock } from './publish-lock.js';
 import type { RightsReason } from './rights.js';
 import { reserveReleaseVersion } from './tag-reservations.js';
-import { releaseCheck, releaseFailed, releaseSnapshotFailed, requireReleaseCheck } from './release-check-store.js';
+import {
+  canAutomaticallyPublish,
+  releaseCheck,
+  releaseFailed,
+  releaseSnapshotFailed,
+  requireReleaseCheck,
+} from './release-check-store.js';
 import { requireReleaseArtifact } from './artifact.js';
 
 type BuildRow = typeof schema.builds.$inferSelect;
 type ReleaseRow = typeof schema.releases.$inferSelect;
 type SnapshotRow = typeof schema.overrideSnapshots.$inferSelect;
 type PublishMode = 'automatic' | 'backfill';
+type ReleasePolicy = Pick<typeof schema.games.$inferSelect, 'visibility' | 'repoVisibility'>;
 
 export type ReleaseRuntime = {
   source: BaseDocSource;
@@ -281,6 +288,7 @@ function appendRelease(
     noteIds?: string[];
     // The game's folder name under games/, so tags read `<slug>/v<version>` and never collide across games.
     slug: string;
+    policy?: ReleasePolicy;
     requireListed?: boolean;
     mode?: PublishMode;
     designRev?: number;
@@ -292,16 +300,25 @@ function appendRelease(
       const current = deps.sqlite
         .prepare<
           [string],
-          { published_release_id: string | null; visibility: string; release_state: string; delisted_at: string | null }
-        >('SELECT published_release_id, visibility, release_state, delisted_at FROM games WHERE id = ?')
+          ReleasePolicy & {
+            id: string;
+            publishedReleaseId: string | null;
+            release_state: string;
+            delisted_at: string | null;
+          }
+        >(
+          `SELECT id, published_release_id AS publishedReleaseId, visibility, repo_visibility AS repoVisibility,
+                  release_state, delisted_at FROM games WHERE id = ?`,
+        )
         .get(input.gameId);
-      if (!current || current.published_release_id !== input.expected) throw new ReleaseError('pointer_moved', 409);
+      if (!current || current.publishedReleaseId !== input.expected) throw new ReleaseError('pointer_moved', 409);
       if (input.requireListed && current.visibility !== 'listed') throw new ReleaseError('game_unpublished', 409);
       if (
         (input.mode && current.delisted_at !== null) ||
-        (input.mode === 'automatic' && current.visibility !== 'listed' && current.published_release_id === null)
+        (input.mode === 'automatic' && !canAutomaticallyPublish(deps, current))
       )
         throw new ReleaseError('game_unpublished', 409);
+      requireSameReleasePolicy(input.policy, current);
       if (input.requireListed || input.mode || input.designRev !== undefined) {
         const branch = deps.sqlite
           .prepare<[string], { latest_build_id: string | null; head_rev: number }>(
@@ -313,23 +330,19 @@ function appendRelease(
         if (input.designRev !== undefined && branch?.head_rev !== input.designRev)
           throw new ReleaseError('design_superseded', 409);
       }
-      if (input.activeJobId) {
-        const job = deps.sqlite
-          .prepare<[string, string], { state: string }>('SELECT state FROM jobs WHERE id = ? AND game_id = ?')
-          .get(input.activeJobId, input.gameId);
-        if (!job || ['done', 'failed', 'cancelled'].includes(job.state)) throw new ReleaseError('job_not_active', 409);
-      }
+      if (input.activeJobId) requireReleaseJob(deps, input.gameId, input.activeJobId, false);
       const seq =
         (deps.sqlite
           .prepare<[string], { seq: number | null }>('SELECT MAX(seq) AS seq FROM releases WHERE game_id = ?')
           .get(input.gameId)?.seq ?? 0) + 1;
       const build = deps.sqlite
-        .prepare<[string, string], { artifact: BuildRow['artifact']; status: BuildRow['status'] }>(
-          'SELECT artifact, status FROM builds WHERE id = ? AND game_id = ?',
+        .prepare<[string, string], Pick<BuildRow, 'artifact' | 'status' | 'jobId'>>(
+          'SELECT artifact, status, job_id AS jobId FROM builds WHERE id = ? AND game_id = ?',
         )
         .get(input.buildId, input.gameId);
       if (build?.artifact !== 'present') throw new ReleaseError('artifact_missing', 409);
       if (build.status !== 'tested') throw new ReleaseError('not_tested', 409);
+      if (input.mode === 'automatic' && build.jobId) requireReleaseJob(deps, input.gameId, build.jobId, true);
       requireReleaseCheck(deps, input.buildId, input.mode === 'backfill' ? undefined : input.designRev);
       const snapshot = deps.sqlite
         .prepare<[string], { sha256: string }>('SELECT sha256 FROM override_snapshots WHERE id = ?')
@@ -409,11 +422,24 @@ export async function requireReleasePolicy(
   deps: AppDeps,
   runtime: ReleaseRuntime,
   artifactPath: string,
-  game: Pick<typeof schema.games.$inferSelect, 'visibility' | 'repoVisibility'>,
+  game: ReleasePolicy,
 ): Promise<void> {
   await requireGameplayCompliant(deps, artifactPath, game.visibility === 'listed');
   const rights = await runtime.checkRights(artifactPath, game.repoVisibility);
   if (rights.length) throw new ReleaseError('rights', 422, { rights });
+}
+
+function requireSameReleasePolicy(checked: ReleasePolicy | undefined, current: ReleasePolicy): void {
+  if (checked && (checked.visibility !== current.visibility || checked.repoVisibility !== current.repoVisibility))
+    throw new ReleaseError('release_policy_changed', 409);
+}
+
+function requireReleaseJob(deps: AppDeps, gameId: string, jobId: string, allowDone: boolean): void {
+  const job = deps.sqlite
+    .prepare<[string, string], { state: string }>('SELECT state FROM jobs WHERE id = ? AND game_id = ?')
+    .get(jobId, gameId);
+  if (!job || job.state === 'failed' || job.state === 'cancelled' || (!allowDone && job.state === 'done'))
+    throw new ReleaseError('job_not_active', 409);
 }
 
 export async function publish(
@@ -434,25 +460,28 @@ export async function publish(
   const expected = input.expectedReleaseId === undefined ? game.publishedReleaseId : input.expectedReleaseId;
   if (game.publishedReleaseId !== expected) throw new ReleaseError('pointer_moved', 409);
   if (input.requireListed && game.visibility !== 'listed') throw new ReleaseError('game_unpublished', 409);
-  if (
-    (input.mode && game.delistedAt !== null) ||
-    (input.mode === 'automatic' && game.visibility !== 'listed' && game.publishedReleaseId === null)
-  )
+  if ((input.mode && game.delistedAt !== null) || (input.mode === 'automatic' && !canAutomaticallyPublish(deps, game)))
     throw new ReleaseError('game_unpublished', 409);
   const branch = requireGameBranch(deps, input.gameId, build.branchId);
   const gated = input.mode !== 'backfill' && deps.config.gameReleaseCheck;
   requireReleaseCheck(deps, build.id, gated ? branch.headRev : undefined);
   if ((input.requireListed || input.mode) && branch.latestBuildId !== build.id)
     throw new ReleaseError('build_superseded', 409);
+  if (input.mode === 'automatic' && build.jobId) requireReleaseJob(deps, input.gameId, build.jobId, true);
   await requireReleaseArtifact(deps, build);
   await requireReleasePolicy(deps, runtime, build.artifactPath, game);
   return withPublishLock(deps, input.gameId, async () => {
     const current = deps.db
-      .select({ publishedReleaseId: schema.games.publishedReleaseId })
+      .select({
+        publishedReleaseId: schema.games.publishedReleaseId,
+        visibility: schema.games.visibility,
+        repoVisibility: schema.games.repoVisibility,
+      })
       .from(schema.games)
       .where(eq(schema.games.id, input.gameId))
       .get();
     if (!current || current.publishedReleaseId !== expected) throw new ReleaseError('pointer_moved', 409);
+    if (input.mode) requireSameReleasePolicy(game, current);
     const snapshot = await prepareSnapshot(deps, runtime, build, gated === true);
     const { prepared } = await preparePublish(deps, runtime, input.gameId, input.changelog);
     const version = reserveReleaseVersion(deps, runtime, input.gameId);
@@ -477,7 +506,7 @@ export async function publish(
         actor: input.actor,
         slug: releaseSlug(game),
         ...(input.requireListed ? { requireListed: true } : {}),
-        ...(input.mode ? { mode: input.mode } : {}),
+        ...(input.mode ? { mode: input.mode, policy: game } : {}),
         ...(gated || input.mode === 'backfill' ? { designRev: snapshot.headRev } : {}),
         ...(input.activeJobId ? { activeJobId: input.activeJobId } : {}),
       }),
@@ -491,9 +520,12 @@ export async function rollback(
   input: { gameId: string; releaseId: string; actor: string },
 ): Promise<Release & { affectedSaves: number | null }> {
   const { game, target, snapshot, build } = requireRollbackTarget(deps, input.gameId, input.releaseId);
-  requireReleaseCheck(deps, build.id);
-  if (releaseFailed(deps, target.id) || releaseSnapshotFailed(deps, build.id, snapshot.sha256))
-    throw new ReleaseError('release_check_failed', 409);
+  const rejectFailedTarget = () => {
+    requireReleaseCheck(deps, build.id);
+    if (releaseFailed(deps, target.id) || releaseSnapshotFailed(deps, build.id, snapshot.sha256))
+      throw new ReleaseError('release_check_failed', 409);
+  };
+  rejectFailedTarget();
   if (build.status !== 'tested') throw new ReleaseError('not_tested', 409);
   /* Paid APIs may have been turned off, and the repo may have gone public, since the restored release was checked. */
   await requireReleasePolicy(deps, runtime, build.artifactPath, game);
@@ -506,6 +538,7 @@ export async function rollback(
       .where(eq(schema.games.id, input.gameId))
       .get();
     if (!current || current.publishedReleaseId !== expected) throw new ReleaseError('pointer_moved', 409);
+    rejectFailedTarget();
 
     const saves = await affectedSaves(runtime, input.gameId, build);
     const changelog = { summary: `Restores ${target.version}`, items: [] };

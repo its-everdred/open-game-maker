@@ -418,7 +418,18 @@ const routes = new Hono<ApiBindings>()
       .db.select({ slug: schema.games.slug, buildId: schema.builds.id })
       .from(schema.builds)
       .innerJoin(schema.games, eq(schema.games.id, schema.builds.gameId))
-      .where(and(eq(schema.builds.status, 'tested'), eq(schema.builds.prototypeReviewState, 'pending')))
+      .where(
+        and(
+          eq(schema.builds.status, 'tested'),
+          eq(schema.builds.prototypeReviewState, 'pending'),
+          sql`NOT EXISTS (
+            SELECT 1 FROM ${schema.publishChecks}
+            WHERE ${schema.publishChecks.gameId} = ${schema.games.id}
+              AND ${schema.publishChecks.buildId} = ${schema.builds.id}
+              AND ${schema.publishChecks.publishResult} IN ('pending', 'failed')
+          )`,
+        ),
+      )
       .all()
       .filter((gap): gap is { slug: string; buildId: string } => Boolean(gap.slug))
       /* A round held for its gameplay check is accounted for until a phone play passes: then it should have posted. */

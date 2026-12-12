@@ -11,7 +11,7 @@ export OGM_ENV_DIR=$scratch/env OGM_QA_ROOT=$scratch/state OGM_QA_GAME_PLAY=$scr
 mkdir -p "$OGM_ENV_DIR" "$scratch/db"
 cat > "$scratch/mock.cjs" <<'JS'
 const http = require('node:http');
-const { appendFileSync, writeFileSync } = require('node:fs');
+const { appendFileSync, existsSync, writeFileSync } = require('node:fs');
 const state = process.env.STATE;
 const info = (buildId) => ({ gameId: 'g1', slug: 'example', buildId, gitSha: 'a'.repeat(40), designRev: 8 });
 let live = { ...info('good'), releaseId: 'r1' };
@@ -21,7 +21,8 @@ const server = http.createServer(async (req, res) => {
   if (req.headers['x-ogm-internal'] !== 'test-operator') { res.writeHead(401).end(); return; }
   const send = (body) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   if (req.url === '/internal/operator/release-checks') {
-    send({ enabled: true, artifactReleaseGate: true, candidates: candidate ? [candidate] : [], live: [live], rejected });
+    send({ enabled: true, artifactReleaseGate: true, candidates: candidate ? [candidate] : [],
+      live: [{ ...live, reviewNeedsPlay: existsSync(state + '/review-waiting') }], rejected });
     return;
   }
   if (req.url === '/internal/operator/release-checks/backfill') {
@@ -55,6 +56,12 @@ printf 'OGM_API_PORT=%s\nOGM_INTERNAL_TOKEN=test-operator\nOGM_GAME_RELEASE_CHEC
   "$(cat "$scratch/port")" "$scratch/db" > "$OGM_ENV_DIR/api.env"
 cat > "$scratch/play" <<'SH'
 #!/usr/bin/env bash
+if [[ $* == --game\ example\ --build\ fixed\ --repo\ * ]]; then
+  printf '%s\n' "$4" >> "$STATE/review-plays"
+  [[ -f $STATE/review-play-available ]] || exit 75
+  rm "$STATE/review-waiting"
+  exit 0
+fi
 [[ $* == --release-check\ --game\ example\ --build\ *\ --release-rev\ 8\ --repo\ * ]] || exit 64
 printf '%s\n' "$4" >> "$STATE/plays"
 if [[ $4 == fixed && ${SCOPED_CHECK_STATUS:-75} == 1 ]]; then exit 75; fi
@@ -92,6 +99,17 @@ SCOPED_CHECK_STATUS=0 check --sweep
 assert_eq fixed "$(live)" 'a passing candidate moves the live pointer'
 check --sweep
 assert_eq 'broken candidate' "$(cat "$scratch/repair-delivered")" 'no duplicate ticket write after delivery'
+
+touch "$scratch/review-waiting"
+check --sweep
+assert_eq fixed "$(cat "$scratch/review-plays")" 'a review held after promotion gets a play'
+check --sweep
+assert_eq fixed "$(cat "$scratch/review-plays")" 'an inconclusive review play has a cooldown'
+touch "$scratch/review-play-available"
+touch -d '6 minutes ago' "$OGM_QA_ROOT/release-checks/review-play/g1"
+check --sweep
+check --sweep
+assert_eq $'fixed\nfixed' "$(cat "$scratch/review-plays")" 'the sweep retries until the review has recorded evidence'
 
 python3 - "$scratch/db/ogm.sqlite3" <<'PY'
 import sqlite3, sys
@@ -142,6 +160,12 @@ rc=0
 HEALTH_FAILURE='bridge error' TRANSPORT_FAILED=1 health > "$scratch/health-log" || rc=$?
 assert_eq 1 "$rc" 'the failed route still alerts during an origin outage'
 assert_eq fixed "$(live)" 'an origin outage cannot roll back a release'
+for failure in 'the shell shows Try again' 'bridge error'; do
+  rc=0
+  HEALTH_FAILURE="$failure" health > "$scratch/health-log" || rc=$?
+  assert_eq 1 "$rc" 'a generic shell error still alerts'
+  assert_eq fixed "$(live)" 'a generic shell error without game evidence cannot roll back a release'
+done
 rc=0
 HEALTH_FAILURE='game asset HTTP 404: https://games.example/d/g1/fixed/redacted/main.js' health > "$scratch/health-log" || rc=$?
 assert_eq 1 "$rc" 'ambiguous asset response still alerts'

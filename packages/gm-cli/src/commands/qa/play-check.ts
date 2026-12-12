@@ -269,7 +269,7 @@ async function runViewport(
     return EXIT.host;
   }
   const buildJson = async (name: string) => {
-    const result = await fetchBuildJson(new URL(name, buildUrl));
+    const result = await fetchBuildJson(new URL(name, buildUrl), { scopedRelease: releaseCheck });
     if (result.error) result.error = result.error.replace(/(\/d\/[^/]+\/[^/]+\/)[^/]+/u, '$1<redacted>');
     return result;
   };
@@ -301,7 +301,7 @@ async function runViewport(
     } = classifyPlay(safeObservation, safeErrors, frameCount, frameCheckFailed);
     const hostStop =
       releaseCheck &&
-      safeObservation.stopped?.startsWith('check/host problem:') &&
+      /^(?:check\/host problem:|inconclusive:)/u.test(safeObservation.stopped ?? '') &&
       !definitivePlayFailure(safeObservation, safeErrors)
         ? safeObservation.stopped
         : undefined;
@@ -566,7 +566,11 @@ async function runViewport(
       if (now.bridge === 'ready' && frameAt !== undefined && (done || Date.now() - frameAt > 15_000)) break;
       // A stall the shell recovers from is fine (#1267); an error that holds for 30 s is what a player sees.
       errorSince = now.bridge === 'error' ? (errorSince ?? Date.now()) : undefined;
-      if (errorSince !== undefined && Date.now() - errorSince > 30_000) break;
+      if (errorSince !== undefined && Date.now() - errorSince > 30_000) {
+        if (releaseCheck && !now.trace.some((entry) => entry.dir === 'in' && entry.t === 'error'))
+          observation.stopped = 'inconclusive: the shell reported a bridge error without a game error';
+        break;
+      }
       if (Date.now() > bootEnd) {
         observation.stopped = bootDeadlineFailure(now.bridge, frameAt !== undefined);
         break;

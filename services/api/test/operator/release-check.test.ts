@@ -74,6 +74,11 @@ it('serves the last release while a broken build is checked, then restores it if
     });
     return (await response.json()) as { allowed: boolean };
   };
+  const reviewGaps = async () => {
+    const response = await app.request(`${operator}/prototype-review-gaps`, { headers });
+    expect(response.status).toBe(200);
+    return ((await response.json()) as { gaps: { buildId: string }[] }).gaps.map((gap) => gap.buildId);
+  };
 
   await upload('1'.repeat(40));
   const first = await live();
@@ -81,6 +86,7 @@ it('serves the last release while a broken build is checked, then restores it if
   deps.config.gameReleaseCheck = true;
   const bad = await upload('2'.repeat(40), true);
   expect(bad.publishResult).toBe('pending');
+  expect(await reviewGaps()).not.toContain(bad.buildId);
   expect(await live()).toEqual(first);
   expect(await authorizePublic(bad.buildId)).toEqual({ allowed: false });
   expect((await app.request(`${game}/builds/${bad.buildId}/access`, { method: 'POST', headers })).status).toBe(200);
@@ -90,6 +96,7 @@ it('serves the last release while a broken build is checked, then restores it if
     publishResult: 'pending',
   });
   expect(await (await verdict(bad.buildId, 'failed')).json()).toMatchObject({ publishResult: 'failed' });
+  expect(await reviewGaps()).not.toContain(bad.buildId);
   expect(await (await verdict(bad.buildId, 'passed')).json()).toMatchObject({ publishResult: 'failed' });
   expect(await (await publish(app, bad.buildId)).json()).toEqual({ error: 'release_check_failed' });
   expect(await live()).toEqual(first);
@@ -98,6 +105,7 @@ it('serves the last release while a broken build is checked, then restores it if
   expect(next.publishResult).toBe('pending');
   expect(await live()).toEqual(first);
   expect(await (await verdict(next.buildId, 'passed')).json()).toMatchObject({ publishResult: 'published' });
+  expect(await reviewGaps()).toContain(next.buildId);
   const second = await live();
   expect(second.buildId).toBe(next.buildId);
   expect(await (await verdict(first.buildId, 'failed', second.releaseId)).json()).toMatchObject({
@@ -132,6 +140,11 @@ it('serves the last release while a broken build is checked, then restores it if
   });
   expect(await live()).toEqual(first);
   expect(await authorizePublic(second.buildId)).toEqual({ allowed: false });
+  const healthEvents = deps.db.select().from(schema.gameHealthReleaseEvents).orderBy(schema.gameHealthReleaseEvents.id);
+  expect(healthEvents.all().slice(-2)).toMatchObject([
+    { releaseId: fourth.releaseId, buildId: fourth.buildId },
+    { releaseId: first.releaseId, buildId: first.buildId },
+  ]);
   expect(operations.map((operation) => operation.kind)).toEqual(['release', 'release', 'release', 'release']);
 });
 

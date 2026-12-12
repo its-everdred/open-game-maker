@@ -22,6 +22,7 @@ export function playerReleaseFailures(
     buildDocumentLoaded?: boolean;
     releaseTransportFailed?: boolean;
     failures?: unknown[];
+    trace?: { dir?: string; t?: string }[];
   };
   try {
     report = JSON.parse(readFileSync(reportPath, 'utf8'));
@@ -54,15 +55,19 @@ export function playerReleaseFailures(
       if (typeof file === 'string' && file) confirmed.add(`missing asset ${file}`);
     }
   }
+  // The shell also shows these errors when a healthy game runs slowly. Require an error from the game bridge.
+  const gameError =
+    Array.isArray(report.trace) && report.trace.some((entry) => entry?.dir === 'in' && entry.t === 'error');
   for (const failure of report.failures) {
     if (typeof failure !== 'string') continue;
     if (
       report.buildDocumentLoaded === true &&
       report.observedBuildMatches === true &&
       report.observedBuild === buildId &&
-      /^(?:bridge error|the shell shows Try again|manifest names no play tap path|game exposes an invalid input response|game did not acknowledge an input-driven state change)$/u.test(
-        failure,
-      )
+      ((gameError && /^(?:bridge error|the shell shows Try again)$/u.test(failure)) ||
+        /^(?:manifest names no play tap path|game exposes an invalid input response|game did not acknowledge an input-driven state change)$/u.test(
+          failure,
+        ))
     )
       confirmed.add(failure);
   }

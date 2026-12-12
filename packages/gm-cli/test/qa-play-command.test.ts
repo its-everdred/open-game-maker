@@ -300,11 +300,17 @@ describe('qa play-check published build', () => {
     'scoped module denied',
     'scoped module missing',
     'scoped bridge unavailable',
+    'scoped boot timeout',
+    'scoped bridge stalled',
+    'scoped game bridge error',
     'scoped game page error',
   ])('classifies %s failures and cleans up the browser', async (stage) => {
     const root = tempDir();
     try {
       const releaseCheck = stage.startsWith('scoped');
+      const bootTimeout = stage === 'scoped boot timeout';
+      const bridgeError = stage === 'scoped bridge stalled' || stage === 'scoped game bridge error';
+      if (bootTimeout || bridgeError) vi.useFakeTimers({ toFake: ['Date'] });
       const buildUrl = `https://games.example.test/d/game/build/${'a'.repeat(43)}/`;
       const env = join(root, 'env');
       mkdirSync(env);
@@ -363,10 +369,19 @@ describe('qa play-check published build', () => {
             return fail();
           if (stage === 'navigation deadline') return new Promise((_, reject) => (stopSetup = reject));
         }),
-        getByRole: vi.fn(),
+        getByRole: vi.fn(() => ({ isVisible: async () => bridgeError })),
+        screenshot: vi.fn(async () => undefined),
+        waitForTimeout: vi.fn(async () => undefined),
         evaluate: vi.fn(async (fn: () => unknown) => {
           if (fn.name === 'samplePlayFrames') return 30;
           if (fn.name === 'webglRenderer') return null;
+          if ((bootTimeout || bridgeError) && fn.toString().includes('__playTrace')) {
+            vi.setSystemTime(Date.now() + (bootTimeout ? 400_000 : 15_001));
+            return {
+              bridge: bridgeError ? 'error' : 'connecting',
+              trace: stage === 'scoped game bridge error' ? [{ ms: 100, dir: 'in', t: 'error', n: 1 }] : [],
+            };
+          }
           if (stage === 'after navigation deadline') return new Promise((_, reject) => (stopSetup = reject));
           throw new Error('bridge unavailable');
         }),
@@ -401,7 +416,12 @@ describe('qa play-check published build', () => {
       };
       const gameFailure =
         stage.startsWith('after navigation') ||
-        ['navigation page error', 'scoped game page error', 'scoped module missing'].includes(stage);
+        [
+          'navigation page error',
+          'scoped game page error',
+          'scoped game bridge error',
+          'scoped module missing',
+        ].includes(stage);
       expect(
         await command.run(ctx, ['game', 'build'], {
           out: 'out',
@@ -444,6 +464,14 @@ describe('qa play-check published build', () => {
       } else if (stage === 'scoped bridge unavailable') {
         expect(report.failures).toEqual(['phone: check/host problem: could not read browser bridge state']);
         expect(report.checks[0].game).toBeUndefined();
+      } else if (stage === 'scoped boot timeout') {
+        expect(report.failures[0]).toContain('inconclusive: boot exceeded its wall-time budget');
+        expect(report.checks[0]).toMatchObject({ verdict: 'inconclusive-host', host: { frameCount: 30 } });
+      } else if (stage === 'scoped bridge stalled') {
+        expect(report.failures[0]).toContain('inconclusive: the shell reported a bridge error without a game error');
+        expect(report.checks[0]).toMatchObject({ verdict: 'inconclusive-host', host: { frameCount: 30 } });
+      } else if (stage === 'scoped game bridge error') {
+        expect(report.failures[0]).toContain('game/shell problem: bridge error');
       } else if (!gameFailure) {
         expect(report.checks[0]).toMatchObject({
           verdict: 'inconclusive-host',

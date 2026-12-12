@@ -148,6 +148,16 @@ describe('games-host server', () => {
     await assertMissing(missing, null);
   });
 
+  it('keeps a filesystem lookup error distinct from a missing artifact', async () => {
+    const name = 'unresolved.js';
+    await symlink(name, join(build, name));
+
+    const response = await app().request(`/d/demo/b1/${'a'.repeat(43)}/${name}`);
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('x-ogm-artifact-status')).toBeNull();
+  });
+
   it('accepts one request-bound proof and never caches the response', async () => {
     const secret = 'test-internal-secret';
     const authorize = vi.fn(async () => true);

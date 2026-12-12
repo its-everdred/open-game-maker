@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 export type ReleaseBuild = { gameId: string; slug: string | null; buildId: string; gitSha: string };
-type CandidateBuild = ReleaseBuild & { designRev: number; reviewPending?: number };
-type LiveBuild = ReleaseBuild & { releaseId: string };
+type CandidateBuild = ReleaseBuild & { designRev: number };
+type LiveBuild = ReleaseBuild & { releaseId: string; reviewNeedsPlay: boolean };
 export type ReleaseInventory = {
   enabled: boolean;
   artifactReleaseGate: boolean;
@@ -168,14 +168,27 @@ export class ReleaseCheckHost {
     return result.error || result.status === null ? 75 : result.status;
   }
 
-  recordPublishedPlay(build: Pick<ReleaseBuild, 'gameId' | 'slug' | 'buildId'>): void {
+  retryHeldReview(live: LiveBuild[]): void {
+    const dir = join(this.state, 'review-play');
+    const next = live
+      .filter(
+        (build) => build.reviewNeedsPlay && [build.gameId, build.slug || build.gameId, build.buildId].every(validId),
+      )
+      .map((build) => {
+        const marker = join(dir, build.gameId);
+        return { build, marker, lastAttempt: statSync(marker, { throwIfNoEntry: false })?.mtimeMs ?? 0 };
+      })
+      .sort((a, b) => a.lastAttempt - b.lastAttempt)[0];
+    // The publish hook waits five minutes before retrying a host-inconclusive play.
+    if (!next || Date.now() - next.lastAttempt < 300_000) return;
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
     const script = process.env.OGM_QA_GAME_PLAY || join(this.repo, 'ops/bin/ogm-qa-game-play');
-    const ref = build.slug || build.gameId;
-    if (![ref, build.buildId].every(validId)) return;
-    spawnSync(script, ['--game', ref, '--build', build.buildId, '--repo', this.repo], {
+    const { gameId, slug, buildId } = next.build;
+    spawnSync(script, ['--game', slug || gameId, '--build', buildId, '--repo', this.repo], {
       timeout: 3_600_000,
       stdio: ['ignore', 2, 2],
     });
+    writeFileSync(next.marker, '', { mode: 0o600 });
   }
 
   async check(build: CandidateBuild): Promise<Result> {

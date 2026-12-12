@@ -80,11 +80,13 @@ async function main(): Promise<number> {
       try {
         const outcome = JSON.parse(run.stdout).publishResult;
         if (run.error || run.status !== 0 || outcome === 'pending') pending = true;
-        else if (outcome === 'published' && build.reviewPending) host.recordPublishedPlay(build);
       } catch {
         pending = true;
       }
     }
+    // A review can arrive during promotion or stay held after an inconclusive play. Recheck live state each sweep.
+    const { live } = inventory.candidates.length ? await host.inventory() : inventory;
+    host.retryHeldReview(live);
     return pending ? 75 : 0;
   }
 
