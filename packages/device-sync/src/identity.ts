@@ -102,7 +102,11 @@ export function createDeviceIdentity(platform: DevicePlatform, runtime?: string)
   const data = devicePath(platform.root, 'data');
   const keyPath = devicePath(data, 'device.key');
   const entries = platform.fs.list(data);
-  if (entries.some((entry) => entry !== 'device.key' && !entry.startsWith('.device-sync-'))) {
+  // A fresh Player can write its settings before it starts the device store.
+  const hasDeviceData = entries.some(
+    (entry) => entry !== 'device.key' && entry !== 'player-settings.json' && !entry.startsWith('.device-sync-'),
+  );
+  if (hasDeviceData) {
     throw new Error('Device data exists without its identity');
   }
   const time = platform.now();

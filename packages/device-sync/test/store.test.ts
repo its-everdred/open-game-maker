@@ -26,6 +26,21 @@ it('keeps the seeded identity stable and recovers when the first device metadata
   expect(() => createDeviceIdentity(platform)).toThrow('missing its signing seed');
 });
 
+it('creates identity after the Player writes settings but still protects existing game data', () => {
+  const platform = makeMemory();
+  const settings = '/OGM/data/player-settings.json';
+  platform.fs.mkdirp('/OGM/data');
+  platform.fs.writeAtomic(settings, '{"volume":0.5}');
+
+  const identity = createDeviceIdentity(platform);
+  expect(loadDeviceIdentity(platform)?.deviceId).toBe(identity.deviceId);
+  expect(platform.fs.readText(settings)).toBe('{"volume":0.5}');
+
+  platform.fs.mkdirp('/OGM/data/g_00000000000000000000000001');
+  platform.fs.remove('/OGM/data/device.json');
+  expect(() => createDeviceIdentity(platform)).toThrow('Device data exists without its identity');
+});
+
 it('chains signed local scores and repairs a torn final line before appending', () => {
   const { store, platform, scope, scorePath } = makeStore();
   const first = store.appendScore({ ...scope, board: 'high', value: 10 });
