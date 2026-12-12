@@ -57,7 +57,8 @@ export const RESTORE_WAIT_MS = 12_000;
 const SAVE_DIR = '/data/saves/mGBA';
 /** OGM owns controls and menus: EmulatorJS's own bar, pad and start button stay hidden. */
 export const MGBA_PAGE_CSS = `html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
-.ejs_menu_bar, .ejs_virtualGamepad_parent, .ejs_virtualGamepad_open, .ejs_start_button { display: none !important; }`;
+.ejs_menu_bar, .ejs_virtualGamepad_parent, .ejs_virtualGamepad_open, .ejs_start_button { display: none !important; }
+.ejs_canvas { image-rendering: pixelated; }`;
 
 /**
  * Boot a GBA ROM inside OGM on EmulatorJS's mGBA core. The page needs `<div id="game">` and the runtime staged by
@@ -112,7 +113,7 @@ export async function bootMgba<D>(options: MgbaBootOptions<D>): Promise<void> {
   const resize = () => {
     const current = runtime.host.viewport.current();
     const view = current.w && current.h ? current : { ...current, w: innerWidth, h: innerHeight };
-    const bounds = fitViewport(view, touch.matches, options.screen ?? GBA_SCREEN);
+    const bounds = fitViewport(view, touch.matches, options.screen ?? GBA_SCREEN, options.manifest.inputs.controls);
     Object.assign(root.style, {
       width: `${bounds.width}px`,
       height: `${bounds.height}px`,

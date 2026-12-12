@@ -30,7 +30,6 @@ import {
   GlassSegmented,
   GlassSelect,
   GlassSheet,
-  GlassSlider,
   GlassStatus,
   GlassSwitch,
   GlassTag,
@@ -39,6 +38,13 @@ import {
   LicenceBadge,
   UsedInBadge,
 } from '../../../components/glass';
+import {
+  CHAT_STEP_ENTRY,
+  EDITOR_COLLECTION,
+  EMPTY_STATE_ENTRY,
+  NEW_GAME_COLLECTION,
+  SLIDER_ENTRY,
+} from './canvas-catalogue';
 
 /*
  * The UI library catalogue (core #2422): every shared component, grouped into collections Kevin and agents can link
@@ -79,11 +85,6 @@ function SwitchDemo() {
       <GlassSwitch aria-label="Disabled" checked={false} onCheckedChange={() => undefined} disabled />
     </Row>
   );
-}
-
-function SliderDemo() {
-  const [value, setValue] = useState(60);
-  return <GlassSlider aria-label="Volume" value={value} onChange={(event) => setValue(Number(event.target.value))} />;
 }
 
 function SegmentedDemo({ label }: { label: string }) {
@@ -356,6 +357,7 @@ export const COLLECTIONS: Collection[] = [
           </div>
         ),
       },
+      EMPTY_STATE_ENTRY,
       {
         id: 'glass-activity-banner',
         name: 'GlassActivityBanner',
@@ -515,16 +517,7 @@ export const COLLECTIONS: Collection[] = [
           </Row>
         ),
       },
-      {
-        id: 'glass-slider',
-        name: 'GlassSlider',
-        status: 'preferred',
-        rule: 'A value along a range (volume, size).',
-        importLine: lib('GlassSlider'),
-        exports: ['GlassSlider'],
-        material: 'glass',
-        demo: () => <SliderDemo />,
-      },
+      SLIDER_ENTRY,
     ],
   },
   {
@@ -711,6 +704,7 @@ export const COLLECTIONS: Collection[] = [
           </div>
         ),
       },
+      CHAT_STEP_ENTRY,
       {
         id: 'glass-composer',
         name: 'GlassComposerChrome',
@@ -771,7 +765,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'catalogue-tools',
         name: 'CatalogueSearch, CatalogueIcon, CatalogueDetail, EditorPicker',
         status: 'use',
-        rule: 'Search, icons, detail page and the editor asset picker.',
+        rule: 'Search, icons, detail page and the editor asset picker. The picker waits for saves before adding assets.',
         importLine: lib('CatalogueSearch', 'CatalogueIcon', 'CatalogueDetail', 'EditorPicker'),
         exports: ['CatalogueSearch', 'CatalogueIcon', 'CatalogueDetail', 'EditorPicker'],
         material: 'glass',
@@ -796,4 +790,6 @@ export const COLLECTIONS: Collection[] = [
       },
     ],
   },
+  NEW_GAME_COLLECTION,
+  EDITOR_COLLECTION,
 ];
