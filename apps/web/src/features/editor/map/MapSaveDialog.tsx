@@ -5,6 +5,21 @@ import { GlassButton, GlassDialog, GlassField, GlassInput } from '../../../compo
 import { ApiError } from '../../../lib/api/client';
 import { pushToast } from '../../../lib/notify/slice';
 
+async function sceneIdForName(name: string): Promise<string> {
+  const slug = name
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9_]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (SceneIdSchema.safeParse(slug).success) return slug;
+
+  // Titles can use any script. A stable ID keeps the same collision check for names without a usable slug.
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(name.normalize('NFC')));
+  const suffix = Array.from(new Uint8Array(digest, 0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `scene-${suffix}`;
+}
+
 export function MapSaveDialog({
   scene,
   name: savedName,
@@ -26,35 +41,28 @@ export function MapSaveDialog({
   const pending = useRef(false);
   const trimmedName = name.trim();
   const copy = trimmedName !== initialName;
-  const sceneId = !copy
-    ? scene
-    : trimmedName
-        .toLowerCase()
-        .normalize('NFKD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^a-z0-9_]+/g, '-')
-        .replace(/^-+|-+$/g, '');
-  const valid = SceneIdSchema.safeParse(sceneId).success;
+  const canSave = trimmedName.length > 0 && (dirty || copy);
 
   return (
     <GlassDialog title="Save map" onClose={() => !pending.current && onClose()}>
       <form
         onSubmit={async (event) => {
           event.preventDefault();
-          if (!valid || pending.current || (!dirty && !copy)) return;
+          if (!canSave || pending.current) return;
           if (!copy) {
             onClose();
-            void onSave(sceneId, trimmedName).catch(() => pushToast('Map could not be saved. Try again.'));
-            return;
-          }
-          if (scene === sceneId) {
-            setError('A scene already uses that name. Choose another name.');
+            void onSave(scene, trimmedName).catch(() => pushToast('Map could not be saved. Try again.'));
             return;
           }
           pending.current = true;
           setSaving(true);
           setError(undefined);
           try {
+            const sceneId = await sceneIdForName(trimmedName);
+            if (scene === sceneId) {
+              setError('A scene already uses that name. Choose another name.');
+              return;
+            }
             await onSave(sceneId, trimmedName);
             onClose();
           } catch (cause) {
@@ -75,7 +83,7 @@ export function MapSaveDialog({
             value={name}
             maxLength={64}
             disabled={saving}
-            aria-invalid={trimmedName.length > 0 && (!valid || error !== undefined)}
+            aria-invalid={error !== undefined}
             onChange={(event) => {
               setName(event.target.value);
               setError(undefined);
@@ -87,7 +95,7 @@ export function MapSaveDialog({
           <GlassButton tone="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </GlassButton>
-          <GlassButton tone="go" type="submit" disabled={!valid || saving || (!dirty && !copy)}>
+          <GlassButton tone="go" type="submit" disabled={!canSave || saving}>
             Save
           </GlassButton>
         </div>

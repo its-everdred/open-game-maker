@@ -108,7 +108,7 @@ describe('before/after split', () => {
     expect(screen.getByRole('slider', { name: 'Drag to compare' })).toBeVisible();
   });
 
-  it('drops the old still after a save or revert until a new one is taken', async () => {
+  it('keeps the saved still when the creator reverts and edits again immediately', async () => {
     vi.useFakeTimers();
     const capture = vi.fn().mockResolvedValue('data:image/jpeg;base64,saved');
     const { rerender } = setup(capture);
@@ -117,13 +117,15 @@ describe('before/after split', () => {
     expect(screen.getByRole('group', { name: 'Compare' })).toBeVisible();
     rerender(shipped);
     rerender(changed);
-    expect(screen.queryByRole('group', { name: 'Compare' })).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Compare' })).toBeVisible();
+    expect(capture).toHaveBeenCalledOnce();
   });
 
   it('waits for the saved values to settle before taking the still', async () => {
     vi.useFakeTimers();
-    const capture = vi.fn().mockResolvedValue('data:image/jpeg;base64,saved');
+    const capture = vi.fn().mockResolvedValueOnce(undefined).mockResolvedValue('data:image/jpeg;base64,saved');
     const { rerender } = setup(capture);
+    await act(async () => {});
     expect(capture).toHaveBeenCalledOnce();
     rerender(changed);
     rerender(shipped);

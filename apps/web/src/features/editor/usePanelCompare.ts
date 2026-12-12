@@ -24,7 +24,8 @@ export function usePanelCompare(
     const previous = looks.current.get(panel);
     const sameFrame = previous?.root === root && previous.capture === capture;
     const sameBaseline = sameFrame && previous.baseline === baseline;
-    const mustSettle = sameFrame && previous.unsaved && (!unsaved || !sameBaseline);
+    const needsCaptureAfterRevert = !unsaved && !previous?.image && !previous?.pending;
+    const mustSettle = sameFrame && previous.unsaved && (!sameBaseline || needsCaptureAfterRevert);
     const look: Look =
       sameBaseline && !mustSettle
         ? previous

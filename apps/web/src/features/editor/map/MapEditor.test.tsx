@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { webcrypto } from 'node:crypto';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import type { SceneDoc } from '@ogm/contracts/browser';
@@ -254,6 +255,34 @@ it('saves an existing legacy scene whose ID ends in a hyphen', async () => {
   });
 });
 
+it('saves a map under a title outside the scene ID alphabet', async () => {
+  const name = '灯籠の間';
+  const onSaved = vi.fn();
+  vi.stubGlobal('crypto', webcrypto);
+  saveEditorScene.mockResolvedValueOnce({ rev: 1, saved: true }).mockRejectedValueOnce(new ApiError(409, {}));
+  render(<MapEditor gameId="map-unicode-name" scene="cellar" onSaved={onSaved} />);
+  const save = await screen.findByRole('button', { name: 'Save map' });
+  const submit = () => {
+    fireEvent.click(save);
+    const dialog = within(screen.getByRole('dialog', { name: 'Save map' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Scene name' }), { target: { value: name } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+  };
+  submit();
+  await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+  const [scene] = onSaved.mock.calls[0]!;
+  expect(scene).toMatch(/^[a-z0-9][a-z0-9_-]{0,63}$/);
+  expect(saveEditorScene).toHaveBeenCalledExactlyOnceWith('map-unicode-name', scene, {
+    baseRev: 0,
+    createOnly: true,
+    doc: { ...opened.doc, scene },
+    label: name,
+  });
+  submit();
+  expect(await screen.findByRole('alert')).toHaveTextContent('already uses that name');
+  expect(saveEditorScene.mock.calls[1]?.[1]).toBe(scene);
+});
+
 it('rebases edits and undo onto the merged revision returned while painting', async () => {
   let finishSave: (value: unknown) => void = () => {};
   saveEditorScene.mockReturnValueOnce(
@@ -348,4 +377,38 @@ it('preserves a stroke in the reopened map when a save from its previous mount f
       },
     },
   });
+});
+
+it('waits for a pending save before saving edits from a reopened map', async () => {
+  let finishSave: (value: unknown) => void = () => {};
+  saveEditorScene.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishSave = resolve;
+    }),
+  );
+  saveEditorScene.mockImplementationOnce(async (_game, _scene, { doc }) => ({ rev: 3, doc, saved: true }));
+  const gameId = 'map-reopen-and-save';
+  const editor = render(<MapEditor gameId={gameId} scene="cellar" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'stone' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Paint cell 0' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save map' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Save map' })).getByRole('button', { name: 'Save' }));
+  const sent = saveEditorScene.mock.calls[0]?.[2] as { doc: SceneDoc };
+
+  editor.unmount();
+  render(<MapEditor gameId={gameId} scene="cellar" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+  fireEvent.click(screen.getByRole('button', { name: 'stone' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Paint cell 1' }));
+  const save = screen.getByRole('button', { name: 'Save map' });
+  expect(save).toBeDisabled();
+
+  await act(async () => finishSave({ rev: 2, doc: sent.doc, saved: true }));
+  expect(save).toBeEnabled();
+  fireEvent.click(save);
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Save map' })).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(save).toHaveAttribute('data-unchanged', 'true'));
+  const next = saveEditorScene.mock.calls[1]?.[2] as { baseRev: number; doc: SceneDoc };
+  expect(next.baseRev).toBe(2);
+  expect(next.doc.layers.floor?.tiles).toEqual({ '1,0': { asset: 'stone', facing: 'E' } });
 });

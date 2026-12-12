@@ -238,3 +238,26 @@ it('shares edits between detailed lighting and the Visuals controls', async () =
     }),
   );
 });
+
+it('can compare lighting edits that started in Detailed lighting', async () => {
+  const root = document.createElement('div');
+  document.body.append(root);
+  const captureLook = vi.fn(async () => 'data:image/jpeg;base64,saved');
+  const lighting = { report: { doc: HD2D_FOREST_DEFAULTS }, apply: vi.fn() };
+  const config = { ...props(), compareRoot: root, captureLook };
+  const { rerender } = render(<DevPanelHost {...config} lighting={{ ...lighting, details: { onClose: vi.fn() } }} />);
+  try {
+    const details = within(screen.getByRole('dialog', { name: 'Detailed lighting' }));
+    await act(async () => {});
+    fireEvent.change(details.getByRole('slider', { name: 'Brightness' }), { target: { value: '0.84' } });
+    rerender(<DevPanelHost {...config} lighting={lighting} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Visuals' }));
+    const panel = within(screen.getByRole('region', { name: 'Visuals' }));
+    expect(panel.getByRole('slider', { name: 'God rays' })).toHaveValue('0.84');
+    fireEvent.click(panel.getByRole('button', { name: 'Split' }));
+    expect(within(root).getByText('SAVED')).toBeVisible();
+    expect(captureLook).toHaveBeenCalledOnce();
+  } finally {
+    root.remove();
+  }
+});

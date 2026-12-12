@@ -180,12 +180,21 @@ export function DevPanelHost({
     ? Math.max(1, Object.values(changedVisuals(visuals.draft, visuals.kept)).filter(Boolean).length)
     : 0;
   const unsaved = changed.length + visualChanges > 0;
-  const comparePanel = panel?.id === 'arena' ? undefined : panel?.id;
+  // Detailed lighting can edit the Visuals draft before the creator opens the rail panel.
+  const compareDetails = !!(lighting?.details && runtimeLighting && panel?.id !== 'visuals');
+  const comparePanel = compareDetails ? 'visuals' : panel?.id === 'arena' ? undefined : panel?.id;
   const {
-    image: savedLook,
+    image: compareImage,
     split,
     setSplit,
-  } = usePanelCompare(comparePanel, unsaved, compareRoot, captureLook, visuals?.kept ?? shipped);
+  } = usePanelCompare(
+    comparePanel,
+    compareDetails ? runtimeLighting?.changed === true : unsaved,
+    compareRoot,
+    captureLook,
+    comparePanel === 'visuals' ? (runtimeLighting?.kept ?? shipped) : shipped,
+  );
+  const savedLook = compareDetails ? undefined : compareImage;
   const selectedChanged = active.filter((change) => isPanelChange(change, overrideKeys));
   const actionGroups = new Map<string, NonNullable<Panel['actions']>>();
   const paletteActions: NonNullable<Panel['actions']> = [];

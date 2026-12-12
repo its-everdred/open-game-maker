@@ -823,12 +823,13 @@ describe('GameScreen', () => {
     await waitFor(() => expect(document.querySelector('.ogm-editor-picker[aria-label="Music"]')).not.toBeNull());
     expect(screen.getByTestId('location-search')).toHaveTextContent('?mode=edit&v=main&scene=map');
     expect(screen.getByTestId('location-search')).not.toHaveTextContent('assetPicker');
-    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Detailed lighting' }));
-    const lightingDraft = screen.getByRole('slider', { name: 'Brightness' });
-    fireEvent.change(lightingDraft, { target: { value: '0.6' } });
     const mapDraft = screen.getByRole('textbox', { name: 'Map draft' });
     fireEvent.change(mapDraft, { target: { value: 'unsaved map' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Detailed lighting' }));
+    expect(mapDraft).not.toBeVisible();
+    const lightingDraft = screen.getByRole('slider', { name: 'Brightness' });
+    fireEvent.change(lightingDraft, { target: { value: '0.6' } });
     host.controller.setMode.mockClear();
     host.controller.pause.mockClear();
     host.controller.resume.mockClear();

@@ -38,6 +38,11 @@ type Draft = { rev: number; name?: string; saved: SceneDoc; history: History; sp
  */
 const drafts = new Map<string, Draft>();
 const draftListeners = new Map<string, Set<() => void>>();
+const pendingSaves = new Set<string>();
+
+function notifyDraftListeners(key: string) {
+  for (const listener of draftListeners.get(key) ?? []) listener();
+}
 
 type MapEditorProps = {
   gameId: string;
@@ -70,10 +75,11 @@ function MapEditorScene({ gameId, scene, catalogue, suspendDialogs, onOpen, onSa
     [key],
   );
   const draft = useSyncExternalStore(subscribe, () => drafts.get(key));
+  const saving = useSyncExternalStore(subscribe, () => pendingSaves.has(key));
   const [failed, setFailed] = useState(false);
   const setDraft = (next: Draft) => {
     drafts.set(key, next);
-    for (const listener of draftListeners.get(key) ?? []) listener();
+    notifyDraftListeners(key);
   };
 
   useEffect(() => {
@@ -112,7 +118,11 @@ function MapEditorScene({ gameId, scene, catalogue, suspendDialogs, onOpen, onSa
 
   /* A scenario chip names no scene document: nothing opens, and the game stays in view. */
   if (!draft || !pack || failed) return null;
-  return <MapEditorReady {...{ gameId, scene, draft, pack, setDraft, catalogue, suspendDialogs, onSaved, onScenes }} />;
+  return (
+    <MapEditorReady
+      {...{ gameId, scene, draft, pack, setDraft, saving, catalogue, suspendDialogs, onSaved, onScenes }}
+    />
+  );
 }
 
 function MapEditorReady({
@@ -121,6 +131,7 @@ function MapEditorReady({
   draft,
   pack,
   setDraft,
+  saving,
   catalogue,
   suspendDialogs,
   onSaved,
@@ -131,6 +142,7 @@ function MapEditorReady({
   draft: Draft;
   pack: NonNullable<ReturnType<typeof packFor>>;
   setDraft(next: Draft): void;
+  saving: boolean;
   catalogue?: EditorLibrary;
   suspendDialogs?: boolean;
   onSaved?(scene: string): void;
@@ -147,7 +159,6 @@ function MapEditorReady({
   useEffect(() => {
     if (suspendDialogs) setSaveOpen(false);
   }, [suspendDialogs]);
-  const [saving, setSaving] = useState(false);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -279,14 +290,16 @@ function MapEditorReady({
   }
 
   async function save(id: string, name: string) {
-    editorSfx('confirm');
-    setSaving(true);
+    const key = `${gameId}/${scene}`;
+    if (pendingSaves.has(key)) return;
+    pendingSaves.add(key);
+    notifyDraftListeners(key);
     try {
+      editorSfx('confirm');
       if (id !== scene) {
         await saveEditorScene(gameId, id, { baseRev: 0, doc: { ...doc, scene: id }, label: name, createOnly: true });
       } else {
         const result = await saveEditorScene(gameId, scene, { baseRev: draft.rev, doc, label: 'Map maker' });
-        const key = `${gameId}/${scene}`;
         const latest = drafts.get(key) ?? draft;
         if (latest.rev > result.rev) return;
         const next = {
@@ -299,7 +312,8 @@ function MapEditorReady({
       }
       if (mounted.current) onSaved?.(id);
     } finally {
-      if (mounted.current) setSaving(false);
+      pendingSaves.delete(key);
+      notifyDraftListeners(key);
     }
   }
 

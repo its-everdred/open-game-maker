@@ -1541,15 +1541,17 @@ export function GameScreen({
           <AssetLibrary gameId={gameId} />
         )}
         {mode === 'edit' && (
-          <MapWorkspace
-            gameId={gameId}
-            scene={map.scene}
-            suspendDialogs={!isGameRoute}
-            browse={map.choosing && !map.open && frameState.editorPanels?.map?.visible !== false}
-            onOpen={map.setOpen}
-            onScenes={map.toggleScenes}
-            onSaved={map.saved}
-          />
+          <div inert={!!lightingDetails} style={lightingDetails ? { visibility: 'hidden' } : undefined}>
+            <MapWorkspace
+              gameId={gameId}
+              scene={map.scene}
+              suspendDialogs={!isGameRoute || !!lightingDetails}
+              browse={map.choosing && !map.open && frameState.editorPanels?.map?.visible !== false}
+              onOpen={map.setOpen}
+              onScenes={map.toggleScenes}
+              onSaved={map.saved}
+            />
+          </div>
         )}
         {mode === 'play' && frameController !== undefined ? (
           <DiagnosticsOverlay
