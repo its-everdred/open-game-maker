@@ -1,8 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { HostBridge } from './bridge.js';
-import { createGameFrame } from './frame.js';
+import { createGameFrame, type GameFrameOptions } from './frame.js';
 import { GamepadPoller } from './gamepad.js';
+import { profileById } from './input-profile.js';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -10,7 +11,7 @@ afterEach(() => {
 });
 
 /** A phone-sized frame whose game declares a stick and three buttons, as Dusk Helm's does. */
-function phoneFrame() {
+function phoneFrame(options: Pick<GameFrameOptions, 'inputProfile' | 'onSystemButton'> = {}) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
   const container = document.createElement('div');
   document.body.append(container);
@@ -26,6 +27,7 @@ function phoneFrame() {
     playerIndex: 0,
     capabilities: [],
     role: () => 'owner',
+    ...options,
   });
   const ready = on.mock.calls.find(([type]) => type === 'ready')?.[1] as (payload: unknown) => void;
   on.mockRestore();
@@ -64,6 +66,22 @@ it('tracks the claimed controller profile and resets the binding profile after d
     pads = [];
     frame.gamepads.poll(16);
     expect(frame.inputProfile().id).toBe('generic-standard');
+  } finally {
+    frame.dispose();
+  }
+});
+
+it('uses the shipped Miyoo profile dedicated Menu as another host Pause input', () => {
+  const buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));
+  const pad = { index: 0, id: 'miyoo-fixture', connected: true, axes: [0, 0, 0, 0], buttons };
+  vi.stubGlobal('navigator', { getGamepads: () => [pad] });
+  const onSystemButton = vi.fn();
+  const { frame } = phoneFrame({ inputProfile: profileById('miyoo-mini-flip')!, onSystemButton });
+  try {
+    buttons[16] = { pressed: true, touched: true, value: 1 };
+    frame.gamepads.poll(16);
+    frame.gamepads.poll(32);
+    expect(onSystemButton).toHaveBeenCalledExactlyOnceWith('pause');
   } finally {
     frame.dispose();
   }

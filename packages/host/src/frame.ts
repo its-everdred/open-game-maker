@@ -299,9 +299,10 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   });
   overlay.setLoading(true);
   let activeProfile = options.inputProfile ?? profileFor('');
+  const onSystemButton = options.onSystemButton;
   const gamepads = new GamepadPoller({
     onActivity: (at) => overlay.noteGamepadInput(at),
-    onSystemButton: options.onSystemButton,
+    onSystemButton: onSystemButton && ((button) => onSystemButton(button)),
     onConnection: (pads) => {
       const next = options.inputProfile ?? profileFor(pads[0]?.id ?? '');
       if (next.id !== activeProfile.id) {
@@ -316,7 +317,8 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   let controlLayout = 'gameplay';
   const updateGamepad = (contextChanged = false): void => {
     gamepads.setSystemButtons({
-      pause: [...new Set([activeProfile.system.pause, 'start' as const])],
+      // HX-01 calls a handheld's dedicated Menu its home button and reserves Start for pause on every profile.
+      pause: activeProfile.system.home === 'menu' ? [activeProfile.system.pause, 'menu'] : [activeProfile.system.pause],
       back: activeProfile.system.back,
     });
     if (!controlInputs) return;
