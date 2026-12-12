@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useNavigate } from 'react-router';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { GameCommand } from '@ogm/contracts';
@@ -555,6 +555,51 @@ describe('StudioMenu', () => {
     renderMenu('/all');
     fireEvent.click(screen.getByRole('button', { name: /1 agent working/ }));
     expect(screen.getByRole('region', { name: 'Activity' })).toBeVisible();
+  });
+
+  it('shows only running workers in the editor banner and opens activity for that game', () => {
+    const game = { id: 'game-1', title: 'Forest', ownerId: 'user-1' };
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.jobs.games = [game, { id: 'game-2', title: 'Other game', ownerId: 'user-1' }];
+    state.workers = [
+      { ticket: '12', title: 'Forest backdrop', percent: 50, etaSeconds: 10, running: true },
+      { ticket: '13', title: 'Completed work', percent: 100, etaSeconds: null, running: false },
+    ];
+    const onModeChange = vi.fn();
+    const controls: GameMenuControls = {
+      actions: [],
+      extras: [],
+      editorGameId: game.id,
+    };
+    function EditorControls() {
+      const navigate = useNavigate();
+      const editorControls = useMemo<GameMenuControls>(
+        () => ({
+          ...controls,
+          editor: { mode: 'edit', modeDisabled: false, onModeChange, onBack: vi.fn(), onNavigate: navigate },
+        }),
+        [navigate],
+      );
+      useGameMenuControls(editorControls);
+      const location = useLocation();
+      return <output data-testid="editor-location">{location.pathname + location.search}</output>;
+    }
+    render(
+      <MemoryRouter initialEntries={['/g/game-1?mode=edit']}>
+        <QueryClientProvider client={queryClient}>
+          <GameMenuProvider>
+            <StudioMenu />
+            <EditorControls />
+          </GameMenuProvider>
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    expect(workerHooks.observed).toHaveBeenLastCalledWith([game]);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Mode' })).getByRole('button', { name: 'Play' }));
+    expect(onModeChange).toHaveBeenCalledExactlyOnceWith('play');
+    fireEvent.click(screen.getByRole('button', { name: '1 agent working on this game' }));
+    expect(screen.getByTestId('editor-location')).toHaveTextContent('/all/activity?game=game-1');
   });
 
   it('does not describe build progress while a creator is playing', () => {

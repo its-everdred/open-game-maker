@@ -129,8 +129,17 @@ test('a tab reloaded in the background comes back paused where the player left i
   await setHidden(page, true);
   await expect.poll(async () => (await sdkState(page))?.paused).toBe(true);
   const left = (await sdkState(page))!;
-  // The SDK's save from the pause reaches the shell before the tab goes.
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('ogm.away.game'))).toContain('"counter"');
+  // A visibility save can precede the pause save. Wait for the paused state, not just any snapshot.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const snapshot = JSON.parse(sessionStorage.getItem('ogm.away.game') ?? 'null');
+          return snapshot?.save?.data?.counter;
+        }),
+      { timeout: 30_000 },
+    )
+    .toBe(left.counter);
 
   // The browser recreates an evicted tab while it is still in the background; the player opens it after.
   await page.addInitScript(() => {

@@ -171,6 +171,9 @@ export function EditorChrome({
   useLayoutEffect(() => {
     if (pickedPrefab !== undefined && picked === undefined) setPickedPrefab(undefined);
   }, [picked, pickedPrefab]);
+  useLayoutEffect(() => {
+    if (session.tool !== 'place') setPickedPrefab(undefined);
+  }, [session.tool]);
   // Layout, not passive: the canvas must hold the pick in the same commit the palette shows it, or a quick tap
   // after picking lands as a select and places nothing (issue 297).
   useLayoutEffect(() => onCanvasChange?.({ prefab: picked?.prefab, snap }), [onCanvasChange, picked?.prefab, snap]);
@@ -182,17 +185,15 @@ export function EditorChrome({
 
   const tools = (
     <Tools
-      tools={manifest.tools}
+      tools={manifest.tools.filter((tool) => tool === 'sculpt' || tool === 'path')}
       active={session.tool}
       snap={snap}
-      canUndo={session.canUndo}
       canRedo={session.canRedo}
       onTool={(tool) => {
         if (tool !== 'place') setPickedPrefab(undefined);
         onTool(tool);
       }}
       onSnap={updateSnap}
-      onUndo={onUndo}
       onRedo={onRedo}
     />
   );

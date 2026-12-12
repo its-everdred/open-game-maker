@@ -269,6 +269,7 @@ for (const viewport of [
     await openEditor(page);
     const saves = await installScene(page, store);
     await page.goto('/g/game?mode=edit&scene=goblin-cave&test', { waitUntil: 'domcontentloaded' });
+    const map = page.locator('.map-editor');
     /* The app shell boots first; a loaded runner can take a while. */
     await expect(page.getByRole('button', { name: 'Saved' })).toBeDisabled({ timeout: 30_000 });
     await still(page, `${viewport.name}-1-open`, testInfo);
@@ -301,9 +302,9 @@ for (const viewport of [
       .click();
     await drag(page, at.strip as [number, number][]);
     await still(page, `${viewport.name}-3-painted`, testInfo);
-    await page.getByRole('button', { name: 'Undo' }).click();
+    await map.getByRole('button', { name: 'Undo' }).click();
     await still(page, `${viewport.name}-4-undone`, testInfo);
-    await page.getByRole('button', { name: 'Redo' }).click();
+    await map.getByRole('button', { name: 'Redo' }).click();
 
     // Save.
     await page.getByRole('button', { name: 'Save' }).click();
@@ -325,7 +326,7 @@ for (const viewport of [
     // Reload: the saved head opens, with the chest where Kevin left it.
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('button', { name: 'Saved' })).toBeDisabled({ timeout: 30_000 });
-    await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    await expect(map.getByRole('button', { name: 'Undo' })).toBeDisabled();
     await tap(page, ...(at.to as [number, number]));
     await expect(page.getByRole('toolbar', { name: 'Selected piece' })).toBeVisible();
     await still(page, `${viewport.name}-5-reloaded`, testInfo);

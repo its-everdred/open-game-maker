@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import type { StreamedChatMessage } from '../../features/build-chat/stream';
 import { usePanelNavigation } from '../../features/editor/panel-navigation';
-import { EditPlayBar, EditWorkspace, GameEditWorkspace } from './EditWorkspace';
+import { EditorSaveStatus, EditWorkspace, GameEditWorkspace } from './EditWorkspace';
 
 /* The real conversation streams from the API; the test plays its messages in directly. */
 let emitMessages: ((messages: StreamedChatMessage[]) => void) | undefined;
@@ -16,17 +16,21 @@ vi.mock('./EditConversation', () => ({
 
 afterEach(() => vi.restoreAllMocks());
 
-it('keeps the game visible while optional editor tools open', () => {
-  const { rerender } = render(<EditWorkspace game={<div>Game</div>} chat={<div>Chat</div>} />);
+it('keeps the rail visible with or without an optional open editor panel', () => {
+  const props = { game: <div>Game</div>, chat: <div>Chat</div>, toolRail: <div role="toolbar" aria-label="Tools" /> };
+  const { rerender } = render(<EditWorkspace {...props} />);
+  const tools = screen.getByRole('toolbar', { name: 'Tools' });
   expect(screen.getByText('Game')).toBeVisible();
-  expect(screen.queryByLabelText('Game editor')).toBeNull();
+  expect(tools).toBeVisible();
 
-  rerender(<EditWorkspace game={<div>Game</div>} chat={<div>Chat</div>} editor={<button>Paint</button>} />);
-  const editor = screen.getByLabelText('Game editor');
+  rerender(<EditWorkspace {...props} editor={<button>Paint</button>} />);
   expect(screen.getByText('Paint')).not.toBeVisible();
-  fireEvent.click(editor);
+  rerender(<EditWorkspace {...props} editor={<button>Paint</button>} editorOpen />);
   expect(screen.getByText('Paint')).toBeVisible();
+  expect(screen.getByRole('toolbar')).toBe(tools);
   expect(screen.getByText('Game')).toBeVisible();
+  rerender(<EditWorkspace {...props} editing={false} />);
+  expect(screen.queryByRole('toolbar')).toBeNull();
 });
 
 // Kevin (#1295): the chat hides behind a bottom-right bubble, closed by default, so the game gets the whole page.
@@ -229,30 +233,30 @@ it('opens chat and the map chooser from the panel navigation', () => {
       game={<div>Game</div>}
       chat={<div>Conversation</div>}
       editor={<Rail />}
+      editorOpen
       panelChat
       onPanelMap={map}
     />,
   );
-  fireEvent.click(screen.getByLabelText('Game editor'));
   fireEvent.click(screen.getByText('Panel chat'));
   expect(screen.getByText('Conversation')).toBeVisible();
   fireEvent.click(screen.getByText('Panel map'));
   expect(map).toHaveBeenCalledOnce();
 });
 
-// Core #2423: the chat bubble and the editor's Play button are library orbs; unread shows as the orb's badge.
-it('draws the chat bubble and the Play button as library orbs', () => {
+// Core #2423: the chat bubble uses a library orb and shows unread replies as its badge.
+it('draws the chat bubble as a library orb', () => {
   const { rerender } = render(<EditWorkspace game={<div />} chat={<div />} lastReply={0} />);
   const bubble = screen.getByRole('button', { name: 'Chat' });
   expect(bubble).toHaveClass('ogm-glass-orb', 'edit-workspace-chat-bubble');
   expect(bubble.querySelector('.ogm-glass-badge')).toBeNull();
   rerender(<EditWorkspace game={<div />} chat={<div />} lastReply={1000} />);
   expect(screen.getByRole('button', { name: 'Chat, new reply' }).querySelector('.ogm-glass-badge')).not.toBeNull();
+});
 
-  const play = vi.fn();
-  render(<EditPlayBar disabled={false} onPlay={play} saved="Saved" />);
-  const button = screen.getByRole('button', { name: 'Play' });
-  expect(button).toHaveClass('ogm-glass-orb', 'ogm-tone-go');
-  fireEvent.click(button);
-  expect(play).toHaveBeenCalledOnce();
+it('announces the editor save status after the play control moves to the top bar', () => {
+  const { rerender } = render(<EditorSaveStatus saved="Saving" />);
+  expect(screen.getByRole('status')).toHaveTextContent('Saving');
+  rerender(<EditorSaveStatus saved="Saved" />);
+  expect(screen.getByRole('status')).toHaveTextContent('Saved');
 });

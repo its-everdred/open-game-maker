@@ -135,6 +135,26 @@ describe('EditorChrome', () => {
     view.rerender(<EditorChrome {...props} manifest={{ ...manifest, palette: { categories: [], items: [] } }} />);
     expect(onCanvasChange).toHaveBeenLastCalledWith(expect.objectContaining({ prefab: undefined }));
   });
+  it('clears an armed prefab when the host rail switches away from Place', () => {
+    const onCanvasChange = vi.fn();
+    const props = {
+      gameId: 'game',
+      manifest,
+      onCommand: vi.fn(),
+      onTool: vi.fn(),
+      onUndo: vi.fn(),
+      onRedo: vi.fn(),
+      onDelete: vi.fn(),
+      onDuplicate: vi.fn(),
+      onInstanceCount: vi.fn(),
+      onCanvasChange,
+    };
+    const view = render(<EditorChrome {...props} session={{ ...session, tool: 'place' }} />);
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Skeleton' }), { pointerId: 1 });
+    expect(onCanvasChange).toHaveBeenLastCalledWith(expect.objectContaining({ prefab: 'skeleton' }));
+    view.rerender(<EditorChrome {...props} session={{ ...session, tool: 'select' }} />);
+    expect(onCanvasChange).toHaveBeenLastCalledWith(expect.objectContaining({ prefab: undefined }));
+  });
   it('selects the first category when a fallback palette arrives after the game manifest', () => {
     const empty = { ...manifest, palette: { categories: [], items: [] } };
     const props = {

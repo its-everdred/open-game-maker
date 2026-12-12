@@ -235,3 +235,27 @@ it('opens and closes the scene chooser from the editor panel rail', async () => 
   );
   expect(screen.getByRole('group', { name: 'Scenes', hidden: true })).toHaveAttribute('inert');
 });
+
+it('routes the compact trigger through the same open state as the rail', async () => {
+  getEditorScenes.mockResolvedValue({
+    scenes: [{ id: 'crypt', rev: 1, author: 'owner', updatedAt: '2026-11-21T00:00:00Z', agents: {} }],
+  });
+  const onOpenChange = vi.fn();
+  const strip = (panelOpen: boolean) => (
+    <MemoryRouter>
+      <SceneStrip gameId="game" panelOpen={panelOpen} compactToggle onOpenChange={onOpenChange} />
+    </MemoryRouter>
+  );
+  const view = render(strip(false));
+  const trigger = await screen.findByRole('button', { name: 'Scenes', pressed: false });
+  expect(trigger).toHaveClass('is-compact');
+  fireEvent.click(trigger);
+  expect(onOpenChange).toHaveBeenLastCalledWith(true);
+  expect(screen.getByRole('group', { name: 'Scenes', hidden: true })).toHaveAttribute('inert');
+
+  view.rerender(strip(true));
+  expect(trigger).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('group', { name: 'Scenes' })).not.toHaveAttribute('inert');
+  fireEvent.click(trigger);
+  expect(onOpenChange).toHaveBeenLastCalledWith(false);
+});

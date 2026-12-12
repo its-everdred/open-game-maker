@@ -7,8 +7,6 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import { FocusZone } from '../../lib/input';
-import { EDITOR_FOCUS_ZONES } from '../../features/editor/focus';
 import type { StreamedChatMessage } from '../../features/build-chat/stream';
 import { Icon } from '../../components/Icon';
 import { GlassOrb } from '../../components/glass';
@@ -19,7 +17,9 @@ import './edit-workspace.css';
 type EditWorkspaceProps = {
   game: ReactNode;
   chat: ReactNode;
+  toolRail?: ReactNode;
   editor?: ReactNode;
+  editorOpen?: boolean;
   editing?: boolean;
   panelChat?: boolean;
   onPanelMap?(): void;
@@ -83,7 +83,9 @@ function useTouchControlsRise(editing: boolean) {
 export function EditWorkspace({
   game,
   chat,
+  toolRail,
   editor,
+  editorOpen = false,
   editing = true,
   panelChat = false,
   onPanelMap,
@@ -149,11 +151,11 @@ export function EditWorkspace({
             <Icon name={open ? 'close' : 'chat'} />
           </GlassOrb>
         )}
+        {editing && toolRail}
         {editing && editor != null && (
-          <details className="edit-workspace-editor">
-            <summary aria-label="Game editor">✎</summary>
-            <div className="edit-workspace-editor-content">{editor}</div>
-          </details>
+          <div id="edit-tool-panel" className="edit-workspace-editor" hidden={!editorOpen}>
+            {editor}
+          </div>
         )}
       </div>
     </PanelNavigationContext.Provider>
@@ -162,7 +164,9 @@ export function EditWorkspace({
 
 export function GameEditWorkspace({
   game,
+  toolRail,
   editor,
+  editorOpen,
   conversation,
   editing,
   panelChat,
@@ -170,7 +174,9 @@ export function GameEditWorkspace({
   onPanelMapClose,
 }: {
   game: ReactNode;
+  toolRail?: ReactNode;
   editor?: ReactNode;
+  editorOpen?: boolean;
   panelChat?: boolean;
   onPanelMap?(): void;
   onPanelMapClose?(): void;
@@ -196,7 +202,9 @@ export function GameEditWorkspace({
   return (
     <EditWorkspace
       game={game}
+      toolRail={toolRail}
       editor={editor}
+      editorOpen={editorOpen}
       editing={editing}
       panelChat={panelChat}
       onPanelMap={onPanelMap}
@@ -207,19 +215,10 @@ export function GameEditWorkspace({
   );
 }
 
-export function EditPlayBar({ disabled, onPlay, saved }: { disabled: boolean; onPlay(): void; saved: string }) {
+export function EditorSaveStatus({ saved }: { saved: string }) {
   return (
-    <>
-      <FocusZone id={EDITOR_FOCUS_ZONES.bar} className="editor-play-zone">
-        <GlassOrb tone="go" className="editor-play-button" aria-label="Play" disabled={disabled} onClick={onPlay}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M7 3v18l14-9z" />
-          </svg>
-        </GlassOrb>
-      </FocusZone>
-      <output className="sr" aria-live="polite">
-        {saved}
-      </output>
-    </>
+    <output className="sr" aria-live="polite">
+      {saved}
+    </output>
   );
 }

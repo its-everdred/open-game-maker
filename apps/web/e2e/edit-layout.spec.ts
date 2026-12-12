@@ -14,6 +14,7 @@ for (const viewport of [
   { width: 844, height: 390 },
   { width: 820, height: 1180 },
   { width: 1180, height: 820 },
+  { width: 1440, height: 900 },
 ]) {
   test(`edit preview fills the page and the chat opens from its bubble at ${viewport.width}x${viewport.height}`, async ({
     page,
@@ -23,6 +24,12 @@ for (const viewport of [
     await openEditor(page);
     await expect(page.getByRole('group', { name: 'Game orientation' })).toHaveCount(0);
     await expect(page.locator('.edit-workspace-chat')).toBeHidden();
+    await expect(page.locator('#edit-tool-panel')).toBeHidden();
+    const tools = page.getByRole('toolbar', { name: 'Tools' });
+    const compact = viewport.width > viewport.height && viewport.height <= 500;
+    const mode = compact ? '.ogm-editor-compact-mode' : '.ogm-editor-top-bar .ogm-glass-segmented';
+    await expect(tools.getByRole('button', { name: 'Undo' })).toBeVisible();
+    await expect(tools.getByRole('button', { name: 'Scenes' })).toHaveCount(compact ? 0 : 1);
 
     const frame = await box(page, '.game-stage');
     expect(frame.width, 'preview width').toBeGreaterThanOrEqual(viewport.width - 1);
@@ -30,9 +37,11 @@ for (const viewport of [
     expect(frame.y, 'preview starts under the top bar').toBeLessThanOrEqual(100);
 
     const parts = {
-      play: await box(page, '.editor-play-button'),
-      menu: await box(page, '.studio-menu-button'),
-      editor: await box(page, 'summary[aria-label="Game editor"]'),
+      back: await box(page, '.ogm-editor-back'),
+      mode: await box(page, mode),
+      resources: await box(page, '.ogm-editor-top-bar .ogm-glass-resources'),
+      menu: await box(page, '.ogm-editor-menu'),
+      tools: await box(page, '.ogm-glass-tool-rail'),
       chat: await box(page, '.edit-workspace-chat-bubble'),
     };
     const names = Object.keys(parts) as (keyof typeof parts)[];
@@ -55,7 +64,7 @@ for (const viewport of [
     await expect(page.locator('.edit-workspace-chat-bubble')).toHaveAttribute('aria-expanded', 'true');
     const openBubble = await box(page, '.edit-workspace-chat-bubble');
     expect(intersects(sheet, openBubble), 'bubble clear of the sheet').toBe(false);
-    for (const name of ['play', 'menu', 'editor'] as const) {
+    for (const name of ['back', 'mode', 'resources', 'menu', 'tools'] as const) {
       expect(intersects(openBubble, parts[name]), `open bubble overlaps ${name}`).toBe(false);
     }
     await testInfo.attach(`edit-open-${viewport.width}x${viewport.height}`, {
@@ -77,6 +86,32 @@ test('turning the phone turns the edit preview', async ({ page }, testInfo) => {
   await expect.poll(async () => ratio(await box(page, '.game-stage'))).toBeGreaterThan(1);
 });
 
+test('the editor menu stays on-screen with large text and full resource balances', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'the test sets its own viewport');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/v1/energy', (route) =>
+    route.fulfill({
+      json: {
+        sources: [
+          { id: 'codex:test', stale: false, usedPercent: 0 },
+          { id: 'fal', stale: false, usedPercent: 0 },
+        ],
+      },
+    }),
+  );
+  await openEditor(page);
+  await expect(
+    page.getByRole('button', { name: /Minerals 100 percent remaining, Gas 100 percent remaining/ }),
+  ).toBeVisible();
+  await page.evaluate(() => document.documentElement.style.setProperty('--ogm-text-scale', '2'));
+  for (const width of [360, 375, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const menu = await box(page, '.ogm-editor-menu');
+    expect(menu.x + menu.width).toBeLessThanOrEqual(width);
+    expect(intersects(menu, await box(page, '.ogm-glass-resources'))).toBe(false);
+  }
+});
+
 async function openEditor(page: Page) {
   await installAuthRoutes(page, { signedIn: true });
   await installGameApi(page);
@@ -95,7 +130,9 @@ async function openEditor(page: Page) {
 }
 
 async function box(page: Page, selector: string): Promise<Box> {
-  const found = await page.locator(selector).boundingBox();
+  const element = page.locator(selector);
+  await expect(element).toBeVisible();
+  const found = await element.boundingBox();
   expect(found, `${selector} is laid out`).not.toBeNull();
   return found!;
 }

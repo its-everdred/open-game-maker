@@ -56,3 +56,5 @@ export {
   GlassEditorPick,
   GlassEditorPicks,
 } from './GlassDevPanel';
+export { GlassEditorActivityBanner, GlassEditorTopBar } from './GlassEditorChrome';
+export { GlassToolRail } from './GlassToolRail';

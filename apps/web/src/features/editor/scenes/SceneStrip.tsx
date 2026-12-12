@@ -16,6 +16,9 @@ export function SceneStrip({
   scenarios,
   panelOpen,
   hideToggle = false,
+  compactToggle = false,
+  onOpenChange,
+  onAvailabilityChange,
 }: {
   gameId: string;
   /** The running build; its scenarios are only offered while it runs. */
@@ -23,6 +26,10 @@ export function SceneStrip({
   scenarios?: readonly string[];
   panelOpen?: boolean;
   hideToggle?: boolean;
+  /** Keep the standalone trigger on short landscape screens, where the tool rail omits Scenes. */
+  compactToggle?: boolean;
+  onOpenChange?(open: boolean): void;
+  onAvailabilityChange?(available: boolean): void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   /** `fixture` shows the sample scenes. */
@@ -45,11 +52,11 @@ export function SceneStrip({
     if (scenarios?.length) setDeclared({ build, names: scenarios });
   }, [build, scenarios]);
   const scenes = [...loaded, ...scenarioCards(declared.build === build ? declared.names : [], loaded)];
+  const available = scenes.length > 0 || canCreateScene();
+  useEffect(() => onAvailabilityChange?.(available), [available, onAvailabilityChange]);
   /** The chips start hidden behind the map button (Kevin, #1191). */
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    if (panelOpen !== undefined) setShown(panelOpen);
-  }, [panelOpen]);
+  const [localOpen, setLocalOpen] = useState(false);
+  const shown = panelOpen ?? localOpen;
   const layer = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let current = true;
@@ -66,15 +73,16 @@ export function SceneStrip({
       ?.querySelector('.scene-chip[aria-pressed="true"]')
       ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
   }, [open?.id]);
-  if (scenes.length === 0 && !panelOpen) return null;
+  if (!available) return null;
   return (
     <div className="scene-strip-layer" ref={layer}>
-      {!hideToggle && (
+      {!hideToggle && (!compactToggle || scenes.length > 0) && (
         <GlassOrb
-          className="scene-strip-toggle"
+          className={compactToggle ? 'scene-strip-toggle is-compact' : 'scene-strip-toggle'}
+          size={compactToggle ? 'sm' : undefined}
           aria-label="Scenes"
           pressed={shown}
-          onClick={() => setShown((value) => !value)}
+          onClick={() => (onOpenChange ?? setLocalOpen)(!shown)}
         >
           <Icon name="map" />
         </GlassOrb>

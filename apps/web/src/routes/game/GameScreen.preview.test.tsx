@@ -147,6 +147,12 @@ function renderGame(entry = '/g/game') {
   );
 }
 
+async function openEditorTool(name: 'Place' | 'Select') {
+  const tool = within(screen.getByRole('toolbar', { name: 'Tools' })).getByRole('button', { name });
+  await waitFor(() => expect(tool).toBeEnabled());
+  fireEvent.click(tool);
+}
+
 beforeEach(() => {
   branchList.value = undefined;
   preview.mountSceneryPreview.mockReturnValue(host.controller);
@@ -335,6 +341,7 @@ describe('GameScreen previews', () => {
     vi.spyOn(image, 'getBoundingClientRect').mockReturnValue({ width: 100, height: 100 } as DOMRect);
     fireEvent.load(image);
     await waitFor(() => expect(editorApi.getFallbackPalette).toHaveBeenCalled());
+    await openEditorTool('Place');
     fireEvent.pointerDown(await screen.findByRole('button', { name: 'Forest trees' }, { timeout: 5_000 }), {
       pointerId: 1,
     });
@@ -399,6 +406,7 @@ describe('GameScreen previews', () => {
       }),
     );
     await waitFor(() => expect(editorApi.getScenerySource).toHaveBeenCalledWith('game', 'main', 'preview-1'));
+    await openEditorTool('Place');
     const item = await screen.findByRole('button', { name: 'Skeleton' });
     expect(item.querySelector('img')).toHaveAttribute('src', 'http://127.0.0.1:10000/p/game/pv-1/art/skeleton.png');
     fireEvent.pointerDown(item, { pointerId: 1 });
@@ -462,6 +470,7 @@ describe('GameScreen previews', () => {
         },
       }),
     );
+    await openEditorTool('Place');
     fireEvent.pointerDown(await screen.findByRole('button', { name: 'Skeleton' }), { pointerId: 1 });
     const canvas = screen.getByLabelText('Editor canvas');
     vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 100, height: 100 } as DOMRect);
@@ -516,7 +525,7 @@ describe('GameScreen previews', () => {
         },
       }),
     );
-    fireEvent.click(await screen.findByLabelText('Game editor'));
+    await openEditorTool('Place');
     const grass = await screen.findByRole('button', { name: 'Grass' });
     expect(screen.getByRole('button', { name: 'Light' })).toBeVisible();
     fireEvent.pointerDown(grass, { pointerId: 1 });
@@ -529,7 +538,8 @@ describe('GameScreen previews', () => {
     expect(fallbackAdmission.admitJob.mock.calls[0]?.[0].plan.summary).toContain('scenery-band:grass');
     fireEvent.pointerDown(grass, { pointerId: 3 });
     expect(host.controller.setMode).toHaveBeenLastCalledWith('edit');
-    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Menu' })).getByRole('button', { name: 'Play' }));
     await waitFor(() => expect(host.controller.setMode).toHaveBeenLastCalledWith('play'));
     expect(screen.queryByLabelText('Editor canvas')).toBeNull();
   });
@@ -561,7 +571,11 @@ describe('GameScreen previews', () => {
       }),
     );
     await waitFor(() => expect(editorApi.getFallbackPalette).toHaveBeenCalled());
-    expect(screen.queryByLabelText('Game editor')).toBeNull();
+    const tools = within(screen.getByRole('toolbar', { name: 'Tools' }));
+    for (const name of ['Select', 'Place', 'Paint terrain', 'Erase', 'Undo']) {
+      expect(tools.getByRole('button', { name })).toBeDisabled();
+    }
+    expect(screen.queryByRole('button', { name: 'Tree' })).toBeNull();
   });
   it('loads matching scenery thumbnail sources without restarting a running build', async () => {
     let finish!: (value: unknown) => void;
@@ -704,7 +718,8 @@ describe('GameScreen previews', () => {
         },
       }),
     );
-    fireEvent.click(await screen.findByRole('button', { name: /^Play$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Menu' })).getByRole('button', { name: 'Play' }));
     fireEvent.click(screen.getByRole('button', { name: /^Menu$/ }));
     const pause = await screen.findByRole('dialog', { name: 'Paused' });
     fireEvent.click(within(pause).getByRole('button', { name: 'More' }));
@@ -747,6 +762,7 @@ describe('GameScreen previews', () => {
         },
       }),
     );
+    await openEditorTool('Place');
     fireEvent.pointerDown(await screen.findByRole('button', { name: 'Tree' }), { pointerId: 1 });
     const canvas = await screen.findByLabelText('Editor canvas');
     vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 100, height: 100 } as DOMRect);
@@ -791,6 +807,7 @@ describe('GameScreen previews', () => {
         },
       }),
     );
+    await openEditorTool('Place');
     fireEvent.pointerDown(await screen.findByRole('button', { name: 'Path' }), { pointerId: 1 });
     const canvas = await screen.findByLabelText('Editor canvas');
     vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 100, height: 100 } as DOMRect);
@@ -837,6 +854,8 @@ describe('GameScreen previews', () => {
         },
       }),
     );
+    await openEditorTool('Select');
+    fireEvent.click(await screen.findByRole('button', { name: 'Light' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Cave' }));
     await waitFor(() => expect(fallbackAdmission.admitJob).toHaveBeenCalledOnce());
     expect(fallbackAdmission.admitJob.mock.calls[0]?.[0].plan.summary).toContain('lighting to cave');

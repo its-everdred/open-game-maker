@@ -658,7 +658,7 @@ export function GizmoOverlay({
   };
 
   return (
-    <FocusZone id={EDITOR_FOCUS_ZONES.canvas} className="editor-canvas-overlay">
+    <FocusZone id={EDITOR_FOCUS_ZONES.canvas} className="editor-canvas-overlay" domNavigation="horizontal">
       <div
         ref={surfaceRef}
         className="editor-canvas-surface"

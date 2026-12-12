@@ -156,8 +156,10 @@ for (const viewport of viewports) {
     await installMenuData(page);
     await openGame(page, 'mode=edit&test');
 
-    const menu = page.getByRole('button', { name: 'Menu' });
-    await expect(menu.locator('.studio-menu-badge')).toBeVisible();
+    const menu = page.getByRole('button', { name: 'Menu, 1 needs you', exact: true });
+    const badge = menu.locator('.ogm-glass-badge');
+    await expect(badge).toBeVisible();
+    await expect(badge).toHaveText('1');
     await menu.click();
     const dialog = page.getByRole('dialog', { name: 'Menu' });
     await expect(dialog).toBeVisible();
