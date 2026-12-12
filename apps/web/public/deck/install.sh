@@ -39,15 +39,9 @@ else
   mv -T -- "$account_state/config-path.pending" "$account_state/config-path"
 fi
 
-existing_override=0
-if [[ -f $override_backup/path ]]; then
-  existing_override=1
-fi
 grant_chrome_udev
 if ! bash "$script_dir/shortcuts.sh" install "$steam_config" "$origin" "$script_dir/art" "$account_state"; then
-  if (( ! existing_override )); then
-    restore_chrome_udev
-  fi
+  rollback_chrome_udev
   die 'Could not update the Steam shortcut. Check the message above before trying again.'
 fi
 restart_steam=1

@@ -136,6 +136,31 @@ assert_same_bytes() {
   run ! grep -q 'flatpak .*install --noninteractive' "$TOOL_CALLS"
 }
 
+@test "rerunning after a Chrome reset repairs the grant and restores the latest user preferences" {
+  mkdir -p -- "${OVERRIDE%/*}"
+  printf '[Context]\nfilesystems=home;!/run/udev;\n' > "$OVERRIDE"
+  run bash "$deck/install.sh" https://maker.example
+  [ "$status" -eq 0 ]
+  wait_for_steam
+
+  rm -- "$OVERRIDE"
+  run bash "$deck/install.sh" https://maker.example
+  [ "$status" -eq 0 ]
+  wait_for_steam
+  grep -Fxq 'filesystems=/run/udev:ro;' "$OVERRIDE"
+
+  printf '[Context]\nfilesystems=xdg-download;\n\n[Environment]\nLATER=value\n' > "$OVERRIDE"
+  cp "$OVERRIDE" "$BATS_TEST_TMPDIR/later.override"
+  run bash "$deck/install.sh" https://maker.example
+  [ "$status" -eq 0 ]
+  wait_for_steam
+  grep -Fxq 'filesystems=xdg-download;/run/udev:ro;' "$OVERRIDE"
+
+  run bash "$state/uninstall.sh"
+  [ "$status" -eq 0 ]
+  assert_same_bytes "$BATS_TEST_TMPDIR/later.override" "$OVERRIDE"
+}
+
 @test "Steam refusing to shut down leaves the shortcut file and override alone" {
   export STEAM_SHUTDOWN_FAIL=1
 
@@ -168,6 +193,30 @@ assert_same_bytes() {
   [ "$(cat "$config/shortcuts.vdf")" = 'invalid VDF' ]
   [ ! -e "$OVERRIDE" ]
   [ ! -e "$config/grid" ]
+}
+
+@test "a failed reinstall after a reset rolls back the grant without losing the Steam backup" {
+  run bash "$deck/install.sh" https://maker.example
+  [ "$status" -eq 0 ]
+  wait_for_steam
+  cp "$config/shortcuts.vdf" "$BATS_TEST_TMPDIR/installed.vdf"
+  printf 'invalid VDF' > "$config/shortcuts.vdf"
+  mkdir -p -- "${OVERRIDE%/*}"
+  printf '[Context]\nfilesystems=xdg-download;\n' > "$OVERRIDE"
+  cp "$OVERRIDE" "$BATS_TEST_TMPDIR/later.override"
+
+  run bash "$deck/install.sh" https://maker.example
+  [ "$status" -ne 0 ]
+  wait_for_steam
+  assert_same_bytes "$BATS_TEST_TMPDIR/later.override" "$OVERRIDE"
+  assert_same_bytes "$BATS_TEST_TMPDIR/original.vdf" "$state/steam/42/original/shortcuts.vdf"
+  [ "$(grep -c 'flatpak .*override' "$TOOL_CALLS")" -eq 2 ]
+
+  cp "$BATS_TEST_TMPDIR/installed.vdf" "$config/shortcuts.vdf"
+  run bash "$state/uninstall.sh"
+  [ "$status" -eq 0 ]
+  assert_same_bytes "$BATS_TEST_TMPDIR/original.vdf" "$config/shortcuts.vdf"
+  assert_same_bytes "$BATS_TEST_TMPDIR/later.override" "$OVERRIDE"
 }
 
 @test "a moved Steam config leaves its backup while uninstall restores other accounts and the Chrome override" {

@@ -6,6 +6,7 @@ chrome_app=com.google.Chrome
 chrome_override=${FLATPAK_USER_DIR:-"$deck_data/flatpak"}/overrides/$chrome_app
 override_backup=$deck_state/flatpak
 restart_steam=0
+chrome_udev_granted=0
 
 die() {
   printf 'Open Game Maker: %s\n' "$*" >&2
@@ -116,26 +117,34 @@ udev_override() {
 }
 
 grant_chrome_udev() {
-  local temp fingerprint
+  local snapshot=$override_backup fingerprint
   [[ ! -L $chrome_override && ( ! -e $chrome_override || -f $chrome_override ) ]] \
     || die 'The Chrome Flatpak override is not a regular file.'
   if [[ -f $override_backup/path ]]; then
     [[ $(< "$override_backup/path") == "$chrome_override" ]] \
       || die 'The Flatpak user directory changed. Uninstall Open Game Maker and try again.'
-    # Preserve any choice the user made in Flatseal after the original install.
-    [[ ! -f $override_backup/installed ]] || return 0
-  elif [[ -f $chrome_override && $(udev_override read "$chrome_override") == /run/udev:ro ]]; then
+  fi
+  if [[ -f $chrome_override && $(udev_override read "$chrome_override") == /run/udev:ro ]]; then
     return 0
+  fi
+  if [[ ! -f $override_backup/path ]]; then
+    snapshot=$(mktemp -d -- "$deck_state/.flatpak.XXXXXXXX")
+  fi
+  # An explicit repeat install can repair a grant the user reset. Save the
+  # current preferences as the baseline for rolling back this new grant.
+  if [[ -f $chrome_override ]]; then
+    atomic_copy "$chrome_override" "$snapshot/original"
   else
-    temp=$(mktemp -d -- "$deck_state/.flatpak.XXXXXXXX")
-    if [[ -f $chrome_override ]]; then
-      cp -- "$chrome_override" "$temp/original"
-    fi
-    printf '%s\n' "$chrome_override" > "$temp/path"
-    mv -T -- "$temp" "$override_backup"
+    rm -f -- "$snapshot/original"
+  fi
+  rm -f -- "$snapshot/installed"
+  if [[ $snapshot != "$override_backup" ]]; then
+    printf '%s\n' "$chrome_override" > "$snapshot/path"
+    mv -T -- "$snapshot" "$override_backup"
   fi
 
   flatpak --user override --filesystem=/run/udev:ro "$chrome_app"
+  chrome_udev_granted=1
   fingerprint=$(sha256sum < "$chrome_override")
   printf '%s\n' "$fingerprint" | atomic_copy /dev/stdin "$override_backup/installed"
 }
@@ -167,4 +176,10 @@ restore_chrome_udev() {
   fi
   rm -f -- "$override_backup/installed" "$override_backup/original" "$override_backup/path"
   rmdir -- "$override_backup"
+}
+
+rollback_chrome_udev() {
+  if (( chrome_udev_granted )); then
+    restore_chrome_udev
+  fi
 }
