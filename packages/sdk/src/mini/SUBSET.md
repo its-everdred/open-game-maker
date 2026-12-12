@@ -10,7 +10,7 @@ Use the SDK for input, saves and audio. The table below covers the rendering and
 | Canvas | `width`, `height`, `getContext('2d')` | The host fixes the dimensions for the lifetime of the canvas. |
 | Image drawing | `drawImage(image, dx, dy)`, `drawImage(image, dx, dy, dw, dh)`, `drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh)` | Use a bitmap from the SDK. All coordinates and dimensions are integers. Explicit destination sizes must be nonzero integer multiples of the source size. Negative dimensions extend the rectangle in the opposite direction with the original pixel orientation. |
 | Rectangles | `fillRect(x, y, w, h)`, `clearRect(x, y, w, h)` | Use integer coordinates and dimensions. Clearing reveals the host's backing color on the native Player. |
-| Drawing state | `save()`, `restore()` | Save and restore the transform, alpha, fill color and text state together. Restoring an empty stack has no effect. |
+| Drawing state | `save()`, `restore()` | Save and restore the transform, alpha, fill color and text state together. Saving beyond 32 levels throws a `RangeError`. Restoring an empty stack has no effect. |
 | Color | `fillStyle` | Solid `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb(r,g,b)` or `rgba(r,g,b,a)`. The default is black. |
 | Alpha | `globalAlpha` | Defaults to `1`. Use a number from `0` to `1`. Assignments outside that range have no effect. |
 | Compositing | `globalCompositeOperation` | Fixed at `'source-over'`. |

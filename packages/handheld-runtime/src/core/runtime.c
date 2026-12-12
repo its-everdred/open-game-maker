@@ -243,9 +243,9 @@ ogm_rt_t *ogm_rt_new(const ogm_opts_t *opts) {
     rt->bundle_dir_fixed = true;
   }
   if (ogm_install_bindings(rt, opts) < 0 || ogm_install_images(rt) < 0 ||
-      ogm_install_canvas(rt) < 0 ||
       install_script(rt, ogm_prelude_js, ogm_prelude_js_len, "ogm:prelude") <
           0 ||
+      ogm_install_canvas(rt) < 0 ||
       install_script(rt, ogm_fingerprint_js, ogm_fingerprint_js_len,
                      "ogm:fingerprint") < 0 ||
       capture_functions(rt) < 0) {

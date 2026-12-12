@@ -93,9 +93,9 @@ JSValue ogm_canvas_draw(JSContext *ctx, JSValueConst this_val, int argc,
   case OGM_FILL_TEXT:
     return ogm_canvas_fill_text(ctx, canvas, argc, argv);
   case OGM_SAVE:
-    if (canvas->depth == OGM_SAVE_DEPTH)
+    if (canvas->depth == OGM_MINI_MAX_SAVE_DEPTH)
       return JS_ThrowRangeError(ctx, "mini subset: save() depth %d exceeded",
-                                OGM_SAVE_DEPTH);
+                                OGM_MINI_MAX_SAVE_DEPTH);
     canvas->stack[canvas->depth++] = *state;
     break;
   case OGM_RESTORE:

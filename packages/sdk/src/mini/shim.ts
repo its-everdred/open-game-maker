@@ -1,5 +1,5 @@
 import { createBitmapText, type BitmapFontDefinition } from './bitmap-font.js';
-import { guardSurface, maxImageEdge, unavailable } from './subset.js';
+import { guardSurface, maxImageEdge, maxSaveDepth, unavailable } from './subset.js';
 
 export type { BitmapFontDefinition } from './bitmap-font.js';
 
@@ -58,6 +58,7 @@ function wrapContext(
   raw.imageSmoothingEnabled = false;
   raw.globalCompositeOperation = 'source-over';
   const text = createBitmapText(raw, makeCanvas, get2D);
+  let saveDepth = 0;
   const context: MiniContext = {
     drawImage(image, a, b, c?: number, d?: number, e?: number, f?: number, g?: number, h?: number) {
       if (!isInteger(a) || !isInteger(b)) throw integerError('drawImage');
@@ -93,12 +94,16 @@ function wrapContext(
       text.fillText(value, x, y);
     },
     save() {
+      if (saveDepth === maxSaveDepth) throw new RangeError(`mini subset: save() depth ${maxSaveDepth} exceeded`);
       raw.save();
       text.save();
+      saveDepth++;
     },
     restore() {
+      if (saveDepth === 0) return;
       raw.restore();
       text.restore();
+      saveDepth--;
     },
     get fillStyle() {
       return String(raw.fillStyle);

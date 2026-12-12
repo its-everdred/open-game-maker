@@ -287,6 +287,64 @@ static int install_document(JSContext *ctx) {
   return status;
 }
 
+static JSValue unavailable_global(JSContext *ctx, JSValueConst this_val,
+                                  int argc, JSValueConst *argv, int magic,
+                                  JSValueConst *data) {
+  (void)this_val;
+  (void)argc;
+  (void)argv;
+  (void)magic;
+  const char *name = JS_ToCString(ctx, data[0]);
+  if (!name)
+    return JS_EXCEPTION;
+  JSValue result = ogm_canvas_unavailable(ctx, name);
+  JS_FreeCString(ctx, name);
+  return result;
+}
+
+static int block_render_globals(JSContext *ctx, JSValueConst global) {
+  static const char *const names[] = {
+      "Image", "createImageBitmap", "ImageData", "Path2D", "OffscreenCanvas",
+      "HTMLCanvasElement", "CanvasRenderingContext2D", "WebGLRenderingContext",
+      "WebGL2RenderingContext", "CSS", "getComputedStyle", "FontFace",
+      "WebAssembly",
+  };
+  for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++) {
+    JSValue name = JS_NewString(ctx, names[i]);
+    if (JS_IsException(name))
+      return -1;
+    JSValue reject = JS_NewCFunctionData(ctx, unavailable_global, 0, 0, 1, &name);
+    JS_FreeValue(ctx, name);
+    if (JS_IsException(reject))
+      return -1;
+    JSAtom prop = JS_NewAtom(ctx, names[i]);
+    if (prop == JS_ATOM_NULL) {
+      JS_FreeValue(ctx, reject);
+      return -1;
+    }
+    int status = JS_DefinePropertyGetSet(ctx, global, prop,
+                                        JS_DupValue(ctx, reject), reject,
+                                        JS_PROP_THROW);
+    JS_FreeAtom(ctx, prop);
+    if (status < 0)
+      return -1;
+  }
+  return 0;
+}
+
+static int install_realm_guards(JSContext *ctx) {
+  JSValue global = JS_GetGlobalObject(ctx);
+  JSValue performance = JS_GetPropertyStr(ctx, global, "performance");
+  int status = -1;
+  if (!JS_IsException(performance) &&
+      ogm_mini_guard(ctx, performance, "performance") >= 0 &&
+      block_render_globals(ctx, global) >= 0)
+    status = install_document(ctx);
+  JS_FreeValue(ctx, performance);
+  JS_FreeValue(ctx, global);
+  return status;
+}
+
 int ogm_install_canvas(ogm_rt_t *rt) {
   JSContext *ctx = rt->ctx;
   JSValue holder = create_holder(ctx, &rt->fb);
@@ -300,7 +358,7 @@ int ogm_install_canvas(ogm_rt_t *rt) {
                       JS_NewCFunctionData2(ctx, ogm_canvas_register_font,
                                              "registerBitmapFont", 2, 0, 1,
                                              &holder)) >= 0)
-    status = install_document(ctx);
+    status = install_realm_guards(ctx);
   JS_FreeValue(ctx, context);
   JS_FreeValue(ctx, holder);
   return status;

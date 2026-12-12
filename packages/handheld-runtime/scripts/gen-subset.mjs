@@ -14,6 +14,7 @@ process.stdout.write(
     '',
     ...lists,
     `#define OGM_MINI_MAX_IMAGE_EDGE ${subset.maxImageEdge}`,
+    `#define OGM_MINI_MAX_SAVE_DEPTH ${subset.maxSaveDepth}`,
     `#define OGM_MINI_UNAVAILABLE_FMT ${JSON.stringify(error)}`,
     '',
     '#endif',
