@@ -2,6 +2,8 @@
 
 Class names are those in [glass.css](glass.css); the canvas's Components artboard shows each one. Build them once in `apps/web/src/components/` (core #1449) and use them everywhere.
 
+`GlassButton glow` gives a standalone role-colour or glassy action its canvas bottom glow. Embedded, ghost and light buttons keep their existing shadow treatment.
+
 | Component | Class | Spec |
 |---|---|---|
 | Glow backdrop | `.glows` | Four radial glows, 84 vw (330 px phone), drifting on 41/53/47/61 s. Shipped as `GlowBackdrop`; every app screen except play and the title town. |
