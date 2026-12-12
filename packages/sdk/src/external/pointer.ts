@@ -41,14 +41,17 @@ export function connectExternalPointer(runtime: PointerRuntime, options: Externa
   let disposed = false;
 
   const cancel = () => {
-    if (buttons) options.receive({ kind: 'cancel', button: -1, position, buttons: 0, releasedButtons: buttons });
+    const releasedButtons = buttons;
     buttons = 0;
     source = undefined;
+    if (releasedButtons) options.receive({ kind: 'cancel', button: -1, position, buttons: 0, releasedButtons });
   };
 
   const unsubscribe = runtime.onHostInputConsumed((frames, _tick, applied) => {
+    if (disposed) return;
     if (!applied) return cancel();
     for (const frame of frames) {
+      if (disposed) return;
       if (frame.playerIndex !== runtime.localPlayerIndex || frame.source === 'network') continue;
       const actions = frame.actions;
       const point = actions[options.controls.position];
@@ -58,11 +61,13 @@ export function connectExternalPointer(runtime: PointerRuntime, options: Externa
         continue;
       }
       if (source !== frame.source) cancel();
+      if (disposed) return;
       source = frame.source;
       const nextPosition = { x: inside(point.x), y: inside(point.y) };
       if (nextPosition.x !== position.x || nextPosition.y !== position.y) {
         position = nextPosition;
         options.receive({ kind: 'move', button: -1, position, buttons });
+        if (disposed) return;
       }
       const primary = actions[options.controls.primary] === true || actions[options.controls.drag] === true;
       const nextButtons = Number(primary) | (actions[options.controls.secondary] === true ? 2 : 0);
@@ -71,6 +76,7 @@ export function connectExternalPointer(runtime: PointerRuntime, options: Externa
         const down = (nextButtons & bit) !== 0;
         buttons = down ? buttons | bit : buttons & ~bit;
         options.receive({ kind: down ? 'down' : 'up', button, position, buttons });
+        if (disposed) return;
       }
       const zoom = actions[options.controls.zoom];
       if (typeof zoom === 'number' && Number.isFinite(zoom) && zoom !== 0) {
@@ -83,12 +89,15 @@ export function connectExternalPointer(runtime: PointerRuntime, options: Externa
     if (disposed) return;
     disposed = true;
     unsubscribe();
-    cancel();
-    restoreNativeReaders?.();
+    try {
+      cancel();
+    } finally {
+      restoreNativeReaders?.();
+    }
   };
 }
 
-/** Use the event family the engine listens to. Browsers do not generate compatible mouse events for our synthetic events. */
+/** Delivers move, down, up, cancel and wheel in the chosen DOM family. Engines using click or contextmenu need their own sink. */
 export function createDomPointerSink(
   target: HTMLElement,
   family: 'pointer' | 'mouse',

@@ -91,6 +91,26 @@ describe('external pointer adapter', () => {
     expect(runtime.onHostInputConsumed).not.toHaveBeenCalled();
   });
 
+  it.each(['down', 'cancel'] as const)('stops draining when the engine disposes during %s', (disposeOn) => {
+    const { runtime, action, step, unsubscribe } = fixture();
+    const restore = vi.fn();
+    const events: string[] = [];
+    const dispose = connectExternalPointer(runtime, {
+      controls,
+      disableNativeReaders: () => restore,
+      receive: ({ kind }) => {
+        events.push(kind);
+        if (kind === disposeOn) dispose();
+      },
+    });
+
+    step([action({ primary: true }), action({}, { cancelPending: true }), action({ secondary: true, zoom: 1 })]);
+
+    expect(events).toEqual(['down', 'cancel']);
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(restore).toHaveBeenCalledOnce();
+  });
+
   it('uses the selected DOM event family and transforms into target coordinates', () => {
     const board = document.createElement('canvas');
     vi.spyOn(board, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 100, 800, 400));

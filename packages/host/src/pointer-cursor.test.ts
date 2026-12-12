@@ -42,10 +42,16 @@ describe('host pointer cursor', () => {
     });
   });
 
-  it('releases the previous source before emitting a new tap and a bounded zoom pulse', () => {
+  it('keeps the active source until a held press is released or cancelled', () => {
     const frames: ActionFrame[] = [];
     const cursor = new PointerCursor(bindings, 0, (frame) => frames.push(frame));
     cursor.update('gamepad', { primary: true });
+    cursor.moveBy('pointer', 200, -100, visible);
+    cursor.tap('keyboard', 'secondary');
+    cursor.zoom('pointer', -15);
+    expect(cursor.state).toMatchObject({ source: 'gamepad', primary: true, position: { x: 0.5, y: 0.5 } });
+    expect(frames).toHaveLength(1);
+    cursor.cancel();
     cursor.tap('keyboard', 'secondary');
     cursor.zoom('keyboard', 50);
     expect(

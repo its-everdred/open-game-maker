@@ -56,6 +56,25 @@ test.describe('pointer fixture desktop', () => {
 
   test('maps a captured mouse drag and supports keyboard, wheel and Escape', async ({ page }) => {
     const frame = await openPointerFixture(page, '&fit=1&preview=1');
+    const surface = page.getByRole('group', { name: 'Game pointer', exact: true });
+    await surface.evaluate((element) => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      for (const fraction of [0.1, 0.2, 0.3]) {
+        element.dispatchEvent(
+          new PointerEvent('pointermove', {
+            pointerType: 'mouse',
+            pointerId: 1,
+            clientX: left + width * fraction,
+            clientY: top + height * 0.25,
+          }),
+        );
+      }
+    });
+    await expect
+      .poll(async () =>
+        (await pointerStats(frame)).samples.filter(({ kind }) => kind === 'move').map(({ position }) => position),
+      )
+      .toEqual([{ x: 0.3, y: 0.25 }]);
     await page.mouse.move(500, 300);
     await page.mouse.down();
     await page.mouse.move(1200, 580, { steps: 3 });
@@ -74,7 +93,6 @@ test.describe('pointer fixture desktop', () => {
     expect(drag.some(({ kind, buttons }) => kind === 'move' && buttons === 1)).toBe(true);
     await page.mouse.move(600, 280);
     await page.mouse.wheel(0, -20);
-    const surface = page.getByRole('group', { name: 'Game pointer', exact: true });
     await surface.focus();
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('KeyQ');

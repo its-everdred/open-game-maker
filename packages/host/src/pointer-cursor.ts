@@ -48,8 +48,9 @@ export class PointerCursor {
     return { ...this.buttons, position: this.position, dragFrom: this.dragFrom, source: this.source };
   }
 
-  update(source: PointerSource, patch: CursorUpdate): void {
+  update(source: PointerSource, patch: CursorUpdate): boolean {
     const starting = source !== this.source;
+    if (starting && (this.buttons.primary || this.buttons.secondary || this.buttons.drag)) return false;
     if (starting) this.cancel();
     this.source = source;
     const previous = this.position;
@@ -70,6 +71,7 @@ export class PointerCursor {
     if (!next.drag) this.dragFrom = undefined;
     this.buttons = next;
     if (changed) this.emit(source);
+    return true;
   }
 
   moveBy(source: PointerSource, x: number, y: number, rect: PointerRect): void {
@@ -79,13 +81,12 @@ export class PointerCursor {
 
   tap(source: PointerSource, button: 'primary' | 'secondary'): void {
     if (this.source === source && this.buttons[button]) return;
-    this.update(source, { [button]: true });
-    this.update(source, { [button]: false });
+    if (this.update(source, { [button]: true })) this.update(source, { [button]: false });
   }
 
   zoom(source: PointerSource, delta: number): void {
     if (!Number.isFinite(delta) || delta === 0) return;
-    this.update(source, {});
+    if (!this.update(source, {})) return;
     this.emit(source, Math.sign(delta));
     this.emit(source);
   }

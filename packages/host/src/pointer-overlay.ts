@@ -111,6 +111,8 @@ export class PointerOverlay {
   private mouseId: number | undefined;
   private touch: { id: number; x: number; y: number } | undefined;
   private pointing: PointerPoint | undefined;
+  private pendingMotion: PointerEvent | undefined;
+  private motionFrame: number | undefined;
   private pad = neutralPad;
   private padAt: number | undefined;
   private hintShown = false;
@@ -227,16 +229,9 @@ export class PointerOverlay {
       (next.secondary && !previous.secondary) ||
       (next.drag && !previous.drag);
     if (!this.enabled || (this.cursor.state.source !== 'gamepad' && !started)) return;
-    if (!this.hintShown && started) {
-      this.hintShown = true;
-      this.hintTimer = setTimeout(() => {
-        this.hintTimer = undefined;
-        this.paint();
-      }, 5000);
-    }
     const { position } = this.cursor.state;
     const { width, height } = this.options.rect();
-    this.cursor.update('gamepad', {
+    const applied = this.cursor.update('gamepad', {
       primary: next.primary,
       secondary: next.secondary,
       drag: next.drag,
@@ -245,6 +240,15 @@ export class PointerOverlay {
         y: position.y + (next.y * elapsed * 0.55) / Math.max(1, height),
       },
     });
+    if (!applied) return;
+    if (!this.hintShown && started) {
+      this.hintShown = true;
+      this.hintTimer = setTimeout(() => {
+        this.hintTimer = undefined;
+        this.paint();
+      }, 5000);
+      this.paint();
+    }
     if (zoomed) this.cursor.zoom('gamepad', next.zoom);
   }
 
@@ -274,9 +278,14 @@ export class PointerOverlay {
     button.innerHTML = glyph(icon, size);
     button.style.color = 'var(--ogm-ink-ink, white)';
     button.style.touchAction = 'manipulation';
-    button.addEventListener('click', (event) => activate(event.detail === 0 ? 'keyboard' : 'touch'), {
-      signal: this.lifecycle.signal,
-    });
+    button.addEventListener(
+      'click',
+      (event) => {
+        this.flushMotion();
+        activate(event.detail === 0 ? 'keyboard' : 'touch');
+      },
+      { signal: this.lifecycle.signal },
+    );
     return button;
   }
 
@@ -285,7 +294,7 @@ export class PointerOverlay {
     const { window, document } = this.options;
     this.surface.addEventListener('contextmenu', (event) => event.preventDefault(), { signal });
     this.surface.addEventListener('pointerdown', this.pointerDown, { signal });
-    this.surface.addEventListener('pointermove', this.pointerMove, { signal });
+    this.surface.addEventListener('pointermove', this.queueMotion, { signal });
     this.surface.addEventListener('pointerup', this.pointerUp, { signal });
     this.surface.addEventListener('pointercancel', this.captureLost, { signal });
     this.surface.addEventListener('lostpointercapture', this.captureLost, { signal });
@@ -293,6 +302,7 @@ export class PointerOverlay {
       'wheel',
       (event) => {
         event.preventDefault();
+        this.flushMotion();
         this.cursor.update('pointer', { position: this.point(event) });
         this.cursor.zoom('pointer', -event.deltaY);
       },
@@ -326,19 +336,21 @@ export class PointerOverlay {
   private pointerDown = (event: PointerEvent) => {
     if (!this.enabled || this.touch || this.mouseId !== undefined) return;
     event.preventDefault();
-    this.surface.focus({ preventScroll: true });
+    this.flushMotion();
     if (event.pointerType === 'touch') {
+      if (!this.cursor.update('touch', {})) return;
       this.touch = { id: event.pointerId, x: event.clientX, y: event.clientY };
       this.pointing = this.point(event);
-      this.cursor.update('touch', {});
     } else if (event.button === 0 || event.button === 2) {
-      this.mouseId = event.pointerId;
-      this.cursor.update('pointer', {
+      const applied = this.cursor.update('pointer', {
         position: this.point(event),
         primary: !!(event.buttons & 1),
         secondary: !!(event.buttons & 2),
       });
+      if (!applied) return;
+      this.mouseId = event.pointerId;
     } else return;
+    this.surface.focus({ preventScroll: true });
     try {
       this.surface.setPointerCapture(event.pointerId);
     } catch {
@@ -346,6 +358,35 @@ export class PointerOverlay {
     }
     this.paint();
   };
+
+  private queueMotion = (event: PointerEvent) => {
+    if (!this.enabled) return;
+    if (this.touch ? event.pointerId !== this.touch.id : event.pointerType === 'touch') return;
+    if (this.mouseId !== undefined && event.pointerId !== this.mouseId) return;
+    if (this.mouseId === event.pointerId) {
+      const { primary, secondary } = this.cursor.state;
+      const currentButtons = Number(primary) | (secondary ? 2 : 0);
+      if ((event.buttons & 3) !== currentButtons) {
+        this.flushMotion();
+        this.pointerMove(event);
+        return;
+      }
+    }
+    this.pendingMotion = event;
+    this.motionFrame ??= this.options.window.requestAnimationFrame(this.flushMotion);
+  };
+
+  private flushMotion = () => {
+    const event = this.pendingMotion;
+    this.clearMotion();
+    if (event) this.pointerMove(event);
+  };
+
+  private clearMotion(): void {
+    if (this.motionFrame !== undefined) this.options.window.cancelAnimationFrame(this.motionFrame);
+    this.motionFrame = undefined;
+    this.pendingMotion = undefined;
+  }
 
   private pointerMove = (event: PointerEvent) => {
     if (!this.enabled) return;
@@ -366,6 +407,7 @@ export class PointerOverlay {
   };
 
   private pointerUp = (event: PointerEvent) => {
+    this.flushMotion();
     if (this.touch?.id === event.pointerId) {
       this.pointerMove(event);
       this.touch = undefined;
@@ -394,6 +436,7 @@ export class PointerOverlay {
 
   private keyDown = (event: KeyboardEvent) => {
     if (event.altKey || event.metaKey || event.ctrlKey) return;
+    this.flushMotion();
     const move = arrows[event.code];
     if (move) this.cursor.moveBy('keyboard', move[0] * 18, move[1] * 18, this.options.rect());
     else if (event.code === 'Enter' || event.code === 'Space') {
@@ -415,6 +458,7 @@ export class PointerOverlay {
   };
 
   private cancel = () => {
+    this.clearMotion();
     this.mouseId = undefined;
     this.touch = undefined;
     this.pointing = undefined;
