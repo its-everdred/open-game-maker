@@ -106,6 +106,7 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
       type="button"
       className="game-tile"
       aria-label={`${label}${game.demo ? ', Demo' : ''}`}
+      aria-description={comingSoon ? undefined : typeof rating === 'number' ? `Rating ${rating}` : 'New'}
       aria-pressed={selected}
       disabled={unavailable && !comingSoon}
       tabIndex={tabIndex}

@@ -7,9 +7,9 @@ import { Tile } from './Tile';
 afterEach(cleanup);
 
 it.each([
-  [undefined, 'New'],
-  [4.2, '★ 4.2'],
-])('uses the real tile data when a showcase slug matches and the server rating is %s', (rating, label) => {
+  [undefined, 'New', 'New'],
+  [4.2, '★ 4.2', 'Rating 4.2'],
+])('uses the real tile data when a showcase slug matches and the server rating is %s', (rating, label, description) => {
   const game = {
     id: 'g-goblin',
     slug: 'goblin-cellar',
@@ -27,7 +27,9 @@ it.each([
   );
 
   expect(container.querySelector('.game-new-badge')).toHaveTextContent(label);
-  expect(screen.getByRole('button', { name: `${game.title}: ${game.tagline}` })).toBeVisible();
+  const tile = screen.getByRole('button', { name: `${game.title}: ${game.tagline}` });
+  expect(tile).toBeVisible();
+  expect(tile).toHaveAccessibleDescription(description);
   expect(listedGame).toBe(game);
 });
 
@@ -67,10 +69,13 @@ it('marks a restricted coming soon game for its viewer', () => {
     createdAt: '',
     releaseState: 'coming_soon' as const,
     canPlay: false,
+    stats: { rating: 4.2 },
   };
   const { rerender } = render(<Tile game={game} selected={false} tabIndex={0} onClick={vi.fn()} onFocus={vi.fn()} />);
   expect(screen.getByText('Coming soon')).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Soon: Coming soon' })).toBeInTheDocument();
+  const tile = screen.getByRole('button', { name: 'Soon: Coming soon' });
+  expect(tile).toBeInTheDocument();
+  expect(tile).not.toHaveAccessibleDescription();
   rerender(
     <Tile game={{ ...game, canPlay: true }} selected={false} tabIndex={0} onClick={vi.fn()} onFocus={vi.fn()} />,
   );
