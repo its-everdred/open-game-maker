@@ -295,7 +295,7 @@ export function GameScreen({
   const suppressMenuStart = useRef(false);
   const roomIdRef = useRef(roomId);
   const [editorPlaying, setEditorPlaying] = useState(true);
-  const arena = useArena(frameController, gameId, setEditorPlaying, editMenuOpen);
+  const arena = useArena(frameController, gameId, setEditorPlaying, editMenuOpen || !isGameRoute);
   const arenaRef = useRef(arena);
   arenaRef.current = arena;
   const [replayViewerOpen, setReplayViewerOpen] = useState(false);

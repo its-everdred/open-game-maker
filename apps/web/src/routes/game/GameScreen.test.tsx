@@ -7,6 +7,7 @@ import type { OgmHost } from '../../app/testHook';
 import { GameMenuProvider, useGameMenu } from '../../app/GameMenu';
 import { App } from '../../app/App';
 import { bugContext } from '../../features/bug-report';
+import * as gamepad from '../../lib/input/gamepad';
 import { GamesScreen } from '../games/GamesScreen';
 import { route as gameRoute } from './route';
 
@@ -1852,6 +1853,7 @@ describe('GameScreen', () => {
   }, 15000);
 
   it('keeps Play disabled while a placement finishes after closing Arena', async () => {
+    const setPlayMode = vi.spyOn(gamepad, 'setPlayMode');
     let resolve!: (position: [number, number, number]) => void;
     host.controller.project.mockReturnValueOnce(
       new Promise((done) => {
@@ -1904,6 +1906,14 @@ describe('GameScreen', () => {
     fireEvent.click(container.querySelector<HTMLButtonElement>('.editor-play-button')!);
     expect(host.controller.editorArena).toHaveBeenLastCalledWith({ phase: 'play', layout: [] });
     expect(host.controller.setMode).toHaveBeenLastCalledWith('play');
+    expect(setPlayMode).toHaveBeenLastCalledWith(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open catalogue' }));
+    await screen.findByTestId('catalogue-child');
+    expect(setPlayMode).toHaveBeenLastCalledWith(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Return to editor' }));
+    await waitFor(() => expect(screen.queryByTestId('catalogue-child')).not.toBeInTheDocument());
+    expect(setPlayMode).toHaveBeenLastCalledWith(true);
   }, 15000);
 
   it('renders manifest palette controls only in edit mode', async () => {
