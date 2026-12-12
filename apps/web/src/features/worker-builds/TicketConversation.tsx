@@ -45,7 +45,7 @@ export function TicketConversation({
   const gameId = 'source' in ticket ? 'core' : ticket.gameId;
   const daemon = 'source' in ticket ? ticket.daemon : undefined;
   // Two-way voice with this ticket (#2275): the composer's voice switch talks about it and sends what is agreed.
-  const voiceTarget = useMemo<VoiceTarget | undefined>(
+  const dictationTarget = useMemo<VoiceTarget | undefined>(
     () =>
       creatorId
         ? {
@@ -58,6 +58,7 @@ export function TicketConversation({
         : undefined,
     [creatorId, daemon, gameId, ticket.ticket],
   );
+  const voiceTarget = reviewVoice == null ? dictationTarget : undefined;
   const path =
     'source' in ticket
       ? `/core/tickets/${encodeURIComponent(ticket.ticket)}/conversation${ticket.daemon === 'pc' ? '?daemon=pc' : ''}`
@@ -256,10 +257,10 @@ export function TicketConversation({
       {tab === 'chat' && !conversation.isError && (
         <>
           <AiurComposer
+            dictationTarget={dictationTarget}
             readAloud
             jobId={ticket.ticket}
-            voiceTarget={reviewVoice == null ? voiceTarget : undefined}
-            dictationTarget={voiceTarget}
+            voiceTarget={voiceTarget}
             postText={post}
             uploadAttachment={upload}
             attachmentsEnabled={!('source' in ticket)}
