@@ -4,7 +4,7 @@ import { FixedClock, type Clock, type StepListener } from './clock.js';
 import { EventRing } from './events.js';
 import type { SdkHostApi } from './host-api.js';
 import { SeededRng, type Rng } from './rng.js';
-import type { LoadMessage } from '../assets/cache.js';
+import type { LoadMessage, LoadSender } from '../assets/cache.js';
 import type { RuntimeHooks } from '../test/hooks.js';
 import { InputMerger, type InputMergerOptions } from '../input/merger.js';
 import type { GmNet, NetController, NetDiagnostics, NetPlayer } from '../net/index.js';
@@ -14,9 +14,10 @@ export type GameMode = 'play' | 'edit';
 export type RenderInfo = ReturnType<GmTestHooks['renderInfo']>;
 export type RuntimeRenderInfo = RenderInfo & { net: NetDiagnostics };
 
-type RuntimeMessage = LoadMessage | Extract<GameToHost, { t: 'error' }>;
-type RuntimePayloads = { [Message in RuntimeMessage as Message['t']]: Message['payload'] };
-type RuntimeSender = <T extends keyof RuntimePayloads>(type: T, payload: RuntimePayloads[T]) => void;
+type RuntimeError = Extract<GameToHost, { t: 'error' }>;
+type RuntimeSender = LoadSender & ((type: 'error', payload: RuntimeError['payload']) => void);
+type RuntimeMessage = LoadMessage | RuntimeError;
+type RuntimeTransport = (type: RuntimeMessage['t'], payload: RuntimeMessage['payload']) => void;
 
 export interface Runtime<D, S> {
   readonly instance: GameInstance<D, S>;
@@ -80,9 +81,9 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
   private currentLocalPlayerIndex = 0;
   private readonly pendingHostFrames: ActionFrame[] = [];
   private netController: NetController | undefined;
-  private sender: RuntimeSender | undefined;
+  private sender: RuntimeTransport | undefined;
   private disposed = false;
-  readonly send: RuntimeSender = (type, payload) => {
+  readonly send: RuntimeSender = (type: RuntimeMessage['t'], payload: RuntimeMessage['payload']) => {
     if (!this.sender) throw new Error('runtime sender is unavailable');
     this.sender(type, payload);
   };
@@ -138,7 +139,7 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
     return this.currentLocalPlayerIndex;
   }
 
-  attachSender(send: RuntimeSender): void {
+  attachSender(send: RuntimeTransport): void {
     this.sender = send;
   }
 
