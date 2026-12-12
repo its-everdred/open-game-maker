@@ -10,6 +10,14 @@ function start() {
   check(worker.takeMessage()?.data === 'ready', 'module did not run inline');
 }
 
+worker.start('missing-worker.mjs');
+try {
+  worker.takeMessage();
+  check(false, 'missing module did not fail');
+} catch (error) {
+  check(error instanceof Error && error.message.includes('missing-worker.mjs'), 'missing module error was lost');
+}
+worker.terminate();
 start();
 
 function tick(t) {

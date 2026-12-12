@@ -40480,9 +40480,14 @@ static JSValue JS_ReadRegExp(BCReaderState *s)
         return JS_ThrowInternalError(ctx, "bad regexp bytecode");
     }
 
-    return js_regexp_constructor_internal(ctx, JS_UNDEFINED,
-                                          JS_MKPTR(JS_TAG_STRING, pattern),
-                                          JS_MKPTR(JS_TAG_STRING, bc));
+    JSValue obj = js_regexp_constructor_internal(ctx, JS_UNDEFINED,
+                                                 JS_MKPTR(JS_TAG_STRING, pattern),
+                                                 JS_MKPTR(JS_TAG_STRING, bc));
+    if (s->structured_clone && !JS_IsException(obj) && BC_add_object_ref(s, obj)) {
+        JS_FreeValue(ctx, obj);
+        return JS_EXCEPTION;
+    }
+    return obj;
 }
 
 static JSValue JS_ReadDate(BCReaderState *s)

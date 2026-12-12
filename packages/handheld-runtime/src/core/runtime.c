@@ -57,7 +57,7 @@ bool ogm_error_is(ogm_rt_t *rt, JSValueConst error, const char *property,
   return equal;
 }
 
-static bool is_oom(ogm_rt_t *rt, JSValueConst error) {
+bool ogm_error_is_oom(ogm_rt_t *rt, JSValueConst error) {
   if (JS_IsError(error))
     return ogm_error_is(rt, error, "name", rt->internal_error_name) &&
            ogm_error_is(rt, error, "message", rt->oom_message);
@@ -85,7 +85,7 @@ static const char *property_text(JSContext *ctx, JSValueConst error,
 }
 
 int ogm_report_error(ogm_rt_t *rt, JSValueConst error) {
-  if (is_oom(rt, error))
+  if (ogm_error_is_oom(rt, error))
     return ogm_oom(rt, false);
   JSContext *ctx = rt->ctx;
   const char *name = NULL;
@@ -252,8 +252,8 @@ ogm_rt_t *ogm_rt_new(const ogm_opts_t *opts) {
                      "ogm:fingerprint") < 0 ||
       capture_functions(rt) < 0) {
     JSValue error = JS_GetException(rt->ctx);
-    int status =
-        is_oom(rt, error) ? ogm_oom(rt, true) : ogm_report_error(rt, error);
+    int status = ogm_error_is_oom(rt, error) ? ogm_oom(rt, true)
+                                            : ogm_report_error(rt, error);
     JS_FreeValue(rt->ctx, error);
     return startup_failure(rt, status, opts->startup_status);
   }
@@ -345,7 +345,7 @@ int ogm_rt_load_replay_record(ogm_rt_t *rt, const char *path) {
   js_free(rt->ctx, source);
   if (JS_IsException(record)) {
     JSValue error = JS_GetException(rt->ctx);
-    bool oom = is_oom(rt, error);
+    bool oom = ogm_error_is_oom(rt, error);
     JS_FreeValue(rt->ctx, error);
     if (oom)
       return ogm_oom(rt, false);

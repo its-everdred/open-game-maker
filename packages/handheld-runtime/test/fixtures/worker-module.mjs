@@ -14,6 +14,8 @@ self.onmessage = async ({ data }) => {
     postMessage({ versions });
   } else if (data === 'fail') {
     throw new Error('worker fixture failure');
+  } else if (data === 'oom') {
+    postMessage(new ArrayBuffer(8 * 1024 * 1024));
   } else if (data === 'detached-fail') {
     void Promise.resolve().then(() => {
       throw new Error('detached worker rejection');
