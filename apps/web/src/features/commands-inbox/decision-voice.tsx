@@ -43,6 +43,7 @@ export function useDecisionVoice({
   const [starting, setStarting] = useState(false);
   const [notice, setNotice] = useState('');
   const clientRef = useRef<VoiceClient | undefined>(undefined);
+  const startAttempt = useRef(0);
   const callbacks = useRef({ onLive, onSpeaking, onHeard });
   callbacks.current = { onLive, onSpeaking, onHeard };
 
@@ -95,11 +96,12 @@ export function useDecisionVoice({
 
   const start = async () => {
     if (!target || starting || clientRef.current) return;
+    const attempt = ++startAttempt.current;
     setStarting(true);
     setNotice('');
     try {
       const voice = await probe(target);
-      if (!mounted.current) return;
+      if (!mounted.current || attempt !== startAttempt.current) return;
       if (!voice.available) {
         setNotice('Voice is not available right now.');
         return;
@@ -136,11 +138,22 @@ export function useDecisionVoice({
       setClient(created);
       callbacks.current.onLive(true);
     } catch {
+      if (attempt !== startAttempt.current) return;
       const failed = clientRef.current;
       failed?.end();
       if (failed) stop(failed);
     } finally {
-      setStarting(false);
+      if (attempt === startAttempt.current) setStarting(false);
+    }
+  };
+
+  const end = () => {
+    ++startAttempt.current;
+    setStarting(false);
+    const ending = clientRef.current;
+    if (ending) {
+      ending.end();
+      stop(ending);
     }
   };
 
@@ -158,13 +171,10 @@ export function useDecisionVoice({
     live,
     starting,
     notice,
+    end,
     toggle: () => {
-      if (client) {
-        client.end();
-        stop(client);
-      } else {
-        void start();
-      }
+      if (client) end();
+      else void start();
     },
   };
 }

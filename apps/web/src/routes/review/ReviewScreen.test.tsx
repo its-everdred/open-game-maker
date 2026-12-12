@@ -16,6 +16,7 @@ const command: GameCommand = {
   decision_id: 'd_1',
   version: 1,
   question: 'Which hero look?',
+  pick: 'many',
   options: [
     { id: 'knight', label: 'Knight', media: { url: 'https://media.example.test/k.png', width: 8, height: 8 } },
     { id: 'theme', label: 'Theme', media: { url: 'https://media.example.test/t.png', width: 8, height: 8 } },
@@ -54,7 +55,7 @@ vi.mock('../../features/commands-inbox/decision-voice', () => ({
         voice.unmounts += 1;
       };
     }, []);
-    return {};
+    return { end: vi.fn() };
   },
   DecisionVoiceControl: () => <button aria-label="End voice" type="button" />,
 }));

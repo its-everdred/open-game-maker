@@ -220,6 +220,9 @@
 .build-order .aiur-bo-table td:nth-child(2) {
   font: var(--ogm-component-row-title-font);
 }
+.build-order .aiur-bo-ticket-link {
+  color: var(--ogm-ink-ink);
+}
 .build-order .aiur-bo-table td:nth-child(3)::before {
   content: 'Epic: ';
 }

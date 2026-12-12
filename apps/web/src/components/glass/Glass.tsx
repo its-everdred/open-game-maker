@@ -20,7 +20,10 @@ type ButtonProps = ComponentPropsWithRef<'button'> & {
   size?: Size;
   block?: boolean;
   embedded?: boolean;
+  /** Give a standalone primary action the glow for its role colour. */
+  glow?: boolean;
   accent?: 'go' | 'create' | 'warn' | 'info' | 'danger' | 'live';
+  textStyle?: 'body';
   /** card: a pressable card (radius lg, content laid out by the screen) instead of a pill. */
   shape?: 'pill' | 'card';
   /** An on/off toggle: sets aria-pressed, and the on state is solid. */
@@ -31,7 +34,9 @@ export function GlassButton({
   size = 'md',
   block,
   embedded,
+  glow,
   accent,
+  textStyle,
   shape = 'pill',
   pressed,
   className,
@@ -51,9 +56,11 @@ export function GlassButton({
         `ogm-size-${size}`,
         block && 'ogm-block',
         embedded && 'ogm-embedded',
+        glow && 'ogm-action-glow',
         shape === 'card' && 'ogm-shape-card',
         tone === 'glassy' && accent && `ogm-accent-${accent}`,
         pressed !== undefined && 'ogm-toggle',
+        textStyle === 'body' && 'ogm-button-body-text',
         className,
       )}
     />
@@ -108,13 +115,15 @@ export function GlassOrb({
 type PaneProps = ComponentPropsWithRef<'div'> & {
   strong?: boolean;
   tint?: 'go' | 'create' | 'warn' | 'info' | 'danger' | 'live';
+  appearance?: 'card';
 };
-export function GlassPane({ strong, tint, className, ...props }: PaneProps) {
+export function GlassPane({ strong, tint, appearance, className, ...props }: PaneProps) {
   return (
     <div
       {...props}
       className={classes(
         'ogm-glass-pane',
+        appearance === 'card' && 'ogm-card-surface',
         strong && 'ogm-strong',
         tint && 'ogm-tint',
         tint && `ogm-tone-${tint}`,
@@ -146,8 +155,8 @@ export function GlassStatus({ tone, className, ...props }: StatusProps) {
   return <span {...props} className={classes('ogm-glass-status', `ogm-status-${tone}`, className)} />;
 }
 
-export function GlassRow({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...props} className={classes('ogm-glass-row', className)} />;
+export function GlassRow({ className, size, ...props }: HTMLAttributes<HTMLDivElement> & { size?: 'sm' }) {
+  return <div {...props} className={classes('ogm-glass-row', size === 'sm' && 'ogm-row-sm', className)} />;
 }
 
 type SwitchProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'role' | 'aria-checked' | 'onChange'> & {
@@ -182,11 +191,19 @@ type ProgressProps = Omit<HTMLAttributes<HTMLDivElement>, 'children'> & {
   value: number;
   label: string;
   tone?: 'work' | 'you' | 'done' | 'minerals' | 'gas';
+  as?: 'div' | 'span';
 };
-export function GlassProgress({ value, label, tone = 'work', className, ...props }: ProgressProps) {
+export function GlassProgress({
+  value,
+  label,
+  tone = 'work',
+  as: Element = 'div',
+  className,
+  ...props
+}: ProgressProps) {
   const percent = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
   return (
-    <div
+    <Element
       {...props}
       role="progressbar"
       aria-label={label}
@@ -196,6 +213,6 @@ export function GlassProgress({ value, label, tone = 'work', className, ...props
       className={classes('ogm-glass-progress', `ogm-progress-${tone}`, className)}
     >
       <span style={{ width: `${percent}%` }} />
-    </div>
+    </Element>
   );
 }

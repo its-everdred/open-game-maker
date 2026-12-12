@@ -103,6 +103,119 @@ test('opens a running and a closed ticket’s detail from Activity', async ({ pa
   }
 });
 
+test('switches Activity views and opens a scheduled ticket’s conversation', async ({ page, isMobile }) => {
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+  if (!isMobile) {
+    await page.addInitScript(() => {
+      let confirm = false;
+      window.addEventListener('test:gamepad-confirm', () => {
+        confirm = true;
+        requestAnimationFrame(() => requestAnimationFrame(() => (confirm = false)));
+      });
+      Object.defineProperty(navigator, 'getGamepads', {
+        value: () => [{ index: 0, axes: [0, 0, 0, 0], buttons: [{ pressed: confirm, value: Number(confirm) }] }],
+      });
+    });
+  }
+  await installAuthRoutes(page, { signedIn: true });
+  await installApi(page);
+  await page.goto(`/all/activity?game=${gameId}`);
+
+  const view = page.getByRole('group', { name: 'View' });
+  const list = view.getByRole('button', { name: 'List' });
+  const board = view.getByRole('button', { name: 'Board' });
+  const timeline = view.getByRole('button', { name: 'Timeline' });
+  const buildOrder = view.getByRole('button', { name: 'Build order' });
+  const scope = page.getByRole('combobox', { name: 'Game', exact: true });
+  const details = page.getByRole('complementary', { name: 'Ticket details' });
+  await expect(list).toHaveAttribute('aria-pressed', 'true');
+  await expect(scope).toHaveValue(gameId);
+  await expect(page.getByText('Forest backdrop', { exact: true }).first()).toBeVisible();
+  const cardImage = page.locator('.ogm-work-card img').first();
+  await expect.poll(() => cardImage.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(480);
+
+  if (isMobile) {
+    await board.tap();
+  } else {
+    await page.getByRole('button', { name: /^Blob trailer/ }).click();
+    await expect(details.getByRole('heading', { name: 'Blob trailer' })).toBeVisible();
+    await board.focus();
+    await page.evaluate(() => window.dispatchEvent(new Event('test:gamepad-confirm')));
+  }
+  await expect(board).toHaveAttribute('aria-pressed', 'true');
+  const boardRegion = page.getByRole('region', { name: 'Activity board' });
+  const columns = boardRegion.locator(':scope > .activity-board-column');
+  const columnPages = page.getByRole('group', { name: 'Board columns' });
+  const activeColumns = columnPages.getByRole('button', { name: 'Needs you and Working' });
+  const laterColumns = columnPages.getByRole('button', { name: 'Next and Completed' });
+  await expect(columns).toHaveCount(2);
+  await expect(isMobile ? activeColumns : laterColumns).toHaveAttribute('aria-pressed', 'true');
+  await laterColumns.click();
+  await expect(columns).toHaveCount(2);
+  await expect(boardRegion.getByRole('region', { name: 'Next', exact: true })).toBeVisible();
+  await expect(boardRegion.getByRole('button', { name: /^Blob trailer/ })).toBeVisible();
+  await activeColumns.click();
+  await expect(columns).toHaveCount(2);
+  const [firstColumn, secondColumn] = await columns.evaluateAll((elements) =>
+    elements.map((element) => ({
+      top: element.getBoundingClientRect().top,
+      left: element.getBoundingClientRect().left,
+    })),
+  );
+  expect(firstColumn!.top).toBe(secondColumn!.top);
+  expect(firstColumn!.left).toBeLessThan(secondColumn!.left);
+  const working = page.getByRole('region', { name: 'Working' });
+  await expect(working).toContainText('Forest backdrop');
+  if (!isMobile) {
+    await expect(details.getByRole('heading', { name: 'Blob trailer' })).toBeVisible();
+    await working.getByRole('button', { name: /^Forest backdrop/ }).click();
+    await expect(details.getByRole('heading', { name: 'Forest backdrop' })).toBeVisible();
+  }
+
+  await timeline.focus();
+  await expect(timeline).toBeFocused();
+  await timeline.press('Enter');
+  await expect(timeline).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(/view=gantt/);
+  await expect(page.getByText('Phase 2', { exact: true })).toBeVisible();
+  if (!isMobile) await expect(details.getByRole('heading', { name: 'Forest backdrop' })).toBeVisible();
+  await page.getByRole('button', { name: /^Forest backdrop,/ }).click();
+  if (!isMobile) {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    const [headingBox, toolbarBox] = await Promise.all([
+      page.getByRole('heading', { name: 'Activity', exact: true }).boundingBox(),
+      view.boundingBox(),
+    ]);
+    expect(headingBox!.y + headingBox!.height).toBeLessThanOrEqual(toolbarBox!.y);
+    await expect(details).toContainText('Blob trailer');
+    await expect(details.getByRole('link', { name: 'Open the issue' })).toHaveAttribute(
+      'href',
+      'https://github.com/owner/blobs/issues/12',
+    );
+    await details.getByRole('button', { name: 'Open chat' }).click();
+  }
+  const conversation = page.getByRole('dialog', { name: 'Forest backdrop' });
+  await expect(conversation.getByText('The first forest still is ready.')).toBeVisible();
+  await conversation.getByRole('button', { name: 'Reviews' }).click();
+  await expectMedia(conversation);
+  await conversation.getByRole('button', { name: 'Close' }).click();
+  await expect(timeline).toHaveAttribute('aria-pressed', 'true');
+
+  await buildOrder.click();
+  await expect(buildOrder).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(/view=build/);
+  const buildOrderTicket = page.getByRole('region', { name: 'Build order', exact: true }).getByRole('link', {
+    name: 'Forest backdrop',
+  });
+  await expect(buildOrderTicket).toBeVisible();
+  await expect(buildOrderTicket).toHaveCSS('color', 'rgb(242, 234, 214)');
+  await list.click();
+  await scope.selectOption('all');
+  await expect(list).toHaveAttribute('aria-pressed', 'true');
+  await expect(scope).toHaveValue('all');
+  await expect(page.getByText('Forest backdrop', { exact: true }).first()).toBeVisible();
+});
+
 async function expectMedia(dialog: ReturnType<Page['getByRole']>) {
   const still = dialog.getByRole('img', { name: 'Forest still' });
   await expect.poll(() => still.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBe(480);
@@ -133,6 +246,52 @@ async function installApi(page: Page) {
       });
     if (path === `/api/v1/games/${gameId}/workers`)
       return json(route, { workers: [{ ticket: '12', title: 'Forest backdrop', percent: 40, etaSeconds: null }] });
+    if (path === `/api/v1/games/${gameId}/build-order`) return json(route, { features: ['forest'] });
+    if (path === `/api/v1/games/${gameId}/build-order/forest`)
+      return json(route, {
+        contract: 'aiur.build_order',
+        contract_version: 1,
+        build_order_id: 'forest',
+        title: 'Forest',
+        generated_at: '2026-11-17T12:00:00Z',
+        sources: { pack: { status: 'known' }, tracker: { status: 'known' }, progress: { status: 'known' } },
+        progress: { status: 'known', total: 2, done: 1, percent: 50 },
+        epics: [],
+        features: [],
+        lanes: [],
+        gates: [],
+        waves: [],
+        critical_path: { status: 'known', hours: 2, tickets: ['11', '12'] },
+        edges: [{ kind: 'depends_on', from: '12', to: '11', state: 'cleared' }],
+        tickets: [
+          {
+            id: '11',
+            number: 11,
+            title: 'Blob trailer',
+            phase: 1,
+            status: 'done',
+            progress_percent: 100,
+            started_at: '2026-11-17T08:00:00Z',
+            ended_at: '2026-11-17T09:00:00Z',
+          },
+          {
+            id: '12',
+            number: 12,
+            title: 'Forest backdrop',
+            phase: 2,
+            status: 'running',
+            progress_percent: 40,
+            started_at: '2026-11-17T09:00:00Z',
+            estimate_hours: 2,
+          },
+        ],
+      });
+    if (path === `/api/v1/games/${gameId}/tickets/12/conversation`)
+      return json(route, {
+        workerState: 'running',
+        workerUnavailable: false,
+        messages: [{ text: 'The first forest still is ready.' }],
+      });
     if (path === `/api/v1/games/${gameId}/tickets/completed`)
       return json(route, {
         tickets: [

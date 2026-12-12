@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ChatAttachment } from '@ogm/contracts/browser';
 import type { VoiceTarget } from '@ogm/contracts';
 import { api } from '../../lib/api/client';
@@ -7,6 +7,7 @@ import { blobUrl } from '../../lib/blob-url';
 import { AiurComposer } from '../build-chat/AiurComposer';
 import { createReplyReader } from '../voice-preferences/reply-reader';
 import { ConversationReviews } from './ConversationReviews';
+import { TicketMedia, type TicketDetailView } from './TicketDetail';
 import '../build-chat/conversation-modal.css';
 import '../build-chat/chat.css';
 import './review-sheet.css';
@@ -19,10 +20,14 @@ export type ConversationTarget =
 export function TicketConversation({
   ticket,
   creatorId,
+  showArtifacts = false,
+  reviewVoice,
   onClose,
 }: {
   ticket: ConversationTarget;
   creatorId?: string;
+  showArtifacts?: boolean;
+  reviewVoice?: ReactNode;
   onClose(): void;
 }) {
   const [sending, setSending] = useState(false);
@@ -40,7 +45,7 @@ export function TicketConversation({
   const gameId = 'source' in ticket ? 'core' : ticket.gameId;
   const daemon = 'source' in ticket ? ticket.daemon : undefined;
   // Two-way voice with this ticket (#2275): the composer's voice switch talks about it and sends what is agreed.
-  const voiceTarget = useMemo<VoiceTarget | undefined>(
+  const dictationTarget = useMemo<VoiceTarget | undefined>(
     () =>
       creatorId
         ? {
@@ -53,6 +58,7 @@ export function TicketConversation({
         : undefined,
     [creatorId, daemon, gameId, ticket.ticket],
   );
+  const voiceTarget = reviewVoice == null ? dictationTarget : undefined;
   const path =
     'source' in ticket
       ? `/core/tickets/${encodeURIComponent(ticket.ticket)}/conversation${ticket.daemon === 'pc' ? '?daemon=pc' : ''}`
@@ -74,6 +80,16 @@ export function TicketConversation({
       }>(path),
     retry: false,
     refetchInterval: 15000,
+  });
+  const artifacts = useQuery({
+    queryKey: ['activity-ticket-detail', creatorId, gameId, ticket.ticket],
+    enabled: showArtifacts && tab === 'reviews' && Boolean(creatorId && !('source' in ticket)),
+    queryFn: () =>
+      api<TicketDetailView>(
+        `/games/${encodeURIComponent(gameId)}/tickets/${encodeURIComponent(ticket.ticket)}/detail?activity=1`,
+      ),
+    refetchInterval: (query) => (query.state.data?.running || query.state.data?.mediaPending ? 15_000 : 300_000),
+    retry: false,
   });
   useEffect(() => {
     const reader = createReplyReader(0);
@@ -161,6 +177,7 @@ export function TicketConversation({
       <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" onClick={onClose}>
         <Icon name="close" />
       </GlassOrb>
+      {reviewVoice}
       {!('source' in ticket) && (
         <GlassSegmented
           label="Conversation"
@@ -233,10 +250,14 @@ export function TicketConversation({
             showEmpty={tab === 'reviews'}
           />
         )}
+        {showArtifacts && tab === 'reviews' && !artifacts.isError && !('source' in ticket) && artifacts.data && (
+          <TicketMedia media={artifacts.data.media} />
+        )}
       </div>
       {tab === 'chat' && !conversation.isError && (
         <>
           <AiurComposer
+            dictationTarget={dictationTarget}
             readAloud
             jobId={ticket.ticket}
             voiceTarget={voiceTarget}

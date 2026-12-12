@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ActivityScreen } from './ActivityScreen';
@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   cancelled: false,
   completed: false,
   adminJobs: false,
+  adminJobTicket: 13,
   closedJob: false,
   adminQuery: null as null | (() => Promise<unknown>),
   workCount: 1,
@@ -112,7 +113,7 @@ vi.mock('@tanstack/react-query', () => ({
               {
                 id: 'other-job',
                 gameId: 'other',
-                aiurIssueNumber: 12,
+                aiurIssueNumber: state.adminJobTicket,
                 state: 'running',
                 plan: { title: 'Other conversation' },
               },
@@ -127,6 +128,36 @@ vi.mock('@tanstack/react-query', () => ({
 }));
 
 describe('Activity', () => {
+  it('keeps a view change when the game is also changed before the router rerenders', () => {
+    render(
+      <MemoryRouter initialEntries={['/all/activity?game=own&view=kanban']}>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    const list = screen.getByRole('button', { name: 'List' });
+    const game = screen.getByRole('combobox', { name: /^Game$/ });
+    expect(game).toHaveValue('own');
+    act(() => {
+      fireEvent.click(list);
+      fireEvent.change(game, { target: { value: 'all' } });
+    });
+    expect(list).toHaveAttribute('aria-pressed', 'true');
+    expect(game).toHaveValue('all');
+  });
+
+  it('switches between the list and board without losing access to a ticket', () => {
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Board' }));
+    const board = screen.getByRole('region', { name: 'Activity board' });
+    expect(board).toHaveTextContent('Working');
+    fireEvent.click(screen.getByRole('button', { name: /own ticket/i }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('own:12');
+  });
   it('loads administrator job history using each visible game', async () => {
     state.admin = true;
     state.reviewGames = true;
@@ -257,7 +288,7 @@ describe('Activity', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     state.workCount = 1;
   });
-  it('puts a game’s captures inside its card', () => {
+  it('uses a ticket’s still as the work card image', () => {
     state.capability = 'creator';
     state.admin = false;
     state.workerMedia = true;
@@ -266,8 +297,8 @@ describe('Activity', () => {
         <ActivityScreen />
       </MemoryRouter>,
     );
-    const card = screen.getByRole('region', { name: 'Own' });
-    expect(card.querySelector('figure img')).toHaveAttribute('src', `/blobs/sha256/${'a'.repeat(64)}`);
+    const card = screen.getByRole('button', { name: /own ticket/i });
+    expect(card.querySelector('.ogm-work-card-media')).toHaveAttribute('src', `/blobs/sha256/${'a'.repeat(64)}`);
     state.workerMedia = false;
   });
   it('opens another creator’s on-demand conversation for an administrator', () => {
@@ -282,6 +313,21 @@ describe('Activity', () => {
     fireEvent.click(screen.getByRole('button', { name: /Other conversation/ }));
     expect(openConversation).toHaveBeenCalledWith('other-job');
     state.adminJobs = false;
+  });
+  it('shows one work card when a job and a worker refer to the same ticket', () => {
+    state.capability = 'creator';
+    state.admin = true;
+    state.adminJobs = true;
+    state.adminJobTicket = 12;
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('button', { name: /other ticket/i })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /other conversation/i })).not.toBeInTheDocument();
+    state.adminJobs = false;
+    state.adminJobTicket = 13;
   });
   it('loads ticket artifacts in bounded batches', () => {
     state.capability = 'creator';

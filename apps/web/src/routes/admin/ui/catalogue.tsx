@@ -44,6 +44,8 @@ import {
   EMPTY_STATE_ENTRY,
   NEW_GAME_COLLECTION,
   SLIDER_ENTRY,
+  TIMELINE_SPAN_ENTRY,
+  WORK_CARD_ENTRY,
 } from './canvas-catalogue';
 
 /*
@@ -87,17 +89,42 @@ function SwitchDemo() {
   );
 }
 
-function SegmentedDemo({ label }: { label: string }) {
+function SegmentedDemo({ label, icons = false }: { label: string; icons?: boolean }) {
   const [value, setValue] = useState('a');
   return (
     <GlassSegmented
       label={label}
       value={value}
       onValueChange={setValue}
+      appearance={icons ? 'icons' : undefined}
       options={[
-        { value: 'a', label: 'Games' },
-        { value: 'b', label: 'Reviews' },
-        { value: 'c', label: 'Activity' },
+        { value: 'a', label: icons ? <Icon name="activityList" /> : 'Games', ariaLabel: icons ? 'List' : undefined },
+        {
+          value: 'b',
+          label: icons ? <Icon name="activityBoard" /> : 'Reviews',
+          ariaLabel: icons ? 'Board' : undefined,
+        },
+        {
+          value: 'c',
+          label: icons ? <Icon name="activityTimeline" /> : 'Activity',
+          ariaLabel: icons ? 'Timeline' : undefined,
+        },
+      ]}
+    />
+  );
+}
+
+function BoardPageDemo() {
+  const [value, setValue] = useState('active');
+  return (
+    <GlassSegmented
+      appearance="dots"
+      label="Board columns"
+      value={value}
+      onValueChange={setValue}
+      options={[
+        { value: 'active', ariaLabel: 'Needs you and Working', label: null },
+        { value: 'waiting', ariaLabel: 'Next and Completed', label: null },
       ]}
     />
   );
@@ -125,11 +152,12 @@ function ChoiceDemo() {
   const [picked, setPicked] = useState('A');
   return (
     <div className="ui-demo-stack">
-      {['A', 'B', 'C'].map((letter) => (
+      {['A', 'B'].map((letter) => (
         <GlassChoice
           key={letter}
           aria-label={`Option ${letter}`}
           letter={letter}
+          presentation="review"
           selected={picked === letter}
           onClick={() => setPicked(letter)}
         >
@@ -162,7 +190,14 @@ function NoteFieldDemo() {
   const [note, setNote] = useState('');
   const [again, setAgain] = useState(false);
   return (
-    <GlassNoteField label="Note (optional)" labelVisible value={note} onChange={(event) => setNote(event.target.value)}>
+    <GlassNoteField
+      label="Note (optional)"
+      presentation="review"
+      placeholder="Add a note"
+      rows={1}
+      value={note}
+      onChange={(event) => setNote(event.target.value)}
+    >
       <GlassCheckbox label="Re-review" checked={again} onChange={(event) => setAgain(event.target.checked)} />
     </GlassNoteField>
   );
@@ -199,7 +234,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-button',
         name: 'GlassButton',
         status: 'preferred',
-        rule: 'Every button with words. tone="glass" by default; a tone (go, create, danger) only for the one main action. A toggle takes pressed (on is solid).',
+        rule: 'Use role colour and glow for a primary action and glass for secondary actions. A toggle takes pressed (on is solid).',
         importLine: lib('GlassButton'),
         exports: ['GlassButton'],
         material: 'glass',
@@ -207,7 +242,9 @@ export const COLLECTIONS: Collection[] = [
           <>
             <Row>
               <GlassButton>Edit</GlassButton>
-              <GlassButton tone="go">Play</GlassButton>
+              <GlassButton tone="go" glow>
+                Play
+              </GlassButton>
               <GlassButton tone="create">Create</GlassButton>
               <GlassButton tone="danger">Delete</GlassButton>
             </Row>
@@ -217,7 +254,7 @@ export const COLLECTIONS: Collection[] = [
               <GlassButton disabled>Disabled</GlassButton>
             </Row>
             <Row>
-              <GlassButton tone="glassy" accent="info">
+              <GlassButton tone="glassy" accent="info" glow>
                 Glassy
               </GlassButton>
               <GlassButton tone="ghost">Ghost</GlassButton>
@@ -327,13 +364,16 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-pane',
         name: 'GlassPane',
         status: 'preferred',
-        rule: 'Cards, groups and floating panels. strong for text-heavy panels; tint only for a state.',
+        rule: 'Cards, groups and floating panels. Use the card appearance for a clear, glossy card group.',
         importLine: lib('GlassPane'),
         exports: ['GlassPane'],
         material: 'glass',
         demo: () => (
           <Row>
             <GlassPane className="ui-demo-card">Pane</GlassPane>
+            <GlassPane appearance="card" className="ui-demo-card">
+              Card group
+            </GlassPane>
             <GlassPane strong className="ui-demo-card">
               Strong
             </GlassPane>
@@ -343,6 +383,7 @@ export const COLLECTIONS: Collection[] = [
           </Row>
         ),
       },
+      WORK_CARD_ENTRY,
       {
         id: 'glass-cover',
         name: 'GlassCover',
@@ -475,11 +516,17 @@ export const COLLECTIONS: Collection[] = [
         exports: ['GlassSelect'],
         material: 'glass',
         demo: () => (
-          <GlassSelect aria-label="Role" defaultValue="maker">
-            <option value="player">Player</option>
-            <option value="maker">Maker</option>
-            <option value="admin">Admin</option>
-          </GlassSelect>
+          <div className="ui-demo-stack">
+            <GlassSelect aria-label="Role" defaultValue="maker">
+              <option value="player">Player</option>
+              <option value="maker">Maker</option>
+              <option value="admin">Admin</option>
+            </GlassSelect>
+            <GlassSelect appearance="scope" image="/proto/art/goblin-play.webp" aria-label="Game" defaultValue="goblin">
+              <option value="all">All my games</option>
+              <option value="goblin">Goblin Cellar</option>
+            </GlassSelect>
+          </div>
         ),
       },
       {
@@ -490,7 +537,13 @@ export const COLLECTIONS: Collection[] = [
         importLine: lib('GlassSegmented'),
         exports: ['GlassSegmented'],
         material: 'glass',
-        demo: () => <SegmentedDemo label="Speed" />,
+        demo: () => (
+          <div className="ui-demo-stack">
+            <SegmentedDemo label="Sections" />
+            <SegmentedDemo label="View" icons />
+            <BoardPageDemo />
+          </div>
+        ),
       },
       {
         id: 'glass-switch',
@@ -541,6 +594,7 @@ export const COLLECTIONS: Collection[] = [
           </div>
         ),
       },
+      TIMELINE_SPAN_ENTRY,
       {
         id: 'glass-status',
         name: 'GlassStatus',
@@ -571,6 +625,7 @@ export const COLLECTIONS: Collection[] = [
           <Row>
             <GlassTag>Roguelike</GlassTag>
             <GlassTag>Co-op</GlassTag>
+            <GlassTag size="sm">3</GlassTag>
           </Row>
         ),
       },
