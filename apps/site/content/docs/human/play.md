@@ -18,7 +18,7 @@ Invite people to play with a link. Each game gets its own short address.
 
 ## Versions
 
-Every approved change becomes a new version. Try ideas on a copy without touching what your players see.
+Every approved change becomes a new version. Use the manual editor to try ideas on a copy without touching what your players see. Agent edits are available on the main version.
 
 ## Replay a run
 

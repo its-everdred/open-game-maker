@@ -64,5 +64,5 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Font tile | `GlassFontTile` | A selectable font sample with name, category and licence. |
 | Slider reset | `GlassSlider` | Editor setting sliders can show a changed marker and an accessible reset button. |
 | Dev panel controls | `GlassDevControl`, `GlassDevControlGroup`, `GlassDevSwatches`, `GlassDevAction` | Grouped settings with an optional changed marker and reset action, using the library inputs. |
-| Dev panel and actions | `GlassDevPanel`, `GlassDevPanelActions` | Header with an unsaved change count, grouped body and Revert / Save as default footer. |
+| Dev panel and actions | `GlassDevPanel`, `GlassDevPanelActions` | Header with an unsaved change count, grouped body and Revert / Save as default footer. The Save button can display why saving is unavailable. |
 | Editor picks rail | `GlassEditorPicks`, `GlassEditorPick` | Labelled icon buttons for the tools a game exposes, in the editor's established order. |

@@ -2,6 +2,8 @@ import type { CreateJobRequest } from '@ogm/contracts';
 
 import type { EditDraft } from './dock';
 
+export const AGENT_EDITS_REQUIRE_MAIN = 'Agent edits are only available on the main version.';
+
 export function editJobRequest(
   target: Pick<EditDraft, 'gameId' | 'branchId'>,
   text: string,

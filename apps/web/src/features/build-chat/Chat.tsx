@@ -61,6 +61,10 @@ export function Chat({
   const target: EditDraft = job
     ? { gameId: job.gameId, branchId: job.branchId, title: job.plan.title }
     : (draft ?? { gameId: '', branchId: 'main', title: '' });
+  const title =
+    heading && (draft || (job && isTerminal(job.state))) && target.branchId === 'main'
+      ? ['Main version', target.title].filter(Boolean).join(' · ')
+      : target.title;
   const canPost = streamId !== undefined && !(job && job.id === streamId && isTerminal(job.state));
   const [messages, setMessages] = useState<StreamedChatMessage[]>([]);
   const [tab, setTab] = useState<'chat' | 'reviews'>('chat');
@@ -204,13 +208,13 @@ export function Chat({
   };
 
   return (
-    <section className="build-chat-chat" aria-label={`${job?.plan.title ?? target.title} build chat`}>
+    <section className="build-chat-chat" aria-label={`${title} build chat`}>
       {heading ? (
         <header className="build-chat-chat-head">
           <GlassButton className="build-chat-back" size="sm" onClick={onBack}>
             Back
           </GlassButton>
-          <h3>{job?.plan.title ?? target.title}</h3>
+          <h3>{title}</h3>
         </header>
       ) : null}
       {job?.aiurIssueNumber != null && (

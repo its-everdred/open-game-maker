@@ -29,6 +29,9 @@ type EditorChromeProps = {
   gameId: string;
   manifest: GameManifest;
   session: EditorSessionState;
+  agentEditDisabledReason?: string;
+  designRequestDisabledReason?: string;
+  placementDisabledReason?: string;
   sceneryAssets?: readonly { id: string; sha256: string; url: string }[];
   buildPinnedAssets?: boolean;
   defaults?: DesignDoc;
@@ -63,6 +66,9 @@ export function EditorChrome({
   gameId,
   manifest,
   session,
+  agentEditDisabledReason,
+  designRequestDisabledReason,
+  placementDisabledReason,
   sceneryAssets,
   buildPinnedAssets,
   onCommand,
@@ -201,6 +207,7 @@ export function EditorChrome({
       doc={session.doc}
       selectedIds={session.selection}
       controls={controls}
+      editDisabledReason={designRequestDisabledReason}
       onCommand={onCommand}
       onPickAsset={
         session.readOnly
@@ -277,6 +284,7 @@ export function EditorChrome({
                   (!session.ephemeral && session.saved !== 'saved')
                 }
                 saveDisabled={session.ephemeral}
+                agentEditDisabledReason={agentEditDisabledReason}
                 error={session.error ?? baselineError}
                 onCommand={onCommand}
                 onInstanceCount={onInstanceCount}
@@ -307,6 +315,9 @@ export function EditorChrome({
           sceneryAssets={sceneryAssets}
           buildPinnedAssets={buildPinnedAssets}
           onCategory={setCategory}
+          pickDisabledReason={(prefab) =>
+            prefab.startsWith('scenery-backdrop:') ? designRequestDisabledReason : placementDisabledReason
+          }
           onPick={(prefab) => {
             if (prefab.startsWith('scenery-backdrop:')) {
               setPickedPrefab(undefined);
@@ -351,7 +362,8 @@ export function EditorChrome({
             <GlassButton
               key={preset}
               size="sm"
-              disabled={session.readOnly && !onRequestLight}
+              disabled={Boolean(designRequestDisabledReason) || (session.readOnly && !onRequestLight)}
+              title={designRequestDisabledReason}
               onClick={() =>
                 onRequestLight ? onRequestLight(preset) : void session.submit(sceneryLightIntent(session.doc, preset))
               }

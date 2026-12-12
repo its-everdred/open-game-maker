@@ -72,7 +72,7 @@ describe('VersionsScreen', () => {
 
     const selected = await screen.findByRole('article', { name: 'blue version' });
     expect(selected).toHaveAttribute('aria-current', 'true');
-    expect(selected).toHaveTextContent('Builders work on the main version');
+    expect(selected).toHaveTextContent('Agent edits are only available on the main version.');
 
     fireEvent.click(screen.getByRole('button', { name: action }));
     expect(await screen.findByTestId('location')).toHaveTextContent(expected);

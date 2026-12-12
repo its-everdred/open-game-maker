@@ -1,6 +1,7 @@
 import type { Build } from '@ogm/contracts/browser';
 
 import { GlassButton, GlassPane, GlassTag } from '../../../components/glass';
+import { AGENT_EDITS_REQUIRE_MAIN } from '../../../features/build-chat/edit';
 import type { VersionBranch } from './rules';
 
 export function VersionRow({
@@ -45,7 +46,7 @@ export function VersionRow({
           <GlassTag>{buildStatusUnavailable ? 'Build unavailable' : (build?.status ?? 'No build')}</GlassTag>
         </div>
       </header>
-      {!main && active ? <p className="version-builder-note">Builders work on the main version</p> : null}
+      {!main && active ? <p className="version-builder-note">{AGENT_EDITS_REQUIRE_MAIN}</p> : null}
       {active ? (
         <div className="version-row-actions">
           <GlassButton size="lg" onClick={() => onOpen(branch.id)}>

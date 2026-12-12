@@ -26,6 +26,7 @@ export type EditMenuAction = {
   label: string;
   icon: string;
   disabled?: boolean;
+  title?: string;
   checked?: boolean;
   onSelect(): void;
 };
@@ -284,6 +285,7 @@ export function EditMenu({
               <GlassOrb
                 aria-label={ask.label}
                 disabled={ask.disabled}
+                title={ask.title}
                 onClick={() => {
                   onClose();
                   ask.onSelect();

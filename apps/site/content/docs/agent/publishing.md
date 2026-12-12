@@ -22,7 +22,7 @@ pair: play
 
 ## Releases
 
-Every publish is a release. Versions are Git branches with their own builds, so a creator can try an idea without touching what players see.
+Every publish is a release. A creator can try manual editor changes on a copy without touching what players see. Agent jobs build from the main version.
 
 ## Handheld export
 
