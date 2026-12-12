@@ -1,7 +1,8 @@
 import type { HostInputPayload } from '@ogm/contracts/bridge';
-import type { GameManifest } from '@ogm/contracts/game';
-import type { ActionFrame, ControlsLayout, TouchIcon } from '@ogm/contracts/input';
-import { actionIcon, TOUCH_ICON_SVG } from '@ogm/contracts/touch-icons';
+import type { ControlGlyph, GameManifest } from '@ogm/contracts/game';
+import { HOST_BUTTONS } from '@ogm/contracts/host-buttons';
+import type { ActionFrame, ControlsLayout } from '@ogm/contracts/input';
+import { actionIcon, controlGlyphSvg } from '@ogm/contracts/touch-icons';
 
 export type ActionKinds = GameManifest['inputs']['actions'];
 export type MenuBindings = { stick?: string; confirm?: string; back?: string };
@@ -66,13 +67,20 @@ export function onMenuFrame(listener: Listener): () => void {
 }
 
 /** The icon the host overlay draws for an action: the current set's button, then any set's, then the manifest's map. */
-export function controlGlyph(action: string): { icon: TouchIcon; svg: string } {
+export function controlGlyph(action: string): ControlGlyph {
   const sets = inputs?.controls ?? {};
   const current = Object.hasOwn(sets, layoutName) ? [sets[layoutName]!] : [];
   const icon =
     [...current, ...Object.values(sets)].flatMap((set) => set.buttons).find((button) => button.action === action)
       ?.icon ?? actionIcon(action, inputs?.icons);
-  return { icon, svg: TOUCH_ICON_SVG[icon] };
+  const input = getHostInput();
+  const binding = input && Object.hasOwn(input.bindings, action) ? input.bindings[action] : undefined;
+  const position = HOST_BUTTONS.find((button) => button === binding);
+  return {
+    icon,
+    svg: controlGlyphSvg(icon, input?.modality === 'pad' ? binding : undefined),
+    ...(position ? { button: { position } } : {}),
+  };
 }
 
 /** The newest open menu, unless it is the game's root screen: what the host Back must cover by default. */

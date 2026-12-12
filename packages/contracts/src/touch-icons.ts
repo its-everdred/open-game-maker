@@ -1,9 +1,14 @@
 import type { GameManifest } from './game.js';
-import type { TouchIcon } from './input.js';
+import type { HostBinding, TouchIcon } from './input.js';
 
 /* Line icons in the app's style (apps/web/src/icons.ts): a 256 grid, 16-unit round strokes, drawn in currentColor. */
+const svg = (viewBox: string, body: string) =>
+  `<svg viewBox="${viewBox}" width="100%" height="100%" aria-hidden="true" focusable="false" style="display:block">${body}</svg>`;
 const line = (body: string) =>
-  `<svg viewBox="0 0 256 256" width="100%" height="100%" aria-hidden="true" focusable="false" style="display:block"><g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">${body}</g></svg>`;
+  svg(
+    '0 0 256 256',
+    `<g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">${body}</g>`,
+  );
 
 const artwork: Record<TouchIcon, string> = {
   talk: line('<path d="M40 48h176v120H112l-48 40v-40H40Z"/><path d="M72 88h112M72 120h80"/>'),
@@ -62,6 +67,71 @@ export const TOUCH_ICON_SVG = Object.fromEntries(
     return [name, icon.replace('viewBox="0 0 256 256"', `viewBox="${x} ${y} 256 256"`)];
   }),
 ) as Record<TouchIcon, string>;
+
+const faceDots = { north: [48, 24], east: [72, 48], south: [48, 72], west: [24, 48] } as const;
+const shoulders = { l1: [12, 22], r1: [55, 22], l2: [12, 56], r2: [55, 56] } as const;
+const dpadArms = { up: [37, 15], right: [60, 37], down: [37, 60], left: [15, 37] } as const;
+const dpadOutline = '<path d="M36 12h24v24h24v24H60v24H36V60H12V36h24Z"/>';
+
+function faceBadge(position: keyof typeof faceDots | 'faceDiamond'): string {
+  return Object.entries(faceDots)
+    .map(([face, [x, y]]) => {
+      const fill = position === face || position === 'faceDiamond' ? 'currentColor' : 'none';
+      return `<circle cx="${x}" cy="${y}" r="8" fill="${fill}"/>`;
+    })
+    .join('');
+}
+
+function shoulderBadge(position: keyof typeof shoulders): string {
+  return Object.entries(shoulders)
+    .map(([shoulder, [x, y]]) => {
+      const fill = position === shoulder ? 'currentColor' : 'none';
+      return `<rect x="${x}" y="${y}" width="29" height="18" rx="7" fill="${fill}"/>`;
+    })
+    .join('');
+}
+
+function dpadBadge(position: keyof typeof dpadArms): string {
+  const [x, y] = dpadArms[position];
+  return `${dpadOutline}<rect x="${x}" y="${y}" width="22" height="22" rx="3" fill="currentColor" stroke="none"/>`;
+}
+
+function stickBadge(side: 'left' | 'right'): string {
+  return `<circle cx="25" cy="48" r="15"/><circle cx="71" cy="48" r="15"/><circle cx="${side === 'left' ? 25 : 71}" cy="48" r="7" fill="currentColor"/>`;
+}
+
+const controllerBadges: Record<HostBinding, string> = {
+  north: faceBadge('north'),
+  east: faceBadge('east'),
+  south: faceBadge('south'),
+  west: faceBadge('west'),
+  faceDiamond: faceBadge('faceDiamond'),
+  l1: shoulderBadge('l1'),
+  r1: shoulderBadge('r1'),
+  l2: shoulderBadge('l2'),
+  r2: shoulderBadge('r2'),
+  up: dpadBadge('up'),
+  right: dpadBadge('right'),
+  down: dpadBadge('down'),
+  left: dpadBadge('left'),
+  dpad: dpadOutline,
+  leftStick: stickBadge('left'),
+  rightStick: stickBadge('right'),
+  l3: stickBadge('left'),
+  r3: stickBadge('right'),
+  start: '<path d="M34 28l32 20-32 20Z" fill="currentColor"/>',
+  select: '<path d="M27 48h42"/>',
+  menu: '<path d="M27 30h42m-42 18h42m-42 18h42"/>',
+};
+
+/** Compose the shared action icon and a letter-free physical position in one prompt SVG. */
+export function controlGlyphSvg(icon: TouchIcon, position?: HostBinding): string {
+  const action = TOUCH_ICON_SVG[icon];
+  if (!position) return action;
+  const main = action.replace('width="100%" height="100%"', 'width="256" height="256"');
+  const badge = `<g data-gm-controller-badge="true" transform="translate(256 80)" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">${controllerBadges[position]}</g>`;
+  return svg('0 0 352 256', main + badge).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
+}
 
 /** First match wins, so the narrower words (counter-clockwise, hard drop, heavy attack) come before the broader ones. */
 const BY_NAME: [RegExp, TouchIcon][] = [
