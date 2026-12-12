@@ -5,7 +5,14 @@ import { GlassPane, GlassProgress, GlassRow, GlassSegmented } from '../../compon
 import { FreshSignIn, needsFreshSignIn } from '../../routes/admin/AdminError';
 import { SettingsPage } from '../../routes/settings/SettingsPage';
 import { useEnergy, useSetPreference } from './api';
-import { isEstimatedRemaining, remainingPercent, resourceReadings, type Resource } from './resource-readings';
+import { formatResetTime } from './reset-time';
+import {
+  isEstimatedRemaining,
+  remainingPercent,
+  resourceReadings,
+  tightestReading,
+  type Resource,
+} from './resource-readings';
 import './energy.css';
 
 const PREFERENCES: { value: EnergyPreference; label: string }[] = [
@@ -87,9 +94,9 @@ function Balance({ resource, view }: { resource: Resource; view: EnergyView }) {
   const readings = resourceReadings(view.sources ?? [], resource);
   const left = remainingPercent(readings);
   // The reset belongs to the reading that sets the figure.
-  const resets = readings.find((source) => left !== null && Math.round(100 - (source.usedPercent ?? 0)) === left);
+  const resets = tightestReading(readings);
   const detail = [
-    resets?.resetsAt ? `resets ${day(resets.resetsAt)}` : '',
+    resets?.resetsAt ? `resets ${formatResetTime(resets.resetsAt)}` : '',
     isEstimatedRemaining(readings, left) ? 'estimate' : '',
   ]
     .filter(Boolean)

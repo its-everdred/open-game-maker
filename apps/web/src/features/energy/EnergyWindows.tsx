@@ -1,6 +1,7 @@
 import type { EnergyLevel, EnergySource, EnergyView } from '@ogm/contracts/browser';
 
 import { WINDOW_LABELS } from './api';
+import { formatResetTime } from './reset-time';
 
 export const LEVEL_LABELS: Record<EnergyLevel, string> = {
   healthy: 'Healthy',
@@ -49,8 +50,7 @@ function age(observedAt: string, now: number): string {
 export function sourceNote(source: EnergySource, now = Date.now()): string {
   const parts: string[] = [];
   if (source.resetsAt) {
-    const day = new Date(source.resetsAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    parts.push(`resets ${day}`);
+    parts.push(`resets ${formatResetTime(source.resetsAt)}`);
   }
   parts.push(source.basis);
   if (source.stale && source.observedAt) parts.push(age(source.observedAt, now));

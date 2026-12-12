@@ -51,6 +51,7 @@ afterEach(() => {
   cleanup();
   queryClient.clear();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 function serve(role: 'admin' | 'none', view: EnergyView = baseView) {
@@ -122,6 +123,30 @@ describe('EnergyScreen', () => {
     expect(screen.getByRole('region', { name: 'Gas' })).toHaveTextContent(/80%.*estimate/);
     expect(document.body.textContent).toMatch(/VoiceUnknown/);
     expect(document.body.textContent).not.toContain('$');
+  });
+
+  it('shows the tightest current provider reset time and time zone', async () => {
+    vi.stubEnv('TZ', 'UTC');
+    const fresh = { ...sources[0]!, usedPercent: 53.2 };
+    serve('none', {
+      ...baseView,
+      sources: [
+        { ...fresh, id: 'codex:stale', resetsAt: '2026-11-20T09:00:00.000Z', stale: true },
+        { ...fresh, id: 'codex:close', usedPercent: 53.1, resetsAt: '2026-11-21T09:00:00.000Z' },
+        fresh,
+      ],
+    });
+    const minerals = await screen.findByRole('region', { name: 'Minerals' });
+    const expectedReset = new Intl.DateTimeFormat(undefined, {
+      timeZone: 'UTC',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZoneName: 'short',
+    }).format(new Date(fresh.resetsAt!));
+    expect(minerals).toHaveTextContent('47%');
+    expect(minerals.textContent).toContain(`resets ${expectedReset}`);
   });
 
   it('saves the Save / Balanced / Best preference', async () => {
