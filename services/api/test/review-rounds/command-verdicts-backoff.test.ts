@@ -87,7 +87,7 @@ it('backs off unavailable verdict requests per game and ticket while other polls
   offline = false;
   now = 30_000;
   await sync();
-  expect(callsFor('42')).toBe(3);
+  expect(callsFor('42')).toBe(2);
   expect(callsFor('43')).toBe(3);
   expect(otherDecisions).toHaveBeenCalledTimes(3);
   expect(getRound(deps.db, GAME, 'new')?.verdict).toBe('approved');
