@@ -130,9 +130,10 @@ function scoreFields(fields: [number, string[]][], queryTokens: string[]): numbe
   return total;
 }
 
-/** The rig a card's skeleton is, plus the rig whose clips it can play (`retarget_rig_id`). */
+/** A model's own and retarget rigs, or the rig a standalone animation targets. */
 function rigIdsOf(card: ResolvedCard): string[] {
-  return [card.rig?.rig_id, card.rig?.retarget_rig_id].filter((id): id is string => Boolean(id));
+  const targetRigId = card.kind === 'anim' ? card.anim?.target_rig_id : undefined;
+  return [card.rig?.rig_id, card.rig?.retarget_rig_id, targetRigId].filter((id): id is string => Boolean(id));
 }
 
 function collectionOf(index: CardIndex, card: ResolvedCard): ResolvedCard | undefined {

@@ -424,6 +424,31 @@ describe('search', () => {
     expect(rigIds({ words: [], rigId: 'rig:a83c5e75e523' })).toEqual([mannequin.id]);
   });
 
+  it('matches standalone animations by their target rig with --rig-id and --same-rig-as', () => {
+    const model = index.cards.find((card) => card.id === ORC);
+    if (!model?.rig) throw new Error('fixture rig missing');
+    const targetRigId = model.rig.rig_id;
+    const library = {
+      ...model,
+      id: 't1:test-animations/matching@1',
+      kind: 'anim' as const,
+      subkind: 'humanoid',
+      rig: undefined,
+      anim: { target_rig_id: targetRigId, clips: [] },
+    };
+    const otherLibrary = {
+      ...library,
+      id: 't1:test-animations/other@1',
+      anim: { ...library.anim, target_rig_id: 'rig:aaaaaaaaaaaa' },
+    };
+    const rigs = { ...index, cards: [model, library, otherLibrary] };
+    const matches = (q: Parameters<typeof search>[1]) => search(rigs, q).map((card) => card.id);
+
+    expect.soft(matches({ kind: 'anim', rigId: targetRigId })).toEqual([library.id]);
+    expect.soft(matches({ kind: 'anim', sameRigAs: model.id })).toEqual([library.id]);
+    expect(matches({ kind: 'model', sameRigAs: library.id })).toEqual([model.id]);
+  });
+
   it('does not scan the index for a rigless source card in a rig-filtered search', () => {
     const base = index.cards.find((card) => card.id === ORC)!;
     const rigless = { ...base, rig: undefined };
