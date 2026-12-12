@@ -14,7 +14,10 @@ import type {
   AdminBuild,
   AdminBuildData,
   AdminGame,
+  AdminImportGameInput,
+  AdminImportGameResult,
   AdminInvitation,
+  AdminMailMessage,
   AdminMe,
   AdminSettings,
   IntakeStatus,
@@ -29,6 +32,7 @@ export const adminKeys = {
   budget: () => ['admin', 'budget'] as const,
   gameplay: () => ['admin', 'gameplay'] as const,
   games: () => ['admin', 'games'] as const,
+  mail: () => ['admin', 'mail'] as const,
   intake: () => ['admin', 'intake'] as const,
   builds: () => ['admin', 'builds'] as const,
   timeline: (jobId: string) => ['admin', 'timeline', jobId] as const,
@@ -133,6 +137,51 @@ export function useAdminBudget() {
     queryFn: () => adminRequest<AdminBudget>('/admin/budget'),
     retry: false,
   });
+}
+
+export async function importAdminGame(input: AdminImportGameInput): Promise<AdminImportGameResult> {
+  const game = await withDeadline(undefined, (signal) =>
+    adminRequest<AdminImportGameResult>('/admin/games/import', { method: 'POST', json: input, signal }),
+  );
+  void invalidateAdmin(adminKeys.builds(), adminKeys.games(), ['games']);
+  return game;
+}
+
+function fetchAdminMail(unopened: boolean, signal: AbortSignal) {
+  return withDeadline(signal, (requestSignal) =>
+    adminRequest<{ mail: AdminMailMessage[] }>(unopened ? '/admin/mail?unopened=1' : '/admin/mail', {
+      signal: requestSignal,
+      cache: 'no-store',
+    }),
+  );
+}
+
+export function useAdminMail(unopened: boolean, enabled = true) {
+  const { data: session } = useSession();
+  return useQuery({
+    // Mail can contain sign-in links. Keep the cache session-scoped and release it when the reader unmounts.
+    queryKey: [...adminKeys.mail(), session?.user.id, session?.session?.id, unopened],
+    queryFn: ({ signal }) => fetchAdminMail(unopened, signal),
+    enabled: enabled && Boolean(session),
+    retry: false,
+    gcTime: 0,
+  });
+}
+
+export function useAdminUnopenedMailCount() {
+  const { data: session } = useSession();
+  return useQuery({
+    queryKey: [...adminKeys.mail(), session?.user.id, session?.session?.id, 'unopened-count'],
+    queryFn: async ({ signal }) => (await fetchAdminMail(true, signal)).mail.length,
+    enabled: Boolean(session),
+    retry: false,
+  });
+}
+
+export function markAdminMailOpened(id: string): Promise<void> {
+  return withDeadline(undefined, (signal) =>
+    adminRequest(`/admin/mail/${encodeURIComponent(id)}/opened`, { method: 'POST', signal }),
+  );
 }
 
 export function useIntake() {

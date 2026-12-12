@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { queryClient } from '../../app/query';
-import { adminRequest, fetchAdminBuilds } from './api';
+import { adminRequest, fetchAdminBuilds, importAdminGame, markAdminMailOpened } from './api';
 
 describe('admin requests', () => {
   afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -14,6 +16,29 @@ describe('admin requests', () => {
 
     await expect(adminRequest('/admin/users')).rejects.toMatchObject({ status: 403 });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['admin', 'me'] });
+  });
+
+  it('times out a stuck import or mark-opened request', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetch);
+    const importGame = importAdminGame({
+      title: 'Example',
+      repo: { owner: 'example', name: 'games', path: 'games/example' },
+      daemon: { port: 4031, checkoutPath: '/srv/games' },
+      visibility: 'listed',
+      repoVisibility: 'private',
+    });
+    const markOpened = markAdminMailOpened('message');
+    const settled = Promise.allSettled([importGame, markOpened]);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(await settled).toEqual([
+      { status: 'rejected', reason: new Error('Request timed out') },
+      { status: 'rejected', reason: new Error('Request timed out') },
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it('joins the build list with every game and account, not only those with builds', async () => {

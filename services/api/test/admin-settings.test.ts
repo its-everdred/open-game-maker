@@ -290,8 +290,11 @@ describe('admin games and mail', () => {
     });
     expect(invited.status).toBe(201);
     type Mail = { id: string; to: string; text: string };
-    const unopened = async () =>
-      ((await (await call(X.admin, 'GET', '/mail?unopened=1')).json()) as { mail: Mail[] }).mail;
+    const unopened = async () => {
+      const response = await call(X.admin, 'GET', '/mail?unopened=1');
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+      return ((await response.json()) as { mail: Mail[] }).mail;
+    };
     const link = (await unopened()).find((mail) => mail.to === 'cousin@example.com');
     expect(link?.text).toMatch(/\/join\//);
     expect((await call(X.admin, 'POST', `/mail/${link!.id}/opened`)).status).toBe(204);

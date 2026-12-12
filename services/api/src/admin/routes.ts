@@ -317,6 +317,7 @@ const routes = new Hono<ApiBindings>()
   })
   .get('/mail', async (c) => {
     const actor = admin(c, 'admin.members.manage');
+    c.header('Cache-Control', 'private, no-store');
     const query = parseQuery(c, z.object({ unopened: flag }));
     const recipients = await mailRecipients(c.get('deps'), actor);
     if (recipients.length === 0) return c.json({ mail: [] });

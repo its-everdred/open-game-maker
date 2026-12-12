@@ -6,11 +6,22 @@ import kit from '../glass-kit.module.css';
 import './settings.css';
 
 /** The ground every app settings page sits on: back orb, centred title, rows straight on the page. */
-export function SettingsPage({ title, back, children }: { title: string; back: string; children: ReactNode }) {
+export function SettingsPage({
+  title,
+  back,
+  layout,
+  children,
+}: {
+  title: string;
+  back: string;
+  layout?: 'admin-tool';
+  children: ReactNode;
+}) {
   const navigate = useNavigate();
+  const ground = layout === 'admin-tool' ? 'settings-admin-tool' : kit.g;
   return (
-    <div className={`${kit.g} settings-screen settings-glass`}>
-      <div className={kit.glows} aria-hidden="true">
+    <div className={`${ground} settings-screen settings-glass`}>
+      <div className={kit.glows} data-settings-glow aria-hidden="true">
         <i />
         <i />
         <i />

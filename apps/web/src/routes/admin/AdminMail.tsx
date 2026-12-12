@@ -1,0 +1,205 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
+
+import { GlassButton, GlassMenu, GlassMenuItem, GlassPane, GlassSegmented } from '../../components/glass';
+import { Icon } from '../../components/Icon';
+import { ApiError } from '../../lib/api/client';
+import kit from '../glass-kit.module.css';
+import { SettingsPage } from '../settings/SettingsPage';
+import { AdminError } from './AdminError';
+import { adminKeys, markAdminMailOpened, useAdminMail } from './api';
+import type { AdminMailMessage } from './types';
+import './admin-mail.css';
+
+const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short' });
+const calendar = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+const dated = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+function localDay(date: Date) {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function MailTime({ value, short = false }: { value: string; short?: boolean }) {
+  const date = new Date(value);
+  const now = new Date();
+  const daysAgo = (localDay(now) - localDay(date)) / 86_400_000;
+  const fullDate = `${dated.format(date)}, ${clock.format(date)}`;
+  let display = fullDate;
+  if (short) {
+    if (daysAgo === 0) display = clock.format(date);
+    else if (daysAgo === 1) display = 'Yesterday';
+    else if (daysAgo > 1 && daysAgo < 7) display = weekday.format(date);
+    else display = calendar.format(date);
+  } else if (daysAgo === 0) {
+    display = `Today, ${clock.format(date)}`;
+  }
+  return (
+    <time dateTime={value} title={fullDate}>
+      {display}
+    </time>
+  );
+}
+
+function MailRow({ message, onOpen }: { message: AdminMailMessage; onOpen(): void }) {
+  return (
+    <GlassMenuItem className="admin-mail-row" onClick={onOpen}>
+      <span className="admin-mail-envelope" aria-hidden="true">
+        <Icon name="mail" />
+      </span>
+      <span className="admin-mail-row-content">
+        <span className="admin-mail-subject" data-unopened={!message.openedAt || undefined}>
+          {message.subject}
+        </span>
+        <small>{message.to}</small>
+      </span>
+      <span className="admin-mail-row-meta">
+        <MailTime value={message.createdAt} short />
+        {message.openedAt ? (
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            role="img"
+            aria-label="Opened"
+          >
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+          </svg>
+        ) : (
+          <span className="admin-mail-unopened" role="img" aria-label="Unopened" />
+        )}
+      </span>
+    </GlassMenuItem>
+  );
+}
+
+function MailMessage({ message, onMarked }: { message: AdminMailMessage; onMarked(): void }) {
+  const client = useQueryClient();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+  const mark = useMutation({
+    mutationFn: markAdminMailOpened,
+    networkMode: 'always',
+    onSuccess: () => void client.invalidateQueries({ queryKey: adminKeys.mail() }),
+  });
+  const lostAccess = mark.error instanceof ApiError && [401, 403, 404].includes(mark.error.status);
+  if (lostAccess) return <p role="alert">This message is no longer available.</p>;
+
+  return (
+    <>
+      <GlassPane className="admin-mail-message">
+        <h2 ref={heading} tabIndex={-1}>
+          {message.subject}
+        </h2>
+        <dl className="admin-mail-details">
+          <dt>To</dt>
+          <dd>{message.to}</dd>
+          <dt>Sent</dt>
+          <dd>
+            <MailTime value={message.createdAt} />
+          </dd>
+          <dt>Opened</dt>
+          <dd>{message.openedAt ? <MailTime value={message.openedAt} /> : 'Not yet'}</dd>
+        </dl>
+        <div className="admin-mail-text">{message.text}</div>
+      </GlassPane>
+      {mark.isError && <p role="alert">Could not mark this message opened. Try again.</p>}
+      {!message.openedAt && (
+        <GlassButton
+          block
+          labelStyle="body"
+          disabled={mark.isPending}
+          onClick={() => mark.mutate(message.id, { onSuccess: onMarked })}
+        >
+          {mark.isPending ? 'Marking opened…' : 'Mark opened'}
+        </GlassButton>
+      )}
+    </>
+  );
+}
+
+export function AdminMail() {
+  const navigate = useNavigate();
+  const { messageId } = useParams();
+  const [search, setSearch] = useSearchParams();
+  const unopenedOnly = search.get('unopened') === '1';
+  const all = useAdminMail(false, !unopenedOnly);
+  const unopened = useAdminMail(true, unopenedOnly || !messageId);
+  const current = unopenedOnly ? unopened : all;
+  const count = unopened.data?.mail.length;
+  const filter = unopenedOnly ? '?unopened=1' : '';
+  const backToList = `/admin/mail${filter}`;
+  const messages = current.data?.mail ?? [];
+  const message = messages.find(({ id }) => id === messageId);
+
+  let content: ReactNode;
+  if (current.isPending || (!messageId && current.isStale && current.isFetching)) {
+    content = <p role="status">Loading mail…</p>;
+  } else if (current.isError) {
+    content =
+      current.error instanceof ApiError && [401, 403].includes(current.error.status) ? (
+        <AdminError errors={[current.error]} />
+      ) : (
+        <>
+          <p role="alert">Could not load mail.</p>
+          <GlassButton block onClick={() => void current.refetch()}>
+            Try again
+          </GlassButton>
+        </>
+      );
+  } else if (messageId) {
+    content = message ? (
+      <MailMessage key={message.id} message={message} onMarked={() => navigate(backToList, { replace: true })} />
+    ) : (
+      <p role="status">This message is no longer available.</p>
+    );
+  } else if (messages.length) {
+    content = (
+      <GlassMenu label="Outbox" layout="list">
+        {messages.map((row) => (
+          <MailRow
+            key={row.id}
+            message={row}
+            onOpen={() => navigate(`/admin/mail/${encodeURIComponent(row.id)}${filter}`)}
+          />
+        ))}
+      </GlassMenu>
+    );
+  } else {
+    content = <p role="status">{unopenedOnly ? 'No unopened mail.' : 'No mail.'}</p>;
+  }
+
+  return (
+    <SettingsPage title="Mail" back={messageId ? backToList : '/admin'} layout="admin-tool">
+      {!messageId && (
+        <GlassSegmented
+          label="Show"
+          rim="glass"
+          value={unopenedOnly ? 'unopened' : 'all'}
+          options={[
+            { value: 'all', label: 'All' },
+            {
+              value: 'unopened',
+              label: (
+                <>
+                  Unopened{' '}
+                  {count !== undefined && !unopened.isError && (
+                    <span className={kit.cnt}>{count === 50 ? '50+' : count}</span>
+                  )}
+                </>
+              ),
+            },
+          ]}
+          onValueChange={(value) => setSearch(value === 'unopened' ? { unopened: '1' } : {})}
+        />
+      )}
+      {content}
+    </SettingsPage>
+  );
+}

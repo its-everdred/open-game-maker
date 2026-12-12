@@ -1,7 +1,8 @@
 import { AdminError, FreshSignIn } from './AdminError';
 import { useEffect, useState } from 'react';
-import { Navigate, NavLink, Outlet, useLocation } from 'react-router';
+import { matchPath, Navigate, NavLink, Outlet, useLocation } from 'react-router';
 
+import { AdminTools } from './AdminTools';
 import { useAdminMe } from './api';
 import { requireAdmin } from './guard';
 import { registerAdminTestApi } from './test-state';
@@ -35,8 +36,11 @@ export function AdminLayout() {
   if (me.isPending) return <p className="admin-state">Loading admin…</p>;
   if (me.isError) return <AdminError errors={[me.error]} />;
   if (requireAdmin(me.data) === 'redirect') return <Navigate replace to="/all" />;
-  /* Users and the UI library catalogue lay out their own full-width page. */
-  if (['/admin/users', '/admin/ui'].includes(location.pathname.replace(/\/$/, ''))) return <Outlet />;
+  /* These screens lay out their own full-width pages. */
+  if (
+    ['/admin/users', '/admin/ui', '/admin/import', '/admin/mail/*'].some((path) => matchPath(path, location.pathname))
+  )
+    return <Outlet />;
 
   return (
     <div className="admin-shell">
@@ -50,6 +54,7 @@ export function AdminLayout() {
           </NavLink>
         ))}
       </nav>
+      {matchPath('/admin', location.pathname) && <AdminTools />}
       <div className="admin-content">
         <Outlet />
       </div>

@@ -21,6 +21,9 @@ type ButtonProps = ComponentPropsWithRef<'button'> & {
   block?: boolean;
   embedded?: boolean;
   accent?: 'go' | 'create' | 'warn' | 'info' | 'danger' | 'live';
+  /** Use the selected tone's border and elevation instead of the default glass rim. */
+  rim?: 'glass' | 'tone';
+  labelStyle?: 'display' | 'body';
   /** card: a pressable card (radius lg, content laid out by the screen) instead of a pill. */
   shape?: 'pill' | 'card';
   /** An on/off toggle: sets aria-pressed, and the on state is solid. */
@@ -32,6 +35,8 @@ export function GlassButton({
   block,
   embedded,
   accent,
+  rim = 'glass',
+  labelStyle = 'display',
   shape = 'pill',
   pressed,
   className,
@@ -53,6 +58,8 @@ export function GlassButton({
         embedded && 'ogm-embedded',
         shape === 'card' && 'ogm-shape-card',
         tone === 'glassy' && accent && `ogm-accent-${accent}`,
+        rim === 'tone' && 'ogm-rim-tone',
+        labelStyle === 'body' && 'ogm-button-label-body',
         pressed !== undefined && 'ogm-toggle',
         className,
       )}
@@ -141,9 +148,15 @@ export function GlassSheet({
 type StatusProps = Omit<HTMLAttributes<HTMLSpanElement>, 'children'> & {
   children: ReactNode;
   tone: 'work' | 'you' | 'done' | 'fail' | 'wait' | 'soon';
+  emblem?: boolean;
 };
-export function GlassStatus({ tone, className, ...props }: StatusProps) {
-  return <span {...props} className={classes('ogm-glass-status', `ogm-status-${tone}`, className)} />;
+export function GlassStatus({ tone, emblem, className, ...props }: StatusProps) {
+  return (
+    <span
+      {...props}
+      className={classes('ogm-glass-status', `ogm-status-${tone}`, emblem && 'ogm-status-emblem', className)}
+    />
+  );
 }
 
 export function GlassRow({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
