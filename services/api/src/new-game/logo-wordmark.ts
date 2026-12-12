@@ -3,10 +3,10 @@ import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 
 const styles = [
-  { font: 'sans-serif', weight: 900, fill: '#ffbf32', shade: '#3b2208', accent: '#ff9133' },
-  { font: 'serif', weight: 900, fill: '#f6e7bf', shade: '#4a3412', accent: '#ffcf6b' },
-  { font: 'monospace', weight: 900, fill: '#6fd6b4', shade: '#0f2a33', accent: '#f2ead6' },
-  { font: 'serif', weight: 700, fill: '#eca2b8', shade: '#3a1636', accent: '#ffbf32' },
+  { font: 'sans-serif', weight: 900 },
+  { font: 'serif', weight: 900 },
+  { font: 'monospace', weight: 900 },
+  { font: 'serif', weight: 700 },
 ];
 
 const escapeXml = (text: string) =>
@@ -14,6 +14,7 @@ const escapeXml = (text: string) =>
 
 function titleLines(title: string): string[] {
   const clean = title.match(/[\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu)?.join('') ?? '';
+  if (!/[^\p{White_Space}\p{Default_Ignorable_Code_Point}]/u.test(clean)) return ['New game'];
   const words = clean.match(/\S{1,24}/gu) ?? ['New game'];
   if (words.length === 1) return words;
   if (clean.length <= 46) {
@@ -30,23 +31,26 @@ function titleLines(title: string): string[] {
 }
 
 /** Render an offline wordmark as a transparent PNG so a build can proceed while art is unavailable. */
-export async function logoWordmark(title: string, look: string, index: number): Promise<Buffer> {
-  const offset = look ? createHash('sha256').update(look).digest()[0]! : 0;
-  const style = styles[(index + offset) % styles.length]!;
+export async function logoWordmark(title: string, seed: string, index: number): Promise<Buffer> {
+  const digest = createHash('sha256').update(seed).digest();
+  const style = styles[(index + digest[0]!) % styles.length]!;
+  const hue = (digest.readUInt16BE(1) + index * 90) % 360;
+  const fill = `hsl(${hue}, 86%, 68%)`;
+  const shade = `hsl(${hue}, 65%, 16%)`;
+  const accent = `hsl(${(hue + 35) % 360}, 87%, 76%)`;
   const lines = titleLines(title);
   const longest = Math.max(...lines.map((line) => [...line].length));
   const size = Math.min(100, 220 / lines.length, 520 / longest);
   const text = lines
     .map((line, lineIndex) => {
       const y = 144 + (lineIndex - (lines.length - 1) / 2) * size * 0.95;
-      const fill = lineIndex % 2 ? style.accent : style.fill;
-      return `<text x="320" y="${y}" fill="${fill}">${escapeXml(line)}</text>`;
+      return `<text x="320" y="${y}" fill="${lineIndex % 2 ? accent : fill}">${escapeXml(line)}</text>`;
     })
     .join('');
   return sharp(
     Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="288">
       <g text-anchor="middle" dominant-baseline="central" font-family="${style.font}" font-size="${size}"
-        font-weight="${style.weight}" stroke="${style.shade}" stroke-width="${Math.max(2, size * 0.1)}"
+        font-weight="${style.weight}" stroke="${shade}" stroke-width="${Math.max(2, size * 0.1)}"
         stroke-linejoin="round" paint-order="stroke fill">${text}</g></svg>`),
   )
     .png()

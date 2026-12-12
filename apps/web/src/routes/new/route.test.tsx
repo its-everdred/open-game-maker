@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { cloneElement, type ReactElement } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -10,19 +11,30 @@ vi.mock('../admin/api', () => ({
       ? { data: undefined, isError: true }
       : { data: { user: { id: 'user' }, capability: access.capability }, isError: false, attested: access.attested },
 }));
-vi.mock('./NewGameScreen', () => ({ NewGameScreen: () => <p>Creation</p> }));
+vi.mock('./NewGameScreen', () => ({
+  NewGameScreen: () => (
+    <label>
+      Creation
+      <input aria-label="Game title" />
+    </label>
+  ),
+}));
 
 import { route } from './route';
 
-function renderNew() {
-  render(
+function newRoute() {
+  return (
     <MemoryRouter initialEntries={['/new']}>
       <Routes>
-        <Route path="/new" element={route.element} />
+        <Route path="/new" element={cloneElement(route.element as ReactElement)} />
         <Route path="/all" element={<p>Games</p>} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function renderNew() {
+  return render(newRoute());
 }
 
 describe('new game route', () => {
@@ -56,7 +68,23 @@ describe('new game route', () => {
     access.failed = false;
     access.attested = false;
     renderNew();
-    expect(screen.queryByText('Creation')).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Game title' })).toBeNull();
     expect(screen.queryByText('Games')).toBeNull();
+  });
+
+  it('keeps the same creator’s draft while the renewed session is being verified', () => {
+    access.capability = 'creator';
+    access.failed = false;
+    access.attested = true;
+    const { rerender } = renderNew();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Game title' }), { target: { value: 'Lantern Bay' } });
+
+    access.attested = false;
+    rerender(newRoute());
+    expect(screen.queryByRole('textbox', { name: 'Game title' })).toBeNull();
+
+    access.attested = true;
+    rerender(newRoute());
+    expect(screen.getByRole('textbox', { name: 'Game title' })).toHaveValue('Lantern Bay');
   });
 });

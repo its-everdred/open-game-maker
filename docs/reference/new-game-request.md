@@ -77,6 +77,8 @@ The Logo step can continue with a typeset wordmark while image generation runs. 
 `OGM_NEW_GAME_LOGO_WORKSPACE` in both `api.env` and `mock-broker.env` to the same private directory writable by the API
 and the broker. Point `OGM_ASSETS_ROOT` (API) and `MOCK_LIBRARY` (broker) at the same asset library so they can use the
 selected look's style references. Restart the API and the repository's `ogm-mock-broker` unit with the updated environments.
+On a host that still runs the Executor's separate broker, complete the cutover to the repository unit before enabling
+this queue. See the [Executor broker runbook](../../ops/patches/ogm-mock-broker-scope.md) for the single-broker requirement.
 
 The broker uses its signed-in Codex image generator for logo requests. The API records the generator as the source
 of its options and records the wordmark source when a typeset option is used.

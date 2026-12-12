@@ -195,6 +195,21 @@ describe('game detail', () => {
     expect(container.querySelector('.game-logo')).toBeNull();
   });
 
+  it('shows the wizard logo in the heading when the thumbnail contains a title', () => {
+    const { container } = detail({
+      ...blobs,
+      trailerUrl: undefined,
+      coverUrl: '/cover.png',
+      logoInArt: true,
+      logoMeta: { aiGenerated: true, source: 'mock-broker/codex-cli' },
+    });
+    expect(container.querySelector('.games-spotlight-media .game-logo')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Blobs' }).querySelector('img')).toHaveAttribute(
+      'src',
+      '/blobs-logo.png',
+    );
+  });
+
   it('shows a published game its description, one tag row, version and plays, and worded buttons', () => {
     detail(blobs);
     expect(screen.getByText('Match colour blobs and drop blocks in a forest duel.')).toBeVisible();

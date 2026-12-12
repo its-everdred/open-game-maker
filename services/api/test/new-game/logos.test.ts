@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
 
 import { NullRepoProvisioner } from '../../src/games/repo-provisioner.js';
+import { logoWordmark } from '../../src/new-game/logo-wordmark.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from '../helpers.js';
 
 const creator = (userId: string): TestUser => ({
@@ -136,7 +137,7 @@ describe('New Game logos', () => {
     expect(pinnedDetail.logoMeta).toEqual(wordmark);
     expect(Buffer.from(await (await get(pinnedDetail.logoUrl)).arrayBuffer())).toEqual(preview);
     const skippedDetail = await (await get(`${games}/${skippedGame.id}`)).json();
-    expect(skippedDetail).toMatchObject({ logoMeta: generated, logoInArt: false });
+    expect(skippedDetail.logoMeta).toEqual(generated);
     const firstGenerated = await get(upgraded.options[0].url);
     expect(firstGenerated.status).toBe(200);
     expect(Buffer.from(await (await get(skippedDetail.logoUrl)).arrayBuffer())).toEqual(
@@ -178,6 +179,81 @@ describe('New Game logos', () => {
     expect((await (await get(`${games}/${generic.id}`)).json()).logoUrl).toBeUndefined();
   });
 
+  it('varies the fallback artwork across batches while keeping each option stable', async () => {
+    const render = (seed: string) =>
+      Promise.all(Array.from({ length: 4 }, (_, index) => logoWordmark('Lantern Bay', seed, index)));
+    const first = await render('kenney-colormap:calm:batch-one');
+    const refreshed = await render('kenney-colormap:calm:batch-two');
+    expect(refreshed.some((option) => first.every((original) => !original.equals(option)))).toBe(true);
+    expect(await render('kenney-colormap:calm:batch-one')).toEqual(first);
+  });
+
+  it('preserves the build flag for artwork with a baked logo', async () => {
+    const { deps, get, post } = await setup();
+    const { id } = await (await post(games, { title: 'Lantern Bay', repoVisibility: 'private', logo: {} })).json();
+    const build = join(deps.config.gamesRoot, id, 'baked-logo');
+    await mkdir(build, { recursive: true });
+    await writeFile(join(build, '.complete'), '');
+    await writeFile(join(build, 'manifest.json'), JSON.stringify({ logoInArt: true }));
+    deps.db
+      .insert(schema.branches)
+      .values({
+        id: 'main-branch',
+        gameId: id,
+        name: 'main',
+        gitRef: 'main',
+        latestBuildId: 'baked-logo',
+        status: 'active',
+        createdBy: owner.userId,
+        createdAt: new Date().toISOString(),
+      })
+      .run();
+    expect(await (await get(`${games}/${id}`)).json()).toMatchObject({ logoInArt: true, logoMeta: wordmark });
+    expect(await (await get(games)).json()).toMatchObject({ games: [{ id, logoInArt: true, logoMeta: wordmark }] });
+  });
+
+  it('shows a readable wordmark for an invisible title', async () => {
+    const bytes = await logoWordmark('\u200b', 'look', 0);
+    const alpha = (await sharp(bytes).stats()).channels[3]!;
+    expect(alpha.max).toBeGreaterThan(0);
+  });
+
+  it('does not ingest a finished sheet when reading an explicitly pinned wordmark', async () => {
+    const { deps, get, post } = await setup();
+    const workspace = (deps.config.newGameLogoWorkspace = join(deps.config.gamesRoot, 'logo-queue'));
+    deps.config.assetsRoot = join(deps.config.gamesRoot, 'assets');
+    await seedLogoPacks(deps.config.assetsRoot);
+    const title = 'Lantern Bay';
+    const { id } = await (await post(wizard, { title, lookId: 'kenney-colormap' })).json();
+    const game = await (
+      await post(games, { title, repoVisibility: 'private', logo: { requestId: id, index: 1 } })
+    ).json();
+    await finishGeneration(workspace, id);
+    const put = vi.spyOn(deps.blobStore, 'put');
+    const detail = await (await get(`${games}/${game.id}`)).json();
+    expect(detail.logoMeta).toEqual(wordmark);
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('keeps completed generated artwork even when the first poll is after the queue deadline', async () => {
+    const { deps, get, post } = await setup();
+    const workspace = (deps.config.newGameLogoWorkspace = join(deps.config.gamesRoot, 'logo-queue'));
+    deps.config.assetsRoot = join(deps.config.gamesRoot, 'assets');
+    await seedLogoPacks(deps.config.assetsRoot);
+    const { id } = await (await post(wizard, { title: 'Lantern Bay', lookId: 'kenney-colormap' })).json();
+    await finishGeneration(workspace, id);
+    deps.db
+      .update(schema.newGameLogoRequests)
+      .set({ createdAt: new Date(Date.now() - 21 * 60 * 1000).toISOString() })
+      .where(eq(schema.newGameLogoRequests.id, id))
+      .run();
+    const batch = await (await get(`${wizard}/${id}`)).json();
+    expect(batch).toMatchObject({
+      status: 'ready',
+      options: Array.from({ length: 4 }, (_, index) => ({ index: index + 4, meta: generated })),
+    });
+  });
+
   it('keeps fallback images usable on a storage error and expires the failed generation', async () => {
     const { deps, get, post } = await setup();
     const workspace = (deps.config.newGameLogoWorkspace = join(deps.config.gamesRoot, 'logo-queue'));
@@ -200,6 +276,9 @@ describe('New Game logos', () => {
       status: 'ready',
       options: [expect.objectContaining({ meta: wordmark }), expect.anything(), expect.anything(), expect.anything()],
     });
+    expect(put).toHaveBeenCalledTimes(4);
+    put.mockClear();
+    expect((await get(`${wizard}/${id}`)).status).toBe(200);
     expect(put).not.toHaveBeenCalled();
   });
 

@@ -144,7 +144,7 @@ export function GameDetail({
           ) : (
             <Cover game={game} hero />
           )}
-          {!game.trailerUrl && game.logoUrl && (
+          {!game.trailerUrl && !game.logoInArt && game.logoUrl && (
             <DisplayImage
               className="game-logo"
               src={game.logoUrl}
@@ -162,7 +162,7 @@ export function GameDetail({
       </GlassOrb>
       <div className="games-spotlight-copy">
         <div className="games-title-row">
-          {game.trailerUrl && game.logoMeta && game.logoUrl ? (
+          {(game.trailerUrl || game.logoInArt) && game.logoMeta && game.logoUrl ? (
             <h1 aria-label={game.title}>
               <img className="games-detail-logo" src={game.logoUrl} alt="" />
             </h1>

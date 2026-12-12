@@ -167,17 +167,18 @@ export function settleLogoOptions(deps: AppDeps, request: LogoRequest): Promise<
 
 async function ingestLogoSheet(deps: AppDeps, request: LogoRequest): Promise<LogoRequest> {
   const workspace = deps.config.newGameLogoWorkspace;
-  if (!workspace || Date.now() - Date.parse(request.createdAt) >= generationTimeoutMs)
-    return finishPendingRequest(deps, request, 'failed');
+  if (!workspace) return finishPendingRequest(deps, request, 'failed');
+  const expiresAt = Date.parse(request.createdAt) + generationTimeoutMs;
+  // A creator can return after the deadline and still use work the broker already finished.
   const result = await readLogoSheet(workspace, request.id);
   if (result.state === 'ready') {
     const refs = await Promise.all(result.images.map((png) => deps.blobStore.put(png, 'image/png'))).catch(() => null);
-    if (!refs) return request;
+    if (!refs) return Date.now() >= expiresAt ? finishPendingRequest(deps, request, 'failed') : request;
     const generated = { hashes: refs.map(({ hash }) => hash), source: result.source };
     deps.db.update(table).set({ status: 'ready', generated }).where(eq(table.id, request.id)).run();
     return { ...request, status: 'ready', generated };
   }
-  if (result.state === 'failed') return finishPendingRequest(deps, request, 'failed');
+  if (result.state === 'failed' || Date.now() >= expiresAt) return finishPendingRequest(deps, request, 'failed');
   return request;
 }
 
@@ -219,12 +220,11 @@ export async function gameLogoMedia(deps: AppDeps, game: GameRow) {
   if (!choice) return {};
   const row = findRequest(deps, choice.requestId);
   if (!row) return {};
-  const request = await settleLogoOptions(deps, row).catch(() => row);
+  const request = choice.index === null ? await settleLogoOptions(deps, row).catch(() => row) : row;
   const index = choice.index ?? (request.generated ? logoOptionCount : 0);
   return {
     logoUrl: `/api/v1/games/${encodeURIComponent(game.id)}/new-game-logo/${gameLogoFile(request.id, index)}`,
     logoMeta: logoMeta(request, index),
-    logoInArt: false,
     logoImage: undefined,
   };
 }
