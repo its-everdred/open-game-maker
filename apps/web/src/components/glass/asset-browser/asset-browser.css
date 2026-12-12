@@ -503,7 +503,6 @@
 }
 .asset-browser-review-scrim.ogm-glass-scrim {
   z-index: calc(var(--ogm-component-overlay-z) + 1);
-  background: rgba(15, 14, 22, 0.5);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
