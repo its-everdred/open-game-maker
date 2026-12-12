@@ -1827,8 +1827,25 @@ describe('GameScreen', () => {
           dimension: '2d',
           capabilities: [],
           palette: {
-            categories: [{ id: 'actors', label: 'Actors', kind: 'items' }],
-            items: [{ prefab: 'skeleton', label: 'Skeleton', category: 'actors', thumbnail: 'art/skeleton.png' }],
+            categories: [
+              { id: 'actors', label: 'Actors', kind: 'items' },
+              { id: 'backdrops', label: 'Backdrops', kind: 'items' },
+            ],
+            items: [
+              { prefab: 'skeleton', label: 'Skeleton', category: 'actors', thumbnail: 'art/skeleton.png' },
+              {
+                prefab: 'scenery-backdrop:skeleton',
+                label: 'Skeleton',
+                category: 'backdrops',
+                thumbnail: 'art/skeleton.png',
+              },
+              {
+                prefab: 'scenery-backdrop:forest',
+                label: 'Forest',
+                category: 'backdrops',
+                thumbnail: 'art/forest.png',
+              },
+            ],
           },
           tools: ['select', 'place'],
           gizmos: {},
@@ -1841,6 +1858,7 @@ describe('GameScreen', () => {
 
     const editorToggle = await screen.findByLabelText('Game editor');
     const strip = screen.getByRole('group', { name: 'Scenes and assets' });
+    expect(within(strip).queryByRole('button', { name: 'Forest' })).not.toBeInTheDocument();
     const tile = within(strip).getByRole('button', { name: 'Skeleton' });
     expect(tile.querySelector('img')).toHaveAttribute(
       'src',
@@ -1855,6 +1873,8 @@ describe('GameScreen', () => {
     // Picking a piece keeps the tray open, so a second piece needs no trip back through the editor button (#2345).
     fireEvent.click(within(editor).getByRole('button', { name: 'Skeleton' }));
     expect(editor).toHaveAttribute('open');
+    fireEvent.click(within(editor).getByRole('button', { name: 'Backdrops' }));
+    expect(within(editor).getByRole('button', { name: 'Forest' })).toBeInTheDocument();
   }, 10_000);
 
   // The API files each save under the branch and build that wrote it; the player knows them only here.

@@ -53,7 +53,7 @@ test('the edit page names a blocked microphone, a refused voice token and a fail
   );
   await composer.getByRole('button', { name: 'Dictate' }).click();
   await expect.poll(() => dictationConnected).toBe(true);
-  await composer.getByRole('button', { name: 'Switch to voice conversation' }).click();
+  await composer.getByRole('button', { name: 'Talk live' }).click();
   await expect(alert).toHaveText('Voice unavailable. (voice: api_403)');
   await page.screenshot({ path: testInfo.outputPath('edit-token-403.png') });
   await expect

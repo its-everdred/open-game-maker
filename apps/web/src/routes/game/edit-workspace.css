@@ -1,4 +1,4 @@
-/* Editor, EditorLandscape and EditorDesktop from the #2522 canvas export. */
+/* Editor, EditorLandscape and EditorDesktop from the canvas export in PR 2522. */
 .edit-workspace {
   --edit-bar: calc(var(--safe-t) + 70px);
   --edit-fixed-controls: calc(max(76px, var(--safe-r) + 60px) + 58px);
@@ -301,6 +301,7 @@
 }
 
 .edit-workspace-editor .editor-chrome {
+  inset: auto var(--edit-active-dock-width) var(--edit-bottom-controls) 0;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;

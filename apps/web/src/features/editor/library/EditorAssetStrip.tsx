@@ -35,14 +35,16 @@ export function EditorAssetStrip({
   onClosePicks(): void;
 }) {
   const scenes = useEditorSceneStripItems(gameId, build, scenarios, scenesVisible);
+  // Backdrop entries apply scene settings from the Backdrops palette.
+  const placeable = palette?.items.filter((item) => !item.prefab.startsWith('scenery-backdrop:')) ?? [];
   // A game with four pictured palette items already fills the visible strip.
-  const useLibrary = !onPickPrefab || (palette?.items.filter((item) => item.thumbnail).length ?? 0) < 4;
+  const useLibrary = !onPickPrefab || placeable.filter((item) => item.thumbnail).length < 4;
   const library = useEditorAssetLibrary(gameId, assetsReady && useLibrary);
   const cards = library.data?.items ?? EMPTY_CARDS;
   const byId = useMemo(() => new Map(cards.map((card) => [card.id, card])), [cards]);
   const shownCards = new Set<string>();
   const assets: GlassEditorStripItem[] = [];
-  for (const item of palette?.items ?? []) {
+  for (const item of placeable) {
     const card = typeof item.assetId === 'string' ? byId.get(item.assetId) : undefined;
     const thumbnail = item.thumbnail ?? (card && libraryThumbUrl(gameId, card.id));
     if (!thumbnail || !onPickPrefab) continue;

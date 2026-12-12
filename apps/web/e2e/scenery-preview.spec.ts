@@ -123,7 +123,7 @@ test('keeps models and painted sprites together in a no-build scene', async ({ p
   await expect(page.locator('.game-frame canvas')).toHaveAttribute('data-scenery-items', '0', { timeout: 30_000 });
   await expect(page.getByLabel('Scene items')).toContainText('tree');
   await page.getByRole('button', { name: 'Backdrops', exact: true }).click();
-  await page.getByRole('button', { name: 'forest', exact: true }).click();
+  await page.locator('.editor-palette').getByRole('button', { name: 'forest', exact: true }).click();
   const canvas = page.getByLabel('Editor canvas');
   const bounds = (await canvas.boundingBox())!;
   const scale = Math.min(bounds.width / 640, bounds.height / 480);

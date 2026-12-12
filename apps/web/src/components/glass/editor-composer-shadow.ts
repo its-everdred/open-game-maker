@@ -55,7 +55,7 @@ export const editorComposerShadow = `
     background: currentColor;
     transform: rotate(-45deg);
   }
-  .row > .voice {
+  .row > button.voice {
     order: 3;
     color: var(--ogm-ink-dark);
     background: var(--ogm-glass-gloss), var(--ogm-component-live-fill);

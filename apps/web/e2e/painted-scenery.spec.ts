@@ -70,7 +70,7 @@ test('edits a painted backdrop and its cut-out items', async ({ page }, testInfo
   await expect(page.getByLabel('Scene items')).toContainText('forest', { timeout: 30_000 });
   await expect(page.locator('.game-frame canvas')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('painted-before.png') });
-  await page.getByRole('button', { name: 'clearing', exact: true }).click();
+  await page.locator('.editor-palette').getByRole('button', { name: 'clearing', exact: true }).click();
   await expect(page.getByLabel('Scene items')).toContainText('clearing');
   await page.screenshot({ path: testInfo.outputPath('painted-after.png') });
   const canvas = page.getByLabel('Editor canvas');
