@@ -6,9 +6,37 @@ import { portableBundleSchema } from '@ogm/contracts';
 import { cachePlanSchema } from '@ogm/contracts/assets';
 import { describe, expect, it } from 'vitest';
 
-import { readPortableAssets } from '../src/portable-export/assets.js';
+import { localAssetReferences, readPortableAssets } from '../src/portable-export/assets.js';
 import { gm } from './helpers.js';
 import { markerId, markerPack, portableFixture } from './portable-export-fixture.js';
+
+describe('portable asset URL boundaries', () => {
+  const asset = '/a/' + 'a'.repeat(64) + '.png';
+  const assets = new Map([[asset, 'marker.png']]);
+
+  it('keeps bundled schema patterns and translated prose intact', () => {
+    const source = 'const schema = new RegExp("^/a/[0-9a-f]{64}"); const message = "Zbyt duży/a/e";';
+    expect(localAssetReferences(source, assets, './files/', 'game.js')).toBe(source);
+    expect(localAssetReferences(JSON.stringify(asset), assets, './files/', 'game.js')).toBe('"./files/marker.png"');
+  });
+
+  it.each([
+    'const bad = "/a/missing.png";',
+    'const path = "/a/" + hash;',
+    'url(/a/missing.png)',
+    'https://assets.example.invalid' + asset,
+    '//assets.example.invalid/static' + asset,
+    'https://assets.example.invalid/?file=' + asset,
+  ])('refuses the unresolved hosted route %s', (source) => {
+    expect(() => localAssetReferences(source, assets, './files/', 'game.js')).toThrow(/unresolved hosted asset/u);
+  });
+
+  it('still rejects a well-formed digest outside the selected tier', () => {
+    expect(() => localAssetReferences(JSON.stringify(asset), new Map(), './files/', 'game.js')).toThrow(
+      /outside the selected portable tier/u,
+    );
+  });
+});
 
 describe('gm export --profile', () => {
   it('builds the currently locked Mini asset despite a valid older cache plan for the same id', async () => {
