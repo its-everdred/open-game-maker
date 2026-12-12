@@ -55,7 +55,10 @@ export const MGBA_SAVE_SCHEMA_VERSION = 1;
 
 export function createMgbaModule<D>(config: MgbaGameConfig<D>, engine: MgbaEngine): GameModule<D, MgbaSave> {
   return {
-    manifest: config.manifest,
+    manifest: {
+      ...config.manifest,
+      wasmRuntime: { ...config.manifest.wasmRuntime, family: 'emscripten', webgl: true },
+    },
     designSchema: config.designSchema ?? (emptyDesignSchema as unknown as z.ZodType<D>),
     controls: config.controls ?? [],
     async mount(host: HostApi): Promise<GameInstance<D, MgbaSave>> {
