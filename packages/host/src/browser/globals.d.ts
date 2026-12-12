@@ -6,6 +6,8 @@ interface Window {
     relays: unknown[];
     loads: string[];
     system: string[];
+    readonly padsLost: number;
+    readonly touchFrames: number;
     forge(): void;
   };
   __frames: { source?: string }[];
