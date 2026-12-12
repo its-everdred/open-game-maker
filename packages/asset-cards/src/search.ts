@@ -197,7 +197,7 @@ export function passes(index: CardIndex, card: ResolvedCard, q: SearchQuery): bo
     if (set !== q.set) return false;
   }
   if (q.gameFamily && !inFamily(card, q.gameFamily)) return false;
-  if (q.gameSets?.length && card.resolved.style_family !== 'any') {
+  if (q.gameSets?.length && card.resolved.style_family !== 'any' && card.kind !== 'tool') {
     if ((!set || !q.gameSets.includes(set)) && (!pack || !q.gamePacks?.includes(pack))) return false;
   }
   if (q.pov && !(card.resolved.pov_fit ?? []).includes(q.pov)) return false;

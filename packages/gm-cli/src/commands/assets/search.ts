@@ -20,6 +20,7 @@ import { assetScopeLocation, catalogScopePacks, currentAssetScopeLocation, readA
 import { CARD_KIND_ALIASES, CATALOG_FILTER_FLAGS, FILTER_FLAGS, catalogTag, toQuery } from '../../assets-query.js';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
+import { TOOLS_PACK } from '../../tools/card.js';
 
 /** Packs listed in catalog.json; zero (or no file) keeps the card search, as before. */
 function catalogPackCount(root: string): number {
@@ -132,7 +133,21 @@ export const command: GmCommand = {
       );
     }
     let scope: ResolvedAssetScope | undefined;
-    if (savedScope && !anyScope) scope = resolveAssetScope(savedScope, catalogScopePacks(assetsRoot));
+    let toolScope: ResolvedAssetScope | undefined;
+    if (savedScope && !anyScope) {
+      const packs = catalogScopePacks(assetsRoot);
+      scope = resolveAssetScope(savedScope, packs);
+      // Art-pack inclusions do not prevent discovering tools. Explicit tool selections and exclusions still win.
+      const included = savedScope.include;
+      const hasInclusions = Object.values(included).some((ids) => ids.length > 0);
+      const selectedTools =
+        included.packs.includes(TOOLS_PACK) || included.subpacks.some((id) => id.startsWith(`${TOOLS_PACK}/`));
+      const discoveryScope =
+        hasInclusions && !selectedTools
+          ? { ...savedScope, include: { ...included, packs: [...included.packs, TOOLS_PACK] } }
+          : savedScope;
+      toolScope = resolveAssetScope(discoveryScope, packs);
+    }
     if (savedScope && anyScope)
       ctx.emit('assets.scope_exception', { game: place?.slug, reason, query: args.join(' ') });
     const lock = lockContext(typeof flags.game === 'string' && place ? place.folder : ctx.cwd);
@@ -159,6 +174,7 @@ export const command: GmCommand = {
       q.gameSets = undefined;
       q.gamePacks = undefined;
       scope = undefined;
+      toolScope = undefined;
     }
     if (leaves) ctx.emit('assets.family_exception', { family: gameFamily, reason, query: args.join(' ') });
     // The catalogue and CLI share one index and ordering; a game lock is a filter on those results.
@@ -201,6 +217,7 @@ export const command: GmCommand = {
         allowedPacks: allowed ? [...allowedPacks].sort() : undefined,
         excludedIds: allowed ? [...excluded].sort() : undefined,
         scope,
+        toolScope,
       };
       // A persisted snapshot: rebuilding the full projection per call took a minute on the real library (#1771).
       const matches: Record<string, number> = {};
@@ -253,6 +270,7 @@ export const command: GmCommand = {
             .filter((card): card is ResolvedCard => card !== undefined && packOf(card.id) === ATLAS_PACK)
         : undefined;
     const inScope = scope ? assetScopeMatcher(scope) : () => true;
+    const inToolScope = toolScope ? assetScopeMatcher(toolScope) : inScope;
     const want = offset + ctx.limit;
     const atlasHits = allowedAtlas
       ? search({ ...index, cards: allowedAtlas.filter((card) => !excluded.has(card.id)) }, { ...q, limit: want })
@@ -266,7 +284,7 @@ export const command: GmCommand = {
           (card) =>
             !card.id.startsWith(atlasSubjectPrefix) &&
             !excluded.has(card.id) &&
-            inScope(card.id) &&
+            (card.card_type === 'asset' && card.kind === 'tool' ? inToolScope(card.id) : inScope(card.id)) &&
             (!allowed || allowed.has(card.id) || allowedPacks.has(packOf(card.id) ?? '')),
         ),
       },

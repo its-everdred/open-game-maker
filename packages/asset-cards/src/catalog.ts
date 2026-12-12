@@ -488,12 +488,21 @@ export type CatalogQuery = {
   gamePacks?: string[];
   /** A game's resolved asset scope (`docs/<slug>/assets.scope.json`, #2382). */
   scope?: ResolvedAssetScope;
+  /** Alternative discovery scope for tool cards; non-tool assets still use `scope`. */
+  toolScope?: ResolvedAssetScope;
 };
 
 const generatedSets = new WeakMap<CatalogAsset, string>();
-function inGameLock(query: CatalogQuery, packId: string, style: string | null, ownSet?: string): boolean {
+function inGameLock(
+  query: CatalogQuery,
+  packId: string,
+  style: string | null,
+  ownSet?: string,
+  kind?: CatalogKind | null,
+): boolean {
   if (query.gameFamily && style !== query.gameFamily && style !== 'any') return false;
-  if (!query.gameSets?.length || style === 'any') return true;
+  // Tools operate on assets in a set; they are not themselves members of that art-pack set.
+  if (!query.gameSets?.length || style === 'any' || kind === 'tool') return true;
   const set = setFor(packId)?.id ?? ownSet;
   return (!!set && query.gameSets.includes(set)) || !!query.gamePacks?.includes(packId);
 }
@@ -660,9 +669,11 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
   const genres = query.genres?.length ? query.genres : undefined;
   const tagged = query.tag === undefined ? undefined : packsTagged(query.tag);
   const inScope = query.scope ? assetScopeMatcher(query.scope) : undefined;
+  const inToolScope = query.toolScope ? assetScopeMatcher(query.toolScope) : inScope;
   const matches = (asset: CatalogAsset, tokensVerified = false) => {
     if (excludedIds.has(asset.id)) return false;
-    if (inScope && !inScope(asset.id)) return false;
+    const scope = asset.kind === 'tool' && asset.cardType !== 'collection' ? inToolScope : inScope;
+    if (scope && !scope(asset.id)) return false;
     if (allowedIds && !allowedIds.has(asset.id) && !allowedPacks.has(asset.pack.id)) return false;
     if (searchableStatus.get(asset) === false) return false;
     if (kinds && !kinds.some((kind) => kindMatches(kind, asset.kind) || hasKind(collectionKinds.get(asset), kind)))
@@ -679,7 +690,7 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
     if (query.use && !asset.rights.uses.some((use) => use === query.use)) return false;
     if (tagged && !tagged.has(asset.pack.id)) return false;
     if (query.aiGenerated !== undefined && asset.aiGenerated !== query.aiGenerated) return false;
-    if (!inGameLock(query, asset.pack.id, asset.style, generatedSets.get(asset))) return false;
+    if (!inGameLock(query, asset.pack.id, asset.style, generatedSets.get(asset), asset.kind)) return false;
     return tokensVerified || words.length === 0 || words.every((word) => textOf(asset).includes(` ${word} `));
   };
   if (!candidates) return index.assets.filter((asset) => matches(asset));
