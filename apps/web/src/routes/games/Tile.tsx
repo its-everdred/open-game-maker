@@ -106,6 +106,7 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
     ).values(),
   ].slice(0, 4);
   const label = accessibleName;
+  const rating = game.stats?.rating;
 
   return (
     <button
@@ -130,7 +131,7 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
         {comingSoon ? (
           <span className="game-new-badge">Coming soon</span>
         ) : (
-          !game.publishedReleaseId && <span className="game-new-badge">New</span>
+          <span className="game-new-badge">{typeof rating === 'number' ? `★ ${rating}` : 'New'}</span>
         )}
         {!game.logoInArt && game.logoUrl && (
           <DisplayImage

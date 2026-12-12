@@ -6,6 +6,31 @@ import { Tile } from './Tile';
 
 afterEach(cleanup);
 
+it.each([
+  [undefined, 'New'],
+  [4.2, '★ 4.2'],
+])('uses the real tile data when a showcase slug matches and the server rating is %s', (rating, label) => {
+  const game = {
+    id: 'g-goblin',
+    slug: 'goblin-cellar',
+    ownerId: 'o',
+    repo: null,
+    title: 'Goblin Cellar',
+    createdAt: '',
+    publishedReleaseId: 'release',
+    tagline: 'A published dungeon adventure',
+    stats: { rating, plays: 42, version: '2.0' },
+  };
+  const [listedGame] = mergeShowcase([game]);
+  const { container } = render(
+    <Tile game={listedGame!} selected={false} tabIndex={0} onClick={vi.fn()} onFocus={vi.fn()} />,
+  );
+
+  expect(container.querySelector('.game-new-badge')).toHaveTextContent(label);
+  expect(screen.getByRole('button', { name: `${game.title}: ${game.tagline}` })).toBeVisible();
+  expect(listedGame).toBe(game);
+});
+
 it.each([false, true])('shows one centered fallback title with demo badge %s', (demo) => {
   const game = {
     id: 'g',
@@ -24,7 +49,7 @@ it.each([false, true])('shows one centered fallback title with demo badge %s', (
 const curatedFixtures = () =>
   mergeShowcase(
     records.map((record) => ({
-      id: `fixture:${record.id}`,
+      id: `showcase:${record.id}`,
       slug: record.id,
       title: record.title,
       ownerId: 'o',
