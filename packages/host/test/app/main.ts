@@ -20,7 +20,9 @@ const ready: GameManifest[] = [];
 const relays: unknown[] = [];
 const errors: unknown[] = [];
 const loads: string[] = [];
-const template = new URLSearchParams(location.search).get('template');
+const query = new URLSearchParams(location.search);
+const template = query.get('template');
+const pointer = template === 'pointer';
 const game =
   template === 'game-2d' || template === 'game-3d'
     ? {
@@ -30,9 +32,9 @@ const game =
         mode: 'test' as const,
       }
     : {
-        build: 'draft' as const,
+        build: pointer ? (query.has('preview') ? ('test' as const) : ('published' as const)) : ('draft' as const),
         buildId: 'draft-1',
-        gameId: template === 'menu' ? 'menu-game' : 'fixture',
+        gameId: template === 'menu' ? 'menu-game' : pointer ? 'pointer-game' : 'fixture',
         mode: 'play' as const,
       };
 /** The menu game's title layout and first-frame hold, passed through from this page's query. */
@@ -47,11 +49,19 @@ const frame = createGameFrame({
   gameId: game.gameId,
   buildId: game.buildId,
   ...(template === 'secure-draft' ? { draftGrant: 'draft-token' } : {}),
+  ...(pointer && query.has('preview') ? { preview: true } : {}),
   build: game.build,
   mode: game.mode,
   playerIndex: 0,
   capabilities: [],
   ...(template === 'menu' ? { params: menuParams() } : {}),
+  ...(pointer
+    ? {
+        params: Object.fromEntries(
+          ['fit', 'nosuppress', 'scene'].filter((key) => query.has(key)).map((key) => [key, query.get(key)!]),
+        ),
+      }
+    : {}),
   // The menu game keeps the host's default pad layout, the one its menus read.
   inputMapping:
     template === 'menu' ? undefined : { touch: 'stick', gamepad: { move: 'leftStick', jump: 'a', use: 'x' } },
@@ -61,6 +71,28 @@ const frame = createGameFrame({
   onError: (failure) => errors.push(failure),
   onLoad: (event) => loads.push(event.t),
 });
+
+if (pointer) {
+  let paused = false;
+  let start = false;
+  const menu = document.querySelector<HTMLButtonElement>('#pointer-menu')!;
+  const toggle = () => {
+    paused = !paused;
+    menu.setAttribute('aria-pressed', String(paused));
+    frame.send(paused ? 'lifecycle.pause' : 'lifecycle.resume', {});
+  };
+  menu.addEventListener('click', toggle);
+  window.addEventListener('keydown', (event) => {
+    if (event.code === 'Escape' && !event.repeat) toggle();
+  });
+  const pollStart = () => {
+    const pressed = navigator.getGamepads()?.[0]?.buttons[9]?.pressed ?? false;
+    if (pressed && !start) toggle();
+    start = pressed;
+    requestAnimationFrame(pollStart);
+  };
+  requestAnimationFrame(pollStart);
+}
 
 window.__host = {
   frame,

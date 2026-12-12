@@ -1,6 +1,6 @@
 import { SDK_PROTOCOL, hostToGameSchema, type Envelope, type HostToGame } from '@ogm/contracts/bridge';
 import type { GameInstance, GameManifest, GameModule, PlayerSettings, SaveData, Viewport } from '@ogm/contracts/game';
-import type { ActionFrame } from '@ogm/contracts/input';
+import { POINTER_CONTROLS_CAPABILITY, type ActionFrame } from '@ogm/contracts/input';
 import { openGameBridge } from '@ogm/iframe-bridge';
 
 import { EventRing } from './events.js';
@@ -203,6 +203,13 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   const designState: { current?: D } = {};
   try {
     host.setCapabilities(hello.payload.capabilities);
+    if (
+      !options.headless &&
+      module.manifest.inputs.controls?.gameplay?.kind === 'pointer' &&
+      !host.capabilities.has(POINTER_CONTROLS_CAPABILITY)
+    ) {
+      throw new Error('This game requires an Open Game Maker host with pointer controls.');
+    }
     const initialDesign = module.designSchema.parse({});
     designState.current = structuredClone(initialDesign);
     const scenario = startScenario(module, typeof location === 'undefined' ? '' : location.search);

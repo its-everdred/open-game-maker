@@ -3,6 +3,9 @@ import type { ActionFrame, ActionValue, ControlsLayout, RigInputMapping } from '
 
 import { actionIcon, actionLabel, iconForWords, TOUCH_ICON_SVG } from '@ogm/contracts/touch-icons';
 
+import type { PointerRect } from './pointer-cursor.js';
+import { PointerOverlay } from './pointer-overlay.js';
+
 export { actionIcon, actionLabel };
 
 type TouchMode = RigInputMapping['touch'];
@@ -35,6 +38,24 @@ const STICK_HELD_OPACITY = '0.6';
 /* What `@gm/sdk/menu` reads: the first stick moves focus, the first button confirms and the third goes back. */
 const MENU_BUTTONS = [0, 2];
 
+function createHostButton(document: Document, label: string): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.setAttribute('aria-label', label);
+  Object.assign(button.style, {
+    display: 'grid',
+    placeItems: 'center',
+    padding: '0',
+    color: 'white',
+    borderRadius: '50%',
+    background: SURFACE,
+    border: `1px solid ${RIM}`,
+    pointerEvents: 'auto',
+    touchAction: 'none',
+  });
+  return button;
+}
+
 const LANDSCAPE_CSS = `
 [data-ogm-mid] {
   bottom: min(max(calc(50% - ${MID_SIZE / 2}px), calc(var(--ogm-mid-floor) + ${MID_GAP}px)), calc(100% - ${MID_SIZE + EDGE}px - env(safe-area-inset-top, 0px)));
@@ -58,6 +79,7 @@ export interface TouchOverlayOptions {
   onFrame: (frame: ActionFrame) => void;
   now?: () => number;
   coarsePointer?: () => boolean;
+  pointerRect?: () => PointerRect;
   window?: Window;
   document?: Document;
 }
@@ -74,6 +96,7 @@ export class TouchOverlay {
   private touchSide: 'left' | 'right' = 'right';
   private layout: ControlsLayout = 'gameplay';
   private loading = false;
+  private pointerPaused = false;
   private outsideMenu: HTMLElement[] = [];
   private suppressedUntil = -Infinity;
   private showTimer: ReturnType<typeof setTimeout> | undefined;
@@ -85,6 +108,7 @@ export class TouchOverlay {
   private badges: Readonly<Record<string, number>> = {};
   private badgeViews: { action: string; show: (count: number | undefined) => void }[] = [];
   private shortcutDrop: string | undefined;
+  private pointer: PointerOverlay | undefined;
 
   constructor(private readonly options: TouchOverlayOptions) {
     this.inputs = options.inputs;
@@ -154,15 +178,27 @@ export class TouchOverlay {
     this.refreshVisibility();
   }
 
+  setPointerPaused(paused: boolean): void {
+    this.pointerPaused = paused;
+    if (this.pointer) this.refreshVisibility();
+  }
+
   noteGamepadInput(at = this.now()): void {
-    this.suppress(at);
+    if (!this.pointer) this.suppress(at);
   }
 
   noteKeyboardInput(at = this.now()): void {
-    this.suppress(at);
+    if (!this.pointer) this.suppress(at);
+  }
+
+  acceptPointerGamepad(frame: ActionFrame): boolean {
+    if (!this.pointer) return false;
+    this.pointer.acceptGamepad(frame);
+    return true;
   }
 
   dispose(): void {
+    this.pointer?.dispose();
     this.deactivate(false);
     this.hostWindow.removeEventListener('keydown', this.onKeydown);
     this.hostDocument.removeEventListener('gesturestart', this.preventGesture);
@@ -173,6 +209,8 @@ export class TouchOverlay {
 
   private render(): void {
     const layer = this.options.layer;
+    this.pointer?.dispose();
+    this.pointer = undefined;
     layer.replaceChildren();
     this.clearDpadPointers = undefined;
     this.buttonResets = [];
@@ -180,6 +218,23 @@ export class TouchOverlay {
     this.outsideMenu = [];
     const controls = this.inputs.controls;
     const selected = controls && Object.hasOwn(controls, this.layout) ? controls[this.layout] : undefined;
+    if (selected?.kind === 'pointer' && selected.pointer) {
+      this.pointer = new PointerOverlay({
+        layer,
+        document: this.hostDocument,
+        window: this.hostWindow,
+        rect: this.options.pointerRect ?? (() => layer.getBoundingClientRect()),
+        coarse: this.coarsePointer,
+        createButton: (label) => createHostButton(this.hostDocument, label),
+        surface: SURFACE,
+        rim: RIM,
+        playerIndex: this.options.playerIndex,
+        controls: selected.pointer,
+        onFrame: this.options.onFrame,
+      });
+      this.pointer.setSide(this.touchSide);
+      return this.refreshVisibility();
+    }
     if (this.inputs.controls && !selected) return this.refreshVisibility();
     const entries = Object.entries(this.inputs.actions);
     if (!selected && this.touch === 'tap') return this.refreshVisibility();
@@ -619,11 +674,9 @@ export class TouchOverlay {
     columns: number,
     declaration?: NonNullable<GameManifest['inputs']['controls']>[string]['buttons'][number],
   ): HTMLButtonElement {
-    const button = this.hostDocument.createElement('button');
-    button.type = 'button';
-    button.dataset.action = action;
     const label = declaration?.label ?? actionLabel(action);
-    button.setAttribute('aria-label', label);
+    const button = createHostButton(this.hostDocument, label);
+    button.dataset.action = action;
     if (declaration) {
       button.dataset.behavior = declaration.behavior;
       button.setAttribute('aria-description', declaration.behavior === 'hold' ? 'Hold' : 'Tap');
@@ -675,15 +728,6 @@ export class TouchOverlay {
       bottom: `${base + Math.floor(index / columns) * BUTTON_PITCH + inset}px`,
       width: `${size}px`,
       height: `${size}px`,
-      display: 'grid',
-      placeItems: 'center',
-      padding: '0',
-      color: 'white',
-      borderRadius: '50%',
-      background: SURFACE,
-      border: `1px solid ${RIM}`,
-      pointerEvents: 'auto',
-      touchAction: 'none',
     });
     button.addEventListener('pointerdown', (event) => {
       event.preventDefault();
@@ -829,14 +873,12 @@ export class TouchOverlay {
   }
 
   private refreshVisibility(): void {
+    const inactive = !this.enabled || this.loading || this.layout === 'none';
     const hidden =
-      !this.enabled ||
-      this.loading ||
-      this.layout === 'none' ||
-      !this.coarsePointer() ||
-      this.now() < this.suppressedUntil;
+      inactive || (this.pointer ? this.pointerPaused : !this.coarsePointer() || this.now() < this.suppressedUntil);
     this.options.layer.hidden = hidden;
     this.options.layer.setAttribute('aria-hidden', String(hidden));
+    this.pointer?.setEnabled(!hidden);
   }
 
   private startKeepalive(): void {

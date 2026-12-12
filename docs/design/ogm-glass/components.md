@@ -22,6 +22,7 @@ Class names are those in [glass.css](glass.css); the canvas's Components artboar
 | Segmented | `.seg` | Pill track; selected = ink with gloss and dark text. Used for mode (Play/Edit), scope, role, text size, admin tabs. |
 | Slider | `.slider` | 8 px track, green fill, 26 px gloss knob, speaker icon. |
 | Host Back | `.orb` | Orb top left over a game, ← icon, `aria-label` Back (or the game's label). On every game screen but the title and live play (core #2180); a game cannot leave a player without it on a menu. |
+| Host pointer | `TouchOverlay` with a pointer control set | Uses the shared host control buttons for Click, Right-click, Drag and Zoom. Touch moves the cursor relative to its current point. While Drag is active, the cursor marks the selected area. The pad legend appears on first use. |
 | Leave game | `.orb`, PauseMenu artboards | In every game menu, sign-out icon, `aria-label` Leave game, no visible label. Goes to the games list; in an online match it leaves the room first. |
 | Top bar | `.top` | 76 px phone: GM mark left, `.res` then menu orb right. Inner screens: back orb + h1 instead of the mark. |
 | Resources chip | `.res` | 40 px glass pill: mineral icon + %, divider, gas icon + %. Border turns orange at ≤10% and red at 0. Opens Resources. |

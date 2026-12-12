@@ -15,6 +15,7 @@ import {
   GlassCover,
   GlassDialog,
   GlassField,
+  GlassHostPointerPreview,
   GlassInput,
   GlassMenu,
   GlassMenuItem,
@@ -677,6 +678,16 @@ export const COLLECTIONS: Collection[] = [
             </GlassOrb>
           </div>
         ),
+      },
+      {
+        id: 'host-pointer',
+        name: 'Host pointer controls',
+        status: 'use',
+        rule: 'Imported mouse-driven games declare a pointer set. The host supplies the cursor and accessible actions.',
+        importLine: lib('GlassHostPointerPreview'),
+        exports: ['GlassHostPointerPreview'],
+        material: 'glass',
+        demo: () => <GlassHostPointerPreview />,
       },
     ],
   },

@@ -1,0 +1,5 @@
+.ogm-host-pointer-preview {
+  position: relative;
+  inline-size: min(100%, 26rem);
+  min-block-size: 16rem;
+}
