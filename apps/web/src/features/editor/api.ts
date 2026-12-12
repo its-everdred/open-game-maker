@@ -20,9 +20,12 @@ import type { Scenery } from '@ogm/contracts/scenery';
 import {
   PlaySnapshotSaveSchema,
   SaveRevisionSchema,
+  isImportedSave,
+  isSaveBytes,
   savesListPath,
   savesPath,
   snapshotsPath,
+  unpackImportedSave,
   type SaveListQuery,
 } from '@ogm/contracts/browser';
 import { PatchTooLargeError, validatePatches } from '@ogm/design-log/browser';
@@ -309,18 +312,58 @@ export function listJobs(gameId: string): Promise<{ jobs: MemberJob[] }> {
 export function getOptionalSaves(
   gameId: string,
   query?: SaveListQuery,
+  userId?: string,
+  signal?: AbortSignal,
 ): Promise<OptionalCapability<{ slots: SaveSlot[] }>> {
-  return optionalApi(query === undefined ? savesPath(gameId) : savesListPath(gameId, query));
+  return optionalApi(
+    query === undefined ? savesPath(gameId) : savesListPath(gameId, query),
+    userId || signal ? { ...(userId ? { headers: { 'x-save-user': userId } } : {}), signal } : undefined,
+  );
 }
 
 /** The branch (`main` or a branch id) and build the player is running; the API records both on each save. */
 export type SaveContext = { branch: string; buildId: string };
 
 /** The browser has already gunzipped the body: the API serves the bytes with `content-encoding: gzip`. */
-export async function getSave(gameId: string, slotId: SaveSlot['slotId']): Promise<SaveData<unknown>> {
-  const response = await apiFetch(savesPath(gameId, slotId));
+export async function getSave(
+  gameId: string,
+  slotId: SaveSlot['slotId'],
+  userId?: string,
+  branch?: string,
+): Promise<SaveData<unknown>> {
+  return (await getSaveWithRevision(gameId, slotId, userId, branch)).save;
+}
+
+/** The revision describes the bytes returned by this request, independent of any earlier list. */
+export async function getSaveWithRevision(
+  gameId: string,
+  slotId: SaveSlot['slotId'],
+  userId?: string,
+  branch?: string,
+  signal?: AbortSignal,
+): Promise<{ save: SaveData<unknown>; revision?: number }> {
+  const response = await apiFetch(
+    savesPath(gameId, slotId),
+    userId || branch || signal
+      ? {
+          headers: { ...(userId ? { 'x-save-user': userId } : {}), ...(branch ? { 'x-save-branch': branch } : {}) },
+          signal,
+        }
+      : undefined,
+  );
   if (!response.ok) throw new ApiError(response.status, undefined);
-  return JSON.parse(await response.text()) as SaveData<unknown>;
+  const revisionHeader = response.headers.get('x-save-revision');
+  const revision = revisionHeader === null ? undefined : Number(revisionHeader);
+  if (revision !== undefined && (!Number.isSafeInteger(revision) || revision <= 0))
+    throw new Error('invalid save revision');
+  if (response.headers.get('x-save-format') === 'ogm-imported-v1') {
+    const data = new Uint8Array(await response.arrayBuffer());
+    const bundle = await unpackImportedSave(data);
+    if (String(bundle.saveSchemaVersion) !== response.headers.get('x-save-schema'))
+      throw new Error('save schema mismatch');
+    return { save: { saveSchemaVersion: bundle.saveSchemaVersion, data }, revision };
+  }
+  return { save: JSON.parse(await response.text()) as SaveData<unknown>, revision };
 }
 
 /** Takes this device's play lease, then writes one gzipped revision; `headRevision` 0 creates the slot. */
@@ -332,6 +375,21 @@ export async function putSave(
   context: SaveContext,
 ): Promise<{ revision: number }> {
   const deviceId = saveDeviceId();
+  let body: ArrayBuffer;
+  const format: Record<string, string> = {};
+  if (isSaveBytes(payload.data)) {
+    if (!isImportedSave(payload.data)) throw new Error('invalid imported save');
+    const bundle = await unpackImportedSave(payload.data);
+    if (bundle.saveSchemaVersion !== payload.saveSchemaVersion) throw new Error('save schema mismatch');
+    body = await gzipBytes(payload.data);
+    format['x-save-format'] = 'ogm-imported-v1';
+  } else {
+    body = await gzipJson({
+      saveSchemaVersion: payload.saveSchemaVersion,
+      data: payload.data,
+      thumbnail: payload.thumbnail,
+    });
+  }
   await api(`${savesPath(gameId)}/lease`, { method: 'POST', json: { deviceId, tabId } });
   return api(savesPath(gameId, slotId), {
     method: 'PUT',
@@ -344,12 +402,9 @@ export async function putSave(
       'x-save-branch': context.branch,
       'x-save-build': context.buildId,
       'x-save-reason': saveReason(payload),
+      ...format,
     },
-    body: await gzipJson({
-      saveSchemaVersion: payload.saveSchemaVersion,
-      data: payload.data,
-      thumbnail: payload.thumbnail,
-    }),
+    body,
   });
 }
 
@@ -379,7 +434,7 @@ export function getPlaySnapshot(gameId: string, snapshotId: string): Promise<Pla
 }
 
 /** The SDK adds why it saved (`pause`, `interval`...) to each save.write; the bridge passes it through untyped. */
-function saveReason(payload: SaveData<unknown>): SaveRevision['reason'] {
+export function saveReason(payload: SaveData<unknown>): SaveRevision['reason'] {
   const parsed = SaveRevisionSchema.shape.reason.safeParse((payload as { reason?: unknown }).reason);
   return parsed.success ? parsed.data : 'checkpoint';
 }
@@ -389,12 +444,17 @@ function gzipJson(value: unknown): Promise<ArrayBuffer> {
   return new Response(stream).arrayBuffer();
 }
 
+function gzipBytes(value: Uint8Array): Promise<ArrayBuffer> {
+  const stream = new Blob([new Uint8Array(value)]).stream().pipeThrough(new CompressionStream('gzip'));
+  return new Response(stream).arrayBuffer();
+}
+
 const DEVICE_KEY = 'ogm:saves:device';
-const tabId = createStableId('tab_');
+export const tabId = createStableId('tab_');
 let memoryDeviceId: string | undefined;
 
 /** One id per browser, shared by its tabs; without storage it lasts for this page. */
-function saveDeviceId(): string {
+export function saveDeviceId(): string {
   try {
     const stored = localStorage.getItem(DEVICE_KEY);
     if (stored !== null) return stored;

@@ -1,8 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { MessageChannel } from 'node:worker_threads';
 
 import type { Envelope, HostToGame } from '@ogm/contracts/bridge';
 import type { Bridge, BridgeStats, HostBridgeOptions as TransportOptions } from '@ogm/iframe-bridge';
+import { attachPort } from '../../iframe-bridge/src/port.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { canApply, HostBridge, type HostBridgeOptions } from './bridge.js';
@@ -49,6 +51,7 @@ function harness(
   options: Partial<Pick<HostBridgeOptions, 'monitorIntervalMs' | 'now' | 'onFatal' | 'readyTimeoutMs'>> = {},
   captureUnavailable = false,
   captureResponse?: unknown,
+  restoreResponse?: unknown,
 ) {
   let inbound!: TransportOptions['onMessage'];
   let validator!: TransportOptions['validate'];
@@ -99,7 +102,9 @@ function harness(
               payload: { image: 'data:image/webp;base64,YWJj', capturedAt: 1_000 },
             }
           : message.t === 'save.restore'
-            ? { v: 1, id: 'restored-1', replyTo: message.id, t: 'save.restored', payload: { save: message.payload } }
+            ? restoreResponse === undefined
+              ? { v: 1, id: 'restored-1', replyTo: message.id, t: 'save.restored', payload: { save: message.payload } }
+              : { ...(restoreResponse as object), replyTo: message.id }
             : message.t === 'editor.project'
               ? {
                   v: 1,
@@ -156,6 +161,40 @@ function harness(
 afterEach(() => vi.useRealTimers());
 
 describe('HostBridge', () => {
+  it('correlates a binary startup restore over actual message ports', async () => {
+    const ports = new MessageChannel();
+    const host = new HostBridge({
+      iframe: document.createElement('iframe'),
+      origin: 'https://games.test',
+      hello,
+      role: () => 'owner',
+      monitorIntervalMs: 0,
+      transportFactory: (_iframe, options) => attachPort(ports.port1 as unknown as MessagePort, options),
+    });
+    const game = attachPort(ports.port2 as unknown as MessagePort, {
+      validate: (raw) => raw as Envelope<string, unknown>,
+      onMessage: (request) => {
+        if (request.t === 'save.restore')
+          game.send({
+            v: 1,
+            id: 'restored',
+            t: 'save.restored',
+            replyTo: request.id,
+            payload: { save: request.payload },
+          });
+      },
+    });
+    game.send(ready());
+    await host.whenReady;
+    const bytes = new Uint8Array(16);
+    bytes.set(new TextEncoder().encode('OGMSAV01'));
+    const restored = await host.restoreSave({ saveSchemaVersion: 1, data: bytes });
+    expect(Array.from(restored.data as Uint8Array)).toEqual(Array.from(bytes));
+    host.close();
+    game.close();
+    ports.port1.close();
+    ports.port2.close();
+  });
   it('allows mutations only for owner and editor roles', () => {
     expect(canApply('owner')).toBe(true);
     expect(canApply('editor')).toBe(true);
@@ -359,6 +398,23 @@ describe('HostBridge', () => {
     const save = { saveSchemaVersion: 1, data: { checkpoint: 2 } };
     await expect(bridge.restoreSave(save)).resolves.toEqual(save);
     expect(requests.at(-1)).toMatchObject({ t: 'save.restore', payload: save });
+    bridge.close();
+  });
+
+  it('reports a failed asynchronous hydration to the host as well as rejecting the request', async () => {
+    const failure = { code: 'save_restore_failed', message: 'Native restore failed' };
+    const { bridge, inbound } = harness(() => 'owner', {}, false, undefined, {
+      v: 1,
+      id: 'failure',
+      t: 'error',
+      payload: failure,
+    });
+    const listener = vi.fn();
+    bridge.onError(listener);
+    inbound(ready());
+    await bridge.whenReady;
+    await expect(bridge.restoreSave({ saveSchemaVersion: 1, data: {} })).rejects.toThrow('Native restore failed');
+    expect(listener).toHaveBeenCalledWith(failure);
     bridge.close();
   });
 

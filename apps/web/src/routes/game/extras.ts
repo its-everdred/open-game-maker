@@ -14,7 +14,7 @@ export type GameExtraProps = {
   canEdit?: boolean;
   canViewVersions?: boolean;
   authorityMode?: AuthorityMode;
-  onNavigate?: () => void;
+  onNavigate?: () => boolean | void | Promise<boolean | void>;
   onRoomCreated?: (room: CreatedRoom) => void;
   onRoomLeave?: () => void | Promise<void>;
   roomSession?: RoomSession;

@@ -46,6 +46,8 @@ import './pause-menu.css';
 import { BugComposer, type BugCapture, type BugReplay, type FileBug } from '../../features/game-menu/BugComposer';
 
 export type PlatformSaveApi = {
+  localFirst?: boolean;
+  confirmRead?(slotId: SaveSlotId): Promise<void>;
   list(gameId: string, query?: SaveListQuery): Promise<OptionalCapability<{ slots: SaveSlot[] }>>;
   read(gameId: string, slotId: SaveSlotId): Promise<SaveData<unknown>>;
   write: SaveWrite;
@@ -226,6 +228,8 @@ export function PlatformHud({
   const selectedSlotRef = useRef(selectedSlot);
   const saveContextRef = useRef(saveContext);
   const saveQueueRef = useRef(Promise.resolve());
+  const loadTransactionRef = useRef<Promise<void> | undefined>(undefined);
+  const saveRefreshRef = useRef(0);
   slotsRef.current = slots;
   selectedSlotRef.current = selectedSlot;
   saveContextRef.current = saveContext;
@@ -233,8 +237,8 @@ export function PlatformHud({
   useEffect(() => {
     if (!manualSaveSlots) setSelectedSlot('auto');
   }, [manualSaveSlots]);
-
   useEffect(() => {
+    const request = ++saveRefreshRef.current;
     if (!saves) {
       setSavesAvailable(false);
       setSlots(undefined);
@@ -244,18 +248,18 @@ export function PlatformHud({
     void saveApi
       .list(gameId, listQuery(saveSchema, migratesFrom))
       .then((result) => {
-        if (!active) return;
+        if (!active || request !== saveRefreshRef.current) return;
         setSavesAvailable(result.available);
-        setSlots(result.available ? result.value.slots : undefined);
+        slotsRef.current = result.available ? result.value.slots : undefined;
+        setSlots(slotsRef.current);
       })
       .catch(() => {
-        if (active) toast('Saves unavailable');
+        if (active && request === saveRefreshRef.current) toast('Saves unavailable');
       });
     return () => {
       active = false;
     };
   }, [gameId, migratesFrom, saveApi, saveSchema, saves, toast]);
-
   useEffect(() => {
     setOptionValues(loadGameOptions(gameId, gameOptions ?? []));
   }, [gameId, gameOptions]);
@@ -276,33 +280,47 @@ export function PlatformHud({
   useEffect(() => {
     let active = true;
     const stopSave =
-      savesAvailable && !saveWritesDisabled
+      (savesAvailable || (saves && saveApi.localFirst)) && !saveWritesDisabled
         ? frame.onSaveWrite((payload) => {
             const selected = selectedSlotRef.current;
             const context = saveContextRef.current;
-            saveQueueRef.current = saveQueueRef.current
-              .then(async () => {
-                try {
-                  for (const slot of selected === 'auto' ? (['auto'] as const) : (['auto', selected] as const)) {
-                    await storeSaveWrite(gameId, slot, payload, slotsRef.current ?? [], saveApi.write, context);
-                  }
-                  onSavePersisted?.(payload);
-                } finally {
-                  // A write whose response was lost may still have landed: reread the heads either way.
-                  const result = await saveApi.list(gameId, listQuery(saveSchema, migratesFrom));
-                  if (active) {
-                    setSavesAvailable(result.available);
-                    const nextSlots = result.available ? result.value.slots : undefined;
-                    slotsRef.current = nextSlots;
-                    setSlots(nextSlots);
-                  }
-                }
-              })
-              .catch(() => toast('Save failed'));
+            const persist = () =>
+              Promise.all(
+                (selected === 'auto' ? (['auto'] as const) : (['auto', selected] as const)).map((slot) =>
+                  storeSaveWrite(gameId, slot, payload, slotsRef.current ?? [], saveApi.write, context),
+                ),
+              );
+            const work = (
+              loadingSaveRef.current && loadTransactionRef.current
+                ? loadTransactionRef.current.then(persist)
+                : persist()
+            )
+              .then(() => onSavePersisted?.(payload))
+              .catch((error: unknown) =>
+                toast(
+                  error instanceof Error && error.message === 'save quota' ? 'Save storage is full' : 'Save failed',
+                ),
+              );
+            saveQueueRef.current = Promise.all([saveQueueRef.current, work]).then(() => undefined);
+            void work.then(() => {
+              const request = ++saveRefreshRef.current;
+              void saveApi
+                .list(gameId, listQuery(saveSchema, migratesFrom))
+                .then((result) => {
+                  if (!active || request !== saveRefreshRef.current) return;
+                  setSavesAvailable(result.available);
+                  const nextSlots = result.available ? result.value.slots : undefined;
+                  slotsRef.current = nextSlots;
+                  setSlots(nextSlots);
+                })
+                .catch(() => undefined);
+            });
           })
         : () => undefined;
     const stopEvent = frame.onEvent((kind, payload) => handleGameEvent(kind, payload, build, toast));
-    const stopLoadError = frame.onSaveLoadError(() => toast('Load failed'));
+    const stopLoadError = frame.onSaveLoadError((message) =>
+      toast(message === 'Save failed' || message === 'Load failed; saving is off' ? message : 'Load failed'),
+    );
     return () => {
       active = false;
       stopSave();
@@ -398,9 +416,20 @@ export function PlatformHud({
     setLoadingSave(true);
     const transaction = saveQueueRef.current.then(async () => {
       const restored = await frame.restoreSave(await saveApi.read(gameId, selectedSlot));
+      await saveApi.confirmRead?.(selectedSlot);
       const latest = await saveApi.list(gameId, listQuery(saveSchema, migratesFrom));
       if (!latest.available) throw new Error('saves unavailable');
-      await storeSaveWrite(gameId, 'auto', restored, latest.value.slots, saveApi.write, saveContextRef.current);
+      const restoredWrite = slot?.status === 'needs_migration' ? { ...restored, reason: 'migration' } : restored;
+      await storeSaveWrite(gameId, 'auto', restoredWrite, latest.value.slots, saveApi.write, saveContextRef.current);
+      if (slot?.status === 'needs_migration' && selectedSlot !== 'auto')
+        await storeSaveWrite(
+          gameId,
+          selectedSlot,
+          restoredWrite,
+          latest.value.slots,
+          saveApi.write,
+          saveContextRef.current,
+        );
       onSavePersisted?.(restored, true);
       const refreshed = await saveApi.list(gameId, listQuery(saveSchema, migratesFrom));
       if (refreshed.available) {
@@ -409,14 +438,17 @@ export function PlatformHud({
       }
       frame.confirmSaveRecovery();
     });
+    loadTransactionRef.current = transaction;
     saveQueueRef.current = transaction.catch(() => undefined);
     try {
       await transaction;
       setCloseLocked?.(false);
       onResume();
     } catch {
-      toast('Load failed');
+      frame.disableSaving?.();
+      toast('Load failed; saving is off');
     } finally {
+      if (loadTransactionRef.current === transaction) loadTransactionRef.current = undefined;
       loadingSaveRef.current = false;
       setCloseLocked?.(false);
       setLoadingSave(false);

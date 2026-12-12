@@ -160,11 +160,22 @@ export class HostBridge {
   async restoreSave(payload: HostPayload<'save.restore'>): Promise<HostPayload<'save.restore'>> {
     if (!this.readyPayload) throw new BridgeError('not_ready');
     const parsed = hostToGameSchema.parse({ v: 1, id: this.nextId(), t: 'save.restore', payload });
-    const reply = await this.transport.request<Envelope<string, unknown>>(
-      parsed,
-      this.options.requestTimeoutMs ?? 10_000,
-    );
+    let reply: Envelope<string, unknown>;
+    try {
+      reply = await this.transport.request<Envelope<string, unknown>>(
+        parsed,
+        this.options.requestTimeoutMs ?? (this.readyPayload.manifest.asyncSaves ? 55_000 : 10_000),
+      );
+    } catch (error) {
+      if (this.readyPayload.manifest.asyncSaves)
+        this.report({ code: 'save_restore_failed', message: 'Save restore did not finish' });
+      throw error;
+    }
     const result = gameToHostSchema.safeParse(reply);
+    if (result.success && result.data.t === 'error') {
+      this.report(result.data.payload);
+      throw new Error(result.data.payload.message);
+    }
     if (!result.success || result.data.t !== 'save.restored' || !result.data.payload.save)
       throw new Error('Save restore was not confirmed');
     return result.data.payload.save;
@@ -174,7 +185,10 @@ export class HostBridge {
   async captureSave(): Promise<HostPayload<'save.restore'>> {
     if (!this.readyPayload) throw new BridgeError('not_ready');
     const request = hostToGameSchema.parse({ v: 1, id: this.nextId(), t: 'save.capture', payload: {} });
-    const reply = await this.transport.request<Envelope<string, unknown>>(request, 2000);
+    const reply = await this.transport.request<Envelope<string, unknown>>(
+      request,
+      this.readyPayload.manifest.asyncSaves ? 55_000 : 2000,
+    );
     const result = gameToHostSchema.safeParse(reply);
     if (result.success && result.data.t === 'save.captured') return result.data.payload.save;
     if (result.success && result.data.t === 'error') throw new Error(result.data.payload.message);

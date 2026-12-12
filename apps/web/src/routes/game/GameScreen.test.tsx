@@ -109,6 +109,22 @@ const host = vi.hoisted(() => {
 });
 
 vi.mock('../../features/editor/api', () => editorApi);
+vi.mock('./player-saves', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./player-saves')>()),
+  PlayerSaves: class {
+    constructor(private scope: { userId: string; gameId: string }) {}
+    start = async () => undefined;
+    suspend = () => undefined;
+    dispose = () => undefined;
+    forManifest = () => this;
+    local = async () => undefined;
+    cloudList = (query: unknown) => editorApi.getOptionalSaves(this.scope.gameId, query, this.scope.userId);
+    list = (_game: string, query: unknown) => this.cloudList(query);
+    read = (_game: string, slot: string) => editorApi.getSave(this.scope.gameId, slot, this.scope.userId);
+    write = (game: string, slot: string, save: unknown, head: unknown, context: unknown) =>
+      editorApi.putSave(game, slot, save, head, context);
+  },
+}));
 // MapEditor has its own tests for editing a scene; this stateful stand-in checks that navigation keeps it mounted.
 vi.mock('../../features/editor/map/MapEditor', async () => {
   const { useState } = await import('react');
@@ -1086,13 +1102,13 @@ describe('GameScreen', () => {
     renderGame();
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-
     fireEvent.click(screen.getByRole('button', { name: 'Ask for a change' }));
-
-    expect(useDock.getState()).toMatchObject({
-      view: 'chat',
-      draft: { gameId: 'game', branchId: 'main', title: 'Goblin Cellar' },
-    });
+    await waitFor(() =>
+      expect(useDock.getState()).toMatchObject({
+        view: 'chat',
+        draft: { gameId: 'game', branchId: 'main', title: 'Goblin Cellar' },
+      }),
+    );
   });
 
   it('asks for the change on main when the editor opened the main branch by its id', async () => {
@@ -1107,7 +1123,7 @@ describe('GameScreen', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Ask for a change' }));
 
-    expect(useDock.getState().draft).toMatchObject({ gameId: 'game', branchId: 'main' });
+    await waitFor(() => expect(useDock.getState().draft).toMatchObject({ gameId: 'game', branchId: 'main' }));
   });
 
   it('detects a finished main build when the editor opened main by id', async () => {
@@ -1536,7 +1552,7 @@ describe('GameScreen', () => {
     expect(edit).toBeEnabled();
     roomOverride.session.send.mockClear();
     fireEvent.click(edit);
-    expect(roomOverride.session.send).toHaveBeenCalledWith({ t: 'match.resume.request' });
+    await waitFor(() => expect(roomOverride.session.send).toHaveBeenCalledWith({ t: 'match.resume.request' }));
     expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
     act(() => roomOverride.update(false));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Paused' })).not.toBeInTheDocument());
@@ -1881,7 +1897,7 @@ describe('GameScreen', () => {
 
     await waitFor(() => expect(host.controller.onSaveWrite).toHaveBeenCalled());
     await waitFor(() =>
-      expect(editorApi.getOptionalSaves).toHaveBeenCalledWith('game', { schema: 1, migratesFrom: 0 }),
+      expect(editorApi.getOptionalSaves).toHaveBeenCalledWith('game', { schema: 1, migratesFrom: 0 }, 'owner'),
     );
     const save = { saveSchemaVersion: 1, data: { room: 'crypt' } };
     host.controller.onSaveWrite.mock.calls.at(-1)![0](save);

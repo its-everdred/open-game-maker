@@ -83,7 +83,10 @@ function readyManifest<D, S>(
   if (!manifest.saves) return manifest;
   const saveSchema = instance.serialize().saveSchemaVersion;
   const next: GameManifest = { ...manifest, saveSchema };
-  if (typeof instance.migrate === 'function' && saveSchema > 0) next.migratesFrom = saveSchema - 1;
+  if (instance.serializeAsync || instance.restoreAsync || instance.migrateAsync) next.asyncSaves = true;
+  else delete next.asyncSaves;
+  if ((typeof instance.migrate === 'function' || typeof instance.migrateAsync === 'function') && saveSchema > 0)
+    next.migratesFrom = saveSchema - 1;
   else delete next.migratesFrom;
   return next;
 }
@@ -97,6 +100,15 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   const events = new EventRing();
   const runtimeState: { current?: RuntimeImpl<D, S> } = {};
   const saveMachineState: { current?: SaveMachine<S> } = {};
+  let nativeOperation: Promise<void> = Promise.resolve();
+  const serializeNative = <T>(work: () => Promise<T> | T): Promise<T> => {
+    const next = nativeOperation.then(work);
+    nativeOperation = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  };
   let captureCache: { pause(): void; resume(): void } | undefined;
   let reportCache: ReturnType<typeof createReportFrameRing> | undefined;
   let reportCapturesPending = 0;
@@ -292,10 +304,17 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     if (thumbnails) runtime.addCleanup(() => thumbnails.dispose());
     runtime.addCleanup(() => reports.dispose());
     const saveMachine = createSaveMachine({
-      instance,
+      instance: {
+        serialize: () => instance.serialize(),
+        get serializeAsync() {
+          return instance.serializeAsync ? () => serializeNative(() => instance.serializeAsync!()) : undefined;
+        },
+        canSaveNow: () => instance.canSaveNow?.() !== false,
+      },
       // A scenario run never writes the player's save.
       send: scenario ? () => undefined : send,
       captureThumbnail: () => thumbnails?.current(),
+      onError: () => send('error', { code: 'save_unavailable', message: 'Save failed' }),
     });
     saveMachineState.current = saveMachine;
     runtime.addCleanup(() => saveMachine.dispose());
@@ -628,29 +647,70 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
             send('error', { code: 'save_unavailable', message: 'the game cannot save at this moment' }, envelope.id);
             return;
           }
-          const save = structuredClone(active.instance.serialize());
-          const thumbnail = save.thumbnail ?? reportScreenshot?.();
-          send('save.captured', { save: thumbnail ? { ...save, thumbnail } : save }, envelope.id);
+          const reply = (snapshot: SaveData<S>) => {
+            const save = structuredClone(snapshot);
+            const thumbnail = save.thumbnail ?? reportScreenshot?.();
+            send('save.captured', { save: thumbnail ? { ...save, thumbnail } : save }, envelope.id);
+          };
+          if (active.instance.serializeAsync) {
+            void serializeNative(() => active.instance.serializeAsync!())
+              .then(reply)
+              .catch((error: unknown) => {
+                send('error', { code: 'save_unavailable', message: String(error) }, envelope.id);
+              });
+          } else reply(active.instance.serialize());
           return;
         }
         case 'save.restore': {
           let save = envelope.payload as SaveData<unknown>;
           const currentVersion = active.instance.serialize().saveSchemaVersion;
           if (save.saveSchemaVersion !== currentVersion) {
-            if (save.saveSchemaVersion !== currentVersion - 1 || !active.instance.migrate) {
+            if (
+              save.saveSchemaVersion !== currentVersion - 1 ||
+              (!active.instance.migrate && !active.instance.migrateAsync)
+            ) {
               send('error', { code: 'save_unsupported', message: 'save version is not supported' }, envelope.id);
               return;
             }
-            save = active.instance.migrate(save);
+          }
+          if (
+            active.instance.serializeAsync ||
+            active.instance.restoreAsync ||
+            (save.saveSchemaVersion !== currentVersion && active.instance.migrateAsync)
+          ) {
+            saveMachineState.current?.restoring();
+            void serializeNative(async () => {
+              let restored = save as SaveData<S>;
+              if (save.saveSchemaVersion !== currentVersion) {
+                restored = active.instance.migrateAsync
+                  ? await active.instance.migrateAsync(save)
+                  : active.instance.migrate!(save);
+                if (!restored.thumbnail && envelope.payload.thumbnail)
+                  restored = { ...restored, thumbnail: envelope.payload.thumbnail };
+              }
+              if (active.instance.restoreAsync) await active.instance.restoreAsync(restored);
+              else active.instance.restore(restored);
+              saveMachineState.current?.restored(restored);
+              if (envelope.payload.saveSchemaVersion !== currentVersion) saveMachineState.current?.migrated(restored);
+              send('save.restored', { save: restored }, envelope.id);
+            }).catch((error: unknown) =>
+              send('error', { code: 'save_restore_failed', message: String(error) }, envelope.id),
+            );
+            return;
+          }
+          if (save.saveSchemaVersion !== currentVersion) {
+            save = active.instance.migrate!(save);
             if (!save.thumbnail && envelope.payload.thumbnail)
               save = { ...save, thumbnail: envelope.payload.thumbnail };
           }
-          active.instance.restore(save as SaveData<S>);
-          saveMachineState.current?.restored(save as SaveData<S>);
-          if (envelope.payload.saveSchemaVersion !== currentVersion) {
-            saveMachineState.current?.migrated(save as SaveData<S>);
-          }
-          send('save.restored', { save }, envelope.id);
+          const restored = save as SaveData<S>;
+          const reply = () => {
+            saveMachineState.current?.restored(restored);
+            if (envelope.payload.saveSchemaVersion !== currentVersion) saveMachineState.current?.migrated(restored);
+            send('save.restored', { save: restored }, envelope.id);
+          };
+          active.instance.restore(restored);
+          reply();
           return;
         }
         case 'net.room.detached': {

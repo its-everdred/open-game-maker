@@ -8,7 +8,7 @@ import type { GameFrameController } from '../../features/editor/frame';
 import { PlatformHud } from './PlatformHud';
 
 function frameHarness() {
-  let saveWrite: ((payload: { saveSchemaVersion: number; data: unknown }) => void) | undefined;
+  let saveWrite: ((payload: { saveSchemaVersion: number; data: unknown; reason?: string }) => void) | undefined;
   let event: ((kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown) => void) | undefined;
   let saveLoadError: ((message: string) => void) | undefined;
   const frame = {
@@ -34,7 +34,7 @@ function frameHarness() {
     event: (kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown) => event?.(kind, payload),
     frame,
     saveLoadError: (message: string) => saveLoadError?.(message),
-    saveWrite: (payload: { saveSchemaVersion: number; data: unknown }) => saveWrite?.(payload),
+    saveWrite: (payload: { saveSchemaVersion: number; data: unknown; reason?: string }) => saveWrite?.(payload),
   };
 }
 
@@ -52,6 +52,25 @@ afterEach(() => {
 });
 
 describe('PlatformHud', () => {
+  it('persists checkpoints while the cloud slot list is still stalled', async () => {
+    const test = frameHarness();
+    const write = vi.fn().mockResolvedValue(undefined);
+    render(
+      <PlatformHud
+        build="draft"
+        frame={test.frame}
+        gameId="game"
+        paused={false}
+        saveContext={saveContext}
+        saves
+        onResume={vi.fn()}
+        saveApi={{ localFirst: true, list: () => new Promise(() => undefined), read: vi.fn(), write }}
+      />,
+    );
+    await waitFor(() => expect(test.frame.onSaveWrite).toHaveBeenCalledOnce());
+    test.saveWrite({ saveSchemaVersion: 1, data: { checkpoint: 9 } });
+    await waitFor(() => expect(write).toHaveBeenCalledWith('game', 'auto', expect.anything(), undefined, saveContext));
+  });
   it('shows the pauser and holds the game during the resume countdown', () => {
     const test = frameHarness();
     const view = render(
@@ -563,6 +582,8 @@ describe('PlatformHud', () => {
 
     test.saveLoadError('save version is not supported');
     expect(toast).toHaveBeenCalledWith('Load failed');
+    test.saveLoadError('Load failed; saving is off');
+    expect(toast).toHaveBeenCalledWith('Load failed; saving is off');
   });
 
   it('renders all contract slots and writes game saves into the selected host slot', async () => {
@@ -645,7 +666,7 @@ describe('PlatformHud', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Save slot 1' }));
     await waitFor(() => expect(test.frame.onSaveWrite).toHaveBeenCalledOnce());
     test.saveWrite({ saveSchemaVersion: 1, data: { checkpoint: 1 } });
-    await waitFor(() => expect(write).toHaveBeenCalledOnce());
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
     fireEvent.click(screen.getByRole('button', { name: 'Save slot 2' }));
     finishAuto();
     await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
@@ -755,9 +776,89 @@ describe('PlatformHud', () => {
     );
     await openSettingsSection('Saves');
     fireEvent.click(await screen.findByRole('button', { name: 'Load' }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('Load failed'));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Load failed; saving is off'));
     expect(test.frame.confirmSaveRecovery).not.toHaveBeenCalled();
     expect(onResume).not.toHaveBeenCalled();
+  });
+
+  it('persists a manually migrated save as a migration before resuming', async () => {
+    const test = frameHarness();
+    const old = { saveSchemaVersion: 1, data: { level: 2 } };
+    const migrated = { saveSchemaVersion: 2, data: { level: 2 } };
+    vi.mocked(test.frame.restoreSave).mockResolvedValue(migrated);
+    const write = vi.fn().mockResolvedValue(undefined);
+    const slots = [
+      { slotId: 'auto', headRevision: 3, status: 'needs_migration' },
+      { slotId: '1', headRevision: 7, status: 'needs_migration' },
+    ] as SaveSlot[];
+    render(
+      <PlatformHud
+        build="draft"
+        frame={test.frame}
+        gameId="game"
+        paused
+        saveContext={saveContext}
+        saves
+        manualSaveSlots
+        onResume={vi.fn()}
+        saveApi={{
+          list: vi.fn().mockResolvedValue({ available: true, value: { slots } }),
+          read: vi.fn().mockResolvedValue(old),
+          write,
+        }}
+      />,
+    );
+    await openSettingsSection('Saves');
+    fireEvent.click(await screen.findByRole('button', { name: /Save slot 1/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+    await waitFor(() =>
+      expect(write).toHaveBeenCalledWith('game', 'auto', { ...migrated, reason: 'migration' }, 3, saveContext),
+    );
+    await waitFor(() =>
+      expect(write).toHaveBeenCalledWith('game', '1', { ...migrated, reason: 'migration' }, 7, saveContext),
+    );
+  });
+
+  it('discards a migration emitted while manual restore confirmation fails', async () => {
+    const test = frameHarness();
+    const save = { saveSchemaVersion: 2, data: { level: 2 } };
+    let finish!: (value: typeof save) => void;
+    vi.mocked(test.frame.restoreSave).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const write = vi.fn().mockResolvedValue(undefined);
+    const toast = vi.fn();
+    const slots = [{ slotId: 'auto', headRevision: 1, status: 'needs_migration' }] as SaveSlot[];
+    render(
+      <PlatformHud
+        build="draft"
+        frame={test.frame}
+        gameId="game"
+        paused
+        saveContext={saveContext}
+        saves
+        manualSaveSlots
+        onResume={vi.fn()}
+        toast={toast}
+        saveApi={{
+          localFirst: true,
+          list: vi.fn().mockResolvedValue({ available: true, value: { slots } }),
+          read: vi.fn().mockResolvedValue({ saveSchemaVersion: 1, data: {} }),
+          confirmRead: vi.fn().mockRejectedValue(new Error('local save changed')),
+          write,
+        }}
+      />,
+    );
+    await openSettingsSection('Saves');
+    fireEvent.click(await screen.findByRole('button', { name: 'Load' }));
+    await waitFor(() => expect(finish).toBeTypeOf('function'));
+    test.saveWrite({ ...save, reason: 'migration' });
+    finish(save);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Load failed; saving is off'));
+    expect(write).not.toHaveBeenCalled();
   });
 
   it('refreshes the slot revision before a second save write', async () => {

@@ -6,6 +6,7 @@ import { SaveClient } from './client.js';
 import { Outbox } from './outbox.js';
 
 const ids = {
+  user: 'u_01ARZ3NDEKTSV4RRFFQ69G5FAV',
   game: 'g_01ARZ3NDEKTSV4RRFFQ69G5FAV',
   device: 'device_01ARZ3NDEKTSV4RRFFQ69G5FAV',
   tab: 'tab_01ARZ3NDEKTSV4RRFFQ69G5FAV',
@@ -26,6 +27,7 @@ async function setup(
   const onlineTarget = new EventTarget();
   const client = new SaveClient({
     baseUrl: 'https://app.test/api/v1',
+    userId: ids.user,
     gameId: ids.game,
     deviceId: ids.device,
     tabId: ids.tab,
@@ -47,6 +49,48 @@ afterEach(async () => {
 });
 
 describe('save client', () => {
+  it('renews an active play lease without implicitly taking it over', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ expiresAt: 'later' }));
+    const { client } = await setup(fetch as typeof globalThis.fetch);
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      await client.lease();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(fetch.mock.calls.map((call) => String(call[0]))).toContain(
+        `https://app.test/api/v1/games/${ids.game}/saves/lease/heartbeat`,
+      );
+      expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toMatchObject({ takeover: false });
+      client.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not reacquire a lease after disposal while a heartbeat is in flight', async () => {
+    let finish!: (response: Response) => void;
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ expiresAt: 'later' }))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+    const { client } = await setup(fetch);
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      await client.lease();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(finish).toBeTypeOf('function');
+      client.dispose();
+      finish(Response.json({ heldBy: 'other' }, { status: 423 }));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('uploads from the outbox and reaches saved_cloud', async () => {
     const fetch = vi.fn(async () => Response.json({ revision: 1 }));
     const { client, outbox } = await setup(fetch as typeof globalThis.fetch);
@@ -57,10 +101,12 @@ describe('save client', () => {
     });
     expect(await outbox.pending()).toEqual([]);
     expect(fetch).toHaveBeenCalledWith(
-      `https://app.test/api/v1/saves/${ids.game}/auto`,
+      `https://app.test/api/v1/games/${ids.game}/saves/auto`,
       expect.objectContaining({
         method: 'PUT',
-        headers: expect.objectContaining({ 'idempotency-key': `${ids.device}:1` }),
+        headers: expect.objectContaining({
+          'idempotency-key': expect.stringMatching(new RegExp(`^${ids.device}:\\d+$`)),
+        }),
       }),
     );
   });
@@ -90,6 +136,17 @@ describe('save client', () => {
     expect(await outbox.pending()).toHaveLength(1);
   });
 
+  it('reports quota exhaustion and keeps the local save without endlessly retrying it', async () => {
+    const fetch = vi.fn(async () => Response.json({ error: 'save_quota_exceeded' }, { status: 413 }));
+    const { client, outbox } = await setup(fetch as typeof globalThis.fetch);
+    expect(await client.put('auto', { saveSchemaVersion: 1, data: { hp: 3 }, reason: 'interval' })).toEqual({
+      state: 'quota',
+    });
+    expect(await outbox.pending()).toHaveLength(1);
+    await client.drain(true);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it('retries a queued upload when the browser comes online', async () => {
     const fetch = vi
       .fn()
@@ -115,6 +172,7 @@ describe('save client', () => {
     const makeClient = (gameId: string) => {
       const client = new SaveClient({
         baseUrl: 'https://app.test/api/v1',
+        userId: ids.user,
         gameId,
         deviceId: ids.device,
         tabId: ids.tab,
@@ -135,8 +193,8 @@ describe('save client', () => {
 
     expect(await outbox.pending()).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ key: `${ids.game}:${ids.device}:1`, gameId: ids.game }),
-        expect.objectContaining({ key: `${otherGame}:${ids.device}:1`, gameId: otherGame }),
+        expect.objectContaining({ userId: ids.user, gameId: ids.game }),
+        expect.objectContaining({ userId: ids.user, gameId: otherGame }),
       ]),
     );
     expect(await outbox.pending()).toHaveLength(2);
@@ -147,9 +205,11 @@ describe('save client', () => {
     const first = await Outbox.open(name);
     await first.enqueue({
       key: `${ids.device}:9`,
+      userId: ids.user,
+      branchId: ids.branch,
       gameId: ids.game,
       slotId: 'auto',
-      headers: { 'idempotency-key': `${ids.device}:9` },
+      headers: { 'idempotency-key': `${ids.device}:9`, 'x-save-user': ids.user, 'x-save-branch': ids.branch },
       body: new Uint8Array([1, 2, 3]),
       attempts: 1,
       nextAttemptAt: Date.now() + 60_000,
@@ -199,6 +259,26 @@ describe('save client', () => {
         }),
       }),
     );
+  });
+
+  it('rejects a newer schema returned after a stale slot list', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          slots: [{ slotId: 'auto', headRevision: 1, status: 'ok', olderCompatible: [] }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ saveSchemaVersion: 2, data: {} }), {
+          headers: { 'x-save-revision': '2' },
+        }),
+      );
+    const { client } = await setup(fetch as typeof globalThis.fetch);
+    expect(await client.load('auto', { schema: 1 })).toEqual({
+      status: 'incompatible_after_rollback',
+      olderCompatible: [],
+    });
   });
 
   it('does not migrate unsupported old saves', async () => {
