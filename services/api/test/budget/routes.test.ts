@@ -123,6 +123,31 @@ describe('POST /api/v1/budget/estimate', () => {
     });
   });
 
+  it.each([
+    { dailyMicroUsd: 15_000, spentMicroUsd: 10_000, remainingPercent: 33 },
+    { dailyMicroUsd: 100, spentMicroUsd: 60, remainingPercent: 40 },
+  ])('matches budget status for a small allowance ($dailyMicroUsd)', async (scenario) => {
+    const deps = worked();
+    deps.db.insert(schema.allowances).values({ userId: ids.creator, dailyMicroUsd: scenario.dailyMicroUsd }).run();
+    deps.db
+      .update(schema.budgetLedger)
+      .set({ amountMicroUsd: scenario.spentMicroUsd })
+      .where(eq(schema.budgetLedger.jobId, ids.running))
+      .run();
+    const { app } = await makeApp(deps);
+
+    const current = await status(app, ids.creator);
+    expect(current.status).toBe(200);
+    const balance = await current.json();
+    expect(balance).toMatchObject({ remainingPercent: scenario.remainingPercent });
+
+    const response = await request(app, 'fix the jump', 2);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      allowance: { remainingPercent: balance.remainingPercent, overBalance: true },
+    });
+  });
+
   it('uses rounded units when the daily allowance is below the display precision', async () => {
     const deps = worked();
     deps.db.insert(schema.allowances).values({ userId: ids.creator, dailyMicroUsd: 100 }).run();

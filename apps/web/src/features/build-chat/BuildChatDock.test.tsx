@@ -229,7 +229,42 @@ describe('BuildChatDock', () => {
   });
 
   it.each([
+    {
+      rangePercent: [0, 0],
+      rangeUnits: [0.2, 0.3],
+      remainingPercent: 0,
+      cost: 'under 1%',
+      unit: 'of your daily build allowance',
+    },
+    { rangePercent: [0, 0], rangeUnits: [0, 0], remainingPercent: 20, cost: 'under 0.1', unit: 'budget units' },
+    { rangePercent: null, rangeUnits: [0, 0], remainingPercent: 40, cost: 'under 0.1', unit: 'budget units' },
+    { rangePercent: [50, 50], rangeUnits: [0.1, 0.1], remainingPercent: 67, cost: '0.1', unit: 'budget units' },
+  ])(
+    'shows a meaningful overage when rounding distorts the cost ($cost, $remainingPercent% left)',
+    async (scenario) => {
+      const { rangePercent, rangeUnits, remainingPercent, cost, unit } = scenario;
+      estimateApi.mockResolvedValue({
+        ...editEstimate([0, 0], remainingPercent, true),
+        rangeUnits,
+        allowance: { rangePercent, remainingPercent, overBalance: true },
+      });
+      const composer = openEditDraft();
+      enterDraft(composer, draftText);
+
+      await waitFor(() => {
+        const chip = composer.shadowRoot!.querySelector(`[aria-label="Estimated cost ${cost} ${unit}"]`);
+        expect(chip).toHaveClass('over');
+        const quote = unit === 'budget units' ? `${cost} ${unit}` : cost;
+        expect(composer.shadowRoot!.querySelector('[role="status"]')).toHaveTextContent(
+          `Over daily allowance. Estimated ${quote}, ${remainingPercent}% left`,
+        );
+      });
+    },
+  );
+
+  it.each([
     { rangeUnits: [15, 40], overBalance: false, cost: '15–40', warning: '' },
+    { rangeUnits: [0, 0], overBalance: false, cost: 'under 0.1', warning: '' },
     {
       rangeUnits: [15, 40],
       overBalance: true,

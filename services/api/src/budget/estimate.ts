@@ -5,7 +5,7 @@ import { and, eq, gt } from 'drizzle-orm';
 import type { AppEvents } from '../app/events.js';
 import { HttpError } from '../app/errors.js';
 import { sizeFor } from '../jobs/admission.js';
-import { allowanceRemaining } from './allowance.js';
+import { allowanceRemaining, remainingAllowancePercent } from './allowance.js';
 import { getBudgetSettings, hasExplicitAllowance, type BudgetDefaults } from './settings.js';
 import { toUnits } from './units.js';
 import { weeklyJobs } from './weekly-jobs.js';
@@ -58,31 +58,28 @@ export function estimate(
   const row = sizeClassRow(deps.db, kind, sizeClass);
   const now = (deps.now ?? (() => new Date()))();
   const settings = getBudgetSettings(deps.db, deps.defaults);
-  const { dailyMicroUsd, remainingMicroUsd } = allowanceRemaining(
-    { db: deps.db, userId: input.creatorId, now, defaults: deps.defaults },
-    settings,
-  );
+  const balance = allowanceRemaining({ db: deps.db, userId: input.creatorId, now, defaults: deps.defaults }, settings);
   const weekly = weeklyJobs(deps.db, input.creatorId, now, deps.defaults.resetZone);
   const remaining = kind === 'new_game' || kind === 'scope' ? weekly.remaining.newGames : weekly.remaining.edits;
   const dailyLimitActive = deps.defaults.defaultAllowanceConfigured || hasExplicitAllowance(deps.db, input.creatorId);
-  const overBalance = dailyLimitActive && row.p80MicroUsd > remainingMicroUsd;
-  let allowance: NonNullable<Estimate['allowance']> = { rangePercent: null, remainingPercent: 0, overBalance };
-  const dailyUnits = toUnits(dailyMicroUsd, settings).units;
+  const overBalance = dailyLimitActive && row.p80MicroUsd > balance.remainingMicroUsd;
+  let rangePercent: NonNullable<Estimate['allowance']>['rangePercent'] = null;
+  const dailyUnits = toUnits(balance.dailyMicroUsd, settings).units;
   if (dailyLimitActive && dailyUnits > 0) {
     // Quote only at the precision of member budget units. Admission compares the raw amounts above.
     const percent = (microUsd: number) => Math.round((toUnits(microUsd, settings).units / dailyUnits) * 100);
-    allowance = {
-      rangePercent: [percent(row.p50MicroUsd), percent(row.p80MicroUsd)],
-      remainingPercent: Math.min(100, percent(remainingMicroUsd)),
-      overBalance,
-    };
+    rangePercent = [percent(row.p50MicroUsd), percent(row.p80MicroUsd)];
   }
   return {
     sizeClass,
     rangeMicroUsd: [row.p50MicroUsd, row.p80MicroUsd],
     confidence: confidenceFor(row.samples),
     fits: remaining !== 0 && !overBalance,
-    allowance,
+    allowance: {
+      rangePercent,
+      remainingPercent: dailyLimitActive ? remainingAllowancePercent(balance) : 0,
+      overBalance,
+    },
   };
 }
 

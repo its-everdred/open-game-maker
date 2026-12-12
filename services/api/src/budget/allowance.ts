@@ -45,6 +45,10 @@ export function allowanceRemaining(
   };
 }
 
+export function remainingAllowancePercent({ dailyMicroUsd, remainingMicroUsd }: ReturnType<typeof allowanceRemaining>) {
+  return dailyMicroUsd > 0 ? Math.min(100, Math.round((remainingMicroUsd / dailyMicroUsd) * 100)) : 0;
+}
+
 export function platformDayTotal(db: Db, now: Date, defaults: BudgetDefaults): number {
   const settings = getBudgetSettings(db, defaults);
   return charges(db, dayKey(now, settings.resetZone)) + draftCharges(db, now, settings.resetZone);

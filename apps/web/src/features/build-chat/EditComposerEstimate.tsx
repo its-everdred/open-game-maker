@@ -16,15 +16,19 @@ function estimateQuote(estimate: MemberEstimate): Quote | undefined {
   const { allowance, rangeUnits } = estimate;
   if (!allowance) return;
   const { rangePercent, overBalance, remainingPercent } = allowance;
-  const [minimum, maximum] = rangePercent ?? rangeUnits;
+  // Use the available unit precision when rounding makes the percentage unreliable.
+  const inBudgetUnits =
+    rangePercent === null || rangeUnits[1] === 0 || (overBalance && rangePercent[1] < remainingPercent);
+  const [minimum, maximum] = inBudgetUnits ? rangeUnits : rangePercent;
   const low = estimateNumber.format(minimum);
   const high = estimateNumber.format(maximum);
-  const inBudgetUnits = rangePercent === null;
-  const unit = inBudgetUnits ? '' : '%';
-  const cost = overBalance || low === high ? high : `${low}–${high}`;
+  const shownCost = overBalance || low === high ? high : `${low}–${high}`;
+  let cost = `${shownCost}${inBudgetUnits ? '' : '%'}`;
+  if (maximum === 0) cost = inBudgetUnits ? 'under 0.1' : 'under 1%';
+  const balanceUnit = rangePercent !== null || remainingPercent > 0 ? '%' : '';
   return {
-    cost: inBudgetUnits && overBalance && maximum === 0 ? 'under 0.1' : `${cost}${unit}`,
-    left: overBalance ? `${estimateNumber.format(remainingPercent)}${unit}` : undefined,
+    cost,
+    left: overBalance ? `${estimateNumber.format(remainingPercent)}${balanceUnit}` : undefined,
     inBudgetUnits,
   };
 }
