@@ -5,6 +5,7 @@ import { basename, dirname, extname, join, relative, resolve, sep } from 'node:p
 import { licenseFor } from '@ogm/asset-cards';
 
 import { createCards } from './cards.js';
+import { publishCards } from './importer-publish.js';
 import { confirmCollection } from './confirm.js';
 import { identify } from './identify.js';
 import { LINE, sha256File } from './hashwalk.js';
@@ -186,25 +187,6 @@ async function originalNames(root: string): Promise<string[]> {
 
 function titleFromId(id: string): string {
   return id.replace(/-/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-async function publishCards(packRoot: string, cards: Awaited<ReturnType<typeof createCards>>): Promise<void> {
-  const cardRoot = join(packRoot, 'cards');
-  const published = new Set<string>();
-  for (const card of cards.assets) {
-    const local = card.id.split('/').at(-1)?.split('@')[0] ?? randomBytes(5).toString('hex');
-    const name = `${local}.card.json`;
-    published.add(name);
-    await writeJson(join(cardRoot, name), card);
-  }
-  try {
-    for (const name of await readdir(cardRoot)) {
-      if (name.endsWith('.card.json') && !published.has(name)) await rm(join(cardRoot, name));
-    }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-  }
-  await writeJson(join(packRoot, 'collection.card.json'), cards.collection);
 }
 
 /** The old intake discarded engine scene files. Only accept its projection for byte-identical originals. */
@@ -516,7 +498,7 @@ export async function importPack(options: ImportOptions) {
         : {}),
     };
     await writeJson(join(stagedPack, 'pack.json'), pack);
-    await publishCards(stagedPack, cards);
+    await publishCards(stagedPack, cards, writeJson);
 
     try {
       await lstat(packRoot);
@@ -536,7 +518,7 @@ export async function importPack(options: ImportOptions) {
         requires: existingPack.requires ?? [],
         versions: { ...existingPack.versions, ...pack.versions },
       });
-      await publishCards(packRoot, cards);
+      await publishCards(packRoot, cards, writeJson);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       await rename(stagedPack, packRoot);

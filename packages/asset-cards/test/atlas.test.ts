@@ -16,6 +16,7 @@ import {
   buildAtlasDatabase,
   buildCatalog,
   buildIndex,
+  catalogTaxonomyTree,
   materializeAtlasSprite,
   readAtlasRgba,
   searchAtlas,
@@ -83,6 +84,26 @@ async function atlasFixture(): Promise<{ root: string; index: CardIndex }> {
 }
 
 describe('Pixel Art Atlas', () => {
+  it('counts lazy atlas assets in the taxonomy and honours game exclusions', async () => {
+    const { root, index } = await atlasFixture();
+    const catalogue = buildCatalog(index, [{ id: 'angais-pixel-art-atlas' }]);
+    catalogue.atlas = { root, cards: index };
+    const all = await catalogTaxonomyTree(catalogue, { allowedIds: [], allowedPacks: ['angais-pixel-art-atlas'] });
+    expect(all.total).toBe(2);
+    expect(all.nodes.find((node) => node.id === 'visual')?.count).toBe(2);
+    const allowed = await catalogTaxonomyTree(catalogue, {
+      allowedPacks: ['angais-pixel-art-atlas'],
+      excludedIds: ['t1:angais-pixel-art-atlas/sprites/1@1.4m'],
+    });
+    expect(allowed.total).toBe(1);
+    const single = await catalogTaxonomyTree(catalogue, {
+      allowedIds: ['t1:angais-pixel-art-atlas/sprites/0@1.4m'],
+      allowedPacks: [],
+    });
+    expect(single.total).toBe(1);
+    expect((await catalogTaxonomyTree(catalogue, { view: 'iso' })).total).toBe(0);
+  });
+
   it('prepares exact word counts without a query-time postings scan', async () => {
     const { root } = await atlasFixture();
     const dbPath = atlasDatabasePath(root);

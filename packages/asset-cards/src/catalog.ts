@@ -7,6 +7,7 @@ import { catalogMedia, catalogMediaRefs, type CatalogMedia } from './catalog-med
 import { clipMedia } from './catalog-clip-media.js';
 import { sourceMedia } from './catalog-source-media.js';
 import { randomUUID } from 'node:crypto';
+import { generatedSets, rememberCatalogTaxonomy, searchableStatus } from './catalog-state.js';
 
 import { assetScopeMatcher, scopeHasWholePack, type AssetScopePack, type ResolvedAssetScope } from '@ogm/contracts';
 
@@ -425,6 +426,7 @@ export function toCatalogAsset(
         }
       : {}),
   };
+  rememberCatalogTaxonomy(asset, card);
   if (card.generated && card.resolved.set) generatedSets.set(asset, card.resolved.set);
   const describe = card.describe;
   extraSearchText.set(
@@ -490,7 +492,6 @@ export type CatalogQuery = {
   scope?: ResolvedAssetScope;
 };
 
-const generatedSets = new WeakMap<CatalogAsset, string>();
 function inGameLock(query: CatalogQuery, packId: string, style: string | null, ownSet?: string): boolean {
   if (query.gameFamily && style !== query.gameFamily && style !== 'any') return false;
   if (!query.gameSets?.length || style === 'any') return true;
@@ -503,7 +504,6 @@ const rankDocuments = new WeakMap<CatalogAsset, PreparedSearchRank>();
 const collectionKinds = new WeakMap<CatalogAsset, Set<CatalogKind>>();
 const collectionAllowedKinds = new WeakMap<CatalogAsset, Set<CatalogKind>>();
 const extraSearchText = new WeakMap<CatalogAsset, string>();
-const searchableStatus = new WeakMap<CatalogAsset, boolean>();
 export function registerSearchText(asset: CatalogAsset, text: string): void {
   extraSearchText.set(asset, text);
 }

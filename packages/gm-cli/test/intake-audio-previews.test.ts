@@ -1,0 +1,46 @@
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+import type { AssetCard } from '@ogm/contracts';
+import { expect, it, vi } from 'vitest';
+import { prepareAudioPreviews } from '../src/packs/intake-audio-previews.js';
+
+it('generates a local waveform and fallback cover by asset ID during intake', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'audio-intake-'));
+  let packRoot = join(root, 'stage');
+  const id = 't1:sample/track@1';
+  const name = createHash('sha256').update(id).digest('hex');
+  const card = {
+    id,
+    kind: 'audio',
+    source: { files: [{ path: 'track.wav', role: 'primary', sha256: `sha256:${'a'.repeat(64)}` }] },
+  } as AssetCard;
+  const writeJson = async (path: string, value: unknown) => {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, JSON.stringify(value));
+  };
+  const generate = vi.fn(async () => Array<number>(200).fill(0.5));
+  try {
+    await mkdir(join(packRoot, '1/extracted'), { recursive: true });
+    await writeFile(join(packRoot, '1/extracted/track.wav'), 'audio');
+    await prepareAudioPreviews(packRoot, 'sample', [card], writeJson, generate);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(await readFile(join(packRoot, 'derived/waveforms', `${name}.json`), 'utf8'))).toMatchObject({
+      sourceHash: `sha256:${'a'.repeat(64)}`,
+      peaks: Array<number>(200).fill(0.5),
+    });
+    expect((await readFile(join(packRoot, 'derived/audio-covers', `${name}.png`))).subarray(0, 8)).toEqual(
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    );
+    expect(card.previews?.thumb).toBe(`packs/sample/derived/audio-covers/${name}.png`);
+    const final = join(root, 'published');
+    await rename(packRoot, final);
+    packRoot = final;
+    await prepareAudioPreviews(packRoot, 'sample', [card], writeJson, generate);
+    expect(generate).toHaveBeenCalledTimes(1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

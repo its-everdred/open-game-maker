@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, rm, truncate, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, stat, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import type { CatalogAsset, CatalogIndex } from '@ogm/asset-cards';
+import { toCatalogAsset, type CatalogAsset, type CatalogIndex, type ResolvedCard } from '@ogm/asset-cards';
 import { expect, it, vi } from 'vitest';
 import { createApp } from '../src/app/app.js';
 import { catalogAssetRoutes } from '../src/catalog/assets.js';
@@ -80,6 +81,52 @@ it('shares decoding, persists it across cache instances, and invalidates changed
     expect((await cache.describe(asset, catalog))?.revision).not.toBe(before?.revision);
     await cache.get(asset, catalog);
     expect(generate).toHaveBeenCalledTimes(2);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('uses intake peaks only while the source identity and file facts match', async () => {
+  const { root, path, asset: original, catalog } = await library();
+  try {
+    const sha = `sha256:${'a'.repeat(64)}`;
+    const card = {
+      id: original.id,
+      title: original.title,
+      kind: 'audio',
+      subkind: 'sfx/other',
+      card_type: 'asset',
+      status: 'tagged',
+      source: { files: [{ path: 'sound.wav', role: 'primary', sha256: sha }] },
+      resolved: {
+        license: 'CC0',
+        rights: { uses: ['in-game'], audience: 'public', redistribution: 'free' },
+        provenance: {},
+      },
+    } as unknown as ResolvedCard;
+    const asset = toCatalogAsset(card, 'sfx', original.pack, undefined);
+    catalog.assets = [asset];
+    const info = await stat(path);
+    const name = createHash('sha256').update(asset.id).digest('hex');
+    const directory = join(root, 'packs/sample/derived/waveforms');
+    await mkdir(directory, { recursive: true });
+    await writeFile(
+      join(directory, `${name}.json`),
+      JSON.stringify({
+        sourceHash: sha,
+        size: info.size,
+        mtimeMs: info.mtimeMs,
+        ctimeMs: info.ctimeMs,
+        peaks: Array(WAVEFORM_BUCKETS).fill(0.25),
+      }),
+    );
+    const generate = vi.fn(async () => Array<number>(WAVEFORM_BUCKETS).fill(0.7));
+    const cache = waveformCache(root, generate);
+    expect((await cache.describe(asset, catalog))?.peaks?.[0]).toBe(0.25);
+    expect(generate).not.toHaveBeenCalled();
+    await writeFile(path, 'changed source');
+    expect((await cache.get(asset, catalog))?.[0]).toBe(0.7);
+    expect(generate).toHaveBeenCalledOnce();
   } finally {
     await rm(root, { recursive: true, force: true });
   }

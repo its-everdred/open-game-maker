@@ -1,0 +1,53 @@
+import type { CatalogAsset } from './catalog.js';
+import { setFor } from './families.js';
+import { classifyTaxonomy, type TaxonomyEvidence } from './taxonomy.js';
+import type { ResolvedCard } from './types.js';
+
+// Keep only the facts lost by the catalogue projection, not whole cards or per-file media.
+const evidence = new WeakMap<CatalogAsset, Partial<TaxonomyEvidence>>();
+const audioHashes = new WeakMap<CatalogAsset, string>();
+
+export function rememberCatalogTaxonomy(asset: CatalogAsset, card: ResolvedCard): void {
+  if (card.kind === 'audio') {
+    const sourceHash = card.source?.files.find((file) => file.role === 'primary')?.sha256;
+    if (sourceHash) audioHashes.set(asset, sourceHash);
+  }
+  const facts: Partial<TaxonomyEvidence> = {};
+  if (card.kind === 'audio' && card.subkind === 'ambience') {
+    facts.kind = card.kind;
+    facts.subkind = card.subkind;
+  }
+  if (card.resolved.set) facts.set = card.resolved.set;
+  if (card.image?.pixel_art && asset.style !== 'pixel-art') facts.pixelArt = true;
+  if (card.sprite?.drawn_view && card.sprite.drawn_view !== 'none') facts.drawnView = card.sprite.drawn_view;
+  if ((card.kind === 'model' || card.kind === 'anim') && card.resolved.pov_fit?.length)
+    facts.pov = card.resolved.pov_fit;
+  if (card.kind === 'audio' && card.describe?.moods?.length) facts.moods = card.describe.moods;
+  if (card.describe?.roles?.some((role) => role === 'enemy' || role === 'boss')) facts.roles = card.describe.roles;
+  if (Object.keys(facts).length) evidence.set(asset, facts);
+}
+
+export function catalogAudioSourceHash(asset: CatalogAsset): string | undefined {
+  return audioHashes.get(asset);
+}
+
+/** Recover item facts and use curated pack membership only where no item set was supplied. */
+export function catalogTaxonomy(asset: CatalogAsset, packSets?: ReadonlyMap<string, string>) {
+  const packSet = packSets ? packSets.get(asset.pack.id) : setFor(asset.pack.id)?.id;
+  const item = evidence.get(asset);
+  return classifyTaxonomy({
+    id: asset.id,
+    pack: asset.pack.id,
+    kind: item?.kind ?? asset.kind ?? '',
+    subkind: item?.subkind ?? asset.type,
+    styleFamily: asset.style ?? undefined,
+    set: item?.set ?? packSet,
+    pixelArt: item?.pixelArt,
+    drawnView: item?.drawnView,
+    pov: item?.pov,
+    genres: asset.genres,
+    moods: item?.moods,
+    roles: item?.roles,
+    license: asset.license,
+  });
+}

@@ -2,13 +2,16 @@ import { basename } from 'node:path';
 
 import {
   AssetAllowlist,
+  AssetDecisions,
   AssetPackRules,
   AssetScope,
   EMPTY_ASSET_SCOPE,
   serializeAssetAllowlist,
+  serializeAssetDecisions,
   serializeAssetScope,
   serializeAssetPackRules,
   updateAssetAllowlist as updateList,
+  updateAssetDecisions,
   updateAssetPackRules,
 } from '@ogm/contracts';
 
@@ -32,7 +35,9 @@ export async function updateAssetAllowlist(
   const path = `${folder}/assets.allow.json`;
   const rulesPath = `${folder}/assets.pack-rules.json`;
   const scopePath = `${folder}/assets.scope.json`;
+  const decisionsPath = `${folder}/assets.decisions.json`;
   const wantsScope = op.scope !== undefined || op.includeScope === true;
+  const wantsDecisions = op.decisions !== undefined || op.includeDecisions === true;
   const github = await context.app.forOwner(repository.owner);
   const identity = await context.app.identity();
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -85,7 +90,22 @@ export async function updateAssetAllowlist(
         if (!(error instanceof GitHubRequestError && error.status === 404)) throw error;
       }
     }
+    let decisions: AssetDecisions = { version: 1, assets: [] };
+    if (wantsDecisions) {
+      try {
+        const result = await github.request<{ content: string; encoding: string }>(
+          'GET /repos/{owner}/{repo}/contents/{path}',
+          { owner: repository.owner, repo: repository.name, path: decisionsPath, ref: base },
+        );
+        if (result.data.encoding !== 'base64')
+          return refused('denylist', 'invalid asset decisions encoding', decisionsPath);
+        decisions = AssetDecisions.parse(JSON.parse(Buffer.from(result.data.content, 'base64').toString('utf8')));
+      } catch (error) {
+        if (!(error instanceof GitHubRequestError && error.status === 404)) throw error;
+      }
+    }
     const scopeResult = (value: AssetScope) => (op.includeScope ? { scope: value } : {});
+    const decisionsResult = (value: AssetDecisions) => (op.includeDecisions ? { decisions: value } : {});
     if (
       op.scope === undefined &&
       !op.additions.length &&
@@ -93,7 +113,8 @@ export async function updateAssetAllowlist(
       !op.packAdditions?.length &&
       !op.packRemovals?.length &&
       !op.exclusions?.length &&
-      !op.restore?.length
+      !op.restore?.length &&
+      !op.decisions?.length
     )
       return {
         ok: true,
@@ -101,6 +122,7 @@ export async function updateAssetAllowlist(
         allowlist: current,
         ...(hasRules && op.includePackRules ? { packRules: rules } : {}),
         ...scopeResult(scope),
+        ...decisionsResult(decisions),
       };
     const next = updateList(current, op.additions, op.removals);
     const nextRules = updateAssetPackRules(rules, {
@@ -116,18 +138,23 @@ export async function updateAssetAllowlist(
     const scopeContent = op.scope ? serializeAssetScope(op.scope) : undefined;
     const nextScope = scopeContent ? (JSON.parse(scopeContent) as AssetScope) : scope;
     const scopeChanged = scopeContent !== undefined && scopeContent !== serializeAssetScope(scope);
-    if (!listChanged && !rulesChanged && !scopeChanged)
+    const nextDecisions = updateAssetDecisions(decisions, op.decisions ?? []);
+    const decisionsContent = serializeAssetDecisions(nextDecisions);
+    const decisionsChanged = decisionsContent !== serializeAssetDecisions(decisions);
+    if (!listChanged && !rulesChanged && !scopeChanged && !decisionsChanged)
       return {
         ok: true,
         sha: base,
         allowlist: current,
         ...(hasRules && op.includePackRules ? { packRules: rules } : {}),
         ...scopeResult(scope),
+        ...decisionsResult(decisions),
       };
     const files = [
       ...(listChanged ? [{ path, content }] : []),
       ...(rulesChanged ? [{ path: rulesPath, content: rulesContent }] : []),
       ...(scopeChanged && scopeContent ? [{ path: scopePath, content: scopeContent }] : []),
+      ...(decisionsChanged ? [{ path: decisionsPath, content: decisionsContent }] : []),
     ];
     const verdict = await context.gate.evaluate({
       kind: op.kind,
@@ -162,6 +189,7 @@ export async function updateAssetAllowlist(
         allowlist: next,
         ...((hasRules || rulesChanged) && op.includePackRules ? { packRules: nextRules } : {}),
         ...scopeResult(nextScope),
+        ...decisionsResult(nextDecisions),
       };
     } catch (error) {
       if (!(

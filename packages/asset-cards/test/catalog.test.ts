@@ -1,9 +1,34 @@
 import { describe, expect, it } from 'vitest';
 
-import { CATALOG_KINDS, buildCatalog, buildIndex, searchCatalog, searchCatalogPage } from '../src/index.js';
+import {
+  CATALOG_KINDS,
+  buildCatalog,
+  buildIndex,
+  catalogTaxonomy,
+  searchCatalog,
+  searchCatalogPage,
+} from '../src/index.js';
 import { FIXTURE } from './helpers.js';
 
 describe('asset catalogue projection', () => {
+  it('retains item-level taxonomy facts when projecting a card', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const card = cards.cards.find((entry) => entry.id.includes('character-orc'))!;
+    card.kind = 'sprite';
+    card.subkind = 'character';
+    card.image = { width_px: 16, height_px: 16, has_alpha: true, pixel_art: true };
+    card.sprite = { drawn_view: 'side' };
+    card.describe = { ...card.describe, roles: ['hero'] };
+    card.resolved.set = 'smallscaleint';
+    const asset = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]).assets.find((entry) => entry.id === card.id)!;
+    expect(catalogTaxonomy(asset)).toMatchObject({
+      look: 'pixel-art',
+      family: 'smallscaleint',
+      content: 'characters',
+      views: ['side'],
+    });
+  });
+
   it('keeps source-only image kind filters after a card is generated', async () => {
     const cards = await buildIndex(FIXTURE);
     const card = cards.cards.find((entry) => entry.id.includes('character-orc'))!;
