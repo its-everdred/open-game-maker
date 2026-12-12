@@ -19,6 +19,11 @@ async function encodeImage(
   const source = sharp(file.absolute, { limitInputPixels: 268_402_689 });
   const input = await source.metadata();
   if (!input.width || !input.height) throw new Error(`${item.entry.id}: image dimensions are unavailable`);
+  if (mini && (input.pages ?? 1) > 1) {
+    throw new Error(
+      `${item.entry.id}: ${file.path} has multiple frames. Supply a static 1× PNG or sprite sheet for mini.`,
+    );
+  }
   const longestSide = Math.max(input.width, input.height);
   const miniLimit = PROFILES.mini.budgets.maxTexture;
   if (mini && miniLimit !== undefined && longestSide > miniLimit) {

@@ -79,6 +79,17 @@ describe('mini asset recipes', () => {
     await expect(buildImage(job('image', source))).rejects.toThrow(/too-wide\.png.*513.*512/);
   });
 
+  it('rejects an animated source whose frames would be lost in a Mini PNG', async () => {
+    const source = join(testTempDir('gm-mini-animated-image-'), 'animated.gif');
+    const frames = Buffer.from([255, 0, 0, 0, 255, 0]);
+    await sharp(frames, { raw: { width: 1, height: 2, channels: 3, pageHeight: 1 } })
+      .gif()
+      .toFile(source);
+    expect(await sharp(source).metadata()).toMatchObject({ pages: 2 });
+
+    await expect(buildImage(job('image', source))).rejects.toThrow(/animated\.gif.*static.*PNG/i);
+  });
+
   it.each([
     { sheet: 'missing.png', includeInLock: false },
     { sheet: 'back.svg', includeInLock: true },

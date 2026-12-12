@@ -111,7 +111,10 @@ it.skipIf(!ffmpegAvailable)(
     ]);
     writeFileSync(
       join(publicDir, 'manifest.json'),
-      JSON.stringify({ tiers: ['mini'], assets: { 'mini-cue': { file: { mini: `/a/${miniCue}` } } } }),
+      JSON.stringify({
+        tiers: ['mini'],
+        assets: { 'mini-cue': { file: { mini: `/a/${miniCue}`, '*': '/a/cue.wav' } } },
+      }),
     );
     const miniFail = await gm(['check', 'audio', '--file', loud], { cwd: root });
     expect(miniFail.code).toBe(1);

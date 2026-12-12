@@ -765,8 +765,8 @@ combined into a single kit GLB. Sprite and pixel-art images keep their source di
 encoding.
 
 Run `gm build assets --tier mini` separately for Miyoo Mini assets. This tier writes lossless PNGs at source
-dimensions, requires art and sprite sheets at most 512 px on each side, emits mono 22.05 kHz MP3 at 64 kbps, and skips
-models. Build Mini in a fresh copy of the game with the default output paths. Title and loading slots accept
+dimensions, requires static art and sprite sheets at most 512 px on each side, emits mono 22.05 kHz MP3 at 64 kbps,
+and skips models. Build Mini in a fresh copy of the game with the default output paths. Title and loading slots accept
 an optional `handheld-4x3` variant with 4:3 artwork.
 
 The profile budget report lists bundle and boot bytes for each built profile and tier. Bundle counts all files

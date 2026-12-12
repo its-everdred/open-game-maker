@@ -45,15 +45,20 @@ export async function measureAudioFile(path: string): Promise<AudioLoudness> {
 export async function measureCuePeaks(ctx: Parameters<GmCommand['run']>[0]): Promise<CuePeak[]> {
   const publicDir = resolve(ctx.cwd, 'public');
   const manifestDir = resolve(publicDir, 'assets');
-  let manifest: { assets?: Record<string, { file?: Record<string, string> }> };
+  let manifest: { assets?: Record<string, { file?: Record<string, string> }>; tiers?: string[] };
   try {
     manifest = JSON.parse(await readFile(resolve(manifestDir, 'manifest.json'), 'utf8')) as typeof manifest;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
   }
+  const miniOnly = manifest.tiers?.length === 1 && manifest.tiers[0] === 'mini';
   const audio = Object.entries(manifest.assets ?? {}).flatMap(([id, item]) => {
-    const file = item.file?.['*'] ?? item.file?.desktop ?? item.file?.mobile ?? item.file?.mini ?? '';
+    const files = item.file;
+    const fallback = files?.['*'];
+    const file = miniOnly
+      ? (files?.mini ?? fallback ?? '')
+      : (fallback ?? files?.desktop ?? files?.mobile ?? files?.mini ?? '');
     return /\.(mp3|wav|m4a|aac|ogg|opus)$/iu.test(file) ? [[id, file] as const] : [];
   });
   const peaks: CuePeak[] = [];
