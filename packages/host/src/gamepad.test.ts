@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { GamepadPoller } from './gamepad.js';
+import { HOST_BUTTONS, GamepadPoller, defaultGamepadMapping } from './index.js';
 
 function pad(index: number, buttons: number[], axes = [0, 0, 0, 0]): Gamepad {
   return {
@@ -10,7 +10,7 @@ function pad(index: number, buttons: number[], axes = [0, 0, 0, 0]): Gamepad {
     mapping: 'standard',
     timestamp: 0,
     axes,
-    buttons: Array.from({ length: 16 }, (_, button) => ({
+    buttons: Array.from({ length: 17 }, (_, button) => ({
       pressed: (buttons[button] ?? 0) > 0,
       touched: (buttons[button] ?? 0) > 0,
       value: buttons[button] ?? 0,
@@ -19,12 +19,115 @@ function pad(index: number, buttons: number[], axes = [0, 0, 0, 0]): Gamepad {
   } as unknown as Gamepad;
 }
 
+function padWithDpad(up: number, down = 0, left = 0): Gamepad {
+  const buttons = Array<number>(15).fill(0);
+  buttons[12] = up;
+  buttons[13] = down;
+  buttons[14] = left;
+  return pad(0, buttons);
+}
+
 describe('GamepadPoller', () => {
+  it.each([
+    { binding: 'up', index: 12 },
+    { binding: 'menu', index: 16 },
+  ] as const)('reads $binding at standard button index $index', ({ binding, index }) => {
+    expect(HOST_BUTTONS.indexOf(binding)).toBe(index);
+    const buttons = Array<number>(17).fill(0);
+    buttons[index] = 1;
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [pad(0, buttons)] });
+    poller.setMapping({ activate: binding }, { activate: 'button' });
+    poller.onFrame(frames);
+
+    poller.poll();
+
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { activate: true } }));
+  });
+
+  it('assigns stick and button defaults in declaration order', () => {
+    expect(defaultGamepadMapping({ move: 'stick', jump: 'button', attack: 'button', use: 'button' })).toEqual({
+      move: 'leftStick',
+      jump: 'south',
+      attack: 'west',
+      use: 'east',
+    });
+  });
+
+  it('chooses the stronger direction and normalizes the D-pad diagonal', () => {
+    const buttons = Array<number>(16).fill(0);
+    let axes = [0, 0, 0, 0];
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [pad(0, buttons, axes)] });
+    poller.setMapping({ move: 'leftStick' }, { move: 'stick' });
+    poller.onFrame(frames);
+
+    buttons[12] = 1;
+    poller.poll(0);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: -1 } } }));
+    buttons[15] = 1;
+    axes = [0.9, 0, 0, 0];
+    poller.poll(16);
+    expect(frames).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        actions: { move: { x: Math.SQRT1_2, y: -Math.SQRT1_2 } },
+      }),
+    );
+    axes = [0.8, 0.8, 0, 0];
+    poller.poll(32);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0.8, y: 0.8 } } }));
+  });
+
+  it('reads D-pad and face-diamond actions independently of the physical left stick', () => {
+    const buttons = Array<number>(16).fill(0);
+    buttons[1] = 1;
+    buttons[3] = 1;
+    buttons[12] = 1;
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [pad(0, buttons)] });
+    poller.setMapping(
+      { move: 'leftStick', aim: 'faceDiamond', navigate: 'dpad' },
+      {
+        move: 'stick',
+        aim: 'stick',
+        navigate: 'stick',
+      },
+    );
+    poller.onFrame(frames);
+    poller.poll(0);
+    expect(frames).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        actions: { move: { x: 0, y: 0 }, aim: { x: Math.SQRT1_2, y: -Math.SQRT1_2 }, navigate: { x: 0, y: -1 } },
+      }),
+    );
+  });
+
+  it.each([
+    { oldBinding: 'leftStick', newBinding: 'up', index: 12 },
+    { oldBinding: 'faceDiamond', newBinding: 'east', index: 1 },
+  ] as const)('requires a fresh $newBinding press when leaving $oldBinding', ({ oldBinding, newBinding, index }) => {
+    const buttons = Array<number>(16).fill(0);
+    buttons[index] = 1;
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [pad(0, buttons)] });
+    poller.setMapping({ move: oldBinding }, { move: 'stick' });
+    poller.onFrame(frames);
+    poller.poll(0);
+    poller.setMapping({ choose: newBinding }, { choose: 'button' }, true);
+    poller.poll(16);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { choose: false } }));
+    buttons[index] = 0;
+    poller.poll(32);
+    buttons[index] = 1;
+    poller.poll(48);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { choose: true } }));
+  });
+
   it('claims pads in order and maps declared actions', () => {
     let pads: (Gamepad | null)[] = [pad(3, [1])];
     const frames = vi.fn();
     const poller = new GamepadPoller({ getGamepads: () => pads, now: () => 10 });
-    poller.setMapping({ move: 'leftStick', jump: 'a' }, { move: 'stick', jump: 'button' });
+    poller.setMapping({ move: 'leftStick', jump: 'south' }, { move: 'stick', jump: 'button' });
     poller.onFrame(frames);
 
     poller.poll();
@@ -37,12 +140,85 @@ describe('GamepadPoller', () => {
     expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ playerIndex: 1 }));
   });
 
+  it('reports the claimed player, device index and ID only when the claimed set changes', () => {
+    let pads: (Gamepad | null)[] = [pad(2, [])];
+    const onConnection = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => pads, onConnection });
+    poller.poll(0);
+    expect(onConnection).not.toHaveBeenCalled();
+    pads = [pad(2, [1])];
+    poller.poll(10);
+    poller.poll(20);
+    expect(onConnection).toHaveBeenCalledExactlyOnceWith([{ deviceIndex: 2, playerIndex: 0, id: 'pad-2' }]);
+    pads = [];
+    poller.poll(30);
+    expect(onConnection).toHaveBeenLastCalledWith([]);
+  });
+
+  it('reports independent Start and Select edges from the same sample', () => {
+    const buttons = Array<number>(17).fill(0);
+    buttons[8] = 1;
+    buttons[9] = 1;
+    const onSystemButton = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [pad(0, buttons)], onSystemButton });
+    poller.poll(0);
+    poller.poll(16);
+    expect(onSystemButton.mock.calls).toEqual([
+      ['pause', 0],
+      ['back', 0],
+    ]);
+  });
+
+  it('sends one pause edge and preserves an explicitly bound Select action', () => {
+    const onSystemButton = vi.fn();
+    const frames = vi.fn();
+    let buttons = Array<number>(17).fill(0);
+    const poller = new GamepadPoller({ getGamepads: () => [pad(0, buttons)], onSystemButton });
+    poller.setSystemButtons({ pause: ['start', 'menu'], back: 'select' });
+    poller.setMapping({ map: 'select' }, { map: 'button' });
+    poller.onFrame(frames);
+
+    buttons[9] = 1;
+    poller.poll(0);
+    poller.poll(10);
+    expect(onSystemButton).toHaveBeenCalledExactlyOnceWith('pause', 0);
+    buttons = Array<number>(17).fill(0);
+    buttons[8] = 1;
+    buttons[16] = 1;
+    poller.poll(20);
+    expect(onSystemButton).toHaveBeenCalledTimes(2);
+    expect(onSystemButton).toHaveBeenLastCalledWith('pause', 0);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { map: true } }));
+  });
+
+  it('routes unbound Select to Back and does not replay a Start held in edit mode', () => {
+    const onSystemButton = vi.fn();
+    const buttons = Array<number>(17).fill(0);
+    const poller = new GamepadPoller({ getGamepads: () => [pad(0, buttons)], onSystemButton });
+    buttons[8] = 1;
+    poller.poll(0);
+    expect(onSystemButton).toHaveBeenCalledExactlyOnceWith('back', 0);
+
+    poller.setMode('edit');
+    buttons[8] = 0;
+    buttons[9] = 1;
+    poller.poll(10);
+    poller.setMode('play');
+    poller.poll(20);
+    expect(onSystemButton).toHaveBeenCalledTimes(1);
+    buttons[9] = 0;
+    poller.poll(30);
+    buttons[9] = 1;
+    poller.poll(40);
+    expect(onSystemButton).toHaveBeenLastCalledWith('pause', 0);
+  });
+
   it('applies a dead zone and emits unchanged state only as a keepalive', () => {
     let now = 0;
     let current = pad(0, [1], [0.1, 0.1, 0, 0]);
     const frames = vi.fn();
     const poller = new GamepadPoller({ getGamepads: () => [current], now: () => now });
-    poller.setMapping({ move: 'leftStick', jump: 'a' }, { move: 'stick', jump: 'button' });
+    poller.setMapping({ move: 'leftStick', jump: 'south' }, { move: 'stick', jump: 'button' });
     poller.onFrame(frames);
 
     poller.poll();
@@ -99,11 +275,125 @@ describe('GamepadPoller', () => {
     expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { confirm: true } }));
   });
 
+  it.each([0, 1])('blocks an old D-pad hold from activating a direction binding (down = %i)', (down) => {
+    let current = padWithDpad(1);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
+    poller.setMapping({ move: 'dpad' }, { move: 'stick' });
+    poller.onFrame(frames);
+    poller.poll();
+    current = padWithDpad(1, down);
+    poller.poll(20);
+
+    poller.setMapping({ confirm: 'up', back: 'down' }, { confirm: 'button', back: 'button' }, true);
+    poller.poll(30);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { confirm: false, back: false } }));
+
+    current = padWithDpad(1, 1);
+    poller.poll(35);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { confirm: false, back: down === 0 } }));
+    current = padWithDpad(0);
+    poller.poll(40);
+    current = padWithDpad(1);
+    poller.poll(50);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { confirm: true, back: false } }));
+  });
+
+  it('blocks only the held direction when switching to a D-pad stick binding', () => {
+    let current = padWithDpad(1);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
+    poller.setMapping({ confirm: 'up' }, { confirm: 'button' });
+    poller.onFrame(frames);
+    poller.poll();
+
+    poller.setMapping({ move: 'dpad' }, { move: 'stick' }, true);
+    poller.poll(20);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: 0 } } }));
+
+    current = padWithDpad(1, 1);
+    poller.poll(30);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: 1 } } }));
+
+    current = padWithDpad(0);
+    poller.poll(40);
+    current = padWithDpad(1);
+    poller.poll(50);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: -1 } } }));
+  });
+
+  it('accepts a fresh direction when switching between D-pad stick bindings', () => {
+    let current = padWithDpad(1, 1);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
+    poller.setMapping({ move: 'dpad' }, { move: 'stick' });
+    poller.onFrame(frames);
+    poller.poll();
+
+    poller.setMapping({ navigate: 'dpad' }, { navigate: 'stick' }, true);
+    current = padWithDpad(1, 1, 1);
+    poller.poll(20);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { navigate: { x: -1, y: 0 } } }));
+
+    current = padWithDpad(0, 1, 1);
+    poller.poll(30);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { navigate: { x: -1, y: 0 } } }));
+
+    current = padWithDpad(1, 1, 1);
+    poller.poll(40);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { navigate: { x: -1, y: -1 } } }));
+  });
+
+  it.each(['control set', 'edit mode'])('blocks a held D-pad direction first bound after changing %s', (change) => {
+    let current = padWithDpad(1);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
+    poller.setMapping({ confirm: 'south' }, { confirm: 'button' });
+    poller.onFrame(frames);
+    if (change === 'edit mode') {
+      poller.setMode('edit');
+      poller.setMode('play');
+    } else {
+      poller.poll();
+    }
+
+    poller.setMapping({ move: 'dpad' }, { move: 'stick' }, true);
+    current = padWithDpad(1, 1);
+    poller.poll(20);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: 1 } } }));
+
+    current = padWithDpad(0);
+    poller.poll(30);
+    current = padWithDpad(1);
+    poller.poll(40);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: -1 } } }));
+  });
+
+  it('blocks directions held in edit mode even if the binding changes before the first play poll', () => {
+    let current = padWithDpad(1);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
+    poller.setMapping({ move: 'dpad' }, { move: 'stick' });
+    poller.onFrame(frames);
+    poller.setMode('edit');
+    poller.setMode('play');
+
+    poller.setMapping({ confirm: 'up' }, { confirm: 'button' }, true);
+    poller.poll(20);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { confirm: false } }));
+
+    current = padWithDpad(0);
+    poller.poll(30);
+    current = padWithDpad(1);
+    poller.poll(40);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { confirm: true } }));
+  });
+
   it('uses B for a named menu back binding and does not treat X as back', () => {
     let current = pad(0, [0, 1, 0]);
     const frames = vi.fn();
     const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
-    poller.setMapping({ confirm: 'a', back: 'b' }, { confirm: 'button', back: 'button' });
+    poller.setMapping({ confirm: 'south', back: 'east' }, { confirm: 'button', back: 'button' });
     poller.onFrame(frames);
     poller.poll();
     expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { confirm: false, back: true } }));
@@ -116,7 +406,7 @@ describe('GamepadPoller', () => {
     const frames = vi.fn();
     const snapshots = vi.fn();
     const poller = new GamepadPoller({ getGamepads: () => [pad(0, [1])], now: () => 1 });
-    poller.setMapping({ jump: 'a' }, { jump: 'button' });
+    poller.setMapping({ jump: 'south' }, { jump: 'button' });
     poller.setMode('edit');
     poller.onFrame(frames);
     poller.onPadSnapshot(snapshots);
@@ -129,7 +419,7 @@ describe('GamepadPoller', () => {
     let current = pad(0, [1], [0.8, 0, 0, 0]);
     const frames = vi.fn();
     const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
-    poller.setMapping({ move: 'leftStick', jump: 'a' }, { move: 'stick', jump: 'button' });
+    poller.setMapping({ move: 'leftStick', jump: 'south' }, { move: 'stick', jump: 'button' });
     poller.onFrame(frames);
     poller.poll();
     expect(frames).toHaveBeenLastCalledWith(
@@ -167,7 +457,7 @@ describe('GamepadPoller', () => {
     let current = withControls(pad(0, [1], [0.8, 0, 0, 0]));
     const frames = vi.fn();
     const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
-    const mapping = { move: 'leftStick', jump: 'a', throttle: 'lt', navigate: 'dpad' };
+    const mapping = { move: 'leftStick', jump: 'south', throttle: 'l2', navigate: 'dpad' } as const;
     const actions = { move: 'stick', jump: 'button', throttle: 'axis', navigate: 'stick' } as const;
     poller.setMapping(mapping, actions);
     poller.onFrame(frames);
@@ -175,7 +465,7 @@ describe('GamepadPoller', () => {
     poller.setMode('edit');
 
     poller.setMapping(
-      { move: 'leftStick', jump: 'a', navigate: 'dpad' },
+      { move: 'leftStick', jump: 'south', navigate: 'dpad' },
       { move: 'stick', jump: 'button', navigate: 'stick' },
     );
     current = withControls(pad(0, [0], [0.8, 0, 0, 0]), true);
@@ -232,7 +522,7 @@ describe('GamepadPoller', () => {
     let current = pad(0, [1], [0.8, 0.8, 0, 0]);
     const frames = vi.fn();
     const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
-    poller.setMapping({ horizontal: 'leftStick', jump: 'a' }, { horizontal: 'axis', jump: 'button' });
+    poller.setMapping({ horizontal: 'leftStick', jump: 'south' }, { horizontal: 'axis', jump: 'button' });
     poller.onFrame(frames);
     poller.poll();
     poller.setMode('edit');
@@ -255,14 +545,14 @@ describe('GamepadPoller', () => {
     let current = withTrigger(1, true, 1);
     const frames = vi.fn();
     const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
-    poller.setMapping({ shoot: 'lt', jump: 'a' }, { shoot: 'button', jump: 'button' });
+    poller.setMapping({ shoot: 'l2', jump: 'south' }, { shoot: 'button', jump: 'button' });
     poller.onFrame(frames);
     poller.poll();
     poller.setMode('edit');
     current = withTrigger(0, true, 1);
     poller.poll(20);
     poller.setMode('play');
-    poller.setMapping({ throttle: 'lt', jump: 'a' }, { throttle: 'axis', jump: 'button' });
+    poller.setMapping({ throttle: 'l2', jump: 'south' }, { throttle: 'axis', jump: 'button' });
     current = withTrigger(1, false, 0.4);
     poller.poll(30);
 
@@ -278,7 +568,7 @@ describe('GamepadPoller', () => {
     let current = pad(0, [1]);
     const frames = vi.fn();
     const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
-    poller.setMapping({ move: 'leftStick', jump: 'a' }, { move: 'stick', jump: 'button' });
+    poller.setMapping({ move: 'leftStick', jump: 'south' }, { move: 'stick', jump: 'button' });
     poller.onFrame(frames);
     poller.poll();
     current = pad(0, [0]);
@@ -304,7 +594,7 @@ describe('GamepadPoller', () => {
     let current = pad(0, [1]);
     const frames = vi.fn();
     const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
-    poller.setMapping({ throttle: 'lt' }, { throttle: 'axis' });
+    poller.setMapping({ throttle: 'l2' }, { throttle: 'axis' });
     poller.onFrame(frames);
     poller.poll();
     poller.setMode('edit');
@@ -326,7 +616,7 @@ describe('GamepadPoller', () => {
     let current = pad(0, [0]);
     const frames = vi.fn();
     const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
-    poller.setMapping({ move: 'leftStick', jump: 'a' }, { move: 'stick', jump: 'button' });
+    poller.setMapping({ move: 'leftStick', jump: 'south' }, { move: 'stick', jump: 'button' });
     poller.onFrame(frames);
     poller.setMode('edit');
     current = pad(0, [0], [0.8, 0, 0, 0]);
@@ -348,7 +638,7 @@ describe('GamepadPoller', () => {
     let pads: Gamepad[] = [pad(3, [1])];
     const frames = vi.fn();
     const poller = new GamepadPoller({ getGamepads: () => pads, now: () => 1 });
-    poller.setMapping({ jump: 'a' }, { jump: 'button' });
+    poller.setMapping({ jump: 'south' }, { jump: 'button' });
     poller.onFrame(frames);
     poller.poll();
     expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ playerIndex: 0 }));

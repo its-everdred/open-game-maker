@@ -1,8 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { HostBridge } from './bridge.js';
-import { createGameFrame } from './frame.js';
+import { createGameFrame, type GameFrameOptions } from './frame.js';
 import { GamepadPoller } from './gamepad.js';
+import { profileById } from './input-profile.js';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -10,7 +11,7 @@ afterEach(() => {
 });
 
 /** A phone-sized frame whose game declares a stick and three buttons, as Dusk Helm's does. */
-function phoneFrame() {
+function phoneFrame(options: Pick<GameFrameOptions, 'inputProfile' | 'onSystemButton'> = {}) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
   const container = document.createElement('div');
   document.body.append(container);
@@ -26,6 +27,7 @@ function phoneFrame() {
     playerIndex: 0,
     capabilities: [],
     role: () => 'owner',
+    ...options,
   });
   const ready = on.mock.calls.find(([type]) => type === 'ready')?.[1] as (payload: unknown) => void;
   on.mockRestore();
@@ -45,6 +47,45 @@ function phoneFrame() {
 const manifest = {
   inputs: { actions: { move: 'stick', attack: 'button', use: 'button', cast: 'button', block: 'button' } },
 };
+
+it('tracks the claimed controller profile and resets the binding profile after disconnect', () => {
+  const deck = {
+    index: 0,
+    id: 'Steam Deck (STANDARD GAMEPAD Vendor: 28de Product: 11ff)',
+    connected: true,
+    axes: [0, 0, 0, 0],
+    buttons: [{ pressed: true, touched: true, value: 1 }],
+  };
+  let pads = [deck];
+  vi.stubGlobal('navigator', { getGamepads: () => pads });
+  const { frame } = phoneFrame();
+  try {
+    expect(frame.inputProfile().id).toBe('generic-standard');
+    frame.gamepads.poll(0);
+    expect(frame.inputProfile().id).toBe('steam-deck');
+    pads = [];
+    frame.gamepads.poll(16);
+    expect(frame.inputProfile().id).toBe('generic-standard');
+  } finally {
+    frame.dispose();
+  }
+});
+
+it('uses the shipped Miyoo profile dedicated Menu as another host Pause input', () => {
+  const buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));
+  const pad = { index: 0, id: 'miyoo-fixture', connected: true, axes: [0, 0, 0, 0], buttons };
+  vi.stubGlobal('navigator', { getGamepads: () => [pad] });
+  const onSystemButton = vi.fn();
+  const { frame } = phoneFrame({ inputProfile: profileById('miyoo-mini-flip')!, onSystemButton });
+  try {
+    buttons[16] = { pressed: true, touched: true, value: 1 };
+    frame.gamepads.poll(16);
+    frame.gamepads.poll(32);
+    expect(onSystemButton).toHaveBeenCalledExactlyOnceWith('pause');
+  } finally {
+    frame.dispose();
+  }
+});
 
 it('keeps legacy self controls from acquiring a second host overlay', () => {
   const { frame, game, layer } = phoneFrame();
@@ -199,12 +240,17 @@ it('switches named control sets and releases a held action when the context chan
   );
   expect(layer.querySelector('[data-action="attack"]')).toBeNull();
   expect(layer.querySelector('[data-action="talk"] [data-icon="use"]')).not.toBeNull();
-  expect(mappings).toHaveBeenLastCalledWith({ talk: 'a' }, { move: 'stick', talk: 'button' }, true);
+  expect(mappings).toHaveBeenLastCalledWith(
+    { move: 'leftStick', talk: 'south' },
+    { move: 'stick', talk: 'button' },
+    true,
+    false,
+  );
   mappings.mockRestore();
   frame.dispose();
 });
 
-it('maps a named menu confirm and back to physical A and B', () => {
+it('maps a named menu confirm and back to the south and east buttons', () => {
   const mappings = vi.spyOn(GamepadPoller.prototype, 'setMapping');
   const { frame, game } = phoneFrame();
   game('ready', {
@@ -228,9 +274,10 @@ it('maps a named menu confirm and back to physical A and B', () => {
   });
   game('host.controls', { layout: 'menu' });
   expect(mappings).toHaveBeenLastCalledWith(
-    { confirm: 'a', back: 'b' },
+    { move: 'leftStick', confirm: 'south', back: 'east' },
     { move: 'stick', confirm: 'button', back: 'button' },
     true,
+    false,
   );
   mappings.mockRestore();
   frame.dispose();
@@ -279,8 +326,9 @@ it('does not assign the same gamepad button to confirm and another action', () =
     marks: [],
   });
   expect(mappings).toHaveBeenLastCalledWith(
-    { attack: 'x', interact: 'a' },
+    { attack: 'west', interact: 'south' },
     { attack: 'button', interact: 'button' },
+    false,
     false,
   );
   frame.gamepads.poll(100);
@@ -438,7 +486,12 @@ it('binds a floating aim stick and its tap action on a gamepad', () => {
     },
     marks: [],
   });
-  expect(mappings).toHaveBeenLastCalledWith({ attack: 'a' }, { move: 'stick', aim: 'stick', attack: 'button' }, false);
+  expect(mappings).toHaveBeenLastCalledWith(
+    { move: 'leftStick', aim: 'rightStick', attack: 'south' },
+    { move: 'stick', aim: 'stick', attack: 'button' },
+    false,
+    false,
+  );
   mappings.mockRestore();
   frame.dispose();
 });

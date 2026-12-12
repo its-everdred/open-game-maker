@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true
+  },
+  "include": ["js/host/**/*.ts", "js/player/**/*.ts", "test/**/*.test.ts", "test/host/*.ts", "test/player/*.ts"]
+}

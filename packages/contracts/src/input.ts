@@ -1,8 +1,15 @@
 import { z } from 'zod';
 
-/** Room ceiling is 8 players (D-ROOMS), so indexes run 0..7. */
-export const MAX_PLAYERS = 8;
+import { HOST_BUTTONS, MAX_PLAYERS } from './host-buttons.js';
+
+export { HOST_BUTTONS, MAX_PLAYERS, type HostButton } from './host-buttons.js';
+
 export const MAX_ACTIONS_PER_FRAME = 32;
+
+export const hostButtonSchema = z.enum(HOST_BUTTONS);
+export const HOST_STICK_BINDINGS = ['leftStick', 'rightStick', 'dpad', 'faceDiamond'] as const;
+export const hostBindingSchema = z.union([hostButtonSchema, z.enum(HOST_STICK_BINDINGS)]);
+export type HostBinding = z.infer<typeof hostBindingSchema>;
 
 export const vec3Schema = z.tuple([z.number(), z.number(), z.number()]);
 export type Vec3 = z.infer<typeof vec3Schema>;
@@ -47,7 +54,7 @@ export type ViewId = z.infer<typeof viewIdSchema>;
 export const rigInputMappingSchema = z.looseObject({
   keyboard: z.record(z.string(), z.string()),
   touch: z.enum(['stick', 'two-stick', 'tap']),
-  gamepad: z.record(z.string(), z.string()),
+  gamepad: z.record(z.string(), hostBindingSchema),
   pointerLock: z.boolean(),
   pointer: z.object({ buttons: z.record(z.string(), z.string()) }).optional(),
 });
@@ -169,6 +176,7 @@ export const hostControlSetSchema = z.looseObject({
     )
     .max(5),
 });
+export type HostControlSet = z.infer<typeof hostControlSetSchema>;
 
 const knownSetKeys = new Set([...Object.keys(controlSetShape), 'buttons']);
 const knownButtonKeys = new Set(Object.keys(controlButtonShape));

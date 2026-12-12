@@ -15,12 +15,35 @@ export {
   type ReplayRunnerResult,
 } from './replay-runner.js';
 export {
+  HOST_BUTTONS,
   GamepadPoller,
   defaultGamepadMapping,
   type GamepadMapping,
   type GamepadPollerOptions,
+  type HostBinding,
+  type HostButton,
+  type ClaimedPad,
+  type GamepadSystemButton,
   type PadSnapshot,
+  type StandardPad,
 } from './gamepad.js';
+export { hostBindingSchema, hostButtonSchema } from '@ogm/contracts/input';
+export {
+  INPUT_PROFILES,
+  applyEvdevEvent,
+  emitSdlMapping,
+  matchProfile,
+  profileById,
+  profileFor,
+  profileGetGamepads,
+  resolveConfirm,
+  standardPadFromEvdev,
+  standardPadFromSdl,
+  standardPadFromW3c,
+  type EvdevState,
+  type SdlJoystickState,
+} from './input-profile.js';
 export { TouchOverlay, type TouchOverlayOptions } from './overlay.js';
 export { SettingsController, type Settings } from './settings.js';
 export { ViewportTracker, type ViewportTrackerOptions } from './viewport.js';
+export { bindControlSet, type BoundControls } from './binding.js';
