@@ -59,7 +59,12 @@ type LocalSaveOptions = SaveIdentity & {
 export type SaveClientOptions = CloudSaveOptions | LocalSaveOptions;
 
 type LoadContext<S> = { schema: number; migratesFrom?: number; migrate?: (save: SaveData<unknown>) => SaveData<S> };
-type PutOptions = { hidden?: boolean; ifMatch?: number; migratedFromRevision?: number };
+type PutOptions = {
+  hidden?: boolean;
+  /** The expected cloud revision, or the server ancestor when creating a local slot. */
+  ifMatch?: number;
+  migratedFromRevision?: number;
+};
 
 async function gzipJson(value: unknown): Promise<Uint8Array> {
   const stream = new Blob([JSON.stringify(value)]).stream().pipeThrough(new CompressionStream('gzip'));
@@ -181,7 +186,7 @@ export class SaveClient<S> {
     options: LocalSaveOptions,
     slotId: SaveSlotId,
     save: SaveInput<S>,
-    baseRevision?: number,
+    initialBaseRevision?: number,
     migrateRecordId?: string,
   ): Promise<Extract<PutResult, { state: 'saved_local' }>> {
     const { store, gameId, deviceId, releaseId, buildId, profileId } = options;
@@ -206,7 +211,7 @@ export class SaveClient<S> {
         release: releaseId,
         build: buildId,
         reason,
-        baseRevision: baseRevision ?? previous?.baseRevision ?? 0,
+        baseRevision: previous?.baseRevision ?? initialBaseRevision ?? 0,
         saveSchemaVersion,
         data,
         at,
@@ -344,6 +349,9 @@ export class SaveClient<S> {
     if (saveSchemaVersion === context.schema) return { status: 'ok', save: save as SaveData<S>, revision };
     if (saveSchemaVersion === context.migratesFrom && context.migrate) {
       const migrated = context.migrate(save);
+      if (migrated.saveSchemaVersion !== context.schema) {
+        throw new Error(`Save migration returned schema ${migrated.saveSchemaVersion}, expected ${context.schema}`);
+      }
       await this.putLocal(options, slotId, { ...migrated, reason: 'migration' }, revision, record.id);
       return { status: 'needs_migration', save: migrated, revision };
     }

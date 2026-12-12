@@ -83,7 +83,31 @@ describe('save machine', () => {
     machine.dispose();
   });
 
-  it('acknowledges only a successful suspend write', () => {
+  it('preserves the stored slot when suspend arrives before the first safe snapshot', () => {
+    const instance = {
+      serialize: vi.fn(() => ({ saveSchemaVersion: 1, data: { value: 7 } })),
+      canSaveNow: vi.fn().mockReturnValue(false),
+    };
+    const send = vi.fn();
+    const acknowledge = vi.fn();
+    const machine = createSaveMachine({ instance, send });
+    try {
+      machine.suspend(acknowledge);
+
+      expect(instance.serialize).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+      expect(acknowledge).toHaveBeenCalledOnce();
+
+      instance.canSaveNow.mockReturnValue(true);
+      machine.suspend(acknowledge);
+      expect(send).toHaveBeenCalledWith('save.write', { saveSchemaVersion: 1, data: { value: 7 }, reason: 'hidden' });
+      expect(acknowledge).toHaveBeenCalledTimes(2);
+    } finally {
+      machine.dispose();
+    }
+  });
+
+  it('withholds the suspend acknowledgement if sending the save throws', () => {
     const { machine, send } = fixture();
     const acknowledge = vi.fn();
     send.mockImplementationOnce(() => {
@@ -119,15 +143,17 @@ describe('save machine', () => {
   });
 
   it('retains the screenshot of the last safe state when saving becomes unsafe', () => {
+    let safe = true;
     const instance = {
       serialize: () => ({ saveSchemaVersion: 1, data: {} }),
-      canSaveNow: vi.fn().mockReturnValueOnce(true).mockReturnValue(false),
+      canSaveNow: () => safe,
     };
     const send = vi.fn();
     const captureThumbnail = vi.fn().mockReturnValue('data:image/webp;base64,YWJj');
     const machine = createSaveMachine({ instance, send, captureThumbnail });
     machine.markDirty();
     machine.checkpoint();
+    safe = false;
     machine.markDirty();
     machine.hidden();
     expect(captureThumbnail).toHaveBeenCalledOnce();

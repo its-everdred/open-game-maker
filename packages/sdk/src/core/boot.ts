@@ -147,8 +147,10 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
       resolveHello(envelope);
       return;
     }
-    if (!runtimeState.current) queued.push(envelope);
-    else dispatchRuntime(envelope);
+    if (runtimeState.current) dispatchRuntime(envelope);
+    // Mounting may outlast the suspend deadline. Preserve the stored slot until a runtime can save.
+    else if (envelope.t === 'lifecycle.suspend') send('lifecycle.suspend.ack', {}, envelope.id);
+    else queued.push(envelope);
   };
 
   const bridge = openGameBridge({

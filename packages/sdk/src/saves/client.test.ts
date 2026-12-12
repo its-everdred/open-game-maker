@@ -368,4 +368,31 @@ describe('local save client', () => {
       { seq: 2, reason: 'migration', baseRevision: 7, saveSchemaVersion: 2 },
     ]);
   });
+
+  it('keeps the stored server ancestor on subsequent local writes', async () => {
+    const store = await IndexedDbSaveStore.open(databaseName());
+    const client = new SaveClient({ ...localOptions, store });
+    clients.push(client);
+    await client.put('auto', { ...save, reason: 'manual' }, { ifMatch: 7 });
+
+    await expect(client.put('auto', { ...save, data: { hp: 4 }, reason: 'hidden' }, { ifMatch: 8 })).resolves.toEqual({
+      state: 'saved_local',
+      revision: 7,
+    });
+    expect(await store.pending()).toMatchObject([{ seq: 2, baseRevision: 7, data: { hp: 4 } }]);
+  });
+
+  it('preserves the original slot when a migration returns the wrong schema', async () => {
+    const store = await IndexedDbSaveStore.open(databaseName());
+    const client = new SaveClient({ ...localOptions, store });
+    clients.push(client);
+    await client.put('auto', { ...save, reason: 'manual' });
+    const previous = await store.pending();
+
+    await expect(
+      client.load('auto', { schema: 2, migratesFrom: 1, migrate: () => ({ saveSchemaVersion: 3, data: { hp: 4 } }) }),
+    ).rejects.toThrow('Save migration returned schema 3, expected 2');
+    expect(await store.pending()).toEqual(previous);
+    expect(await client.load('auto', { schema: 1 })).toMatchObject({ status: 'ok', save });
+  });
 });

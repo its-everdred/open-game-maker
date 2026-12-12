@@ -33,7 +33,7 @@ export function createSaveMachine<S>(options: {
   let currentState: SaveState = 'idle';
   let dirty = false;
   let disposed = false;
-  let lastSafe = structuredClone(options.instance.serialize());
+  let lastSafe = options.instance.canSaveNow?.() === false ? undefined : structuredClone(options.instance.serialize());
 
   const transition = (state: SaveState) => {
     currentState = state;
@@ -46,8 +46,10 @@ export function createSaveMachine<S>(options: {
     if (disposed || (!suspend && !dirty && supplied === undefined)) return;
     let save = supplied;
     if (save === undefined) {
-      if (options.instance.canSaveNow?.() === false) save = structuredClone(lastSafe);
-      else {
+      if (options.instance.canSaveNow?.() === false) {
+        if (lastSafe === undefined) return;
+        save = lastSafe;
+      } else {
         save = options.instance.serialize();
         const thumbnail = suspend ? undefined : options.captureThumbnail?.();
         if (thumbnail) {
