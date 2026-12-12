@@ -28,6 +28,7 @@ import {
   NO_BUILD_ID,
   submitReapply,
   type DesignSnapshot,
+  type PublishedRelease,
 } from '../../features/editor/api';
 import { EditorChrome } from '../../features/editor/EditorChrome';
 import { ReplayViewer } from '../../features/editor/ReplayViewer';
@@ -323,7 +324,7 @@ export function GameScreen({
   const fallbackInFlight = useRef(false);
   const [adopted, setAdopted] = useState<{ gameId: string; branch: string; snapshot: DesignSnapshot }>();
   const [pendingBuild, setPendingBuild] = useState<{ snapshot: DesignSnapshot; report: ReapplyReport }>();
-  const [publishedBuildId, setPublishedBuildId] = useState<string>();
+  const [publishedRelease, setPublishedRelease] = useState<PublishedRelease>();
   const [lastSaveAt, setLastSaveAt] = useState<string>();
   /* Outlives the watcher overlay (unmounted while playing); a new frame starts its game on the default follow camera. */
   const [watcherCamera, setWatcherCamera] = useState<'follow' | 'free'>('follow');
@@ -454,7 +455,7 @@ export function GameScreen({
   const previewSourceError = noBuild && !activePreview && !activeStage && scenerySource.isError;
   const build =
     (!canInspect && !('legacy' in (design.data?.snapshot ?? {})) && design.data?.snapshot.buildId === runningBuildId) ||
-    (publishedBuildId !== undefined && publishedBuildId === runningBuildId)
+    (publishedRelease?.buildId !== undefined && publishedRelease.buildId === runningBuildId)
       ? 'published'
       : 'draft';
   const needsGrant =
@@ -1666,7 +1667,7 @@ export function GameScreen({
             initialResult={design.data?.release}
             currentBuildId={activeSnapshot.buildId}
             gameId={gameId}
-            onPublishedBuild={setPublishedBuildId}
+            onPublishedRelease={setPublishedRelease}
             onError={reportUpdateFailure}
             onUpdate={() => window.location.reload()}
           />
