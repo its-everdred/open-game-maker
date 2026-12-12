@@ -319,6 +319,7 @@ export function NewGameScreen({ canAnswerCommands = false }: { canAnswerCommands
       }
     >
       <div
+        key={step}
         className="new-game-body"
         data-step={step}
         style={{ '--new-color': STEP_COLORS[step as ChoiceKey] } as CSSProperties & { '--new-color'?: string }}

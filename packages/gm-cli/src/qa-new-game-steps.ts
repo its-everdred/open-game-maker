@@ -10,11 +10,12 @@ export const QA_TURNS = [
 export type CreatedGame = { id: string; ok: boolean; status: number };
 
 type CreationPath = '/api/v1/games' | '/api/v1/jobs';
+type CreationBody = { id?: unknown; details?: { gameId?: unknown }; jobId?: unknown };
 type CreationReceipt = {
   at: number;
   status: number;
   ok: boolean;
-  body?: { id?: unknown; details?: { gameId?: unknown }; jobId?: unknown };
+  id: unknown;
 };
 
 /** Exercise the actual creator UI; the caller owns recording, verification and cleanup. */
@@ -88,14 +89,32 @@ export async function newGameSteps(
     undefined,
     { timeout: 180_000 },
   );
-  const receipts = new Map<string, CreationReceipt>();
+  const receipts = new Map<string, CreationReceipt | Error>();
   const pattern = /\/api\/v1\/(games|jobs)$/u;
   const handler: Parameters<Page['route']>[1] = async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
+    const path = new URL(route.request().url()).pathname;
+    const isGame = path === '/api/v1/games';
     const response = await route.fetch(timeout);
     const at = Date.now();
-    const body = (await response.json().catch(() => undefined)) as CreationReceipt['body'];
-    receipts.set(new URL(route.request().url()).pathname, { at, status: response.status(), ok: response.ok(), body });
+    const body = (await response.json().catch(() => undefined)) as CreationBody | undefined;
+    const ok = response.ok();
+    const status = response.status();
+    const id = isGame ? (ok ? body?.id : body?.details?.gameId) : body?.jobId;
+    if (isGame && typeof id === 'string') {
+      try {
+        // The browser can admit the job as soon as this response arrives.
+        await created({ id, ok, status });
+      } catch (error) {
+        receipts.set(
+          path,
+          error instanceof Error ? error : new Error('could not record the created game', { cause: error }),
+        );
+        await route.fulfill({ status: 500 });
+        return;
+      }
+    }
+    receipts.set(path, { at, status, ok, id });
     await route.fulfill({ response });
   };
   const waitForPost = async (path: CreationPath) => {
@@ -107,22 +126,22 @@ export async function newGameSteps(
     }
     const receipt = receipts.get(path);
     if (!receipt) throw new Error(`could not read the response from ${path}`);
+    if (receipt instanceof Error) throw receipt;
     return receipt;
   };
   await page.route(pattern, handler);
   try {
     const [game] = await Promise.all([waitForPost('/api/v1/games'), finish.click(timeout)]);
-    const id = game.ok ? game.body?.id : game.body?.details?.gameId;
+    const { id } = game;
     if (typeof id !== 'string') throw new Error(`game creation returned ${game.status} without a game ID`);
-    await created({ id, ok: game.ok, status: game.status });
     if (!game.ok) throw new Error(`game creation returned ${game.status}`);
 
     const job = await waitForPost('/api/v1/jobs');
     if (!job.ok) throw new Error(`Make the plan returned ${job.status}`);
-    if (typeof job.body?.jobId !== 'string') throw new Error('Make the plan returned no request ID');
+    if (typeof job.id !== 'string') throw new Error('Make the plan returned no request ID');
     await page.waitForURL((url) => url.pathname === '/all' && url.searchParams.get('spotlight') === id, timeout);
     await still('library');
-    return { gameId: id, requestId: job.body.jobId, finishedAt: job.at };
+    return { gameId: id, requestId: job.id, finishedAt: job.at };
   } finally {
     await page.unroute(pattern, handler);
   }

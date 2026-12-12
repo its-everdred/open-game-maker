@@ -54,6 +54,7 @@ export function CatalogueSearch({
       />
       {clearLabel && value ? (
         <button
+          key="clear"
           type="button"
           className="catalogue-dictate"
           aria-label={clearLabel}
@@ -66,6 +67,7 @@ export function CatalogueSearch({
         </button>
       ) : (
         <button
+          key="dictate"
           type="button"
           className="catalogue-dictate"
           aria-label={dictateLabel}

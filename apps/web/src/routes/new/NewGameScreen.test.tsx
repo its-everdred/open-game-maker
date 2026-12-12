@@ -129,6 +129,20 @@ describe('NewGameScreen', () => {
     expect(button('Shooter').querySelectorAll('circle')).toHaveLength(2);
   });
 
+  it('starts each wizard step at the top while keeping earlier picks', () => {
+    const { container } = renderScreen();
+    const body = () => container.querySelector<HTMLElement>('.new-game-body')!;
+
+    fireEvent.click(button('Adventure'));
+    body().scrollTop = 120;
+    fireEvent.click(button('Next'));
+    expect(screen.getByRole('heading', { name: 'Vibe' })).toBeVisible();
+    expect(body().scrollTop).toBe(0);
+
+    fireEvent.click(button('Back'));
+    expect(button('Adventure')).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('reports an unavailable Adjust catalogue and retries it', async () => {
     let attempts = 0;
     vi.stubGlobal(

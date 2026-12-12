@@ -120,6 +120,7 @@ for (const viewport of [
                   ? `Agreed.\n\`\`\`ogm-scope\n${JSON.stringify({ ...agreed, session_id: draftId })}\n\`\`\``
                   : 'Tell me about the game.',
                 turn_id: hasMessage ? 'agreed' : 'initial',
+                role: 'assistant',
               },
             ];
           },
@@ -184,6 +185,7 @@ for (const viewport of [
         await expect(page.getByText('Connecting…', { exact: true })).toBeVisible();
         releaseDraft();
         await expect(page.getByText('Connecting…', { exact: true })).toHaveCount(0, { timeout: 90_000 });
+        await expect(page.getByText('Tell me about the game.', { exact: true })).toBeVisible();
         await expect(message).toHaveValue(scopeMessage);
         const [sent] = await Promise.all([
           page.waitForResponse(
@@ -195,6 +197,7 @@ for (const viewport of [
         expect(sent.status()).toBe(201);
         await expect(page.getByText(scopeMessage)).toBeVisible();
         await expect.poll(() => delivered).toContain(scopeMessage);
+        await expect(page.getByText('Agreed.', { exact: true })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Make the plan', exact: true })).toBeEnabled({ timeout: 90_000 });
         const admission = page.waitForResponse(
           (response) => new URL(response.url()).pathname === '/api/v1/jobs' && response.request().method() === 'POST',

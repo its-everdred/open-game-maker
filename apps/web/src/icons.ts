@@ -398,6 +398,7 @@ const CENTRE: Record<string, [number, number]> = {
   'ng-racing': [-11, 5],
   'ng-platformer': [0, -5],
   'ng-rhythm': [-5, 0],
+  'ng-castle': [0, 16],
   edit: [-8, 8],
   credits: [0, 20],
   signOut: [-4, 0],

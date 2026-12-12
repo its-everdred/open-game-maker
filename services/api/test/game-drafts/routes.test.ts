@@ -4,6 +4,8 @@ import { schema } from '@ogm/db';
 import { describe, expect, it, vi } from 'vitest';
 
 import { asUser, installUsers, makeApp, makeDeps } from '../helpers.js';
+import { createChatJobDirectory } from '../../src/build-chat/job-directory.js';
+import { getChatRuntime } from '../../src/build-chat/routes.js';
 import { insertChatRow } from '../../src/build-chat/store.js';
 import { sweepExpiredDrafts } from '../../src/game-drafts/cleanup.js';
 import { createGameRow } from '../../src/games/games.js';
@@ -40,7 +42,11 @@ async function setup() {
   });
   const close = vi.fn().mockResolvedValue(undefined);
   const transcript = vi.fn(async () => [
-    { body: `\`\`\`ogm-scope\n${JSON.stringify({ ...agreed, session_id: latestDraftId })}\n\`\`\``, turn_id: 'turn-1' },
+    {
+      body: `\`\`\`ogm-scope\n${JSON.stringify({ ...agreed, session_id: latestDraftId })}\n\`\`\``,
+      turn_id: 'turn-1',
+      role: 'assistant',
+    },
   ]);
   deps.registry.draftScopeAssistant = { create, close, transcript };
   return { deps, create, close, ...(await makeApp(deps)) };
@@ -443,6 +449,53 @@ describe('temporary game drafts', () => {
       scope: { session_id: draftId },
     });
     expect(deps.db.select().from(schema.games).all()).toEqual([]);
+  });
+
+  it('delivers new assistant transcript rows once through the draft chat', async () => {
+    const { app, deps } = await setup();
+    deps.registry.chatJobs = createChatJobDirectory(deps.db);
+    const greetingAt = '2026-11-27T00:00:00Z';
+    deps.registry.draftScopeAssistant!.transcript = async () => [
+      { body: 'Tell me about the game.', turn_id: 'greeting', role: 'assistant', timestamp: greetingAt },
+      { body: 'I want a bakery game.', turn_id: 'request', role: 'user' },
+      { body: 'Internal tool output', turn_id: 'tool', role: 'tool' },
+      { body: 'Unclassified transcript row', turn_id: 'unknown' },
+      { body: 'Which camera fits?', turn_id: 'question', role: 'assistant', timestamp: 'unavailable' },
+    ];
+    const headers = asUser(user.userId);
+    const started = await app.request('/api/v1/game-drafts', {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ choices }),
+    });
+    expect(started.status).toBe(201);
+    const { draftId, jobId } = (await started.json()) as { draftId: string; jobId: string };
+    insertChatRow(deps.sqlite, {
+      id: `m_${'a'.repeat(32)}`,
+      jobId,
+      actor: 'agent',
+      kind: 'text',
+      text: 'Unclassified row from an earlier draft poll',
+    });
+    const wake = vi.fn();
+    const unsubscribe = getChatRuntime(deps).hub.subscribe(jobId, wake);
+    try {
+      for (let poll = 0; poll < 2; poll += 1) {
+        expect((await app.request(`/api/v1/game-drafts/${draftId}`, { headers })).status).toBe(200);
+      }
+      const history = await app.request(`/api/v1/jobs/${encodeURIComponent(jobId)}/chat/messages`, { headers });
+      expect(history.status).toBe(200);
+      const wireId = expect.stringMatching(/^m_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u);
+      expect(await history.json()).toMatchObject({
+        messages: [
+          { id: wireId, at: greetingAt, actor: 'agent', text: 'Tell me about the game.' },
+          { id: wireId, actor: 'agent', text: 'Which camera fits?' },
+        ],
+      });
+      expect(wake).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribe();
+    }
   });
 
   it('promotes a finished draft idempotently and refuses to abandon it', async () => {
