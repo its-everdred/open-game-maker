@@ -34,6 +34,7 @@ export function setup(deps: AppDeps): void {
 }
 
 type UserPrincipal = Extract<Principal, { kind: 'user' }>;
+type WebScoreResult = ScoreSubmitResult & { flags: string[] };
 
 function playableGame(c: Parameters<typeof requirePrincipal>[0]): { principal: UserPrincipal; game: GameRow } {
   const principal = requirePrincipal(c, ['user']);
@@ -75,16 +76,11 @@ function releaseForBuild(deps: AppDeps, gameId: string, body: WebScoreSubmit): s
   return row?.id ?? null;
 }
 
-function persistScore(
-  deps: AppDeps,
-  game: GameRow,
-  principal: UserPrincipal,
-  body: WebScoreSubmit,
-): ScoreSubmitResult & { flags: string[] } {
+function persistScore(deps: AppDeps, game: GameRow, principal: UserPrincipal, body: WebScoreSubmit): WebScoreResult {
   const { db, sqlite } = deps;
   const digest = createHash('sha256').update(canonicalize(body)).digest('hex');
   return sqlite
-    .transaction(() => {
+    .transaction((): WebScoreResult => {
       const existing = findScore(db, body.id);
       if (existing) {
         if (

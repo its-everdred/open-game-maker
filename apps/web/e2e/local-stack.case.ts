@@ -1,10 +1,12 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { env, execPath } from 'node:process';
+import { fileURLToPath } from 'node:url';
 
 import { expect, test } from '@playwright/test';
+import { build as bundle } from 'esbuild';
 
 import { startLocalApi } from '../../../services/api/test/system/local-api';
 import { localProvisioner } from '../../../services/api/test/system/local-provisioner';
@@ -13,6 +15,181 @@ import { installAuthRoutes } from './fixtures/auth-routes';
 import { createLocalInstance } from './support/local-instance';
 
 const webOrigin = 'http://127.0.0.1:43179';
+
+test('published scores survive a reload and an offline submit syncs on reconnect', async ({ browser }) => {
+  const { schema } = await import('@ogm/db');
+  const root = mkdtempSync(join(tmpdir(), 'ogm-scores-system-'));
+  let api: Awaited<ReturnType<typeof startLocalApi>> | undefined;
+  let host: Awaited<ReturnType<typeof startLocalGamesHost>> | undefined;
+  let web: ChildProcess | undefined;
+  try {
+    api = await startLocalApi(root);
+    const { db, sqlite, config } = api.deps;
+    config.artifactReleaseGate = true;
+    const gameId = 'g_scores_system';
+    const branchId = 'b_scores_system';
+    const buildId = 'build_scores_system';
+    const releaseId = 'rel_scores_system';
+    const snapshotId = 'snap_scores_system';
+    const createdAt = new Date().toISOString();
+    const doc = { schemaVersion: 1, globals: {}, entities: {} };
+    const artifactPath = join(config.gamesRoot, gameId, buildId);
+    const fixture = new URL('./fixtures/score-game/', import.meta.url);
+    mkdirSync(join(artifactPath, 'design'), { recursive: true });
+    writeFileSync(join(artifactPath, '.complete'), '');
+    writeFileSync(join(artifactPath, 'design/design.json'), JSON.stringify(doc));
+    for (const file of ['index.html', 'manifest.json']) copyFileSync(new URL(file, fixture), join(artifactPath, file));
+    await bundle({
+      entryPoints: [fileURLToPath(new URL('game.ts', fixture))],
+      bundle: true,
+      format: 'esm',
+      target: 'es2022',
+      define: { __GM_BUILD__: JSON.stringify('published') },
+      outfile: join(artifactPath, 'game.js'),
+    });
+    db.insert(schema.games)
+      .values({
+        id: gameId,
+        title: 'Score Fixture',
+        ownerId: api.userId,
+        slug: 'score-fixture',
+        visibility: 'listed',
+        repoVisibility: 'private',
+        releaseState: 'released',
+        createdAt,
+      })
+      .run();
+    const { ensureMainBranch } = await import('../../../services/api/src/design/store');
+    ensureMainBranch(sqlite, gameId, { id: branchId });
+    db.insert(schema.builds)
+      .values({
+        id: buildId,
+        gameId,
+        branchId,
+        gitSha: 'a'.repeat(40),
+        sdkVersion: '1.0.0',
+        saveSchemaVersion: 0,
+        achievementCatalogHash: 'b'.repeat(64),
+        status: 'tested',
+        artifact: 'present',
+        artifactPath,
+        createdAt,
+      })
+      .run();
+    sqlite.prepare('UPDATE branches SET latest_build_id = ? WHERE id = ?').run(buildId, branchId);
+    db.insert(schema.overrideSnapshots)
+      .values({
+        id: snapshotId,
+        gameId,
+        branchId,
+        buildId,
+        headRev: 0,
+        sha256: 'a'.repeat(64),
+        entriesJson: '[]',
+        entityOpsJson: '[]',
+        createdAt,
+      })
+      .run();
+    db.insert(schema.releases)
+      .values({
+        id: releaseId,
+        gameId,
+        seq: 1,
+        version: '1.0.0',
+        buildId,
+        snapshotId,
+        gitTag: 'fixture/v1.0.0',
+        kind: 'publish',
+        changelogJson: '{}',
+        publishedBy: api.userId,
+        publishedAt: createdAt,
+      })
+      .run();
+    sqlite.prepare('UPDATE games SET published_release_id = ? WHERE id = ?').run(releaseId, gameId);
+
+    host = await startLocalGamesHost(config.gamesRoot, webOrigin);
+    web = await startWeb(api.origin);
+    const context = await browser.newContext({
+      serviceWorkers: 'block',
+      reducedMotion: 'reduce',
+      extraHTTPHeaders: { 'x-test-user': api.userId },
+    });
+    try {
+      const page = await context.newPage();
+      const accountId = api.userId;
+      await installAuthRoutes(page, { signedIn: true });
+      await page.route('**/api/v1/me', (route) => route.continue());
+      await page.route('**/auth/get-session', (route) =>
+        route.fulfill({
+          json: {
+            user: { id: accountId, name: 'Score Player', email: 'creator@example.test' },
+            session: { id: 's-scores', userId: accountId, expiresAt: new Date(Date.now() + 86_400_000).toISOString() },
+          },
+        }),
+      );
+      await page.route('**/api/v1/artifacts/grant', (route) => route.fulfill({ json: { grant: 'g'.repeat(43) } }));
+      const gamesOrigin = host.origin;
+      const apiOrigin = api.origin;
+      await context.route(
+        (url) => url.hostname === '127.0.0.1' && url.origin !== webOrigin && url.origin !== apiOrigin,
+        async (route) => {
+          const url = new URL(route.request().url());
+          await route.fulfill({ response: await route.fetch({ url: `${gamesOrigin}${url.pathname}${url.search}` }) });
+        },
+      );
+      const playUrl = `${webOrigin}/g/${gameId}`;
+      await page.goto(playUrl, { waitUntil: 'domcontentloaded' });
+      const frame = page.frameLocator('iframe').first();
+      const input = frame.getByLabel('Score', { exact: true });
+      const submit = frame.getByRole('button', { name: 'Submit score' });
+      const status = frame.getByLabel('Submission status');
+      const best = frame.getByLabel('Personal best');
+      await expect(submit).toBeEnabled({ timeout: 90_000 });
+      await input.fill('300');
+      await submit.click();
+      await expect(status).toHaveText('accepted');
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect(best).toHaveText('300', { timeout: 30_000 });
+
+      await context.setOffline(true);
+      await input.fill('500');
+      await submit.click();
+      await expect(status).toHaveText('pending');
+      expect(db.select().from(schema.gameScores).all()).toHaveLength(1);
+      await context.setOffline(false);
+      await expect
+        .poll(() =>
+          db
+            .select()
+            .from(schema.gameScores)
+            .all()
+            .map(({ value }) => value)
+            .sort(),
+        )
+        .toEqual([300, 500]);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect(best).toHaveText('500', { timeout: 30_000 });
+
+      await page.goto(`${playUrl}?test=1`, { waitUntil: 'domcontentloaded' });
+      await expect(submit).toBeEnabled({ timeout: 30_000 });
+      await input.fill('800');
+      await submit.click();
+      await expect(status).toHaveText('test');
+      expect(db.select().from(schema.gameScores).all()).toHaveLength(2);
+    } finally {
+      await context.close();
+    }
+  } finally {
+    if (web && web.exitCode === null && web.signalCode === null) {
+      const closed = new Promise<void>((done) => web!.once('close', () => done()));
+      web.kill();
+      await closed;
+    }
+    await host?.close();
+    await api?.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 async function startWeb(apiOrigin: string): Promise<ChildProcess> {
   const child = spawn(

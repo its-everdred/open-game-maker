@@ -96,6 +96,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   const queued: HostToGame[] = [];
   const events = new EventRing();
   const runtimeState: { current?: RuntimeImpl<D, S> } = {};
+  let mountingHost: SdkHostApi | undefined;
   const saveMachineState: { current?: SaveMachine<S> } = {};
   let captureCache: { pause(): void; resume(): void } | undefined;
   let reportCache: ReturnType<typeof createReportFrameRing> | undefined;
@@ -143,6 +144,10 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     if (envelope.t === 'hello' && !helloSettled) {
       helloSettled = true;
       resolveHello(envelope);
+      return;
+    }
+    if (envelope.t === 'score.result' && mountingHost) {
+      mountingHost.resolveScoreResult(envelope.payload);
       return;
     }
     if (!runtimeState.current) queued.push(envelope);
@@ -200,6 +205,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
       : () => undefined;
   const rng = runtimeRng();
   const host = new SdkHostApi(send, (kind, payload) => events.push(++eventCursor, kind, payload), rng);
+  mountingHost = host;
   const designState: { current?: D } = {};
   try {
     host.setCapabilities(hello.payload.capabilities);
@@ -233,6 +239,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     runtime.addCleanup(installQa(instance));
     runtime.setLocalPlayerIndex(hello.payload.playerIndex);
     runtimeState.current = runtime;
+    mountingHost = undefined;
     runtime.addCleanup(() => {
       cancelPausePreparation?.();
       if (networkResumeTimer !== undefined) clearTimeout(networkResumeTimer);
@@ -382,7 +389,10 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     }
     try {
       if (runtimeState.current) runtimeState.current.dispose();
-      else bridge.close();
+      else {
+        host.dispose();
+        bridge.close();
+      }
     } catch {
       // Teardown is best-effort on a failed boot; preserve the boot error.
     }
