@@ -196,15 +196,27 @@ describe('fake handheld HTTP API', () => {
   });
 
   it('supports runtime downloads and HEAD with the same metadata', async () => {
-    const headers = await deviceRequest(runtimeRoute, { method: 'HEAD' });
+    const headers = await deviceRequest(runtimeRoute, { method: 'HEAD', headers: { Range: 'bytes=1-' } });
     expect(headers.status).toBe(200);
     expect(headers.headers.get('content-length')).toBe(String(runtime.length));
+    expect(headers.headers.has('content-range')).toBe(false);
     expect(headers.headers.get('etag')).toBe(`"${sha256(runtime)}"`);
     expect(await headers.text()).toBe('');
 
     const response = await deviceRequest(runtimeRoute);
     expect(response.status).toBe(200);
     expect(Buffer.from(await response.arrayBuffer())).toEqual(runtime);
+  });
+
+  it('revalidates a cached archive before processing its range', async () => {
+    const etag = `"${sha256(pak)}"`;
+    const response = await deviceRequest(gameRoute, {
+      headers: { 'If-None-Match': `"other", W/${etag}`, Range: 'bytes=1000-' },
+    });
+    expect(response.status).toBe(304);
+    expect(response.headers.get('etag')).toBe(etag);
+    expect(response.headers.has('content-range')).toBe(false);
+    expect(await response.text()).toBe('');
   });
 
   it.each([
@@ -325,12 +337,15 @@ describe('fake handheld HTTP API', () => {
 
   it('claims a device once and admits the issued token to the device routes', async () => {
     const claimUrl = api.apiBase + '/devices/pair/claim';
-    const response = await fetch(claimUrl, postJson(claim));
+    const claimedDeviceId = 'dev_01JF0000000000000000000001';
+    const name = 'Miyoo Mini Flip for the whole neighborhood';
+    const pairingRequest = { ...claim, deviceId: claimedDeviceId, name };
+    const response = await fetch(claimUrl, postJson(pairingRequest));
     expect(response.status).toBe(200);
     const pairing = await response.json();
     expect(pairing).toEqual({
-      deviceToken: expect.stringMatching(/^ogd1\.dev_01JF/),
-      deviceId,
+      deviceToken: expect.stringContaining(`ogd1.${claimedDeviceId}.`),
+      deviceId: claimedDeviceId,
       userId: 'u_fake',
       displayName: 'Kevin',
       apiBase: api.apiBase,
@@ -339,9 +354,12 @@ describe('fake handheld HTTP API', () => {
       headers: { Authorization: `Bearer ${pairing.deviceToken}` },
     });
     expect(library.status).toBe(200);
-    expect(handheldLibrarySchema.parse(await library.json()).device).toEqual({ deviceId, name: claim.name });
+    expect(handheldLibrarySchema.parse(await library.json()).device).toEqual({
+      deviceId: claimedDeviceId,
+      name: name.slice(0, 40),
+    });
 
-    const reuse = await fetch(claimUrl, postJson(claim));
+    const reuse = await fetch(claimUrl, postJson(pairingRequest));
     expect(reuse.status).toBe(409);
     expect(await reuse.json()).toEqual({ error: 'claim_token_used' });
   });
@@ -384,6 +402,7 @@ describe('fake handheld HTTP API', () => {
   });
 
   it('rejects score records with malformed ids or sequences', async () => {
+    const validRecord = { id: `${deviceId}:5`, seq: 5 };
     const response = await deviceRequest(
       '/devices/me/sync',
       postJson({
@@ -391,14 +410,29 @@ describe('fake handheld HTTP API', () => {
         records: [
           { id: 'invalid', seq: 1 },
           { id: `${deviceId}:2`, seq: 2.5 },
+          { seq: 3 },
+          { id: '', seq: 4 },
+          { id: `${deviceId}:9007199254740992`, seq: Number.MAX_SAFE_INTEGER + 1 },
+          { id: `${deviceId}:0`, seq: -1 },
+          validRecord,
         ],
       }),
     );
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({
-      results: [{ status: 'rejected' }, { status: 'rejected' }],
+    const rejected = { status: 'rejected', flags: ['invalid_record'] };
+    expect(await response.json()).toEqual({
+      results: [
+        { id: 'invalid', ...rejected },
+        { id: `${deviceId}:2`, ...rejected },
+        rejected,
+        rejected,
+        { id: `${deviceId}:9007199254740992`, ...rejected },
+        { id: `${deviceId}:0`, ...rejected },
+        { id: validRecord.id, status: 'accepted', flags: [] },
+      ],
+      syncedThrough: validRecord.seq,
     });
-    expect(api.synced().size).toBe(0);
+    expect(api.synced()).toEqual(new Map([[validRecord.id, validRecord]]));
   });
 
   it('rejects an oversized sync body without ingesting any records', async () => {
@@ -464,6 +498,41 @@ describe('fake handheld HTTP API', () => {
     expect((await fetch(library.games[0].url, { headers: deviceHeaders })).status).toBe(404);
   });
 
+  it('resumes the previous runtime version while its archive remains installed', async () => {
+    const oldPath = join(scratch, 'superseded-player.zip');
+    const newPath = join(scratch, 'republished-player.zip');
+    await Promise.all([writeFile(oldPath, runtime), writeFile(newPath, 'new runtime')]);
+    await api.setLibrary({ ...input, runtime: { path: oldPath, version: '0.3.0' } });
+    api.setFaults([{ route: 'download', kind: 'truncate', afterBytes: 4, times: 1 }]);
+    const interrupted = await readDownload(api.apiBase + runtimeRoute);
+    expect(interrupted.bytes).toEqual(runtime.subarray(0, 4));
+
+    await api.setLibrary({ ...input, runtime: { path: newPath, version: '0.4.0' } });
+    const response = await deviceRequest(libraryQuery);
+    const library = handheldLibrarySchema.parse(await response.json());
+    expect(library.runtime?.version).toBe('0.4.0');
+
+    const resume = { headers: { Range: `bytes=${interrupted.bytes.length}-` } };
+    const resumed = await deviceRequest(runtimeRoute, resume);
+    expect(resumed.status).toBe(206);
+    expect(Buffer.concat([interrupted.bytes, Buffer.from(await resumed.arrayBuffer())])).toEqual(runtime);
+
+    await rm(oldPath);
+    expect((await deviceRequest(runtimeRoute, resume)).status).toBe(404);
+  });
+
+  it('retires a superseded URL when its fixture path now contains a different archive', async () => {
+    const path = join(scratch, 'reused-build.ogmpak');
+    await writeFile(path, pak);
+    await api.setLibrary({ ...input, games: [{ ...input.games[0], path }] });
+
+    const buildId = 'bld_01JX0000000000000000000002';
+    await writeFile(path, 'replacement build');
+    await api.setLibrary({ ...input, games: [{ ...input.games[0], buildId, path }] });
+
+    expect((await deviceRequest(gameRoute)).status).toBe(404);
+  });
+
   it('keeps the current fixtures when the replacement fails contract validation', async () => {
     const invalid = { ...input, games: [{ ...input.games[0], slug: 'Invalid Slug' }] };
     await expect(api.setLibrary(invalid)).rejects.toThrow();
@@ -481,7 +550,7 @@ async function withCli(
 ) {
   const cli = fileURLToPath(new URL('../dist/handheld/fake-api.js', import.meta.url));
   const child = spawn(process.execPath, [cli, ...args], {
-    env: { ...process.env, OGM_FAKE_FAULT: faults },
+    env: { OGM_FAKE_FAULT: faults },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const lines = createInterface({ input: child.stdout });
@@ -518,6 +587,18 @@ it('runs as a CLI and seeds faults from the environment', async () => {
     },
     'library:404',
   );
+});
+
+it('serves an archive specified by a bare --pak path with a long filename', async () => {
+  const slug = 'a'.repeat(64);
+  const path = join(scratch, `${slug}-mini.ogmpak`);
+  await writeFile(path, pak);
+  await withCli(['--pak', path, '--token', deviceToken], async ({ apiBase }) => {
+    const response = await fetch(apiBase + libraryQuery, { headers: deviceHeaders });
+    expect(response.status).toBe(200);
+    const library = handheldLibrarySchema.parse(await response.json());
+    expect(library.games).toMatchObject([{ slug, sha256: sha256(pak) }]);
+  });
 });
 
 const opensslAvailable = spawnSync('openssl', ['version'], { stdio: 'ignore' }).status === 0;

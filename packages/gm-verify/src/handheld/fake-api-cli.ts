@@ -16,7 +16,9 @@ function cliGame(spec: string, index: number): FakeLibraryInput['games'][number]
     (basename(path, '.ogmpak')
       .toLowerCase()
       .match(/[a-z0-9]+/g)
-      ?.join('-') ||
+      ?.join('-')
+      .slice(0, 64)
+      .replace(/-$/, '') ||
       'game');
   return {
     path,

@@ -136,6 +136,15 @@ function json(res: ServerResponse, entry: LogEntry, status: number, body: unknow
   res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': length }).end(payload);
 }
 
+function matchesIfNoneMatch(req: IncomingMessage, etag: string): boolean {
+  return (
+    req.headers['if-none-match']?.split(',').some((value) => {
+      const candidate = value.trim();
+      return candidate === '*' || candidate.replace(/^W\//, '') === etag;
+    }) ?? false
+  );
+}
+
 type ByteRange = { start: number; end: number };
 
 /** A malformed or multi-range request falls back to the full file. */
@@ -164,8 +173,15 @@ async function download(
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('ETag', etag);
   res.setHeader('Cache-Control', 'private, max-age=0');
+  if (matchesIfNoneMatch(req, etag)) {
+    entry.status = 304;
+    res.writeHead(304).end();
+    return;
+  }
+  const head = req.method === 'HEAD';
   const ifRange = req.headers['if-range'];
-  const range = downloadRange(ifRange && ifRange !== etag ? undefined : req.headers.range, sizeBytes);
+  const rangeHeader = !head && (!ifRange || ifRange === etag) ? req.headers.range : undefined;
+  const range = downloadRange(rangeHeader, sizeBytes);
   if (range === 'unsatisfiable') {
     res.setHeader('Content-Range', `bytes */${sizeBytes}`);
     json(res, entry, 416, { error: 'range_not_satisfiable' });
@@ -176,7 +192,7 @@ async function download(
   if (range) res.setHeader('Content-Range', `bytes ${start}-${end}/${sizeBytes}`);
   entry.status = range ? 206 : 200;
   res.writeHead(entry.status, { 'Content-Type': 'application/octet-stream', 'Content-Length': length });
-  if (req.method === 'HEAD') {
+  if (head) {
     res.end();
     return;
   }
@@ -212,9 +228,14 @@ function syncRecords(body: unknown, stored: Map<string, unknown>) {
       typeof id !== 'string' ||
       !/^dev_[0-9A-Z]{26}:\d+$/.test(id) ||
       typeof seq !== 'number' ||
-      !Number.isInteger(seq)
+      !Number.isSafeInteger(seq) ||
+      seq < 0
     ) {
-      return { id: typeof id === 'string' ? id : '', status: 'rejected', flags: ['invalid_record'] };
+      return {
+        ...(typeof id === 'string' && id.length > 0 ? { id } : {}),
+        status: 'rejected',
+        flags: ['invalid_record'],
+      };
     }
     syncedThrough = Math.max(syncedThrough, seq);
     if (stored.has(id)) return { id, status: 'duplicate' };
@@ -313,9 +334,12 @@ export async function startFakeHandheldApi(options: FakeApiOptions): Promise<Fak
         if (typeof body.publicKey !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(body.publicKey)) {
           return reply(422, { error: 'invalid_public_key' });
         }
-        const device = handheldLibrarySchema.shape.device.safeParse({
+        const deviceSchema = handheldLibrarySchema.shape.device;
+        const name = typeof body.name === 'string' ? body.name.trim() : undefined;
+        if (name === undefined || name.length > 60) return reply(422, { error: 'invalid_device' });
+        const device = deviceSchema.safeParse({
           deviceId: body.deviceId,
-          name: typeof body.name === 'string' ? body.name.trim() : body.name,
+          name: name.slice(0, deviceSchema.shape.name.maxLength ?? undefined),
         });
         if (!device.success || !device.data.deviceId.startsWith('dev_')) {
           return reply(422, { error: 'invalid_device' });
@@ -341,7 +365,7 @@ export async function startFakeHandheldApi(options: FakeApiOptions): Promise<Fak
         const etag = `"${createHash('sha256').update(JSON.stringify(data)).digest('hex')}"`;
         res.setHeader('ETag', etag);
         res.setHeader('Cache-Control', 'private, max-age=0');
-        if (req.headers['if-none-match'] === etag) {
+        if (matchesIfNoneMatch(req, etag)) {
           entry.status = 304;
           res.writeHead(304).end();
           return;
@@ -425,9 +449,18 @@ export async function startFakeHandheldApi(options: FakeApiOptions): Promise<Fak
   const setLibrary = async (input: FakeLibraryInput) => {
     const next = await buildLibrary(url, input);
     const gameIds = new Set(next.library.games.map(({ gameId }) => gameId));
-    // Devices can resume previously advertised builds while the game remains in the library.
+    const nextDigestsByPath = new Map([...next.files.values()].map(({ path, sha256 }) => [path, sha256]));
+    // Devices can resume previously advertised archives while the game or runtime remains available.
     for (const [path, file] of snapshot?.files ?? []) {
-      if (file.gameId && gameIds.has(file.gameId) && !next.files.has(path)) next.files.set(path, file);
+      const available = file.gameId ? gameIds.has(file.gameId) : next.library.runtime !== null;
+      const replacementDigest = nextDigestsByPath.get(file.path);
+      if (
+        available &&
+        !next.files.has(path) &&
+        (replacementDigest === undefined || replacementDigest === file.sha256)
+      ) {
+        next.files.set(path, file);
+      }
     }
     snapshot = next;
   };
