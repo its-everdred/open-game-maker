@@ -35,11 +35,7 @@
   color: var(--ogm-role-create);
 }
 .ogm-glass-slider[data-changed='true'] {
-  --ogm-component-slider-track: linear-gradient(
-    to right,
-    var(--ogm-role-create) 0 var(--ogm-slider-fill),
-    var(--ogm-component-progress-track) var(--ogm-slider-fill) 100%
-  );
+  --ogm-slider-accent: var(--ogm-role-create);
 }
 .ogm-glass-orb.ogm-glass-reset {
   width: 28px;

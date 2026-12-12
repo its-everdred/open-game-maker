@@ -155,14 +155,7 @@
   cursor: pointer;
 }
 .ogm-dev-swatches > button[data-spectrum='true'] {
-  background: conic-gradient(
-    var(--ogm-role-danger),
-    var(--ogm-role-create),
-    var(--ogm-role-go),
-    var(--ogm-role-working),
-    var(--ogm-role-agents),
-    var(--ogm-role-danger)
-  );
+  background: var(--ogm-component-dev-swatch-spectrum);
 }
 .ogm-dev-swatches > button[aria-pressed='true'] {
   box-shadow:
