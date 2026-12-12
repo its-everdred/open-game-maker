@@ -143,6 +143,9 @@ export type MountGameFrameOptions = {
   preview?: boolean;
   live?: boolean;
   liveVersion?: string;
+  authenticatedAssets?: boolean;
+  previewTicket?: string;
+  liveTicket?: string;
   /** The embedding surface renders and handles the shared Back button. */
   hostBack?: boolean;
   /** The embedding surface shows `host.runOptions` sheets (`state().runOptions`) and answers `closeRunOptions`. */
@@ -305,7 +308,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   const observeOrigin = (event: MessageEvent) => {
     if (event.origin === trustedOrigin) return;
     if (
-      (options.preview || options.live || options.draftGrant) &&
+      (options.preview || options.live || options.draftGrant || options.authenticatedAssets) &&
       event.origin === 'null' &&
       event.source === options.container.querySelector('iframe')?.contentWindow
     )
@@ -325,6 +328,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       ...(options.preview ? { preview: true } : {}),
       ...(options.live ? { live: true } : {}),
       ...(options.liveVersion ? { liveVersion: options.liveVersion } : {}),
+      ...(options.authenticatedAssets ? { authenticatedAssets: true } : {}),
+      ...(options.previewTicket ? { previewTicket: options.previewTicket } : {}),
+      ...(options.liveTicket ? { liveTicket: options.liveTicket } : {}),
       ...(options.draftGrant ? { draftGrant: options.draftGrant } : {}),
 
       build: options.build ?? 'draft',

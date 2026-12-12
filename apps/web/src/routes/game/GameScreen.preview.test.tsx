@@ -44,7 +44,6 @@ const editorApi = vi.hoisted(() => ({
   postAnalyticsEvent: vi.fn(),
   putSave: vi.fn(),
   releaseLease: vi.fn(),
-  requestDraftGrant: vi.fn(),
   submitReapply: vi.fn(),
 }));
 
@@ -152,7 +151,6 @@ beforeEach(() => {
   preview.mountSceneryPreview.mockReturnValue(host.controller);
   useDock.getState().reset();
   editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', canEdit: true, ownerId: 'owner' });
-  editorApi.requestDraftGrant.mockResolvedValue({ grant: 'test-grant' });
   editorApi.getFallbackPalette.mockResolvedValue({ mode: 'request', palette: { categories: [], items: [] } });
   editorApi.getEditorPreviews.mockResolvedValue({ previews: [] });
   editorApi.getEditorStage.mockResolvedValue({ stage: null });
@@ -195,11 +193,10 @@ afterEach(() => {
 });
 
 describe('GameScreen previews', () => {
-  it('obtains an owner grant before mounting a draft', async () => {
+  it('mounts drafts through authenticated frame assets', async () => {
     renderGame('/g/game?mode=edit');
-    await waitFor(() => expect(editorApi.requestDraftGrant).toHaveBeenCalledWith('game', 'build'));
     await waitFor(() =>
-      expect(host.mountGameFrame).toHaveBeenCalledWith(expect.objectContaining({ draftGrant: 'test-grant' })),
+      expect(host.mountGameFrame).toHaveBeenCalledWith(expect.objectContaining({ authenticatedAssets: true })),
     );
   });
   it('advances from an approved concept to a populated scenery diorama', async () => {
@@ -360,14 +357,31 @@ describe('GameScreen previews', () => {
     });
     editorApi.getEditorPreviews.mockResolvedValue({
       previews: [
-        { ticket: '12', branchId: 'main', buildId: 'preview-1', accessId: 'pv-1', createdAt: '2026-11-13T00:00:00Z' },
+        {
+          ticket: '12',
+          branchId: 'main',
+          buildId: 'preview-11111111-1111-1111-1111-111111111111',
+          accessId: 'pv-1',
+          createdAt: '2026-11-13T00:00:00Z',
+        },
       ],
     });
     renderGame('/g/game?mode=edit');
     await waitFor(() =>
-      expect(host.mountGameFrame).toHaveBeenCalledWith(expect.objectContaining({ buildId: 'pv-1', preview: true })),
+      expect(host.mountGameFrame).toHaveBeenCalledWith(
+        expect.objectContaining({
+          buildId: 'preview-11111111-1111-1111-1111-111111111111',
+          preview: true,
+          previewTicket: '12',
+          authenticatedAssets: true,
+        }),
+      ),
     );
-    expect(editorApi.getPreviewDesign).toHaveBeenCalledWith('game', '12', 'preview-1');
+    expect(editorApi.getPreviewDesign).toHaveBeenCalledWith(
+      'game',
+      '12',
+      'preview-11111111-1111-1111-1111-111111111111',
+    );
     expect(screen.getByRole('progressbar', { name: 'Loading' })).toBeInTheDocument();
     expect(preview.mountSceneryPreview).not.toHaveBeenCalled();
     act(() =>
@@ -398,9 +412,18 @@ describe('GameScreen previews', () => {
         },
       }),
     );
-    await waitFor(() => expect(editorApi.getScenerySource).toHaveBeenCalledWith('game', 'main', 'preview-1'));
+    await waitFor(() =>
+      expect(editorApi.getScenerySource).toHaveBeenCalledWith(
+        'game',
+        'main',
+        'preview-11111111-1111-1111-1111-111111111111',
+      ),
+    );
     const item = await screen.findByRole('button', { name: 'Skeleton' });
-    expect(item.querySelector('img')).toHaveAttribute('src', 'http://127.0.0.1:10000/p/game/pv-1/art/skeleton.png');
+    expect(item.querySelector('img')).toHaveAttribute(
+      'src',
+      '/api/v1/artifacts/media/p/game/12/preview-11111111-1111-1111-1111-111111111111/art/skeleton.png',
+    );
     fireEvent.pointerDown(item, { pointerId: 1 });
     const canvas = screen.getByLabelText('Editor canvas');
     vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 100, height: 100 } as DOMRect);
@@ -417,7 +440,13 @@ describe('GameScreen previews', () => {
     });
     editorApi.getEditorPreviews.mockResolvedValue({
       previews: [
-        { ticket: '12', branchId: 'other', buildId: 'preview-1', accessId: 'pv-1', createdAt: '2026-11-13T00:00:00Z' },
+        {
+          ticket: '12',
+          branchId: 'other',
+          buildId: 'preview-11111111-1111-1111-1111-111111111111',
+          accessId: 'pv-1',
+          createdAt: '2026-11-13T00:00:00Z',
+        },
       ],
     });
     editorApi.getEditorStage.mockResolvedValue({ stage: { kind: 'image', url: 'https://example.test/concept.webp' } });
@@ -437,11 +466,21 @@ describe('GameScreen previews', () => {
     });
     editorApi.getEditorPreviews.mockResolvedValue({
       previews: [
-        { ticket: '12', branchId: 'b_side', buildId: 'preview-1', accessId: 'pv-1', createdAt: '2026-11-13T00:00:00Z' },
+        {
+          ticket: '12',
+          branchId: 'b_side',
+          buildId: 'preview-11111111-1111-1111-1111-111111111111',
+          accessId: 'pv-1',
+          createdAt: '2026-11-13T00:00:00Z',
+        },
       ],
     });
     renderGame('/g/game?v=b_side&mode=edit');
-    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledWith(expect.objectContaining({ buildId: 'pv-1' })));
+    await waitFor(() =>
+      expect(host.mountGameFrame).toHaveBeenCalledWith(
+        expect.objectContaining({ buildId: 'preview-11111111-1111-1111-1111-111111111111' }),
+      ),
+    );
     act(() =>
       host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
         bridgeState: 'ready',

@@ -1,4 +1,6 @@
 export { HostBridge, canApply, type HostBridgeOptions, type HostFailure, type Role } from './bridge.js';
+export { serveAssetPort } from './asset-broker.js';
+export { createAssetClient } from './asset-client.js';
 export { createGameFrame, HostError, type GameFrame, type GameFrameOptions, type GameLoadEvent } from './frame.js';
 export {
   parseReplay,

@@ -30,6 +30,11 @@ describe('health check diagnostics', () => {
     expect(compare('https://games.example.test/d/g1/b1/grant/index.html')).toBe(true);
     expect(compare('https://games.example.test/d/g1/b1/grant/')).toBe(true);
     expect(compare('https://games.example.test/g/g1/b1/')).toBe(true);
+    expect(compare('https://games.example.test/frame-bootstrap/g1/b1/index.html')).toBe(true);
+    expect(compare('https://games.example.test/frame-bootstrap/g1/b2/index.html')).toBe(false);
+    expect(compare('https://games.example.test/frame-bootstrap/g2/b1/index.html')).toBeUndefined();
+    expect(compare('https://other.example.test/frame-bootstrap/g1/b1/index.html')).toBeUndefined();
+    expect(compare('https://games.example.test/frame-bootstrap/g1/b1/extra.html')).toBeUndefined();
     expect(compare('https://games.example.test/g/g1/b2/index.html?secret=value')).toBe(false);
     expect(compare('https://games.example.test/d/g1/private-grant')).toBeUndefined();
     expect(compare('https://games.example.test/d/g1/private-grant/other/index.html')).toBe(false);

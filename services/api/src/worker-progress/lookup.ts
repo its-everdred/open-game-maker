@@ -6,13 +6,13 @@ export function createTicketLookup(token: string, fetcher: typeof fetch = global
   const cache = new Map<string, { expires: number; ticket: TrackerTicket | null }>();
   const retryAfter = new Map<string, number>();
   const pending = new Map<string, Promise<TrackerTicket | null>>();
-  return async (repo: Repository, id: string): Promise<TrackerTicket | null> => {
+  return async (repo: Repository, id: string, options: { fresh?: boolean } = {}): Promise<TrackerTicket | null> => {
     if (!/^[1-9]\d*$/.test(id)) return null;
     const key = `${repo.owner}/${repo.name}#${id}`;
     if (cache.size >= 500 && !cache.has(key)) cache.delete(cache.keys().next().value!);
     if (retryAfter.size >= 500 && !retryAfter.has(key)) retryAfter.delete(retryAfter.keys().next().value!);
     const cached = cache.get(key);
-    if (cached && cached.expires > Date.now()) return cached.ticket;
+    if (!options.fresh && cached && cached.expires > Date.now()) return cached.ticket;
     if ((retryAfter.get(key) ?? 0) > Date.now()) throw new Error('Ticket lookup temporarily unavailable');
     const existing = pending.get(key);
     if (existing) return existing;

@@ -29,10 +29,10 @@ import {
   type StateSample,
   tapErrorTail,
 } from '../../qa-play-check.js';
-import { fetchBuildJson, loadFactor } from '../../qa-play-fetch.js';
+import { loadFactor, type BuildJsonResult } from '../../qa-play-fetch.js';
 import { niceCapture } from '../run/index.js';
 import { readEnvFile } from '../publish/index.js';
-import { ACCESS_RETRY_MS, AccessUnavailableError, operatorArtifactUrl } from '../../qa-artifact-access.js';
+import { ACCESS_RETRY_MS, AccessUnavailableError, operatorArtifactRead } from '../../qa-artifact-access.js';
 import { tapGameStep } from '../../qa-tap-path.js';
 import { forgetAway, keepPageError, menuHasLeaveGame, walkBackScreens } from '../../qa-play-screens.js';
 import { backScreens } from '@ogm/contracts/game';
@@ -216,37 +216,41 @@ async function runViewport(
     return EXIT.host;
   }
 
-  let build = `${games}/g/${encodeURIComponent(gameId)}/${encodeURIComponent(buildId)}/`;
-  if (api.OGM_INTERNAL_TOKEN && api.OGM_API_PORT) {
+  if (!api.OGM_INTERNAL_TOKEN || !api.OGM_API_PORT) {
+    ctx.err('qa play-check: operator artifact access is not configured');
+    return EXIT.host;
+  }
+  const readBuildJson = async (file: string): Promise<BuildJsonResult> => {
     try {
-      build = await operatorArtifactUrl({
+      const response = await operatorArtifactRead({
         apiPort: api.OGM_API_PORT,
         token: api.OGM_INTERNAL_TOKEN,
         game: gameId,
         build: buildId,
-        gamesOrigin: games,
+        file,
+        retryNotFound: true,
       });
-    } catch (error) {
-      if (!(error instanceof AccessUnavailableError)) {
-        ctx.err(
-          `qa play-check: scoped build access refused (${error instanceof Error ? error.message : String(error)})`,
-        );
-        return EXIT.host;
+      if (!response.ok) return { error: `${file}: HTTP ${response.status}`, failure: 'host' };
+      try {
+        return { value: await response.json() };
+      } catch (error) {
+        return {
+          error: `${file}: ${error instanceof SyntaxError ? 'invalid JSON' : 'could not read response'}`,
+          failure: error instanceof SyntaxError ? 'artifact' : 'host',
+        };
       }
-      // After its retries this is the host's internal API, never the game: exit 75 so the hook plays it again later.
-      ctx.err(
-        `qa play-check: check/host problem: scoped build access unavailable after ${ACCESS_RETRY_MS.length + 1} tries (${error instanceof Error ? error.message : String(error)})`,
-      );
-      return EXIT.host;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'operator artifact access unavailable';
+      const diagnostic =
+        error instanceof AccessUnavailableError
+          ? `check/host problem: scoped build access unavailable after ${ACCESS_RETRY_MS.length + 1} tries (${message})`
+          : `scoped build access refused (${message})`;
+      ctx.err(`qa play-check: ${diagnostic}`);
+      return { error: `${file}: ${diagnostic}`, failure: 'host' };
     }
-  }
-  const fetched = await Promise.all(
-    ['manifest.json', 'design/design.json'].map(async (name) => {
-      const result = await fetchBuildJson(new URL(name, build));
-      if (result.error) result.error = result.error.replace(/(\/d\/[^/]+\/[^/]+\/)[^/]+/u, '$1<redacted>');
-      return result;
-    }),
-  );
+  };
+  // Read both files so a malformed artifact still wins over a simultaneous host failure.
+  const fetched = await Promise.all(['manifest.json', 'design/design.json'].map(readBuildJson));
   const [manifestResult, docResult] = fetched;
   const manifest = manifestResult?.value as PlayManifest | undefined;
   const doc = docResult?.value;
@@ -452,17 +456,6 @@ async function runViewport(
     };
     sampleMemory();
     memoryTimer = setInterval(sampleMemory, 1000);
-    const scoped = new URL(build).pathname.match(/^\/d\/[^/]+\/[^/]+\/([A-Za-z0-9_-]{43,2048})\//u);
-    if (scoped)
-      await page.route(`${app}/api/v1/artifacts/grant`, async (route) => {
-        const body = route.request().postDataJSON() as { gameId?: unknown; buildId?: unknown };
-        if (body?.gameId !== gameId || body.buildId !== buildId) return route.fallback();
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ grant: scoped[1] }),
-        });
-      });
     /* While the Back walk reloads the page, WebKit fails the old page's in-flight API calls "due to access control
        checks" (#2213): the check's own navigation, never the game, so only those are dropped. */
     let reloading = false;
