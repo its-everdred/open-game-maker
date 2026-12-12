@@ -218,19 +218,34 @@ describe('BuildChatDock', () => {
     expect(api).not.toHaveBeenCalledWith('/jobs', expect.anything());
   });
 
-  it('starts an edit job from the chat of a finished build', async () => {
-    const finished = buildChatJob({ id: 'j_old', state: 'done' });
+  it('identifies the main version when a finished build chat can start another edit from a copy', async () => {
+    const finished = buildChatJob({ id: 'j_old', gameId: 'g_1', branchId: 'main', state: 'done' });
     jobState.jobs = [finished];
     api.mockResolvedValue({ jobId: 'j_new', state: 'queued' });
-    renderDock();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/g/g_1?mode=edit']}>
+          <Link to="/g/g_1?v=b_side&mode=edit">Open copy</Link>
+          <BuildChatDock />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
 
-    act(() => useDock.getState().openChat(finished.id, [finished]));
+    act(() => useDock.getState().toggleList([finished]));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(finished.plan.title) }));
+    fireEvent.click(screen.getByRole('link', { name: 'Open copy' }));
+
+    const title = `Main version · ${finished.plan.title}`;
+    expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: `${title} build chat` })).toBeInTheDocument();
     await send('Add a second door');
 
     await waitFor(() => expect(chatListeners.has('j_new')).toBe(true));
     expect(api).toHaveBeenCalledWith(
       '/jobs',
-      expect.objectContaining({ json: expect.objectContaining({ gameId: finished.gameId, kind: 'feature' }) }),
+      expect.objectContaining({
+        json: expect.objectContaining({ gameId: finished.gameId, branchId: 'main', kind: 'feature' }),
+      }),
     );
   });
 

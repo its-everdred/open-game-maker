@@ -61,7 +61,7 @@ export function Chat({
     ? { gameId: job.gameId, branchId: job.branchId, title: job.plan.title }
     : (draft ?? { gameId: '', branchId: 'main', title: '' });
   const title =
-    heading && draft && target.branchId === 'main'
+    heading && (draft || (job && isTerminal(job.state))) && target.branchId === 'main'
       ? ['Main version', target.title].filter(Boolean).join(' · ')
       : target.title;
   const canPost = streamId !== undefined && !(job && job.id === streamId && isTerminal(job.state));
