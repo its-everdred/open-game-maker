@@ -16,6 +16,13 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { mkdtempSync } from 'node:fs';
 
+import {
+  AssetsLockSchema,
+  creditsFromLock,
+  UI_LIBRARY_LOCK_FILE,
+  UI_LIBRARY_PREVIEW_LOCK_FILE,
+  uiLibraryLockEvidence,
+} from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { createApp as createGamesHost } from '../../../games-host/src/server.js';
 import { eq } from 'drizzle-orm';
@@ -155,16 +162,44 @@ describe('review round previews', () => {
     const manifest = JSON.parse(readFileSync(join(files, 'manifest.json'), 'utf8')) as Record<string, unknown>;
     writeFileSync(join(files, 'manifest.json'), JSON.stringify({ ...manifest, uiLibrary: 'ui-library/index.html' }));
     mkdirSync(join(files, 'ui-library'));
-    writeFileSync(join(files, 'ui-library/index.html'), 'gallery');
-    writeFileSync(
-      join(files, 'assets.lock.json'),
-      JSON.stringify({ version: 1, family: 'any', pov: 'side', assets: [] }),
-    );
+    writeFileSync(join(files, 'ui-library/index.html'), '<img src="chip.png">');
+    const image = Buffer.from([1, 2, 3]);
+    const hash = (source: Uint8Array) => createHash('sha256').update(source).digest('hex');
+    const lock = AssetsLockSchema.parse({
+      version: 1,
+      family: 'any',
+      pov: 'side',
+      assets: [
+        {
+          id: 't3:fixtures/chip',
+          path: 'design/ui/chip.png',
+          sha256: hash(image),
+          license: 'CC0-1.0',
+          rights: { uses: ['in-game'], audience: 'public', redistribution: 'free', attribution: null },
+          credit: {
+            pack: 'fixture',
+            title: 'Fixture',
+            source: { label: 'Fixture' },
+            licenseSource: 'LICENSE',
+            attribution: 'Creator',
+          },
+          added: '2026-11-01',
+        },
+      ],
+    });
+    const proof = uiLibraryLockEvidence([{ fileName: 'ui-library/chip.png', source: image }], lock, hash);
+    writeFileSync(join(files, 'ui-library/chip.png'), image);
+    writeFileSync(join(files, UI_LIBRARY_LOCK_FILE), JSON.stringify(proof));
+    writeFileSync(join(files, 'credits.json'), JSON.stringify(creditsFromLock(lock)));
+    writeFileSync(join(files, UI_LIBRARY_PREVIEW_LOCK_FILE), JSON.stringify(lock));
+    writeFileSync(join(files, 'assets.lock.json'), '{"runtime":true}');
     const bytes = execFileSync('tar', ['--format=ustar', '-czf', '-', '-C', files, '.']);
     const preview = await createPreview(deps, ids.game, '12', SHA, bytes);
     const directory = previewDirectory(deps, ids.game, preview.buildId);
-    expect(readFileSync(join(directory, 'ui-library/index.html'), 'utf8')).toBe('gallery');
-    expect(existsSync(join(directory, 'assets.lock.json'))).toBe(false);
+    expect(readFileSync(join(directory, 'ui-library/index.html'), 'utf8')).toBe('<img src="chip.png">');
+    expect(readFileSync(join(directory, 'ui-library/chip.png'))).toEqual(image);
+    expect(readFileSync(join(directory, 'assets.lock.json'), 'utf8')).toBe('{"runtime":true}');
+    expect(existsSync(join(directory, UI_LIBRARY_PREVIEW_LOCK_FILE))).toBe(false);
     const plan = JSON.parse(readFileSync(join(directory, 'assets/cache-plan.json'), 'utf8')) as {
       entries: { sourcePath?: string }[];
     };

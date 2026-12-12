@@ -242,6 +242,19 @@ describe('publishing a merged build', () => {
     expect(await response.json()).toEqual({ state: 'failed', reason: 'manifest_invalid' });
   });
 
+  it('rejects a generated gallery without a matching manifest declaration', async () => {
+    const { app, deps } = world();
+    completeRun(deps);
+    const dir = builtFiles();
+    mkdirSync(join(dir, 'ui-library'));
+    writeFileSync(join(dir, 'ui-library/index.html'), 'gallery');
+    writeFileSync(join(dir, UI_LIBRARY_LOCK_FILE), '{"version":1,"family":"any","pov":"side","assets":[]}');
+
+    const response = await upload(app, archiveOf(dir));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ state: 'failed', reason: 'manifest_invalid' });
+  });
+
   it('accepts locked, credited gallery media and rejects changed bytes or missing credits', async () => {
     for (const mode of ['valid', 'tampered', 'uncredited', 'forged'] as const) {
       const { app, deps } = world();

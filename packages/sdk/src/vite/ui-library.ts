@@ -1,13 +1,16 @@
-import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import {
   UI_LIBRARY_MAX_BYTES,
   UI_LIBRARY_MAX_FILE_BYTES,
   UI_LIBRARY_MAX_FILES,
+  type AssetsLock,
   type UiLibraryFile,
 } from '@ogm/contracts';
 
 const SAFE_NAME = /^(?!\.)[^/\\?#%\p{Cc}]+$/u;
+
+type UiLibrary = { path: string; sourceDirectory: string; files: UiLibraryFile[] };
 
 export function containsPath(parent: string, child: string): boolean {
   const location = relative(parent, child);
@@ -69,14 +72,17 @@ export function uiLibrarySource(gameRoot: string, foldedDesignDir: string): stri
     if (stat.isSymbolicLink()) throw new Error(`design/ui-library.json: gallery path contains a link: ${gallery}`);
   }
   if (!lstatSync(source).isFile()) throw new Error(`design/ui-library.json: gallery is not a file: ${gallery}`);
+  const realDirectory = realpathSync(directory);
+  if (
+    containsPath(realDirectory, realpathSync(foldedDesignDir)) ||
+    containsPath(realDirectory, realpathSync(designDir))
+  )
+    throw new Error('design/ui-library.json: gallery must be an HTML file in a dedicated game subdirectory');
   return source;
 }
 
 /** Build the gallery directory as a self-contained, build-relative asset tree. */
-export function uiLibraryArtifacts(
-  gameRoot: string,
-  foldedDesignDir: string,
-): { path: string; sourceDirectory: string; files: UiLibraryFile[] } | undefined {
+export function uiLibraryArtifacts(gameRoot: string, foldedDesignDir: string): UiLibrary | undefined {
   const source = uiLibrarySource(gameRoot, foldedDesignDir);
   if (!source) return undefined;
 
@@ -109,4 +115,19 @@ export function uiLibraryArtifacts(
   }
   collect(dirname(source), 'ui-library');
   return { path: `ui-library/${basename(source)}`, sourceDirectory: dirname(source), files };
+}
+
+/** Registration moves blob-backed media out of the checkout, so a directory scan alone can miss it. */
+export function missingUiLibraryAssets(gameRoot: string, library: UiLibrary, lock: AssetsLock): string[] {
+  const present = new Set(library.files.map(({ fileName }) => fileName));
+  const missing = new Set<string>();
+  for (const asset of lock.assets) {
+    for (const { path } of [asset, ...(asset.files ?? [])]) {
+      const source = join(gameRoot, path.replaceAll('\\', '/'));
+      if (source === library.sourceDirectory || !containsPath(library.sourceDirectory, source)) continue;
+      const name = relative(library.sourceDirectory, source).split(sep).join('/');
+      if (!present.has(`ui-library/${name}`)) missing.add(name);
+    }
+  }
+  return [...missing];
 }

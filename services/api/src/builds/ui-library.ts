@@ -33,7 +33,13 @@ export async function verifyUiLibraryContents(
   path: string | undefined,
   lockPath = join(directory, 'assets.lock.json'),
 ): Promise<boolean> {
-  if (path === undefined) return true;
+  if (path === undefined) {
+    // The SDK creates this marker only for a gallery that has a manifest entry.
+    return lstat(join(directory, UI_LIBRARY_LOCK_FILE)).then(
+      () => false,
+      (error: NodeJS.ErrnoException) => error.code === 'ENOENT' || error.code === 'ENOTDIR',
+    );
+  }
   try {
     const files: UiLibraryFile[] = [];
     const root = join(directory, 'ui-library');

@@ -1,6 +1,7 @@
 import type { AssetsLock } from './assets.js';
 
 export const UI_LIBRARY_LOCK_FILE = 'ui-library/.ogm-assets.lock.json';
+export const UI_LIBRARY_PREVIEW_LOCK_FILE = '.ogm-preview-assets.lock.json';
 export const UI_LIBRARY_MAX_FILES = 20_000;
 export const UI_LIBRARY_MAX_BYTES = 128 * 1024 * 1024;
 export const UI_LIBRARY_MAX_FILE_BYTES = 64 * 1024 * 1024;

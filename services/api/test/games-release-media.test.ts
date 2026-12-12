@@ -128,4 +128,17 @@ it('provides the current build gallery only to an editor and rejects missing or 
     writeFileSync(join(dir, '.ogm-display.json'), JSON.stringify({ ...sidecar, uiLibrary: path }));
     expect((await gameMedia(deps, [ids.game], editor)).get(ids.game)).not.toHaveProperty('uiLibrary');
   }
+  writeFileSync(join(dir, '.ogm-display.json'), JSON.stringify(sidecar));
+  const qa = {
+    ...editor,
+    principal: { ...editor.principal, userId: 'qa-user', platformRole: 'qa' as const, capability: 'player' as const },
+  };
+  expect((await gameMedia(deps, [ids.game], qa)).get(ids.game)).toMatchObject({
+    uiLibrary: 'ui-library/States.dc.html',
+    uiLibraryBuildId: ids.build,
+  });
+  deps.db.update(schema.builds).set({ status: 'failed' }).run();
+  expect((await gameMedia(deps, [ids.game], editor)).get(ids.game)).not.toHaveProperty('uiLibrary');
+  deps.db.update(schema.builds).set({ status: 'tested', artifact: 'gc' }).run();
+  expect((await gameMedia(deps, [ids.game], qa)).get(ids.game)).not.toHaveProperty('uiLibrary');
 });

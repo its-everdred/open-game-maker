@@ -9,16 +9,8 @@ import { getGameAccess, hasGameGrant } from '../games/games.js';
 import { canAccessDraft, issueGrant } from './grants.js';
 import { currentPublishedBuild, publishedBuilds } from './published.js';
 
-export async function authorizedGrant(
-  deps: AppDeps,
-  principal: Principal,
-  gameId: string,
-  buildId: string,
-  headers: Headers,
-): Promise<string | null> {
-  if (principal.kind !== 'user') return null;
-  const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
-  const build = deps.db
+export function findGrantableBuild(deps: AppDeps, gameId: string, buildId: string) {
+  return deps.db
     .select()
     .from(schema.builds)
     .where(
@@ -30,6 +22,18 @@ export async function authorizedGrant(
       ),
     )
     .get();
+}
+
+export async function authorizedGrant(
+  deps: AppDeps,
+  principal: Principal,
+  gameId: string,
+  buildId: string,
+  headers: Headers,
+): Promise<string | null> {
+  if (principal.kind !== 'user') return null;
+  const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
+  const build = findGrantableBuild(deps, gameId, buildId);
   if (!game || !build || !(await isComplete(buildDir(deps.config.gamesRoot, game.id, build.id)))) return null;
   const owner = canAccessDraft(deps, game, principal);
   const released =

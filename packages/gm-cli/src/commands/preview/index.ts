@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { UI_LIBRARY_LOCK_FILE, uiLibraryPathSchema } from '@ogm/contracts';
+import { UI_LIBRARY_LOCK_FILE, UI_LIBRARY_PREVIEW_LOCK_FILE, uiLibraryPathSchema } from '@ogm/contracts';
 
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
@@ -125,7 +125,7 @@ export const command: GmCommand = {
           uiLibrary?: unknown;
         } | null;
         if (uiLibraryPathSchema.safeParse(manifest?.uiLibrary).success) {
-          cpSync(assetLock, join(stage, 'assets.lock.json'));
+          cpSync(assetLock, join(stage, UI_LIBRARY_PREVIEW_LOCK_FILE), { force: false, errorOnExist: true });
         }
       }
       const archive = join(scratch, 'build.tgz');

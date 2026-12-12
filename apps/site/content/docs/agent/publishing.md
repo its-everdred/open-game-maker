@@ -28,7 +28,11 @@ outside Vite's public directory. A declared gallery requires both directories to
 publishes the gallery under `ui-library/`, where anyone with access to the build can open it on demand.
 
 Register gallery media in `assets.lock.json` with matching bytes, credits, and redistributable in-game rights for a
-public audience. Keep media in separate files. The build warns and omits galleries with unverified media, skips hidden
+public audience. `gm assets register` moves the original into blob storage. In the game build, copy each registered
+gallery asset from `$OGM_BLOB_ROOT/blobs/sha256/<sha256>` back to its locked path before Vite runs. Use the hash and path
+from `assets.lock.json` so a clean checkout produces the same gallery. Set `--phase lazy:ui-gallery` when registering
+gallery-only assets so their generated copies stay out of gameplay startup. Keep media in separate files. The build
+warns and omits galleries with missing locked media or unverified media, skips hidden
 files, Markdown and source maps, and fails if the declared gallery is missing or it finds a symbolic link. The artifact
 host generates compressed `.br` sidecars. Leave them out of the gallery source. Use
 mobile-safe assets and manually review the provenance of inline SVG and dynamically constructed content. Automated

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { sceneryToDesign } from '../scenery/design.js';
 import { paintedSceneryControls } from '../scenery/painted-controls.js';
 import { assertNoGameMenu, type BundleFile } from './shell-menu.js';
-import { containsPath, uiLibraryArtifacts, uiLibrarySource } from './ui-library.js';
+import { containsPath, missingUiLibraryAssets, uiLibraryArtifacts, uiLibrarySource } from './ui-library.js';
 
 import {
   AssetsLockSchema,
@@ -210,9 +210,9 @@ export function gmBuildArtifacts(options: {
   /** The installed `@gm/sdk` version; defaults to this package's own. */
   sdkVersion?: string;
 }) {
-  const gameRoot = dirname(resolve(options.designDir));
   const foldedDesignDir = resolve(options.designDir);
-  const galleryRoot = options.gameRoot ? resolve(options.gameRoot) : uiLibraryGameRoot(options.designDir);
+  const gameRoot = options.gameRoot ? resolve(options.gameRoot) : dirname(foldedDesignDir);
+  const galleryRoot = options.gameRoot ? gameRoot : uiLibraryGameRoot(foldedDesignDir);
   let publicDir: string | false | undefined;
   return {
     name: 'gm-build-artifacts',
@@ -243,9 +243,12 @@ export function gmBuildArtifacts(options: {
       if (library) {
         const lock = AssetsLockSchema.parse(JSON.parse(readFileSync(lockFile, 'utf8')));
         const hash = (source: Uint8Array) => createHash('sha256').update(source).digest('hex');
-        const unverified = unverifiedUiLibraryFiles(library.files, lock, hash);
-        if (unverified.length) {
-          const message = `design/ui-library.json: gallery omitted; register redistributable assets and remove embedded media or authored .br files: ${unverified.slice(0, 5).join(', ')}`;
+        const missing = missingUiLibraryAssets(galleryRoot, library, lock);
+        const unverified = missing.length ? [] : unverifiedUiLibraryFiles(library.files, lock, hash);
+        if (missing.length || unverified.length) {
+          const message = missing.length
+            ? `design/ui-library.json: gallery omitted; restore locked media beside the gallery before building: ${missing.slice(0, 5).join(', ')}`
+            : `design/ui-library.json: gallery omitted; register redistributable assets and remove embedded media or authored .br files: ${unverified.slice(0, 5).join(', ')}`;
           if (this.warn) this.warn(message);
           else console.warn(message);
           library = undefined;

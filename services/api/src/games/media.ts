@@ -7,6 +7,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { AppDeps } from '../app/types.js';
 import type { DisplayImage } from '../builds/display-images.js';
 import { hasDeclaredUiLibrary } from '../builds/ui-library.js';
+import { findGrantableBuild } from '../artifacts/authorized-grant.js';
 import { canAccessDraft, issueGrant } from '../artifacts/grants.js';
 import { currentPublishedBuild } from '../artifacts/published.js';
 import type { Principal } from '@ogm/contracts';
@@ -315,7 +316,9 @@ export async function gameMedia(
             gameId,
             {
               // The web gates tile art on logoUrl/coverUrl (the image objects only add srcsets), so both stay.
-              ...(owner && manifest.uiLibrary ? { uiLibrary: manifest.uiLibrary, uiLibraryBuildId: buildId } : {}),
+              ...(manifest.uiLibrary && findGrantableBuild(deps, gameId, buildId)
+                ? { uiLibrary: manifest.uiLibrary, uiLibraryBuildId: buildId }
+                : {}),
               ...(manifest.logoInArt !== undefined ? { logoInArt: manifest.logoInArt } : {}),
               ...(manifest.logo
                 ? {

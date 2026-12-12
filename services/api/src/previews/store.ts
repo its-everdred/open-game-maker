@@ -5,7 +5,13 @@ import { access as fileAccess, mkdir, readFile, readdir, rename, rm, writeFile }
 import { join } from 'node:path';
 import { and, eq, isNull } from 'drizzle-orm';
 
-import { creditsDocumentSchema, DesignDocSchema, gameManifestSchema, type ReviewSubmission } from '@ogm/contracts';
+import {
+  creditsDocumentSchema,
+  DesignDocSchema,
+  gameManifestSchema,
+  UI_LIBRARY_PREVIEW_LOCK_FILE,
+  type ReviewSubmission,
+} from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { buildDir, markComplete } from '@ogm/games-host/layout';
 
@@ -135,10 +141,10 @@ export async function createPreview(
         throw new BadArchive('design_invalid');
       if (!creditsDocumentSchema.safeParse(await json(join(temporary, 'credits.json'))).success)
         throw new BadArchive('credits_invalid');
-      if (!(await verifyUiLibraryContents(temporary, manifest.data.uiLibrary)))
+      const previewLock = join(temporary, UI_LIBRARY_PREVIEW_LOCK_FILE);
+      if (!(await verifyUiLibraryContents(temporary, manifest.data.uiLibrary, previewLock)))
         throw new BadArchive('manifest_invalid');
-      // The gallery uses the source lock for upload verification only.
-      if (manifest.data.uiLibrary) await rm(join(temporary, 'assets.lock.json'), { force: true });
+      await rm(previewLock, { force: true });
       const integrations = await scanBuild(temporary);
       if (integrations.credentials.length) throw new BadArchive('provider_credential');
       if (integrations.paid.length && !paidApisDuringGameplay(deps.db)) throw new BadArchive('paid_integration');
