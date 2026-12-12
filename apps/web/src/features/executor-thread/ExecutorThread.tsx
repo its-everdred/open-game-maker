@@ -49,6 +49,7 @@ export function ExecutorThread({
   const local = useThreadStore((state) => state.local);
   const pointed = useThreadStore((state) => state.pointed);
   const [voicePoint, setVoicePoint] = useState<Pointed>();
+  const activeVoice = useRef<ReturnType<typeof startExecutorVoiceSession>>(undefined);
   const voiceTarget = useMemo(
     () => ({ kind: 'executor' as const, game_id: 'core' as const, creator_id: creatorId }),
     [creatorId],
@@ -65,7 +66,7 @@ export function ExecutorThread({
   }, [pointed?.crop]);
   // What each upload was, by the id the composer hands back; pasted text never uploads and goes into the message.
   const uploads = useRef(new Map<string, ThreadAttachment | { text: string; name: string }>());
-  const retry = useRef<{ key: string; id: string }>(undefined);
+  const retry = useRef<{ key: string; id: string; after: number }>(undefined);
   const cropUpload = useRef<{ crop: Blob; attachment: Promise<ScreenshotAttachment> }>(undefined);
   const messages = threadMessages({ journal, queued, local });
   useExecutorReplyReader(creatorId, open);
@@ -123,10 +124,14 @@ export function ExecutorThread({
         consumePoint(point);
         unlockPoint();
       },
-      unlockPoint,
+      () => {
+        if (activeVoice.current === session) activeVoice.current = undefined;
+        unlockPoint();
+      },
       onReply,
       onSpoken,
     );
+    activeVoice.current = session;
     return { ...session, hasPendingPoint: () => point !== undefined && useThreadStore.getState().pointed === point };
   };
 
@@ -149,8 +154,13 @@ export function ExecutorThread({
     const sendContext = pointed ? { ...context, ...pointContext(pointed) } : context;
     // A retry of the same message keeps its id, so a send whose reply was lost is not delivered twice.
     const key = JSON.stringify([body, attachments, sendContext]);
-    if (retry.current?.key !== key) retry.current = { key, id: crypto.randomUUID() };
-    await sendThreadMessage(creatorId, body, sendContext, attachments, retry.current.id);
+    const current = useThreadStore.getState();
+    if (retry.current?.key !== key)
+      retry.current = { key, id: crypto.randomUUID(), after: current.owner === creatorId ? current.after : 0 };
+    const attempt = retry.current;
+    const voice = activeVoice.current;
+    const receipt = await sendThreadMessage(creatorId, body, sendContext, attachments, attempt.id);
+    voice?.sent(receipt, attempt.after);
     retry.current = undefined;
     consumePoint(pointed);
   };

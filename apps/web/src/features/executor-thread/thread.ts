@@ -287,7 +287,7 @@ export async function sendThreadMessage(
   context: ThreadContext,
   attachments: ThreadAttachment[],
   clientRequestId: string = crypto.randomUUID(),
-): Promise<void> {
+): Promise<ThreadMessage> {
   const local: ThreadMessage = {
     id: `local-${clientRequestId}`,
     role: 'operator',
@@ -320,11 +320,12 @@ export async function sendThreadMessage(
           : item,
       ),
     }));
+    void pull(creatorId).catch(() => undefined);
+    return message;
   } catch (error) {
     useThreadStore.setState((state) => ({ local: state.local.filter((item) => item.id !== local.id) }));
     throw error;
   }
-  void pull(creatorId).catch(() => undefined);
 }
 
 // The note a send carries about where the creator was is for the Executor; the thread shows only what they wrote.

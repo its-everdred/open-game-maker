@@ -1,8 +1,9 @@
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CreatorCommand } from '@ogm/contracts/browser';
 import type { AiurComposer as ComposerElement } from '@aiur/conversation';
+import { VoiceClient } from '@ogm/voice-client';
 
 import { ExecutorThread } from './ExecutorThread';
 import {
@@ -63,6 +64,8 @@ beforeEach(() => {
           202,
         );
       if (method === 'POST' && url.endsWith('/uploads')) return json({ upload_id: 'up_1' }, 201);
+      if (method === 'POST' && url.endsWith('/voice/token'))
+        return json({ token: 'test-token', url: 'wss://voice.example.test' });
       return json(pages.shift() ?? { messages: [], next_after: 0, queued: [] });
     }),
   );
@@ -164,6 +167,42 @@ describe('executor thread', () => {
     unsubscribe();
     expect(observed.slice(-2)).toEqual([false, true]);
     expect(useThreadStore.getState().journal).toHaveLength(101);
+  });
+
+  it('reads the reply to a typed attachment message sent before the first spoken turn', async () => {
+    const start = vi.spyOn(VoiceClient.prototype, 'startFromGesture').mockResolvedValue(undefined);
+    try {
+      useThreadStore.setState({ owner: OWNER, journal: [reply(1, 'Already seen')], after: 1, loaded: true });
+      render(<ExecutorThread creatorId={OWNER} title="Executor" context={{}} commands={[]} onOpenCommand={vi.fn()} />);
+      await waitFor(() => expect(calls.some((call) => call.url.endsWith('/voice/token'))).toBe(true));
+      const composer = document.querySelector('aiur-composer') as ComposerElement;
+      fireEvent.click(composer.shadowRoot!.querySelector('[part="mic"]')!);
+      fireEvent.click(screen.getByRole('button', { name: 'Two-way voice' }));
+      const live = within(await screen.findByRole('log', { name: 'Live voice conversation' }));
+
+      pages = [
+        {
+          messages: [
+            reply(2, 'Earlier reply'),
+            { ...reply(3, 'Keep this image'), role: 'operator', request_id: 5 },
+            reply(4, 'Image kept'),
+          ],
+          queued: [],
+          next_after: 4,
+        },
+      ];
+      const file = new File(['image'], 'example.png', { type: 'image/png' });
+      await act(async () => {
+        await composer.onSend!('Keep this image', [{ name: file.name, file }]);
+      });
+      expect(live.getByText('Image kept')).toBeTruthy();
+      expect(live.queryByText('Earlier reply')).toBeNull();
+      expect(calls.find((call) => call.url.endsWith('/messages') && call.method === 'POST')?.body).toMatchObject({
+        attachments: [{ upload_id: 'up_1', kind: 'image', mime_type: 'image/png' }],
+      });
+    } finally {
+      start.mockRestore();
+    }
   });
 
   it('shows a reply’s pictures, clip and sound inline', async () => {

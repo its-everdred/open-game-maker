@@ -106,3 +106,28 @@ it('anchors a receipt when the journal omits the queued request id', () => {
     session.close();
   }
 });
+
+it('uses the typed send boundary when a legacy journal omits its request id', () => {
+  const onReply = vi.fn();
+  const session = startExecutorVoiceSession(customer, vi.fn(), vi.fn(), vi.fn(), onReply, vi.fn());
+  try {
+    const earlier = { ...request, request_id: null };
+    useThreadStore.setState({ journal: [earlier, reply(4, 'Earlier reply')], after: 4 });
+    session.sent({ ...request, pos: null, delivery: 'queued' }, 4);
+    expect(onReply).not.toHaveBeenCalled();
+    const accepted = {
+      ...earlier,
+      id: 'pos_5',
+      pos: 5,
+      text: `${request.text}\n\n[Sent from Open Game Maker: screen /all]`,
+    };
+    const journal = [earlier, reply(4, 'Earlier reply'), accepted, reply(6, 'Typed reply')];
+    useThreadStore.setState({ journal, after: 6 });
+    session.delivered(queued);
+    useThreadStore.setState({ journal: [...journal] });
+    expect(onReply).toHaveBeenCalledExactlyOnceWith('pos_6', 'Typed reply');
+    expect(speech.enqueueSpeech).toHaveBeenCalledOnce();
+  } finally {
+    session.close();
+  }
+});

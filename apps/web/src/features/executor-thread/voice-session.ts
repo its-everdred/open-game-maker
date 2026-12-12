@@ -1,6 +1,6 @@
 import type { OpenExecutorVoice } from '../build-chat/voice';
 import { cancelSpeech, enqueueSpeech } from '../voice-preferences/speech-queue';
-import { useThreadStore } from './thread';
+import { shownText, useThreadStore, type ThreadMessage } from './thread';
 
 const TURN_MARKER = /\n+\[Sent from Open Game Maker: two-way voice, turn ([a-f0-9]{16})(?:, [^\]\n]+)?\]\s*$/u;
 
@@ -12,26 +12,19 @@ export function startExecutorVoiceSession(
   onClose: () => void,
   onReply: Parameters<OpenExecutorVoice>[0],
   onSpoken: Parameters<OpenExecutorVoice>[1],
-): Omit<ReturnType<OpenExecutorVoice>, 'hasPendingPoint'> {
+): Omit<ReturnType<OpenExecutorVoice>, 'hasPendingPoint'> & { sent(message: ThreadMessage, after: number): void } {
   const owner = Symbol('Executor voice');
   const initial = useThreadStore.getState();
   const baseline = initial.owner === creatorId ? initial.after : 0;
-  let anchor: { requestId?: number; marker?: string } | undefined;
+  const anchors: Array<(message: ThreadMessage) => boolean> = [];
   let cursor: number | undefined;
   let closed = false;
 
   const read = (state: ReturnType<typeof useThreadStore.getState>) => {
     if (closed || state.owner !== creatorId) return;
-    if (cursor === undefined && anchor) {
-      const { requestId, marker } = anchor;
-      cursor =
-        state.journal.find(
-          (message) =>
-            message.role === 'operator' &&
-            (message.pos ?? 0) > baseline &&
-            ((requestId !== undefined && message.request_id === requestId) ||
-              (marker !== undefined && message.request_id == null && TURN_MARKER.exec(message.text)?.[1] === marker)),
-        )?.pos ?? undefined;
+    if (cursor === undefined && anchors.length) {
+      cursor = state.journal.find((message) => anchors.some((matches) => matches(message)))?.pos ?? undefined;
+      if (cursor !== undefined) anchors.length = 0;
     }
     if (cursor === undefined) return;
     for (const message of state.journal) {
@@ -43,18 +36,48 @@ export function startExecutorVoiceSession(
       if (!document.hidden) enqueueSpeech(owner, text, onSpoken);
     }
   };
+  const accept = (pos: number | null | undefined, after: number, matches: (message: ThreadMessage) => boolean) => {
+    if (closed || cursor !== undefined) return;
+    const state = useThreadStore.getState();
+    if (pos != null && pos > after) {
+      read(state);
+      cursor ??= pos;
+    } else {
+      anchors.push((message) => message.role === 'operator' && (message.pos ?? 0) > after && matches(message));
+    }
+    read(state);
+  };
   const unsubscribe = useThreadStore.subscribe(read);
   return {
     point,
     delivered(frame) {
       if (closed || (frame.status !== 'delivered' && frame.status !== 'queued')) return;
       if (frame.pointed === true) onPointDelivered();
-      if (anchor || cursor !== undefined) return;
       const requestId = typeof frame.request_id === 'number' ? frame.request_id : undefined;
       const marker = typeof frame.turn_marker === 'string' ? frame.turn_marker : undefined;
-      if (requestId !== undefined || marker !== undefined) anchor = { requestId, marker };
-      if (typeof frame.message_pos === 'number' && frame.message_pos > baseline) cursor = frame.message_pos;
-      read(useThreadStore.getState());
+      const pos = typeof frame.message_pos === 'number' ? frame.message_pos : undefined;
+      if (requestId === undefined && marker === undefined && (pos === undefined || pos <= baseline)) return;
+      accept(
+        pos,
+        baseline,
+        (message) =>
+          (requestId !== undefined && message.request_id === requestId) ||
+          (marker !== undefined && message.request_id == null && TURN_MARKER.exec(message.text)?.[1] === marker),
+      );
+    },
+    sent(receipt, after) {
+      const requestId = receipt.request_id;
+      const text = shownText(receipt);
+      const boundary = Math.max(baseline, after);
+      if (requestId == null && (receipt.pos == null || receipt.pos <= boundary)) return;
+      accept(
+        receipt.pos,
+        boundary,
+        (message) =>
+          (requestId != null && message.request_id === requestId) ||
+          // Older daemons omit the request ID from the journal. Match the text as the thread does for pending sends.
+          (message.request_id == null && shownText(message) === text),
+      );
     },
     close() {
       if (closed) return;
