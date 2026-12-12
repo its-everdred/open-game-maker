@@ -3,12 +3,12 @@ import { extname, dirname } from 'node:path';
 import { collectionParts } from '@ogm/asset-cards/lock-entry';
 import type { AssetsLock, CacheEntryKind, Tier } from '@ogm/contracts';
 
+import { MODEL_EXTENSIONS } from '../../../packs/identify.js';
 import { entrySource, resolveEntry, type Locations } from '../../../resolve.js';
 import { inspectGltf } from './gltf.js';
 import { slugFromId } from './files.js';
 import type { BuildFailure, BuildItem, BuildJob } from './types.js';
 
-const MODEL = new Set(['.glb']);
 const IMAGE = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
 const AUDIO = new Set(['.wav', '.mp3', '.ogg', '.flac', '.m4a', '.aac']);
 const FONT = new Set(['.ttf', '.otf', '.woff', '.woff2']);
@@ -71,18 +71,20 @@ export async function planBuild(
   const jobs: BuildJob[] = [];
   const failures: BuildFailure[] = [];
   const modelItems: BuildItem[] = [];
+  const modelTiers = tiers.filter((tier) => tier !== 'mini');
 
   for (const entry of lock.assets) {
+    const extension = extname(entry.path).toLowerCase();
+    if (modelTiers.length === 0 && MODEL_EXTENSIONS.has(extension.slice(1))) continue;
     const resolution = await resolveEntry(entry, locations);
     if (!resolution.ok) {
       failures.push({ id: entry.id, message: `${resolution.detail}. Try: ${resolution.fix}` });
       continue;
     }
     const source = resolution.primary;
-    const extension = extname(entry.path).toLowerCase();
     const meta = entry.meta;
     const item: BuildItem = { entry, source, ...(meta === undefined ? {} : { meta }) };
-    if (MODEL.has(extension)) {
+    if (extension === '.glb') {
       try {
         const inspected = await inspectGltf(source, cacheDir);
         modelItems.push({ ...item, facts: inspected.facts, sourceHash: inspected.sourceHash });
@@ -125,9 +127,9 @@ export async function planBuild(
         cacheKind: 'model',
         slug: slugFromId(item.entry.id),
         items: [item],
-        tiers,
+        tiers: modelTiers,
         /* `lod` changes the cache key so a build cached without LOD files is not reused for --lod. */
-        recipe: { ...recipe('model', tiers, [item]), ...(options.lod ? { lod: true } : {}) },
+        recipe: { ...recipe('model', modelTiers, [item]), ...(options.lod ? { lod: true } : {}) },
         ...(options.lod ? { lod: true } : {}),
       });
       continue;
@@ -145,8 +147,8 @@ export async function planBuild(
       cacheKind: 'model',
       slug: kitFolder(items[0]!).split('/').at(-1) ?? 'kit',
       items: sortedItems,
-      tiers,
-      recipe: recipe('kit', tiers, sortedItems),
+      tiers: modelTiers,
+      recipe: recipe('kit', modelTiers, sortedItems),
     });
   }
 

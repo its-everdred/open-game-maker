@@ -74,7 +74,8 @@ export const verifyRequestSchema = z.strictObject({
     boot: z.boolean().optional(),
     /* The signed-in app frame needs a URL and a storage state, which a request never carries. */
     frame: z.enum(['host', 'bare']).optional(),
-    tier: tierSchema,
+    /* The web runner only measures the existing browser tiers. */
+    tier: tierSchema.exclude(['mini']),
     rig: viewIdSchema.optional(),
     frames: z.array(z.number().min(0)).max(120).optional(),
     timeline: timelineSchema.optional(),
