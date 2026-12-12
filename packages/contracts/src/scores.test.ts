@@ -109,6 +109,15 @@ describe('device record parsing', () => {
     );
   });
 
+  it('rejects save payloads that cannot be canonicalized for signature verification', () => {
+    const save = fixture('scores/save-record') as Record<string, unknown>;
+    const data: unknown = JSON.parse('{"__proto__":{"inventory":[1e400]}}');
+    expect(parseDeviceRecord({ ...save, data })).toMatchObject({
+      status: 'invalid',
+      issues: expect.arrayContaining([expect.objectContaining({ path: ['data'] })]),
+    });
+  });
+
   it('preserves all validated run metadata for signature verification', () => {
     const score = ScoreRecordSchema.parse(fixture('scores/score-record/basic'));
     const run: unknown = JSON.parse('{"durationMs":312000,"__proto__":3}');
