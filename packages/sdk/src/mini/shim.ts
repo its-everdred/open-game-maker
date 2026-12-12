@@ -1,5 +1,5 @@
 import { createBitmapText, type BitmapFontDefinition } from './bitmap-font.js';
-import { blockedGlobals, guardSurface, maxImageEdge, maxSaveDepth, unavailable } from './subset.js';
+import { blockedGlobals, blockedNavigator, guardSurface, maxImageEdge, maxSaveDepth, unavailable } from './subset.js';
 
 export type { BitmapFontDefinition } from './bitmap-font.js';
 
@@ -53,7 +53,6 @@ export interface MiniContext {
 function wrapContext(
   raw: CanvasRenderingContext2D,
   makeCanvas: () => HTMLCanvasElement,
-  bitmaps: WeakSet<ImageBitmap>,
   get2D?: (canvas: HTMLCanvasElement) => CanvasRenderingContext2D | null,
 ) {
   raw.imageSmoothingEnabled = false;
@@ -62,7 +61,6 @@ function wrapContext(
   let saveDepth = 0;
   const context: MiniContext = {
     drawImage(image, a, b, c?: number, d?: number, e?: number, f?: number, g?: number, h?: number) {
-      if (!bitmaps.has(image)) throw new TypeError('mini subset: drawImage needs a bitmap from loadImage()');
       if (!isInteger(a) || !isInteger(b)) throw integerError('drawImage');
       switch (arguments.length) {
         case 3:
@@ -163,8 +161,8 @@ function wrapContext(
 }
 
 /** Wrap a fresh host 2D context. Browser globals are guarded by installMiniRealm. */
-export function createMiniContext(raw: CanvasRenderingContext2D, bitmaps: WeakSet<ImageBitmap>): MiniContext {
-  return wrapContext(raw, () => raw.canvas.ownerDocument.createElement('canvas'), bitmaps).context;
+export function createMiniContext(raw: CanvasRenderingContext2D): MiniContext {
+  return wrapContext(raw, () => raw.canvas.ownerDocument.createElement('canvas')).context;
 }
 
 export interface MiniCanvas {
@@ -219,12 +217,7 @@ function guardWindow(view: Window & typeof globalThis): void {
       return { matches: false, addEventListener() {}, removeEventListener() {} };
     },
   });
-  Object.defineProperty(view.navigator, 'getGamepads', {
-    value: () => [],
-    configurable: false,
-    writable: false,
-  });
-  for (const key of ['sendBeacon', 'serviceWorker']) {
+  for (const key of blockedNavigator) {
     if (key in view.navigator) blockProperty(view.navigator, key, `navigator.${key}`);
   }
 }
@@ -256,28 +249,19 @@ export function installMiniRealm(
   if (installed.has(document)) throw new TypeError('mini subset: only one canvas can be installed per frame');
   const view = document.defaultView;
   if (!view) throw new TypeError('mini subset: the canvas needs a browser frame');
-  const opaqueOrigin = view.origin === 'null';
-  const pageOrigin = opaqueOrigin ? view.location.origin : view.origin;
   const root = URL.parse(bundleUrl ?? '.', document.baseURI);
   if (
     (bundleUrl !== undefined && !root) ||
     (root &&
       ((root.protocol !== 'http:' && root.protocol !== 'https:') ||
-        root.origin !== pageOrigin ||
-        root.username ||
-        root.password ||
+        root.origin !== view.origin ||
         !root.pathname.endsWith('/') ||
         root.search ||
         root.hash))
   ) {
-    throw new TypeError(
-      'mini subset: the bundle URL must be a same-origin HTTP(S) directory with no credentials, query, or fragment',
-    );
+    throw new TypeError('mini subset: the bundle URL must be a same-origin HTTP(S) directory');
   }
 
-  const imageRequest: RequestInit = opaqueOrigin
-    ? { mode: 'cors', credentials: 'omit', redirect: 'error' }
-    : { mode: 'same-origin', redirect: 'error' };
   const getContext = view.HTMLCanvasElement.prototype.getContext;
   const get2D = (target: HTMLCanvasElement) => getContext.call(target, '2d') as CanvasRenderingContext2D | null;
   const raw = get2D(canvas);
@@ -285,8 +269,7 @@ export function installMiniRealm(
   const createElement = document.createElement.bind(document);
   const fetch = view.fetch.bind(view);
   const decode = view.createImageBitmap.bind(view);
-  const bitmaps = new WeakSet<ImageBitmap>();
-  const wrapped = wrapContext(raw, () => createElement('canvas'), bitmaps, get2D);
+  const wrapped = wrapContext(raw, () => createElement('canvas'), get2D);
   const miniCanvas = guardSurface<MiniCanvas>(
     {
       width: canvas.width,
@@ -310,24 +293,17 @@ export function installMiniRealm(
   installed.add(document);
   return Object.freeze({
     canvas: miniCanvas,
-    registerBitmapFont(definition: BitmapFontDefinition, atlas: ImageBitmap) {
-      if (!bitmaps.has(atlas)) {
-        throw new TypeError('mini subset: registerBitmapFont() needs a bitmap from loadImage()');
-      }
-      wrapped.registerBitmapFont(definition, atlas);
-    },
+    registerBitmapFont: wrapped.registerBitmapFont,
     async loadImage(path: string) {
       if (typeof path !== 'string' || !/^[\w.-][\w./-]*\.png$/i.test(path) || path.split('/').includes('..')) {
         throw new TypeError('mini subset: loadImage requires a bundle-relative PNG path');
       }
       if (!root) throw new TypeError('mini subset: loadImage needs a bundle URL');
-      const response = await fetch(new URL(path, root), imageRequest);
+      const response = await fetch(new URL(path, root), { mode: 'same-origin', redirect: 'error' });
       if (!response.ok) throw new Error(`mini subset: loadImage ${path} failed with HTTP ${response.status}`);
       const blob = await response.blob();
       await checkPng(blob, path);
-      const bitmap = await decode(blob);
-      bitmaps.add(bitmap);
-      return bitmap;
+      return decode(blob);
     },
   });
 }

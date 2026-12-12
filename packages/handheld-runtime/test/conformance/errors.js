@@ -1,9 +1,16 @@
 'use strict';
 
+let tickCount = 0;
+function tick() {
+  tickCount++;
+}
+
 (async () => {
   const { canvas } = ogm;
   const ctx = canvas.getContext('2d');
+  const handledAfterLoad = Promise.reject(new Error('Handled before the image-load checkpoint ends'));
   const atlas = await ogm.loadImage('assets/atlas-256.png');
+  await handledAfterLoad.catch(() => {});
 
   async function rejects(call, expectedError, message) {
     let caught;
@@ -41,6 +48,8 @@
   await unavailable(() => new OffscreenCanvas(1, 1), 'OffscreenCanvas');
   await unavailable(() => WebAssembly, 'WebAssembly');
   await unavailable(() => performance.mark('test'), 'performance.mark');
+  await unavailable(() => navigator.sendBeacon(), 'navigator.sendBeacon');
+  await unavailable(() => navigator.serviceWorker, 'navigator.serviceWorker');
   if (typeof performance.now() !== 'number' || typeof performance.timeOrigin !== 'number') {
     throw new Error('Expected the Mini clock and time origin');
   }
@@ -88,6 +97,7 @@
     return task;
   });
   await new Promise((resolve) => requestAnimationFrame(resolve));
+  if (tickCount !== 1) throw new Error(`Expected the entry's tick hook to run once, got ${tickCount}`);
 
   ctx.fillStyle = '#fff';
   ctx.fillRect(157, 117, 6, 6);
