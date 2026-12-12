@@ -38,14 +38,19 @@ export function startExecutorVoiceSession(
   };
   const accept = (pos: number | null | undefined, after: number, matches: (message: ThreadMessage) => boolean) => {
     if (closed || cursor !== undefined) return;
-    const state = useThreadStore.getState();
-    if (pos != null && pos > after) {
-      read(state);
-      cursor ??= pos;
+    const position = pos != null && pos > after ? pos : undefined;
+    if (position !== undefined && anchors.length === 0) {
+      cursor = position;
     } else {
-      anchors.push((message) => message.role === 'operator' && (message.pos ?? 0) > after && matches(message));
+      // An earlier queued turn may reach the journal before this delivered one.
+      anchors.push(
+        (message) =>
+          message.role === 'operator' &&
+          (message.pos ?? 0) > after &&
+          (position === undefined ? matches(message) : message.pos === position),
+      );
     }
-    read(state);
+    read(useThreadStore.getState());
   };
   const unsubscribe = useThreadStore.subscribe(read);
   return {

@@ -80,6 +80,26 @@ it('speaks a reply that reached the journal before the delivery receipt', () => 
   }
 });
 
+it('keeps replies to a queued turn when a later turn is delivered before polling', () => {
+  const onReply = vi.fn();
+  const session = startExecutorVoiceSession(customer, vi.fn(), vi.fn(), vi.fn(), onReply, vi.fn());
+  try {
+    session.delivered(queued);
+    const later = { ...request, id: 'pos_5', pos: 5, request_id: 6, text: 'And the other button.' };
+    session.sent(later, 1);
+    useThreadStore.setState({
+      journal: [request, reply(4, 'First reply'), later, reply(6, 'Second reply')],
+      after: 6,
+    });
+    expect(onReply.mock.calls).toEqual([
+      ['pos_4', 'First reply'],
+      ['pos_6', 'Second reply'],
+    ]);
+  } finally {
+    session.close();
+  }
+});
+
 it('anchors a receipt when the journal omits the queued request id', () => {
   const onReply = vi.fn();
   const session = startExecutorVoiceSession(customer, vi.fn(), vi.fn(), vi.fn(), onReply, vi.fn());
