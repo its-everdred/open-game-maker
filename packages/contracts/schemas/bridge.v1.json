@@ -3580,6 +3580,7 @@
                 "manifest": {
                   "type": "object",
                   "properties": {
+                    "wasmRuntime": {},
                     "editorPanels": {
                       "maxItems": 6,
                       "type": "array",
@@ -3656,6 +3657,7 @@
                       "minLength": 1,
                       "maxLength": 80
                     },
+                    "ownedData": {},
                     "genres": {
                       "maxItems": 4,
                       "type": "array",

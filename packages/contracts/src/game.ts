@@ -4,6 +4,9 @@ import type { Patch } from './bridge.js';
 import type { ActionFrame, ActionValue, ControlsLayout, Insets, TouchIcon, Vec3 } from './input.js';
 import { controlSetSchema, touchIconSchema, vec3Schema, viewIdSchema } from './input.js';
 import { netManifestSchema } from './net.js';
+import { ownedDataSchema } from './owned-data.js';
+
+export { ownedDataPathSchema, ownedDataSchema, type OwnedDataDeclaration } from './owned-data.js';
 
 /* Manifest strings are rendered as text by consumers (A4 §4 rule 3); caps keep them bounded. */
 const title = z.string().min(1).max(80);
@@ -125,6 +128,18 @@ export const gameDescriptionSchema = z
   .max(GAME_DESCRIPTION_MAX_LENGTH)
   .regex(/^[^\r\n]+$/u);
 
+/** Browser features a WebAssembly build needs before it starts downloading its engine. */
+export const wasmRuntimeSchema = z.strictObject({
+  family: z.enum(['wasm', 'emscripten', 'teavm']),
+  features: z
+    .array(z.enum(['simd', 'bulk-memory']))
+    .max(2)
+    .optional(),
+  threads: z.boolean().optional(),
+  webgl: z.boolean().optional(),
+  webgl2: z.boolean().optional(),
+});
+
 /** A4 §6 `core.manifest` fields plus the B7 §3 minimum additions. */
 /** A game-declared editor action runs transiently and never enters its design document. */
 export const editorActionSchema = z.looseObject({
@@ -146,12 +161,16 @@ export const uiLibraryPathSchema = z
   .regex(/^ui-library\/(?!\.)[^/\\?#%\p{Cc}]+\.html$/u);
 
 export const gameManifestSchema = z.looseObject({
+  /** Omit for games that do not declare WebAssembly requirements. */
+  wasmRuntime: wasmRuntimeSchema.optional(),
   /** Optional game-declared developer panels; unsupported panels stay hidden. */
   editorPanels: z.array(editorPanelSchema).max(6).optional(),
   id: z.string().min(1).max(64),
   /** Semver range of the SDK the game targets. */
   sdk: z.string().min(1).max(64),
   title,
+  /** A request for player-supplied data; authorization and storage remain under host control. */
+  ownedData: ownedDataSchema.optional(),
   /** Genre names displayed as icons in the games library. */
   genres: z.array(z.string().min(1).max(32)).max(4).optional(),
   /** Historical manifests may contain up to 160 characters; new publications use gameDescriptionSchema. */
