@@ -436,7 +436,11 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     project: bridge.project.bind(bridge),
     pick: bridge.pick.bind(bridge),
     on: bridge.on.bind(bridge) as GameFrame['on'],
-    changeLiveMode: bridge.changeLiveMode.bind(bridge),
+    changeLiveMode: async (mode) => {
+      await bridge.changeLiveMode(mode);
+      // The input recording cannot reproduce edits inside the running world.
+      if (mode === 'edit') recorder?.markNonReplayable();
+    },
     applyScene: bridge.applyScene.bind(bridge),
     applyLiveDesign: bridge.applyLiveDesign.bind(bridge),
     setMode: (mode) => {

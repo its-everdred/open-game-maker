@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { SceneDoc } from '@ogm/contracts/browser';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import {
   createMemoryRouter,
@@ -120,18 +121,23 @@ const host = vi.hoisted(() => {
 });
 
 vi.mock('../../features/editor/api', () => editorApi);
-const useRealMap = vi.hoisted(() => ({ enabled: false }));
+const useRealMap = vi.hoisted(() => ({ enabled: false, flush: undefined as (() => Promise<SceneDoc>) | undefined }));
 // The persistent-route checks use a draft input, while live-edit checks exercise the real save and scene bridge.
 vi.mock('../../features/editor/map/MapEditor', async (importOriginal) => {
-  const { useState } = await import('react');
+  const { useEffect, useState } = await import('react');
   const { MapEditor: RealMapEditor } = await importOriginal<typeof import('../../features/editor/map/MapEditor')>();
-  function DraftMap() {
+  function DraftMap({ registerFlush }: Parameters<typeof RealMapEditor>[0]) {
     const [draft, setDraft] = useState('original');
+    useEffect(() => {
+      if (!useRealMap.flush || !registerFlush) return;
+      registerFlush(useRealMap.flush);
+      return () => registerFlush(undefined);
+    }, [registerFlush]);
     return <input aria-label="Map draft" value={draft} onChange={(event) => setDraft(event.target.value)} />;
   }
   return {
     MapEditor: (props: Parameters<typeof RealMapEditor>[0]) =>
-      useRealMap.enabled ? <RealMapEditor {...props} /> : <DraftMap />,
+      useRealMap.enabled ? <RealMapEditor {...props} /> : <DraftMap {...props} />,
   };
 });
 /* The signed-in game maker who owns the default game; tests switch it to a player or another user. */
@@ -279,6 +285,29 @@ function renderGame(
   );
 }
 
+function renderGameHistory(initialEntries: string[]) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const router = createMemoryRouter(
+    [
+      {
+        path: '/g/:gameId',
+        element: (
+          <GameMenuProvider>
+            <GameScreen />
+          </GameMenuProvider>
+        ),
+      },
+    ],
+    { initialEntries },
+  );
+  const result = render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return { ...result, router };
+}
+
 async function readyPlayFrame(
   playMenuButton?: unknown,
   saves = false,
@@ -371,6 +400,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   useRealMap.enabled = false;
+  useRealMap.flush = undefined;
   sessionStorage.removeItem('ogm.away.game');
   Reflect.deleteProperty(document, 'visibilityState');
   roomOverride.enabled = false;
@@ -1040,25 +1070,7 @@ describe('GameScreen', () => {
         replyToPlay = () => (accepted ? resolve() : reject(new Error('refused')));
       });
     });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const router = createMemoryRouter(
-      [
-        {
-          path: '/g/:gameId',
-          element: (
-            <GameMenuProvider>
-              <GameScreen />
-            </GameMenuProvider>
-          ),
-        },
-      ],
-      { initialEntries: ['/g/game?mode=play', '/g/game?mode=edit'] },
-    );
-    const { container } = render(
-      <QueryClientProvider client={client}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
+    const { container, router } = renderGameHistory(['/g/game?mode=play', '/g/game?mode=edit']);
     await readyPlayFrame(undefined, false, [], false, ['live-edit']);
     await waitFor(() => expect(editorApi.openTransactionStream).toHaveBeenCalledWith('game', 'main', 4));
     host.controller.setMode.mockClear();
@@ -1079,6 +1091,63 @@ describe('GameScreen', () => {
     if (!accepted) expect(editorApi.releaseLease).not.toHaveBeenCalled();
     expect(host.mountGameFrame).toHaveBeenCalledTimes(1);
     expect(host.controller.dispose).not.toHaveBeenCalled();
+  });
+  it('handles a refused Play after history interrupts the first Edit acknowledgement', async () => {
+    let acknowledgeEdit!: () => void;
+    host.controller.switchLiveMode.mockImplementation((mode: string) => {
+      if (mode === 'play') return Promise.reject(new Error('refused'));
+      return new Promise<void>((resolve) => {
+        acknowledgeEdit = resolve;
+      });
+    });
+    const { container, router } = renderGameHistory(['/g/game?mode=play', '/g/game?mode=edit']);
+    await readyPlayFrame(undefined, false, [], false, ['live-edit']);
+    await waitFor(() => expect(host.controller.switchLiveMode).toHaveBeenCalledWith('edit'));
+    host.controller.setMode.mockClear();
+
+    await act(async () => router.navigate(-1));
+    await act(async () => acknowledgeEdit());
+
+    await waitFor(() => expect(host.controller.switchLiveMode).toHaveBeenCalledWith('play'));
+    expect(host.controller.setMode).not.toHaveBeenCalledWith('play');
+    expect(router.state.location.search).toBe('?mode=edit');
+    expect(container.querySelector('.game-screen.is-editing')).toBeVisible();
+    expect(host.mountGameFrame).toHaveBeenCalledTimes(1);
+  });
+  it('flushes the open scene before Play when browser history removes its query parameter', async () => {
+    const scene: SceneDoc = {
+      schemaVersion: 1,
+      game: 'game',
+      scene: 'room',
+      packAdapter: 'test',
+      layers: {},
+      objects: {},
+      hd2d: {},
+    };
+    let finishSave!: () => void;
+    const flush = vi.fn(
+      () =>
+        new Promise<SceneDoc>((resolve) => {
+          finishSave = () => resolve(scene);
+        }),
+    );
+    useRealMap.flush = flush;
+    const { container, router } = renderGameHistory(['/g/game?mode=play', '/g/game?mode=edit&scene=room']);
+    await readyPlayFrame(undefined, false, [], false, ['live-edit']);
+    await screen.findByRole('textbox', { name: 'Map draft' });
+
+    await act(async () => router.navigate(-1));
+
+    await waitFor(() => expect(flush).toHaveBeenCalledOnce());
+    expect(screen.getByRole('textbox', { name: 'Map draft' })).toBeInTheDocument();
+    expect(host.controller.switchLiveMode).not.toHaveBeenCalledWith('play');
+
+    await act(async () => finishSave());
+
+    expect(host.controller.applyScene).toHaveBeenCalledWith(scene);
+    expect(host.controller.switchLiveMode).toHaveBeenCalledWith('play');
+    expect(container.querySelector('.game-screen.is-playing')).toBeVisible();
+    expect(host.mountGameFrame).toHaveBeenCalledTimes(1);
   });
   it('waits for the edit acknowledgement before opening a linked scene', async () => {
     useRealMap.enabled = true;

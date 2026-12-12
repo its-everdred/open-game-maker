@@ -3,10 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Transaction } from '@ogm/contracts/browser';
 import { canonical, reduce } from '@ogm/design-log/browser';
 
+import { ApiError } from '../../lib/api/client';
 import type { DesignSnapshot, TransactionBody, TransactionPostResult } from './api';
 import { createEditorSession as createSession, type EditorSessionOptions } from './session';
 import { createIntent } from './transactions';
-import { buildId, doc, entityId, intent, setup as setupSession, snapshot } from './session-test-fixtures';
+import { assetChoice, buildId, doc, entityId, intent, setup as setupSession, snapshot } from './session-test-fixtures';
 
 const createEditorSession = (options: EditorSessionOptions) => createSession({ ...options, liveEdit: true });
 const setup = (results: TransactionPostResult[], authoritative = snapshot()) =>
@@ -483,6 +484,48 @@ describe('editor session', () => {
     await store.getState().resetInstances({ groups: [], resets: [] });
     await expect(store.getState().flush()).resolves.toBe(false);
     expect(store.getState().error).toContain('could not be confirmed');
+  });
+
+  it('retries a failed design refresh after the server rejects a reset', async () => {
+    const authoritative = snapshot(5, 3);
+    const getSnapshot = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(authoritative);
+    const resetInstances = vi.fn().mockRejectedValue(new ApiError(409, { error: 'conflict' }));
+    const applyDesign = vi.fn();
+    const store = createEditorSession({
+      sessionId: 'session-a',
+      leaseToken: 8,
+      snapshot: snapshot(),
+      api: { postTransaction: vi.fn(), getSnapshot, resetInstances },
+      applyDesign,
+    });
+
+    await store.getState().resetInstances({ groups: [], resets: [] });
+    expect(store.getState().saved).toBe('not-saved');
+    await expect(store.getState().flush()).resolves.toBe(false);
+    expect(getSnapshot).toHaveBeenCalledTimes(2);
+    await expect(store.getState().flush()).resolves.toBe(true);
+    expect(store.getState()).toMatchObject({ saved: 'saved', headRev: 5, doc: authoritative.doc });
+    expect(applyDesign).toHaveBeenLastCalledWith(authoritative.doc, [], 5);
+    expect(resetInstances).toHaveBeenCalledOnce();
+  });
+
+  it('recovers Play after an asset is rejected while the design refresh is unavailable', async () => {
+    const authoritative = snapshot(5, 3);
+    const { store, getSnapshot, postTransaction, applyDesign } = setup(
+      [{ ok: false, kind: 'asset-unavailable', message: 'Asset could not be added.' }],
+      authoritative,
+    );
+    getSnapshot.mockRejectedValueOnce(new Error('offline'));
+
+    await store.getState().submit(assetChoice(store.getState().doc));
+    await store.getState().submit(intent(store.getState().doc));
+    expect(postTransaction).toHaveBeenCalledOnce();
+    expect(store.getState()).toMatchObject({ saved: 'not-saved', readOnly: true });
+    await expect(store.getState().flush()).resolves.toBe(false);
+    expect(getSnapshot).toHaveBeenCalledTimes(2);
+    await expect(store.getState().flush()).resolves.toBe(true);
+    expect(store.getState()).toMatchObject({ saved: 'read-only', readOnly: true, headRev: 5, doc: authoritative.doc });
+    expect(applyDesign).toHaveBeenLastCalledWith(authoritative.doc, [], 5);
   });
 
   it('allows play after a lost lease only when the authoritative design was refreshed', async () => {

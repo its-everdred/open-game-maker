@@ -303,6 +303,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
             if (uncertainReset) previewWaiting();
             else options.applyDesign?.(snapshot.doc, [], snapshot.rev);
           } catch {
+            reviewRequired ||= options.liveEdit === true;
             set({ saved: 'not-saved', error: 'Could not refresh the design after reverting instances.' });
           }
         }
@@ -710,12 +711,15 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         } catch {
           if (!isActive()) return;
           if (!store.getState().readOnly) {
+            reviewRequired ||= options.liveEdit === true;
             store.setState({
               saved: 'not-saved',
               readOnly: true,
               canUndo: false,
               canRedo: false,
-              error: 'Could not save this asset. Reload and try again.',
+              error: options.liveEdit
+                ? 'Could not refresh the design after the asset was rejected. Try Play again to refresh it.'
+                : 'Could not save this asset. Reload and try again.',
             });
           }
         }
