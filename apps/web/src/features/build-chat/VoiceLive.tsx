@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { GlassDialog, GlassVoiceControls, GlassVoiceOrb, GlassVoiceTimer } from '../../components/glass';
 import './voice-live.css';
 
@@ -46,6 +46,9 @@ export function VoiceLive({ turns, status, startedAt, muted, onMute, onEnd, onCh
 
   return (
     <GlassDialog variant="live-voice" title="Live voice" className="voice-live" onClose={onChat}>
+      <div className="voice-live-controls" onKeyDown={moveVoiceControlFocus}>
+        <GlassVoiceControls muted={muted} onMute={onMute} onEnd={onEnd} onChat={onChat} />
+      </div>
       <div className="voice-live-orb">
         <GlassVoiceOrb muted={muted} label={muted ? 'Muted' : VOICE_STATUS[status]} />
       </div>
@@ -62,6 +65,9 @@ export function VoiceLive({ turns, status, startedAt, muted, onMute, onEnd, onCh
           aria-relevant="additions text"
           ref={transcript}
           tabIndex={turns.length ? 0 : undefined}
+          onKeyDown={(event) => {
+            if (event.key.startsWith('Arrow')) event.stopPropagation();
+          }}
           onScroll={({ currentTarget }) => {
             followTranscript.current =
               currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 24;
@@ -83,9 +89,18 @@ export function VoiceLive({ turns, status, startedAt, muted, onMute, onEnd, onCh
           })}
         </div>
       </div>
-      <div className="voice-live-controls">
-        <GlassVoiceControls muted={muted} onMute={onMute} onEnd={onEnd} onChat={onChat} />
-      </div>
     </GlassDialog>
   );
+}
+
+// The app maps D-pad and left stick input to arrows. Keep those events inside the modal.
+function moveVoiceControlFocus(event: KeyboardEvent<HTMLDivElement>): void {
+  const { key } = event;
+  if (!key.startsWith('Arrow')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const buttons = [...event.currentTarget.querySelectorAll('button')];
+  const focused = buttons.findIndex((button) => button === document.activeElement);
+  const step = key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1;
+  buttons[focused + step]?.focus();
 }
