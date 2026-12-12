@@ -43,7 +43,7 @@ export function resolveHostButton(button: string): HostButton | undefined {
   return hostButtonAliases.get(button) ?? hostButtonSchema.safeParse(button).data;
 }
 
-const portablePadButtonSchema = hostButtonSchema.extract([
+export const portablePadButtonSchema = hostButtonSchema.extract([
   'south',
   'east',
   'west',
@@ -194,12 +194,12 @@ export const PROFILES: Readonly<Record<Profile, PortableProfile>> = {
 
 export const textEntryKindSchema = z.enum(['initials', 'name', 'code']);
 const capabilitiesSchema = z.array(capabilitySchema);
-const renderSchema = z.strictObject({
+export const portableRenderSchema = z.strictObject({
   api: portableRenderApiSchema,
   logical: screenSizeSchema.optional(),
   fit: z.enum(['responsive', 'fixed', 'integer']),
 });
-const optionalRender = renderSchema.optional();
+const optionalRender = portableRenderSchema.optional();
 const perProfileRender = {
   web: optionalRender,
   mini: optionalRender,
@@ -215,7 +215,7 @@ const portableGameFields = z.strictObject({
   entries: z
     .partialRecord(profileSchema, z.strictObject({ entry: z.string().min(1), requires: capabilitiesSchema }))
     .optional(),
-  render: z.strictObject({ default: renderSchema, ...perProfileRender }),
+  render: z.strictObject({ default: portableRenderSchema, ...perProfileRender }),
   sim: z.array(z.string().min(1)).optional(),
   pad: z.record(z.string().min(1).max(32), portablePadButtonSchema).optional(),
   budgets: z.partialRecord(profileSchema, portableBudgetsSchema).optional(),
