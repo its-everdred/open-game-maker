@@ -17,6 +17,7 @@ function setup(
     role?: string;
     denial?: string;
     denialGame?: string;
+    denialStatus?: number;
     denialMethod?: string;
     playAvailable?: boolean;
     denialDuringTap?: boolean;
@@ -31,7 +32,7 @@ function setup(
       if (options.denial) {
         page.emit('response', {
           url: () => `${origin}/api/v1/games/${options.denialGame ?? 'game'}`,
-          status: () => 403,
+          status: () => options.denialStatus ?? 403,
           request: () => ({ method: () => options.denialMethod ?? 'GET' }),
           json: async () => ({ error: options.denial }),
         });
@@ -140,6 +141,34 @@ it('does not pass if the QA session expires during the observation', async () =>
     json: async () => ({ user: { id: 'qa-user' }, platformRole: 'qa' }),
   });
   const pending = checkReviewPlay(url, 'qa.json', undefined, { requireQa: true });
+  await vi.advanceTimersByTimeAsync(61_000);
+  expect(await pending).toMatchObject({ verdict: 'fail', failure: 'session_expired' });
+});
+
+it('reports session expiry during the final live-generation recheck', async () => {
+  vi.useFakeTimers();
+  const { page, get } = setup();
+  get.mockResolvedValueOnce({
+    status: () => 200,
+    ok: () => true,
+    json: async () => ({ user: { id: 'live-user' }, platformRole: 'none' }),
+  });
+  get.mockResolvedValueOnce({
+    status: () => 401,
+    ok: () => false,
+    json: async () => ({ user: { id: 'live-user' }, platformRole: 'none' }),
+  });
+  page.goto.mockImplementation(async () => {
+    page.emit('response', {
+      url: () => `${origin}/api/v1/games/game/live/42`,
+      request: () => ({ method: () => 'GET' }),
+      status: () => 200,
+      ok: () => true,
+      json: async () => ({ version: 'first' }),
+    });
+    return { ok: () => true };
+  });
+  const pending = checkReviewPlay(`${origin}/live/game/42`, 'live.json', undefined, { requireSession: true });
   await vi.advanceTimersByTimeAsync(61_000);
   expect(await pending).toMatchObject({ verdict: 'fail', failure: 'session_expired' });
 });
@@ -261,6 +290,14 @@ it('reports the coming-soon denial on a slug play link before any game frame loa
 it('does not mistake a denied play-telemetry POST for a failed game frame', async () => {
   vi.useFakeTimers();
   setup({ denial: 'forbidden', denialMethod: 'POST', playAvailable: true, frame: false });
+  const pending = checkReviewPlay(url, 'qa.json');
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect(await pending).toMatchObject({ verdict: 'fail', failure: 'frame_missing' });
+});
+
+it('does not mistake the optional published-build probe for a missing game', async () => {
+  vi.useFakeTimers();
+  setup({ denial: 'not_found', denialGame: 'game/published', denialStatus: 404, playAvailable: true, frame: false });
   const pending = checkReviewPlay(url, 'qa.json');
   await vi.advanceTimersByTimeAsync(31_000);
   expect(await pending).toMatchObject({ verdict: 'fail', failure: 'frame_missing' });

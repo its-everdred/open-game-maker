@@ -92,6 +92,8 @@ export function watchReviewAccess(page: Page, url: string, hasSession: boolean) 
     }
     if (!resolve && !game) return;
     const failureRef = resolve ? ref : path[3]!;
+    // The app probes this optional endpoint and deliberately continues when a legacy build has none.
+    if (response.status() === 404 && path[4] === 'published') return;
     if (response.status() === 404) {
       failures.push({ ref: failureRef, failure: 'game_unavailable' });
       return;

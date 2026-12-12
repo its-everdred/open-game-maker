@@ -390,8 +390,21 @@ export async function checkReviewPlay(
         if (liveChanged) throw new Error('live generation changed during the check');
         if (!liveAccess) throw new Error('live generation was not observed');
         const latest = await context.request.get(liveAccess.url, { timeout: 10_000 });
-        if (!latest.ok() || ((await latest.json()) as { version?: unknown }).version !== liveAccess.version)
-          throw new Error('live generation changed during the check');
+        if (latest.status() === 401)
+          throw new ReviewPlayError(storageState || cookieHeader ? 'session_expired' : 'session_missing');
+        if (latest.status() === 403) {
+          const body: unknown = await latest.json().catch(() => null);
+          throw new ReviewPlayError(
+            body && typeof body === 'object' && 'error' in body && body.error === 'coming_soon'
+              ? 'coming_soon'
+              : 'access_denied',
+          );
+        }
+        if (latest.status() === 404) throw new ReviewPlayError('game_unavailable');
+        if (latest.status() === 409) throw new ReviewPlayError('generation_changed');
+        if (!latest.ok()) throw new Error('could not verify the live generation');
+        if (((await latest.json()) as { version?: unknown }).version !== liveAccess.version)
+          throw new ReviewPlayError('generation_changed');
         result.generation = liveAccess.version;
       }
       const finalFrame = await frameState();
