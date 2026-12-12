@@ -12,6 +12,7 @@ import { markComplete } from '../src/layout.js';
 import { createApp } from '../src/server.js';
 import { createAuthorizationLogger } from '../src/auth-diagnostics.js';
 import { createArtifactProof } from '../src/artifact-proof.js';
+import { PREVIEW_BOOTSTRAP, PREVIEW_BOOTSTRAP_FILE } from '../src/preview-bootstrap.js';
 
 describe('games-host server', () => {
   const blobSha = 'a'.repeat(64);
@@ -149,6 +150,7 @@ describe('games-host server', () => {
     const previewId = 'preview-12345678-1234-1234-1234-123456789abc';
     const preview = join(root, '.previews', 'demo', '.builds', previewId);
     await mkdir(preview, { recursive: true });
+    await writeFile(join(preview, 'index.html'), '<!doctype html><script src="./game.js"></script>');
     await writeFile(join(preview, 'game.js'), 'preview bytes');
     await markComplete(preview);
     const secret = 'test-internal-secret';
@@ -170,6 +172,24 @@ describe('games-host server', () => {
     expect(await result.text()).toBe('preview bytes');
     expect((await host.request(path, { headers })).status).toBe(404);
     expect((await host.request(`/h/demo/${previewId}/game.js`, { headers })).status).toBe(404);
+
+    for (const query of ['', '?frameObserver=2']) {
+      const htmlPath = `/hp/demo/${previewId}/index.html${query}`;
+      const html = await host.request(htmlPath, {
+        headers: { 'x-ogm-artifact-proof': createArtifactProof(secret, 'GET', htmlPath) },
+      });
+      expect(html.status).toBe(200);
+      expect(await html.text()).toContain(
+        `<script src="./${PREVIEW_BOOTSTRAP_FILE}"></script><script src="./game.js"></script>`,
+      );
+    }
+    const bootstrapPath = `/hp/demo/${previewId}/${PREVIEW_BOOTSTRAP_FILE}`;
+    expect((await host.request(bootstrapPath)).status).toBe(404);
+    const bootstrap = await host.request(bootstrapPath, {
+      headers: { 'x-ogm-artifact-proof': createArtifactProof(secret, 'GET', bootstrapPath) },
+    });
+    expect(bootstrap.headers.get('cache-control')).toBe('no-store');
+    expect(await bootstrap.text()).toBe(PREVIEW_BOOTSTRAP);
   });
 
   it('reports release authorization failures as retryable but continues to deny revoked access', async () => {
@@ -323,6 +343,45 @@ describe('games-host server', () => {
     const proof = createArtifactProof(secret, 'GET', path);
     expect((await host.request(path, { headers: { 'x-ogm-artifact-proof': proof } })).status).toBe(200);
     expect((await host.request(path, { headers: { 'x-ogm-artifact-proof': proof } })).status).toBe(404);
+  });
+
+  it('keeps authorized draft and preview URLs during rollout while denying public files', async () => {
+    const grant = 'a'.repeat(43);
+    const alias = 'pv-11111111-1111-1111-1111-111111111111';
+    const previewId = 'preview-22222222-2222-2222-2222-222222222222';
+    const accessId = 'pv-33333333-3333-3333-3333-333333333333';
+    const previewRoot = join(root, '.previews', 'demo');
+    const preview = join(previewRoot, '.builds', previewId);
+    await mkdir(preview, { recursive: true });
+    await writeFile(join(preview, 'game.js'), 'preview bytes');
+    await markComplete(preview);
+    await writeFile(
+      join(previewRoot, '1.json'),
+      JSON.stringify({ gameId: 'demo', accessId, accessExpiresAt: '2999-01-01', buildId: previewId, answered: false }),
+    );
+    let authorized = true;
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      requireGameGrants: true,
+      allowLegacyFrameAssets: true,
+      authorizationReuseMs: 0,
+      authorize: async (request) =>
+        authorized && request.gameId === 'demo' && request.buildId === 'b1' && request.grant === grant,
+      resolvePreview: async (gameId, token) => (authorized && gameId === 'demo' && token === alias ? accessId : null),
+    });
+    const draftUrl = `/d/demo/b1/${grant}/game.js`;
+    const previewUrl = `/p/demo/${alias}/game.js`;
+    expect((await host.request('/g/demo/b1/game.js')).status).toBe(404);
+    expect((await host.request(`/a/${blobSha}.webp`)).status).toBe(404);
+    expect((await host.request(draftUrl)).status).toBe(200);
+    expect(await (await host.request(previewUrl)).text()).toBe('preview bytes');
+    expect((await host.request(`/p/demo/${accessId}/game.js`)).status).toBe(404);
+    authorized = false;
+    expect((await host.request(draftUrl)).status).toBe(404);
+    expect((await host.request(previewUrl)).status).toBe(404);
   });
 
   // No game has a release until #1505 backfills them, so the gate stays off and private family games keep loading.

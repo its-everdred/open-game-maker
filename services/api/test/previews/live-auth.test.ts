@@ -50,7 +50,16 @@ it('returns a live generation without a browser capability and forbids caching',
     headers: { cookie: 'session=owner' },
   });
   expect(pinned.status).toBe(200);
+  deps.config.allowLegacyFrameAssets = true;
+  const legacy = await app.request(`http://example.test/api/v1/games/${ids.game}/live/12`, {
+    headers: { cookie: 'session=owner' },
+  });
+  expect(legacy.status).toBe(200);
+  const { accessId } = (await legacy.json()) as { accessId: string };
+  expect(accessId).toMatch(/^pv-/u);
+  expect(await validPreview(deps, ids.game, accessId)).toBe('lv-11111111-1111-1111-1111-111111111111');
   signedIn = false;
+  expect(await validPreview(deps, ids.game, accessId)).toBeNull();
   expect(
     (
       await app.request(`http://example.test/api/v1/games/${ids.game}/live/12`, {

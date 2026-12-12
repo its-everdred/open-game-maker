@@ -59,6 +59,8 @@ it('authorizes a live generation and pins its assets while the current build cha
       version: 'test',
       workerScript: '',
       artifactProofSecret: 'internal-proof-secret',
+      requireGameGrants: true,
+      allowLegacyFrameAssets: true,
       resolvePreview: async (game, token) => (authorized && game === 'demo' && token === alias ? accessId : null),
     });
     const response = await app.request(`/l/demo/${alias}/?scenario=yard`);

@@ -18,7 +18,18 @@ export async function authorizedGrant(
   headers: Headers,
   options: { existingFrame?: boolean } = {},
 ): Promise<boolean> {
-  if (principal.kind !== 'user') return false;
+  return (await authorizedGrantRole(deps, principal, gameId, buildId, headers, options)) !== null;
+}
+
+export async function authorizedGrantRole(
+  deps: AppDeps,
+  principal: Principal,
+  gameId: string,
+  buildId: string,
+  headers: Headers,
+  options: { existingFrame?: boolean } = {},
+): Promise<'owner' | 'player' | null> {
+  if (principal.kind !== 'user') return null;
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
   const build = deps.db
     .select()
@@ -32,7 +43,7 @@ export async function authorizedGrant(
       ),
     )
     .get();
-  if (!game || !build || !(await isComplete(buildDir(deps.config.gamesRoot, game.id, build.id)))) return false;
+  if (!game || !build || !(await isComplete(buildDir(deps.config.gamesRoot, game.id, build.id)))) return null;
   const access = (): 'owner' | 'player' | null => {
     const latest = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
     const currentBuild = deps.db.select().from(schema.builds).where(eq(schema.builds.id, buildId)).get();
@@ -61,12 +72,12 @@ export async function authorizedGrant(
     return canPlay ? 'player' : null;
   };
   const role = access();
-  if (!role) return false;
+  if (!role) return null;
   const auth = authContextFor(deps)?.auth;
   if (auth) {
     const session = await auth.api.getSession({ headers }).catch(() => null);
-    if (!session || session.user.id !== principal.userId) return false;
+    if (!session || session.user.id !== principal.userId) return null;
   }
   // Authentication may await; a concurrent permission or release change wins.
-  return access() === role;
+  return access() === role ? role : null;
 }

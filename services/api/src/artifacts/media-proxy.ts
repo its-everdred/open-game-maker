@@ -1,5 +1,6 @@
 import type { Context } from 'hono';
 import type { ApiBindings } from '../app/types.js';
+import { streamMedia } from '../catalog/byte-range.js';
 import { authorizedGrant } from './authorized-grant.js';
 import { authorizedCardTrailer } from './card-trailer.js';
 import { authorizedPreview } from './authorized-preview.js';
@@ -8,6 +9,7 @@ import { createArtifactProof } from '@ogm/games-host/artifact-proof';
 import { loadingFallback } from './loading-fallback.js';
 import { currentArtifactSession } from './current-session.js';
 import { artifactEpoch } from './session-grants.js';
+import { issueLegacyFrameGrant } from './legacy-frame.js';
 
 // Only media is exposed on the app origin. Game HTML and scripts must remain on the isolated games origin.
 const MEDIA_FILE = '(.+)';
@@ -78,23 +80,42 @@ export async function mediaProxy(c: Context<ApiBindings>): Promise<Response> {
   };
   if (!(await authorize()) || !currentArtifactSession(c) || !stillAuthorized()) return c.notFound();
   const secret = deps.config.artifactProofSecret;
-  if (!secret) return c.text('Media unavailable', 503, { 'Cache-Control': 'no-store' });
+  const legacy = !secret && !preview && deps.config.allowLegacyFrameAssets === true;
+  const grant = legacy ? await issueLegacyFrameGrant(c, gameId, buildId) : null;
+  const trailer =
+    legacy && !grant && file === 'media/trailer-landscape.mp4'
+      ? await authorizedCardTrailer(deps, principal, gameId, buildId)
+      : null;
+  if (!secret && !grant && !trailer) return c.text('Media unavailable', 503, { 'Cache-Control': 'no-store' });
   const origin = new URL(c.get('deps').config.gamesOrigin).origin;
-  const target = new URL(`/${preview ? 'hp' : 'h'}/${gameId}/${buildId}/${file}`, origin);
+  const target = new URL(
+    grant ? `/d/${gameId}/${buildId}/${grant}/${file}` : `/${preview ? 'hp' : 'h'}/${gameId}/${buildId}/${file}`,
+    origin,
+  );
   if (target.origin !== origin) return c.notFound();
-  const headers = new Headers({ 'x-ogm-artifact-proof': createArtifactProof(secret, c.req.method, target.pathname) });
+  const headers = new Headers();
+  if (secret) headers.set('x-ogm-artifact-proof', createArtifactProof(secret, c.req.method, target.pathname));
   const range = c.req.header('range');
   if (range && !loadingPreview) headers.set('range', range);
   let response: Response;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30_000);
   try {
-    response = await fetch(target, {
-      method: c.req.method,
-      headers,
-      redirect: 'manual',
-      signal: controller.signal,
-    });
+    if (trailer) {
+      response =
+        c.req.method === 'HEAD'
+          ? new Response(null, {
+              headers: { 'Accept-Ranges': 'bytes', 'Content-Length': String(trailer.bytes) },
+            })
+          : streamMedia(trailer, range);
+    } else {
+      response = await fetch(target, {
+        method: c.req.method,
+        headers,
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+    }
   } catch {
     return c.text('Media unavailable', 502);
   } finally {

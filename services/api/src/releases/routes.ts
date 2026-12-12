@@ -18,6 +18,7 @@ import { CommitUnavailable, HttpCommitClient } from './commit-client.js';
 import { checkPublishRights, RightsCheckUnavailable } from './rights.js';
 import { buildRetention, collectBuildArtifact } from './gc.js';
 import { currentPublishedBuild, publishedBuilds } from '../artifacts/published.js';
+import { issueGrant } from '../artifacts/grants.js';
 import {
   ReleaseError,
   addChangeNote,
@@ -256,25 +257,32 @@ const routes = new Hono<ApiBindings>()
     return c.json({ releases: listReleases(c.get('deps'), c.req.param('gameId')) });
   })
   .get('/api/v1/games/:gameId/published', async (c) => {
-    const { game } = requirePlayer(c, c.req.param('gameId'));
+    const deps = c.get('deps');
+    const { principal, game } = requirePlayer(c, c.req.param('gameId'));
     try {
-      const release = published(c.get('deps'), c.req.param('gameId'));
+      const release = published(deps, c.req.param('gameId'));
+      const legacy = deps.config.allowLegacyFrameAssets === true;
       const scoped =
-        c.get('deps').config.requireGameGrants || game.visibility !== 'listed' || game.releaseState !== 'released';
+        legacy || deps.config.requireGameGrants || game.visibility !== 'listed' || game.releaseState !== 'released';
       if (
         scoped &&
-        currentPublishedBuild(c.get('deps'), game.id) !== release.buildId &&
+        currentPublishedBuild(deps, game.id) !== release.buildId &&
         !(
-          c.get('deps').config.artifactReleaseGate &&
-          publishedBuilds(c.get('deps')).some(
-            (build) => build.game_id === game.id && build.build_id === release.buildId,
-          )
+          deps.config.artifactReleaseGate &&
+          publishedBuilds(deps).some((build) => build.game_id === game.id && build.build_id === release.buildId)
         )
       )
         throw new HttpError(404, 'published_build_unavailable');
-      const buildUrl = new URL(`/g/${encodeURIComponent(release.gameId)}`, c.get('deps').config.appOrigin).href;
+      let buildUrl = new URL(`/g/${encodeURIComponent(release.gameId)}`, deps.config.appOrigin).href;
       if (scoped) {
         c.header('Cache-Control', 'private, no-store');
+        if (legacy) {
+          const grant = await issueGrant(deps, game.id, release.buildId, principal.userId, c.req.raw.headers, 'player');
+          buildUrl = new URL(
+            `/d/${encodeURIComponent(release.gameId)}/${encodeURIComponent(release.buildId)}/${grant}/`,
+            deps.config.gamesOrigin,
+          ).href;
+        }
       } else {
         const etag = `"${release.id}"`;
         c.header('ETag', etag);

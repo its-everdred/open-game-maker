@@ -32,9 +32,11 @@ export interface GamesHostOptions {
   workerScript: string;
   /** Trusted frame runtime compiled from @gm/host; absent means the new bootstrap stays unavailable. */
   frameRuntimeSource?: string;
-  /** Legacy development release gate; deployed hosts require per-request proof regardless of this option. */
+  /** Gate enabled for deployments that still use the release registry for legacy public routes. */
   releaseGate?: boolean;
   requireGameGrants?: boolean;
+  /** Keep authorization-scoped draft, preview and live paths during the app-shell rollout. */
+  allowLegacyFrameAssets?: boolean;
   authorize?: (request: {
     gameId?: string;
     buildId?: string;
@@ -211,12 +213,12 @@ export function createApp(options: GamesHostOptions): Hono {
     ['sandboxed.html', 'open.html'].includes(c.req.param('mode')) ? c.html(AUDIO_DIAG_HTML) : c.text('Not Found', 404),
   );
 
-  // Private launch mode accepts game bytes only through the authenticated API's per-request proof.
+  // The rollout never reopens public build or pack URLs.
   app.use('/g/*', async (c, next) => (options.requireGameGrants ? c.text('Not Found', 404) : next()));
   app.use('/a/*', async (c, next) => (options.requireGameGrants ? c.text('Not Found', 404) : next()));
-  app.use('/d/*', async (c, next) => (options.requireGameGrants ? c.text('Not Found', 404) : next()));
-  app.use('/p/*', async (c, next) => (options.requireGameGrants ? c.text('Not Found', 404) : next()));
-  app.use('/l/*', async (c, next) => (options.requireGameGrants ? c.text('Not Found', 404) : next()));
+  const allowLegacyFrameAssets = options.allowLegacyFrameAssets ?? !options.requireGameGrants;
+  for (const route of ['/d/*', '/p/*', '/l/*'])
+    app.use(route, async (c, next) => (allowLegacyFrameAssets ? next() : c.text('Not Found', 404)));
 
   app.get('/healthz', (context) =>
     context.json(

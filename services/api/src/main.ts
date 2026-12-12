@@ -133,6 +133,7 @@ const deps: AppDeps = {
     gamesRoot: env.OGM_GAMES_ROOT ?? join(env.OGM_DATA_DIR, '..', 'games'),
     artifactReleaseGate: env.OGM_ARTIFACT_RELEASE_GATE === true,
     requireGameGrants: env.OGM_REQUIRE_GAME_GRANTS !== false,
+    allowLegacyFrameAssets: env.OGM_ENFORCE_FRAME_ASSET_AUTH !== true,
     vapidKeyFile: env.OGM_VAPID_KEY_FILE,
     assetWatchToken: env.OGM_ASSET_WATCH_TOKEN,
     vapidSubject: `mailto:${env.OGM_VAPID_SUBJECT}`,

@@ -86,6 +86,14 @@ it('checks access to a private release for an invited player', async () => {
   expect(response.status).toBe(200);
   const { buildUrl } = (await response.json()) as { buildUrl: string };
   expect(buildUrl).toBe(new URL(`/g/${ids.game}`, deps.config.appOrigin).href);
+  deps.config.allowLegacyFrameAssets = true;
+  const legacy = await app.request(`/api/v1/games/${ids.game}/published`, { headers: { cookie: 'session=player' } });
+  expect(legacy.status).toBe(200);
+  expect(legacy.headers.get('cache-control')).toBe('private, no-store');
+  const { buildUrl: legacyUrl } = (await legacy.json()) as { buildUrl: string };
+  const { origin, pathname } = new URL(legacyUrl);
+  expect(origin).toBe(deps.config.gamesOrigin);
+  expect(pathname).toMatch(new RegExp(`^/d/${ids.game}/${buildId}/[A-Za-z0-9_-]+/$`, 'u'));
   // Dropping the player's invitation grant revokes subsequent release access.
   deps.db.delete(schema.gameGrants).where(eq(schema.gameGrants.userId, player)).run();
   expect(

@@ -1471,6 +1471,12 @@ describe('preview builds', () => {
     expect(after.previews[0]?.branchId).toBe('branch-a');
     expect(before.previews[0]).not.toHaveProperty('accessId');
     expect(after.previews[0]).not.toHaveProperty('accessId');
+    deps.config.allowLegacyFrameAssets = true;
+    const compat = (await (await editorList()).json()) as { previews: unknown[] };
+    expect(compat.previews[0]).toMatchObject({
+      accessId: expect.stringMatching(/^pv-/u),
+      accessExpiresAt: expect.any(String),
+    });
     expect(existsSync(join(previewDirectory(deps, ids.game, build.buildId), 'index.html'))).toBe(true);
   });
   it('omits an old answered preview whose build was already removed', async () => {

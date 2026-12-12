@@ -17,6 +17,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('issues an old operator URL only in rollout compatibility mode', async () => {
+  const { app, deps } = fixture();
+  const access = `${prefix}/games/castle-game/builds/${ids.build}/access`;
+  const headers = { 'x-ogm-internal': INTERNAL_TOKEN };
+  expect((await app.request(access, { method: 'POST', headers })).status).toBe(404);
+  deps.config.allowLegacyFrameAssets = true;
+  expect((await app.request(access, { method: 'POST' })).status).toBe(401);
+  const response = await app.request(access, { method: 'POST', headers });
+  expect(response.status).toBe(200);
+  const { grant, url } = (await response.json()) as { grant: string; url: string };
+  expect(url).toBe(`${deps.config.gamesOrigin}/d/${ids.game}/${ids.build}/${grant}/`);
+});
+
 it('requires an operator credential on every read and forwards an isolated header proof', async () => {
   const { app, deps } = fixture();
   const fetch = vi

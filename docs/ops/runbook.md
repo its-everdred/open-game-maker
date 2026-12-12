@@ -120,12 +120,17 @@ creator PII terms. The Aiur Executor's unit needs the same `OGM_INTERNAL_TOKEN`:
 context through the API's `/internal/new-game` routes, can mint a scoped one-hour token for the worker it starts, and
 puts neither credential in the parent issue ([New Game request parent issue](../reference/new-game-request.md)).
 For authenticated asset byte requests, generate a separate `OGM_ARTIFACT_PROOF_SECRET` and set the same value in
-`api.env` and `games.env` (mode `0600`) before starting the services. The games host requires this secret and the
-compiled frame runtime at startup. The byte endpoint returns 503 when the API secret is absent, and the games host
-denies requests when the two secrets differ. Restart both services after changing it.
-When deploying the authenticated frame loader, build and update the games host first, then update the API and web
-shell together. Reload tabs opened with the previous shell; it uses the retired draft-grant endpoint. Games built
-with an older SDK can download planned assets twice until they are rebuilt with the current SDK.
+`api.env` and `games.env` (mode `0600`). Build the games host with the frame runtime. Frame setup fails if either
+service lacks the secret or the values differ. Restart both services after changing it.
+
+The service rollout preserves existing signed-in draft, preview and live links while the current web shell is deployed.
+Keep `OGM_REQUIRE_GAME_GRANTS` enabled throughout. After the services update, verify signed-in play in an authorized
+preview of the authenticated web shell. Include builds that load assets on demand and play media. Deploy the
+verified shell and confirm its revision in `ogm-build.json`. Verify a signed-in game, preview and live build request
+bytes through the app. Set `OGM_ENFORCE_FRAME_ASSET_AUTH=true` in both `api.env` and `games.env` and restart both
+services. This disables the legacy grant endpoint and denies the old games-host asset URLs. Reload tabs that still
+use the previous shell. Games built with an older SDK can download planned assets twice until they are rebuilt
+with the current SDK.
 Each proof is restricted to one method and path and expires after 30 seconds. Replay tracking is local to a games-host
 process, so a captured proof could be replayed after a restart or against a second instance before it expires. Keep
 service-to-service traffic private and do not log request headers.
@@ -430,15 +435,14 @@ takes the gzipped archive with the commit in `x-gm-sha`. The upload writes a `fe
 settles — `done` for a published build, `failed` for a refused archive — so the release history reads like any other
 build's.
 
-Set `OGM_API_INTERNAL_URL=http://127.0.0.1:<api-port>` in the games service environment and restart games-host
-after the API. The host denies artifact requests if this authorization service is unavailable. Current listed
-releases alone authorize public build and legacy shared-blob URLs; owner draft URLs expire after 30 minutes without renewal and their session
-and role are rechecked for every request. The updated game cache worker stops using its old build and blob caches.
-Treat `/d/` and `/p/` URLs as credentials: exclude their paths from proxy access logs and never share them.
-The published-release API returns a session-scoped `/d/` URL for private and coming-soon releases; its response is not
-cacheable.
-Purge any reverse proxy or CDN caches for `/g/` and `/a/` during rollout and verify the new worker has activated.
-Previously downloaded or cached bytes cannot be recalled, including copies held by old clients.
+Set `OGM_API_INTERNAL_URL=http://127.0.0.1:<api-port>` in the games service environment. The published-release API
+returns a link to the signed-in app. It fetches game and pack bytes through the session-bound frame endpoints and
+hands them to the sandbox. The API checks the session and entitlement per request. Games-host requires a scoped proof
+for the corresponding host request. Keep request headers and legacy credential paths out of proxy access logs.
+
+After enabling `OGM_ENFORCE_FRAME_ASSET_AUTH`, purge any reverse proxy or CDN caches for `/g/`, `/a/`, `/d/`, `/p/`
+and `/l/`. Verify the new game cache worker has activated and raw requests to those games-host paths return 404.
+Clients can retain bytes they already downloaded.
 
 ### Verify a game-workspace publish
 
@@ -448,8 +452,8 @@ game published and played in the app, the operator runs the following on the API
 1. Run `gm publish <slug> --sha <merged-sha> --json` and retain its output. Confirm `state` is `done` and the returned
    `sha` is the merged commit; record the `buildId` and `play` link with the ticket's evidence.
 2. Open the returned play link in a browser signed in as the QA account. In the browser's network panel, confirm the
-   loaded game files use `/g/<gameId>/<buildId>/` with the `buildId` returned by publish. The play link follows the
-   current build, which may have changed since the publish.
+   loaded game files use `/api/v1/artifacts/bytes/<gameId>/<buildId>/` with the `buildId` returned by publish. The play
+   link follows the current build, which may have changed since the publish.
 3. Exercise the ticket's actual gameplay acceptance steps in that browser. Record the steps, results, observed build ID,
    and a screen recording in a ticket- and build-specific directory under the shared `assets-local/review/` library.
    Give the agent that evidence directory and the publish output to inspect.

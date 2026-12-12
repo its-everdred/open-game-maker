@@ -73,7 +73,8 @@ export function principalMiddleware(): MiddlewareHandler<ApiBindings> {
         c.req.method === 'POST' &&
         (c.req.path === '/api/v1/artifacts/access' ||
           c.req.path === '/api/v1/artifacts/frame-bindings' ||
-          c.req.path === '/api/v1/artifacts/frame-bindings/renew');
+          c.req.path === '/api/v1/artifacts/frame-bindings/renew' ||
+          (deps.config.allowLegacyFrameAssets === true && c.req.path === '/api/v1/artifacts/grant'));
       const ownName = c.req.method === 'PATCH' && c.req.path === '/api/v1/me/name';
       if (!read && !grant && !ownName) throw new HttpError(403, 'qa_read_only');
     }

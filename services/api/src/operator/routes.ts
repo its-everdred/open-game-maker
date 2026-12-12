@@ -35,6 +35,8 @@ import {
 import { postPrototypeReview } from './prototype-review.js';
 import { appCheckRecordBody, checkRecordBody, passedChecks, recordChecks } from '../builds/check-records.js';
 import { operatorArtifactBytes } from './artifact-bytes.js';
+import { issueGrant } from '../artifacts/grants.js';
+import { buildDir, isComplete } from '@ogm/games-host/layout';
 
 // An operator's route to publish a build for a game the app registered against a repository whose own tickets are
 // not Game Maker jobs — the daemon's `before_remove` hook never runs for them, so nothing ever uploads a build.
@@ -476,6 +478,32 @@ const routes = new Hono<ApiBindings>()
     if (game.slug === null) throw new HttpError(409, 'game_slug_missing');
     const number = reviewNumber(deps.db, game.id, c.req.param('decisionId'));
     return c.json({ number, path: reviewPath(game.slug, number) });
+  })
+  .post('/games/:ref/builds/:buildId/access', async (c) => {
+    const deps = c.get('deps');
+    if (deps.config.allowLegacyFrameAssets !== true) return c.notFound();
+    requireOperator(c);
+    const game = gameFor(deps, c.req.param('ref'));
+    const build = deps.db
+      .select()
+      .from(schema.builds)
+      .where(
+        and(
+          eq(schema.builds.id, c.req.param('buildId')),
+          eq(schema.builds.gameId, game.id),
+          eq(schema.builds.status, 'tested'),
+          eq(schema.builds.artifact, 'present'),
+        ),
+      )
+      .get();
+    if (!build || !(await isComplete(buildDir(deps.config.gamesRoot, game.id, build.id))))
+      throw new HttpError(404, 'build_not_found');
+    const grant = await issueGrant(deps, game.id, build.id, 'operator', c.req.raw.headers, 'operator');
+    const url = new URL(
+      `/d/${encodeURIComponent(game.id)}/${encodeURIComponent(build.id)}/${grant}/`,
+      deps.config.gamesOrigin,
+    ).href;
+    return c.json({ grant, url }, 200, { 'Cache-Control': 'no-store' });
   })
   .on(['GET', 'HEAD'], '/games/:ref/builds/:buildId/files/*', operatorArtifactBytes)
   .get('/games/:ref/builds/:jobId', (c) => {

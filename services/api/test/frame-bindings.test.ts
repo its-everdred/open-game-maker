@@ -54,7 +54,9 @@ it('binds an opaque frame to its session, build and revocation epochs', async ()
     const { binding: token } = (await registration.json()) as { binding: string };
     const path = `/api/v1/artifacts/bytes/${ids.game}/${build}/game.js`;
     const frameHeaders = { ...headers, 'x-ogm-frame-binding': token };
-    expect((await app.request(path, { headers })).status).toBe(404);
+    const denied = await app.request(path, { headers });
+    expect(denied.status).toBe(404);
+    expect(denied.headers.get('cache-control')).toBe('no-store');
     expect((await app.request(path, { headers: frameHeaders })).status).toBe(200);
     expect(
       (await app.request(path, { headers: { ...frameHeaders, origin: 'https://preview.example.test' } })).status,

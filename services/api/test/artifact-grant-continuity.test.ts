@@ -13,6 +13,7 @@ const player = 'u_00000000-0000-4000-8000-000000000088';
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 
 function playerApp(deps: ReturnType<typeof setup>['deps']) {
+  deps.config.allowLegacyFrameAssets = true;
   // The game is private; the player opens it through an early-access grant.
   deps.db.insert(schema.gameEarlyAccess).values({ gameId: ids.game, userId: player }).run();
   deps.registry.principalResolvers = [

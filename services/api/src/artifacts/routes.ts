@@ -7,6 +7,7 @@ import { mediaProxy } from './media-proxy.js';
 import { authorizedGrant } from './authorized-grant.js';
 import { artifactBytes, liveBytes, previewBytes } from './artifact-bytes.js';
 import { createFrameBinding, renewFrameBinding } from './frame-bindings.js';
+import { issueLegacyFrameGrant } from './legacy-frame.js';
 
 export const prefix = '/api/v1/artifacts';
 
@@ -14,6 +15,7 @@ async function allows(deps: AppDeps, body: unknown): Promise<{ allowed: boolean;
   if (!body || typeof body !== 'object') return { allowed: false };
   const request = body as { gameId?: unknown; buildId?: unknown; blob?: unknown; grant?: unknown; preview?: unknown };
   if (typeof request.gameId === 'string' && typeof request.buildId === 'string' && typeof request.grant === 'string') {
+    if (deps.config.allowLegacyFrameAssets !== true) return { allowed: false };
     const grant = await inspectGrant(deps, request.grant, request.gameId, request.buildId);
     const allowed =
       grant.allowed && (await isComplete(buildDir(deps.config.gamesRoot, request.gameId, request.buildId)));
@@ -36,6 +38,10 @@ async function allows(deps: AppDeps, body: unknown): Promise<{ allowed: boolean;
 }
 
 export default new Hono<ApiBindings>()
+  .use('*', async (c, next) => {
+    c.header('Cache-Control', 'no-store');
+    await next();
+  })
   .post('/frame-bindings', createFrameBinding)
   .post('/frame-bindings/renew', renewFrameBinding)
   .on(['GET', 'HEAD'], '/media/*', mediaProxy)
@@ -50,14 +56,31 @@ export default new Hono<ApiBindings>()
     const allowed = await authorizedGrant(c.get('deps'), principal, body.gameId, body.buildId, c.req.raw.headers);
     return allowed ? c.json({ allowed: true }, 200, { 'Cache-Control': 'no-store' }) : c.notFound();
   })
+  .post('/grant', async (c) => {
+    const deps = c.get('deps');
+    if (deps.config.allowLegacyFrameAssets !== true) return c.notFound();
+    const body = (await c.req.json().catch(() => null)) as { gameId?: unknown; buildId?: unknown } | null;
+    if (typeof body?.gameId !== 'string' || typeof body.buildId !== 'string') return c.notFound();
+    const grant = await issueLegacyFrameGrant(c, body.gameId, body.buildId);
+    if (!grant) return c.notFound();
+    const url = new URL(
+      `/d/${encodeURIComponent(body.gameId)}/${encodeURIComponent(body.buildId)}/${grant}/`,
+      deps.config.gamesOrigin,
+    ).href;
+    return c.json({ grant, url });
+  })
   .post('/authorize', async (c) => {
+    const deps = c.get('deps');
     const body = await c.req.json().catch(() => null);
     if (body && typeof body === 'object' && typeof body.gameId === 'string' && typeof body.preview === 'string') {
-      const previewAccessId = await validPreview(c.get('deps'), body.gameId, body.preview).catch(() => null);
+      const previewAccessId =
+        deps.config.allowLegacyFrameAssets === true
+          ? await validPreview(deps, body.gameId, body.preview).catch(() => null)
+          : null;
       return c.json({ allowed: !!previewAccessId, ...(previewAccessId ? { previewAccessId } : {}) }, 200, {
         'Cache-Control': 'no-store',
       });
     }
-    const result = await allows(c.get('deps'), body).catch(() => ({ allowed: false }));
+    const result = await allows(deps, body).catch(() => ({ allowed: false }));
     return c.json(result, 200, { 'Cache-Control': 'no-store' });
   });

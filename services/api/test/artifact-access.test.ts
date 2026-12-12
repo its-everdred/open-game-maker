@@ -93,12 +93,36 @@ describe('artifact access', () => {
     });
     expect(denied.status).toBe(404);
     setAllowedRole(deps.db, 'kevin@example.com', 'maker');
-    expect(
-      (await app.request('/api/v1/artifacts/grant', { method: 'POST', headers: { cookie: session } })).status,
-    ).toBe(404);
+    const legacyGrant = () =>
+      app.request('/api/v1/artifacts/grant', {
+        method: 'POST',
+        headers: { cookie: session, 'content-type': 'application/json' },
+        body: JSON.stringify({ gameId: ids.game, buildId }),
+      });
+    expect((await legacyGrant()).status).toBe(404);
+    deps.config.allowLegacyFrameAssets = true;
+    const legacy = await legacyGrant();
+    expect(legacy.status).toBe(200);
+    expect(legacy.headers.get('cache-control')).toBe('no-store');
+    const { grant, url } = (await legacy.json()) as { grant: string; url: string };
+    expect(url).toBe(`${deps.config.gamesOrigin}/d/${ids.game}/${buildId}/${grant}/`);
+    const authorize = () =>
+      app.request('/api/v1/artifacts/authorize', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ gameId: ids.game, buildId, grant }),
+      });
+    expect(await (await authorize()).json()).toMatchObject({ allowed: true });
+    deps.config.allowLegacyFrameAssets = false;
+    expect(await (await authorize()).json()).toEqual({ allowed: false });
+    deps.config.allowLegacyFrameAssets = true;
+    deps.db.delete(schema.session).where(eq(schema.session.userId, user.id)).run();
+    expect(await (await authorize()).json()).toEqual({ allowed: false });
+    expect((await legacyGrant()).status).toBe(404);
   });
   it('retains an authorized draft grant across an API restart', async () => {
     const { deps, source } = setup();
+    deps.config.allowLegacyFrameAssets = true;
     insertBuild(deps, source, { id: buildId });
     deps.db
       .insert(schema.user)
@@ -161,6 +185,7 @@ describe('artifact access', () => {
     vi.useFakeTimers();
     try {
       const { deps, source } = setup();
+      deps.config.allowLegacyFrameAssets = true;
       insertBuild(deps, source, { id: buildId });
       deps.registry.principalResolvers = [
         async (c) =>
@@ -300,6 +325,7 @@ describe('artifact access', () => {
         ],
       }),
     );
+    deps.config.allowLegacyFrameAssets = true;
     let creator = true;
     deps.registry.principalResolvers = [
       async (c) =>

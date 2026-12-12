@@ -11,24 +11,26 @@ import { checkAuthorizationApi } from './authorization-check.js';
 
 const MAX_FRAME_RUNTIME_BYTES = 4 * 1024 * 1024;
 
-function loadFrameRuntime(read: () => string): string {
-  let source: string;
+function loadFrameRuntime(read: () => string, required: boolean): string | undefined {
+  let source: string | undefined;
   try {
     source = read();
   } catch {
-    throw new Error('games-host frame runtime bundle is unavailable or invalid');
+    source = undefined;
   }
-  if (!source.trim() || Buffer.byteLength(source, 'utf8') > MAX_FRAME_RUNTIME_BYTES)
-    throw new Error('games-host frame runtime bundle is unavailable or invalid');
-  return source;
+  if (source?.trim() && Buffer.byteLength(source, 'utf8') <= MAX_FRAME_RUNTIME_BYTES) return source;
+  if (required) throw new Error('games-host frame runtime bundle is unavailable or invalid');
+  return undefined;
 }
 
 export function main(environment: NodeJS.ProcessEnv = env, options: { readRuntime?: () => string } = {}): ServerType {
   const config = loadGamesHostEnv(environment);
-  const frameRuntimeSource = loadFrameRuntime(
+  const readRuntime =
     options.readRuntime ??
-      (() => readFileSync(fileURLToPath(import.meta.resolve('@gm/host/frame-runtime-bundle')), 'utf8')),
-  );
+    (() => readFileSync(fileURLToPath(import.meta.resolve('@gm/host/frame-runtime-bundle')), 'utf8'));
+  const frameRuntimeSource = config.artifactProofSecret
+    ? loadFrameRuntime(readRuntime, config.enforceFrameAssetAuth)
+    : undefined;
   const check = async (
     request: object,
   ): Promise<{ allowed: boolean; cacheable?: boolean; previewAccessId?: string }> => {
@@ -43,6 +45,7 @@ export function main(environment: NodeJS.ProcessEnv = env, options: { readRuntim
     frameRuntimeSource,
     releaseGate: config.releaseGate,
     requireGameGrants: config.requireGameGrants,
+    allowLegacyFrameAssets: !config.enforceFrameAssetAuth,
     audioOutput: config.audioOutput,
     onAuthorizationFailure: createAuthorizationLogger((line) => console.warn(line)),
     ...(config.gamesOrigin ? { gamesOrigin: config.gamesOrigin } : {}),
