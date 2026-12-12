@@ -102,8 +102,8 @@ export class GamepadPoller {
         const binding = this.mapping[action];
         const kind = this.actions[action];
         if (!binding || !kind) continue;
-        if (binding === 'dpad') this.blockDpad(playerIndex, kind, previous.heldDpad);
-        else if (this.active(value)) this.blockBinding(playerIndex, binding, kind);
+        if (binding === 'dpad') this.blockDpadDirections(playerIndex, previous.heldDpad);
+        if (this.active(value)) this.blockBinding(playerIndex, binding, kind);
       }
       if (this.mode === 'play') {
         const frame: ActionFrame = {
@@ -137,8 +137,9 @@ export class GamepadPoller {
         this.releaseInactiveBindings(pad, playerIndex);
         for (const [action, kind] of Object.entries(this.actions)) {
           const binding = this.mapping[action];
-          if (binding === 'dpad') this.blockDpad(playerIndex, kind, this.heldDpadDirections(pad));
-          else if (binding && this.bindingActive(pad, binding, kind)) this.blockBinding(playerIndex, binding, kind);
+          if (!binding || !this.bindingActive(pad, binding, kind)) continue;
+          this.blockBinding(playerIndex, binding, kind);
+          if (binding === 'dpad') this.blockDpadDirections(playerIndex, this.heldDpadDirections(pad));
         }
       }
     }
@@ -259,9 +260,7 @@ export class GamepadPoller {
     this.blocked.set(playerIndex, blocked);
   }
 
-  private blockDpad(playerIndex: number, kind: ActionKinds[string], held: DpadDirection[]): void {
-    if (held.length === 0) return;
-    this.blockBinding(playerIndex, 'dpad', kind);
+  private blockDpadDirections(playerIndex: number, held: DpadDirection[]): void {
     for (const direction of held) this.blockBinding(playerIndex, direction, 'button');
   }
 
