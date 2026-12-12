@@ -7,7 +7,7 @@ import {
   type ServerResponse,
 } from 'node:http';
 import { createServer as createHttpsServer, type ServerOptions as HttpsServerOptions } from 'node:https';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -395,10 +395,16 @@ export async function startFakeHandheldApi(options: FakeApiOptions): Promise<Fak
     });
   };
   const server = tls ? createHttpsServer(tls, listener) : createHttpServer(listener);
+  const sockets = new Set<Socket>();
+  server.on('connection', (socket) => {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+  });
   const close = () =>
     new Promise<void>((resolve) => {
       server.close(() => resolve());
-      server.closeAllConnections();
+      // HTTP connection tracking starts only after a TLS handshake finishes.
+      for (const socket of sockets) socket.destroy();
     });
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);

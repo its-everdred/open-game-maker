@@ -4,10 +4,12 @@ import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { get, type IncomingMessage } from 'node:http';
 import { get as getHttps, type RequestOptions } from 'node:https';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -545,4 +547,30 @@ it.skipIf(!opensslAvailable)('serves the CLI over TLS with a fixture CA (require
     const library = handheldLibrarySchema.parse(JSON.parse(await text(response)));
     expect(new URL(library.games[0].url).origin).toBe(url);
   });
+});
+
+it.skipIf(!opensslAvailable)('closes the API when a TLS peer is still connecting (requires OpenSSL CLI)', async () => {
+  await fixtureCa();
+  const [key, cert] = await Promise.all([readFile(join(scratch, 'server.key')), readFile(join(scratch, 'server.crt'))]);
+  const server = await startFakeHandheldApi({ library: input, tls: { key, cert } });
+  const url = new URL(server.url);
+  const peer = connect(Number(url.port), url.hostname);
+  const deadline = new AbortController();
+  let closing: Promise<void> | undefined;
+  try {
+    await once(peer, 'connect', { signal: AbortSignal.timeout(2000) });
+    // Give the loopback server time to accept the transport before it closes.
+    await delay(20);
+    closing = server.close();
+    await Promise.race([
+      closing,
+      delay(750, undefined, { signal: deadline.signal }).then(() => {
+        throw new Error('fake API close waited for an unfinished TLS handshake');
+      }),
+    ]);
+  } finally {
+    deadline.abort();
+    peer.destroy();
+    await (closing ?? server.close());
+  }
 });
