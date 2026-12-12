@@ -280,7 +280,13 @@ function renderGame(
   );
 }
 
-async function readyPlayFrame(playMenuButton?: unknown, saves = false, tools: string[] = [], waitForSettings = true) {
+async function readyPlayFrame(
+  playMenuButton?: unknown,
+  saves = false,
+  tools: string[] = [],
+  waitForSettings = true,
+  capabilities: string[] = [],
+) {
   await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
   act(() => {
     host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
@@ -295,7 +301,7 @@ async function readyPlayFrame(playMenuButton?: unknown, saves = false, tools: st
         presentation: { orientation: 'any', minLogical: { w: 320, h: 180 }, fit: 'responsive' },
         view: 'main',
         dimension: '2d',
-        capabilities: [],
+        capabilities,
         palette: { categories: [], items: [] },
         tools,
         gizmos: {},
@@ -713,6 +719,38 @@ describe('GameScreen', () => {
       expect(JSON.parse(String(request?.body)).text).toContain(
         `Snapshot: ${window.location.origin}/g/game?build=build&snapshot=snap_1`,
       );
+    } finally {
+      Reflect.deleteProperty(host.controller, 'captureSave');
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('files a bug without attempting an unsupported external-game snapshot', async () => {
+    mockPublishedBuild();
+    const fetchSpy = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ reportId: 'r1', signature: 's', route: 'platform' }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    vi.stubGlobal('fetch', fetchSpy);
+    const captureSave = vi.fn(async () => ({ saveSchemaVersion: 1, data: null }));
+    Object.assign(host.controller, { captureSave });
+    editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'another-player' });
+    try {
+      renderGame();
+      await readyPlayFrame(undefined, false, [], true, ['external-game', 'no-snapshot']);
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
+        target: { value: 'The door is stuck' },
+      });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/reports', expect.anything()));
+      expect(captureSave).not.toHaveBeenCalled();
+      expect(editorApi.createPlaySnapshot).not.toHaveBeenCalled();
     } finally {
       Reflect.deleteProperty(host.controller, 'captureSave');
       vi.unstubAllGlobals();

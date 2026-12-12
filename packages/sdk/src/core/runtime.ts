@@ -27,8 +27,12 @@ export interface Runtime<D, S> {
   readonly send: LoadSender;
   /** Called once per drawn frame; `alpha` (0 to 1) is how far the clock is into the next fixed step. */
   onFrame(callback: FrameListener): () => void;
+  /** Notify frame listeners after an external renderer has drawn. */
+  render(dt?: number): void;
   onStep(callback: StepListener): () => void;
   onHostInputConsumed(listener: (frames: ActionFrame[], tick: number, applied: boolean) => void): () => void;
+  /** Observe physical host input before it is sampled or discarded while paused. */
+  onRawHostInput(listener: (frame: ActionFrame) => void): () => void;
   onNet(callback: (type: string, payload: unknown) => void): () => void;
   attachInput(options: RuntimeInputOptions): InputMerger;
   setRenderInfoProvider(provider: () => RenderInfo): void;
@@ -59,6 +63,7 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
   private readonly frameListeners = new Set<FrameListener>();
   private readonly stepListeners = new Set<StepListener>();
   private readonly hostInputListeners = new Set<(frames: ActionFrame[], tick: number, applied: boolean) => void>();
+  private readonly rawInputListeners = new Set<(frame: ActionFrame) => void>();
   private readonly netListeners = new Set<(type: string, payload: unknown) => void>();
   private readonly cleanupCallbacks = new Set<() => void>();
   private renderInfoProvider: () => RenderInfo = zeroRenderInfo;
@@ -156,6 +161,11 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
     return () => this.hostInputListeners.delete(listener);
   }
 
+  onRawHostInput(listener: (frame: ActionFrame) => void): () => void {
+    this.rawInputListeners.add(listener);
+    return () => this.rawInputListeners.delete(listener);
+  }
+
   onNet(callback: (type: string, payload: unknown) => void): () => void {
     this.netListeners.add(callback);
     return () => this.netListeners.delete(callback);
@@ -177,6 +187,7 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
   }
 
   acceptHostFrame(frame: ActionFrame): void {
+    for (const listener of this.rawInputListeners) listener(frame);
     if (this.clock.paused) return;
     this.pendingHostFrames.push(frame);
   }
@@ -301,7 +312,7 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
     attempt(() => this.inputMerger?.dispose());
     this.inputMerger = undefined;
     this.hostInputListeners.clear();
-    this.hostInputListeners.clear();
+    this.rawInputListeners.clear();
     this.pendingHostFrames.length = 0;
     attempt(() => this.netController?.dispose());
     this.netController = undefined;

@@ -67,6 +67,35 @@ describe('game frame adapter', () => {
     controller.dispose();
   });
 
+  it('keeps the game running when an optional snapshot is unavailable', () => {
+    let options: GameFrameOptions | undefined;
+    const states: { bridgeState?: string }[] = [];
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 1, doc: {} as DesignDoc },
+      onState: (state) => states.push(state),
+      create: (value) => {
+        options = value;
+        return {
+          bridge: { dropped: 0 },
+          on: vi.fn(() => vi.fn()),
+          setMode: vi.fn(),
+          setSettings: vi.fn(),
+          send: vi.fn(),
+          dispose: vi.fn(),
+        };
+      },
+    });
+    options!.onReady!(manifest, [], false);
+    options!.onError!({ code: 'save_unavailable', message: 'no snapshot' });
+    expect(states.at(-1)?.bridgeState).toBe('ready');
+    controller.dispose();
+  });
+
   it('publishes runtime editor panel state for declared controls only', () => {
     const listeners = new Map<string, (payload: never) => void>();
     const states: { editorPanels?: Record<string, { visible: boolean; values?: Record<string, unknown> }> }[] = [];

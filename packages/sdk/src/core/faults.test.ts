@@ -38,6 +38,57 @@ describe('installFaultRelay', () => {
     expect(report).toHaveBeenCalledWith({ kind: 'asset', message: 'img https://games.example/g/g_1/b_1/art/helm.png' });
   });
 
+  it('removes draft credentials and signed URL details from asset faults, messages and stacks', () => {
+    const report = relay();
+    const url = 'https://games.example/d/game/build/credential-do-not-log/art.png?signature=secret#fragment';
+    const image = document.createElement('img');
+    image.src = url;
+    document.body.append(image);
+    image.dispatchEvent(new Event('error'));
+    image.remove();
+    const error = new Error(`Failed to load ${url}`);
+    error.stack = `Error: failed\n  at ${url}:2:4`;
+    window.dispatchEvent(new ErrorEvent('error', { error, message: error.message }));
+    const sent = JSON.stringify(report.mock.calls);
+    expect(sent).not.toContain('credential-do-not-log');
+    expect(sent).not.toContain('signature=secret');
+    expect(sent).not.toContain('#fragment');
+    expect(sent).toContain('art.png');
+  });
+
+  it.each([
+    'https://games.example/p/game/preview-capability/art.png?signature=secret',
+    'https://games.example/l/game/live-capability/version/art.png?signature=secret',
+  ])('removes preview or live capabilities from asset faults and stacks', (url) => {
+    const report = relay();
+    const image = document.createElement('img');
+    image.src = url;
+    document.body.append(image);
+    image.dispatchEvent(new Event('error'));
+    image.remove();
+    const error = new Error(`Failed to load ${url}`);
+    error.stack = `Error: failed\n at ${url}:2:4`;
+    window.dispatchEvent(new ErrorEvent('error', { error, message: error.message }));
+    const sent = JSON.stringify(report.mock.calls);
+    expect(sent).not.toContain('preview-capability');
+    expect(sent).not.toContain('live-capability');
+    expect(sent).not.toContain('signature=secret');
+    expect(sent).toContain('art.png');
+  });
+
+  it.each(['sprite.png?signature=secret', 'sprite(2)?signature=secret'])(
+    'removes query secrets from relative asset paths in exception messages and stacks',
+    (path) => {
+      const report = relay();
+      const error = new Error(`Failed to load ${path}`);
+      error.stack = `Error: failed at ${path}`;
+      window.dispatchEvent(new ErrorEvent('error', { error, message: error.message }));
+      const sent = JSON.stringify(report.mock.calls);
+      expect(sent).not.toContain('signature=secret');
+      expect(sent).toContain('sprite');
+    },
+  );
+
   it('relays a CSP block and a WebGL context loss (neither bubbles to window)', () => {
     const report = relay();
     const csp = Object.assign(new Event('securitypolicyviolation'), {
