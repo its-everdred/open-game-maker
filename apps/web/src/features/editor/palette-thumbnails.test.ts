@@ -73,6 +73,25 @@ it('uses the preview ticket and real preview build id, never an access id', () =
   ]);
 });
 
+it('maps absolute asset URLs resolved by the authenticated game frame', () => {
+  const origin = 'https://games.example.test';
+  const published = manifest([
+    new URL('./floor.webp', `${origin}/frame-bootstrap/game/build/assets/entry.js`).href,
+    `${origin}/frame-bootstrap/other/build/art/floor.webp`,
+    `${origin}/frame-bootstrap/game/other/art/floor.webp`,
+  ]);
+  expect(thumbnails(resolvePaletteThumbnails(published, origin, 'game', 'build', false))).toEqual([
+    '/api/v1/artifacts/media/d/game/build/assets/floor.webp',
+    undefined,
+    undefined,
+  ]);
+
+  const preview = manifest([`${origin}/frame-bootstrap/game/${previewId}/art/wall.png`]);
+  expect(thumbnails(resolvePaletteThumbnails(preview, origin, 'game', previewId, true, undefined, 123))).toEqual([
+    `/api/v1/artifacts/media/p/game/123/${previewId}/art/wall.png`,
+  ]);
+});
+
 it('rejects foreign, outside-build, malformed and executable URLs instead of leaving them in the DOM', () => {
   const input = manifest([
     'https://evil.example/art.png',

@@ -97,7 +97,8 @@ async function serveArtifactBytes(c: Context<ApiBindings>, kind: 'build' | 'prev
     } finally {
       clearTimeout(timer);
     }
-    if (![200, 206, 416].includes(response.status)) {
+    const usable = [200, 206, 416].includes(response.status);
+    if (!usable && !(kind === 'live' && response.status === 404)) {
       await response.body?.cancel();
       return response.status === 503
         ? c.text('Asset unavailable', 503, { 'Cache-Control': 'no-store', 'Retry-After': '1' })
@@ -105,10 +106,10 @@ async function serveArtifactBytes(c: Context<ApiBindings>, kind: 'build' | 'prev
     }
     const stillAllowed = await authorize();
     const valid = stillAllowed && currentArtifactSession(c) && validFrameBinding(c, kind, gameId, buildId, ticket);
-    if (valid && stillAllowed === allowed) break;
+    if (usable && valid && stillAllowed === allowed) break;
     void response.body?.cancel().catch(() => undefined);
     // Opening the same live generation again can rotate its internal capability while a fetch is in flight.
-    if (!valid || typeof stillAllowed !== 'string' || attempt > 0) return c.notFound();
+    if (!valid || typeof stillAllowed !== 'string' || stillAllowed === allowed || attempt > 0) return c.notFound();
     allowed = stillAllowed;
   }
   const output = new Headers({

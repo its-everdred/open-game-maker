@@ -160,9 +160,13 @@ it('does not issue a live binding if the game epoch changes while resolving the 
   }
 });
 
-it.each(['workspace check', 'asset fetch'] as const)(
-  'serves an in-flight live asset when another tab opens the same generation during the %s',
-  async (phase) => {
+it.each([
+  { phase: 'workspace check', status: undefined },
+  { phase: 'asset fetch', status: 200 },
+  { phase: 'expired asset fetch', status: 404 },
+])(
+  'serves an in-flight live asset when another tab opens the same generation during the $phase',
+  async ({ status }) => {
     const { deps } = setup();
     deps.registry.principalResolvers = [
       async (c) => {
@@ -186,10 +190,10 @@ it.each(['workspace check', 'asset fetch'] as const)(
       state.accessId = refreshedAccessId;
       expect((await app.request(live)).status).toBe(200);
     };
-    if (phase === 'asset fetch') {
+    if (status !== undefined) {
       fetch.mockImplementationOnce(async () => {
         await reopen();
-        return new Response(new ReadableStream({ cancel }), { headers: responseHeaders });
+        return new Response(new ReadableStream({ cancel }), { status, headers: responseHeaders });
       });
     }
     vi.stubGlobal('fetch', fetch);
@@ -204,14 +208,14 @@ it.each(['workspace check', 'asset fetch'] as const)(
       const { binding } = (await registration.json()) as { binding: string };
       const restarted = createApp({ ...deps });
       restarted.route('/api/v1/artifacts', artifactRoutes);
-      if (phase === 'workspace check') state.beforeWorkspaceCheck = reopen;
+      if (status === undefined) state.beforeWorkspaceCheck = reopen;
       const bytes = await restarted.request(path, { headers: { ...base, 'x-ogm-frame-binding': binding } });
       expect(bytes.status).toBe(200);
       expect(await bytes.text()).toBe('refreshed live bytes');
       expect(fetch.mock.calls.map(([target]) => target.pathname.split('/')[3])).toEqual(
-        phase === 'asset fetch' ? [initialAccessId, refreshedAccessId] : [refreshedAccessId],
+        status === undefined ? [refreshedAccessId] : [initialAccessId, refreshedAccessId],
       );
-      expect(cancel).toHaveBeenCalledTimes(phase === 'asset fetch' ? 1 : 0);
+      expect(cancel).toHaveBeenCalledTimes(status === undefined ? 0 : 1);
     } finally {
       state.accessId = initialAccessId;
       state.beforeWorkspaceCheck = undefined;

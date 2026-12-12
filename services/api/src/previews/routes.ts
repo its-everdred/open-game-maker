@@ -131,13 +131,12 @@ export default new Hono<ApiBindings>()
     if (expectedGeneration !== undefined && expectedGeneration !== live.version)
       throw new HttpError(409, 'live_preview_changed');
     rememberLiveBinding(deps, principal.userId, game.id, c.req.param('ticket'), live.version, live.accessId, game);
+    const legacy = deps.config.allowLegacyFrameAssets === true && c.req.header('x-ogm-live-transport') !== '1';
     return c.json({
       gameId: game.id,
       version: live.version,
       design: live.design,
-      ...(deps.config.allowLegacyFrameAssets === true
-        ? { accessId: bindPreview(deps, game.id, live.accessId, principal.userId, c.req.raw.headers) }
-        : {}),
+      ...(legacy ? { accessId: bindPreview(deps, game.id, live.accessId, principal.userId, c.req.raw.headers) } : {}),
     });
   })
   .get('/games/:gameId/editor/preview-history', async (c) => {

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Blob as NodeBlob } from 'node:buffer';
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),
@@ -496,6 +497,117 @@ describe('experimental frame runtime', () => {
     expect(mocks.request).toHaveBeenCalledTimes(1);
     runtime.dispose();
     expect(revoke).toHaveBeenCalledTimes(create.mock.calls.length);
+  });
+
+  it('routes a script-created stylesheet and its imports through the asset port', async () => {
+    mocks.read.mockResolvedValueOnce(encode('<p>safe</p>'));
+    vi.stubGlobal('Blob', NodeBlob);
+    const files: Record<string, [string, string]> = {
+      'runtime/data/emulator.css': ['text/css', '@import "layout.css";'],
+      'runtime/data/layout.css': ['text/css', 'body{background:url("scene.png")}'],
+      'runtime/data/scene.png': ['image/png', 'image'],
+    };
+    mocks.request.mockImplementation(async (path: string) => {
+      const [contentType, body] = files[path]!;
+      return { status: 200, headers: { 'x-ogm-asset-content-type': contentType }, body: encode(body) };
+    });
+    const create = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValueOnce('blob:scene')
+      .mockReturnValueOnce('blob:layout')
+      .mockReturnValueOnce('blob:stylesheet');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const runtime = await startFrameRuntime(options);
+    try {
+      const url = `${root}runtime/data/emulator.css`;
+      const link = document.createElement('link');
+      const onload = vi.fn();
+      link.rel = 'stylesheet';
+      link.media = 'screen';
+      link.href = url;
+      link.setAttribute('integrity', 'sha256-style');
+      link.onload = onload;
+      document.head.appendChild(link);
+
+      expect(link.getAttribute('href')).toBeNull();
+      await vi.waitFor(() => expect(link.getAttribute('href')).toBe('blob:stylesheet'));
+      expect(link.href).toBe(url);
+      expect(link.media).toBe('screen');
+      expect(link.getAttribute('integrity')).toBeNull();
+      expect(mocks.verify).toHaveBeenCalledWith(encode('@import "layout.css";'), 'sha256-style');
+      expect(mocks.request.mock.calls.map(([path]) => path)).toEqual(Object.keys(files));
+      expect(await (create.mock.calls[1]![0] as NodeBlob).text()).toContain('url(blob:scene)');
+      expect(await (create.mock.calls[2]![0] as NodeBlob).text()).toContain('blob:layout');
+      expect(onload).not.toHaveBeenCalled();
+      link.dispatchEvent(new Event('load'));
+      expect(onload).toHaveBeenCalledOnce();
+
+      const clone = link.cloneNode() as HTMLLinkElement;
+      link.removeAttribute('href');
+      expect(clone.getAttribute('href')).toBe('blob:stylesheet');
+      expect(revoke).not.toHaveBeenCalled();
+    } finally {
+      runtime.dispose();
+    }
+    expect(revoke.mock.calls.flat()).toEqual(['blob:scene', 'blob:layout', 'blob:stylesheet']);
+  });
+
+  it('reports stylesheet request failures without intercepting other or native blob links', async () => {
+    mocks.read.mockResolvedValueOnce(encode('<p>safe</p>'));
+    mocks.request.mockResolvedValue({ status: 404, headers: {}, body: new ArrayBuffer(0) });
+    const runtime = await startFrameRuntime(options);
+    try {
+      const icon = document.createElement('link');
+      icon.rel = 'icon';
+      icon.href = `${root}icon.png`;
+      expect(icon.getAttribute('href')).toBe(`${root}icon.png`);
+
+      const native = document.createElement('link');
+      native.setAttribute('href', 'blob:native');
+      native.setAttribute('rel', 'stylesheet');
+      expect(native.getAttribute('href')).toBe('blob:native');
+
+      const missing = document.createElement('link');
+      const onerror = vi.fn();
+      missing.onerror = onerror;
+      missing.setAttribute('href', `${root}missing.css`);
+      missing.setAttribute('rel', 'stylesheet');
+      document.head.append(icon, native, missing);
+
+      expect(missing.getAttribute('href')).toBeNull();
+      await vi.waitFor(() => expect(onerror).toHaveBeenCalledOnce());
+      expect(mocks.request.mock.calls.map(([path]) => path)).toEqual(['missing.css']);
+    } finally {
+      runtime.dispose();
+    }
+  });
+
+  it('does not install a stylesheet response after the link is reassigned', async () => {
+    mocks.read.mockResolvedValueOnce(encode('<p>safe</p>'));
+    let resolve!: (value: { status: number; headers: Record<string, string>; body: ArrayBuffer }) => void;
+    mocks.request.mockImplementation(() => new Promise((finish) => (resolve = finish)));
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:stale');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const runtime = await startFrameRuntime(options);
+    try {
+      const link = document.createElement('link');
+      const onerror = vi.fn();
+      link.onerror = onerror;
+      link.rel = 'stylesheet';
+      link.href = `${root}slow.css`;
+      document.head.append(link);
+      await vi.waitFor(() => expect(mocks.request).toHaveBeenCalledOnce());
+
+      link.href = 'blob:native';
+      expect(mocks.request.mock.calls[0]![1].signal.aborted).toBe(true);
+      resolve({ status: 200, headers: { 'x-ogm-asset-content-type': 'text/css' }, body: encode('p{color:red}') });
+      await vi.waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:stale'));
+      expect(link.href).toBe('blob:native');
+      expect(onerror).not.toHaveBeenCalled();
+    } finally {
+      runtime.dispose();
+    }
+    expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:stale');
   });
 
   it('continues cleanup if a loader, client, or individual blob cleanup throws', async () => {

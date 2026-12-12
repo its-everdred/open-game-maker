@@ -51,6 +51,11 @@ it('returns a live generation without a browser capability and forbids caching',
   });
   expect(pinned.status).toBe(200);
   deps.config.allowLegacyFrameAssets = true;
+  const authenticated = await app.request(`http://example.test/api/v1/games/${ids.game}/live/12`, {
+    headers: { cookie: 'session=owner', 'x-ogm-live-transport': '1' },
+  });
+  expect(authenticated.status).toBe(200);
+  expect(await authenticated.json()).not.toHaveProperty('accessId');
   const legacy = await app.request(`http://example.test/api/v1/games/${ids.game}/live/12`, {
     headers: { cookie: 'session=owner' },
   });

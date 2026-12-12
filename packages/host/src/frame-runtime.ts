@@ -11,6 +11,7 @@ import { installAssetMedia } from './asset-media.js';
 import { installAssetWorkers } from './asset-worker.js';
 import { installAssetHtml } from './asset-html.js';
 import { installAssetReadyState } from './asset-ready-state.js';
+import { installAssetStylesheets } from './asset-stylesheet.js';
 
 const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
 const MAX_CLASSIC_BYTES = 16 * 1024 * 1024;
@@ -88,6 +89,7 @@ export async function startFrameRuntime(options: {
   let workers: ReturnType<typeof installAssetWorkers> | undefined;
   let dynamicHtml: ReturnType<typeof installAssetHtml> | undefined;
   let readyState: ReturnType<typeof installAssetReadyState> | undefined;
+  let dynamicStylesheets: ReturnType<typeof installAssetStylesheets> | undefined;
   let closed = false;
   const dispose = () => {
     if (closed) return;
@@ -102,6 +104,7 @@ export async function startFrameRuntime(options: {
     attempt(() => loader?.dispose());
     attempt(() => media?.dispose());
     attempt(() => dynamicHtml?.dispose());
+    attempt(() => dynamicStylesheets?.dispose());
     attempt(() => images?.dispose());
     attempt(() => scripts?.dispose());
     attempt(() => xhr?.dispose());
@@ -273,35 +276,42 @@ export async function startFrameRuntime(options: {
     images = installAssetImages(root.href, options.gameId, options.buildId, client);
     let dynamicBytes = 0;
     const dynamicStyles = new Map<string, { references: number; result: Promise<{ text: string; dispose(): void }> }>();
-    const createDynamicStyle = async (source: string, declarations: boolean) => {
+    const createDynamicStyle = async (
+      address: string,
+      inline?: { source: string; declarations: boolean },
+      integrity?: string,
+      signal?: AbortSignal,
+    ) => {
       let retained = 0;
       try {
-        const css = await rewriteCssAssets(new URL('__inline__.css', root).href, {
+        const css = await rewriteCssAssets(address, {
           scope: root.href,
           allowDynamicWithCsp: true,
           maxBytes: MAX_RESOURCE_BYTES,
-          inline: { source, declarations },
-          resolve: async (address, kind, maximumBytes) => {
+          inline,
+          resolve: async (url, kind, maximumBytes) => {
             const remaining = MAX_RESOURCE_BYTES - dynamicBytes;
             if (remaining <= 0) throw new Error('dynamic CSS byte limit exceeded');
-            const result = await client.request(pathFor(address), {
+            const result = await client.request(pathFor(url), {
               method: 'GET',
               maximumBytes: Math.min(remaining, maximumBytes),
+              ...(signal ? { signal } : {}),
             });
             if (kind === 'asset' && result.status === 404) return missingCssAsset;
             if (result.status !== 200 || dynamicBytes + result.body.byteLength > MAX_RESOURCE_BYTES)
               throw new Error('dynamic CSS resource unavailable');
             dynamicBytes += result.body.byteLength;
             retained += result.body.byteLength;
-            return {
-              bytes: result.body,
-              contentType: result.headers['x-ogm-asset-content-type'] ?? 'application/octet-stream',
-            };
+            const contentType = result.headers['x-ogm-asset-content-type'] ?? 'application/octet-stream';
+            if (kind === 'stylesheet' && !/^text\/css(?:\s*;|$)/iu.test(contentType))
+              throw new Error('invalid stylesheet content type');
+            if (url === address && integrity) await verifyIntegrity(result.body, integrity);
+            return { bytes: result.body, contentType };
           },
         });
         let disposed = false;
         return {
-          text: css.text,
+          ...css,
           dispose() {
             if (disposed) return;
             disposed = true;
@@ -314,12 +324,16 @@ export async function startFrameRuntime(options: {
         throw error;
       }
     };
+    dynamicStylesheets = installAssetStylesheets((url, integrity, signal) =>
+      createDynamicStyle(url, undefined, integrity, signal),
+    );
+    const inlineStyleUrl = new URL('__inline__.css', root).href;
     dynamicHtml = installAssetHtml(async (source, declarations) => {
       const key = `${declarations ? 'declarations' : 'stylesheet'}:${source}`;
       let entry = dynamicStyles.get(key);
       if (!entry) {
         if (dynamicStyles.size >= 2048) throw new Error('too many dynamic styles');
-        entry = { references: 0, result: createDynamicStyle(source, declarations) };
+        entry = { references: 0, result: createDynamicStyle(inlineStyleUrl, { source, declarations }) };
         dynamicStyles.set(key, entry);
       }
       entry.references += 1;

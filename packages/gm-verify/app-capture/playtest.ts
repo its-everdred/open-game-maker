@@ -24,13 +24,13 @@ import {
   type PlaytestRun,
 } from '../src/qa/playtest';
 
-import { gameFrame, openShell } from './open-shell';
+import { gameFrame, openShell, type ShellOptions } from './open-shell';
 import { inspectPlayArea } from './play-area-dom';
 import { inspectPlaytest } from './playtest-dom';
 import { captureStill, ScreenshotTimeout } from './still';
 
 type Plan = {
-  game: { dist: string } | { url: string; credentialFile?: string; gamesOrigin?: string };
+  game: ShellOptions['game'];
   modes: { id: string; taps: string[] }[];
   seconds: number;
   seed: number;

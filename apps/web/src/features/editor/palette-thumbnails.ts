@@ -16,15 +16,14 @@ export function resolvePaletteThumbnails(
     validId.test(gameId) &&
     validId.test(buildId) &&
     (!preview || (/^[1-9]\d{0,15}$/u.test(ticket) && /^preview-[0-9a-f-]{36}$/u.test(buildId)));
+  const buildPath = `${encodeURIComponent(gameId)}/${encodeURIComponent(buildId)}/`;
+  const buildRoots = [`/${preview ? 'p' : 'g'}/${buildPath}`, `/frame-bootstrap/${buildPath}`];
   let base: URL | undefined;
   try {
     const origin = new URL(gamesOrigin);
     if (!['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password)
       throw new Error('invalid games origin');
-    base = new URL(
-      `/${preview ? 'p' : 'g'}/${encodeURIComponent(gameId)}/${encodeURIComponent(buildId)}/index.html`,
-      origin.origin,
-    );
+    base = new URL(`${buildRoots[0]}index.html`, origin.origin);
   } catch {
     // Unresolvable images are removed below.
   }
@@ -53,13 +52,9 @@ export function resolvePaletteThumbnails(
           const url = new URL(thumbnail, base);
           if (url.origin !== base.origin || url.username || url.password || /%2f|%5c/iu.test(url.pathname))
             return withoutThumbnail;
-          const scoped = base.pathname.slice(0, -'index.html'.length);
+          const scoped = buildRoots.find((root) => url.pathname.startsWith(root));
           const shared = /^\/a\/([a-f0-9]{64})\.([A-Za-z]+)$/u.exec(url.pathname);
-          const path = shared
-            ? `a/${url.pathname.slice(3)}`
-            : url.pathname.startsWith(scoped)
-              ? url.pathname.slice(scoped.length)
-              : '';
+          const path = shared ? `a/${url.pathname.slice(3)}` : scoped ? url.pathname.slice(scoped.length) : '';
           // The media route serves image files, never executable game content.
           const parts = path.split('/').map(decodeURIComponent);
           if (parts.some((part) => !part || part === '.' || part === '..' || /[/\\\0]/u.test(part)))

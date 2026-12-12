@@ -18,15 +18,18 @@ it('preserves frame options and maps shared build assets to their host root', ()
   expect(() => hostedAssetTarget(base, `${request}other.js?frameObserver=2`, 'build')).toThrow();
 });
 
-it('opens hosted builds in the real app with the private session cookie', async () => {
+it.each([true, false])('opens hosted builds with a private session (enforced: %s)', async (requireAuthenticated) => {
   const dir = mkdtempSync(join(tmpdir(), 'gm-hosted-test-'));
   try {
     const credentialFile = join(dir, 'session.json');
     writeFileSync(credentialFile, JSON.stringify({ name: 'session', value: 'secret', url: 'https://app.example' }), {
       mode: 0o600,
     });
+    const framePath = requireAuthenticated
+      ? '/frame-bootstrap/game/abc/index.html'
+      : `/d/game/abc/${'x'.repeat(43)}/index.html`;
     const selectedFrame = {
-      url: () => 'https://games.example/frame-bootstrap/game/abc/index.html',
+      url: () => `https://games.example${framePath}`,
       isDetached: () => false,
     };
     const page = {
@@ -47,7 +50,12 @@ it('opens hosted builds in the real app with the private session cookie', async 
     };
     const browser = { newContext: vi.fn(async () => context) } as unknown as Browser;
     await openShell(browser, {
-      game: { url: 'https://app.example/g/game?build=abc', credentialFile, gamesOrigin: 'https://games.example' },
+      game: {
+        url: 'https://app.example/g/game?build=abc',
+        credentialFile,
+        gamesOrigin: 'https://games.example',
+        requireAuthenticated,
+      },
       server: { url: 'http://127.0.0.1:10000/' },
       web: '/unused',
       design: {} as DesignDoc,
@@ -82,4 +90,10 @@ it('accepts only the selected build at the configured games origin', async () =>
   expect(isGameEntry('https://other.example/frame-bootstrap/game/abc/index.html', expected)).toBe(false);
   expect(isGameEntry('https://games.example/frame-bootstrap/other/abc/index.html', expected)).toBe(false);
   expect(isGameEntry('https://games.example/frame-bootstrap/game/other/index.html', expected)).toBe(false);
+  const grant = 'x'.repeat(43);
+  const staged = { ...expected, allowLegacy: true };
+  expect(isGameEntry(`https://games.example/d/game/abc/${grant}/index.html`, staged)).toBe(true);
+  expect(isGameEntry(`https://games.example/d/game/abc/${grant}/index.html`, expected)).toBe(false);
+  expect(isGameEntry(`https://other.example/d/game/abc/${grant}/index.html`, staged)).toBe(false);
+  expect(isGameEntry(`https://games.example/d/game/other/${grant}/index.html`, staged)).toBe(false);
 });

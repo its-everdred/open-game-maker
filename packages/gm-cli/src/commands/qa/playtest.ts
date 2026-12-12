@@ -70,15 +70,18 @@ export const command: GmCommand = {
     }
     /* A scenario starts past the title, so no mode's taps apply: play it as its own mode. */
     if (scenario) plan = { ...plan, modes: [{ id: scenario.replace('/', '-'), taps: [] }] };
-    let source: { dist: string } | { url: string; credentialFile?: string; gamesOrigin?: string };
-    let hosted: ReturnType<typeof hostedBuild>;
-    if (typeof flags.url === 'string') {
-      if (flags.dist !== undefined) throw new UsageError('--url and --dist conflict', 'gm help qa playtest');
-      const url = buildUrl({ url: flags.url }, 'playtest');
-      hosted = hostedBuild(ctx, url);
+    if (typeof flags.url === 'string' && flags.dist !== undefined)
+      throw new UsageError('--url and --dist conflict', 'gm help qa playtest');
+    const url = typeof flags.url === 'string' ? buildUrl({ url: flags.url }, 'playtest') : undefined;
+    const hosted = url ? hostedBuild(ctx, url) : undefined;
+    let source:
+      { dist: string } | { url: string; credentialFile?: string; gamesOrigin?: string; requireAuthenticated?: boolean };
+    if (url) {
       source = {
         url: hosted?.url ?? (url.endsWith('/') ? url : `${url}/`),
-        ...(hosted ? { gamesOrigin: new URL(url).origin } : {}),
+        ...(hosted
+          ? { gamesOrigin: new URL(url).origin, requireAuthenticated: hosted.requireAuthenticated === true }
+          : {}),
       };
     } else {
       const dist = resolve(ctx.cwd, typeof flags.dist === 'string' ? flags.dist : resolve(game, 'dist'));

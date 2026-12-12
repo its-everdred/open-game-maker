@@ -10,13 +10,15 @@ import { buildId, installGameApi } from '../../../apps/web/e2e/support/mock-game
 import { captureUrlFile } from '../../../apps/web/e2e/support/shell-capture-files';
 import { frameBootstrap } from '../../../services/games-host/src/frame-bootstrap';
 import { mimeForPath } from '../../../services/games-host/src/mime';
+import { AUTHENTICATED_FRAME, LEGACY_FRAME } from '../src/browser.js';
 import { watchCspViolations } from '../src/csp';
 
 export { buildId };
 
 export interface ShellOptions {
   /** A local build directory, or a hosted build's URL (ending in `/`) whose files are fetched as the game asks. */
-  game: { dist: string } | { url: string; credentialFile?: string; gamesOrigin?: string };
+  game:
+    { dist: string } | { url: string; credentialFile?: string; gamesOrigin?: string; requireAuthenticated?: boolean };
   /** The static server holding the bundled web app. */
   server: { url: string };
   /** The bundled web app directory the server serves. */
@@ -72,17 +74,16 @@ export function hostedAssetTarget(baseUrl: string, requestUrl: string, id: strin
   return target;
 }
 
-type ExpectedFrame = { origin: string; gameId: string; build: string };
+type ExpectedFrame = { origin: string; gameId: string; build: string; allowLegacy?: boolean };
 const selectedFrames = new WeakMap<Page, { frame: Frame; expected: ExpectedFrame }>();
 
 export function isGameEntry(value: string, expected: ExpectedFrame): boolean {
   try {
     const url = new URL(value);
-    return (
-      url.origin === expected.origin &&
-      url.pathname ===
-        `/frame-bootstrap/${encodeURIComponent(expected.gameId)}/${encodeURIComponent(expected.build)}/index.html`
-    );
+    if (url.origin !== expected.origin) return false;
+    const scope =
+      AUTHENTICATED_FRAME.exec(url.pathname) ?? (expected.allowLegacy ? LEGACY_FRAME.exec(url.pathname) : null);
+    return scope?.[1] === encodeURIComponent(expected.gameId) && scope[2] === encodeURIComponent(expected.build);
   } catch {
     return false;
   }
@@ -101,8 +102,7 @@ export function isGameFile(url: string, appOrigin: string): boolean {
   if (url.startsWith('blob:null/')) return true;
   try {
     const parsed = new URL(url);
-    if (parsed.origin !== appOrigin && /^\/frame-bootstrap\/[^/]+\/[^/]+\/index\.html$/u.test(parsed.pathname))
-      return true;
+    if (parsed.origin !== appOrigin && AUTHENTICATED_FRAME.test(parsed.pathname)) return true;
   } catch {
     return false;
   }
@@ -204,7 +204,12 @@ export async function openShell(browser: Browser, options: ShellOptions): Promis
       const match = /^\/g\/([^/]+)$/u.exec(entryUrl.pathname);
       const build = entryUrl.searchParams.get('build');
       if (!match || !build || !options.game.gamesOrigin) throw new Error('hosted build identity is missing');
-      await selectGameFrame(page, { origin: options.game.gamesOrigin, gameId: decodeURIComponent(match[1]!), build });
+      await selectGameFrame(page, {
+        origin: options.game.gamesOrigin,
+        gameId: decodeURIComponent(match[1]!),
+        build,
+        allowLegacy: options.game.requireAuthenticated === false,
+      });
       if (options.scenario) {
         const declared = await page.evaluate(
           () =>
