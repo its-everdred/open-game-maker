@@ -124,6 +124,7 @@ export class GamepadPoller {
       for (const [deviceIndex, playerIndex] of this.claims) {
         const pad = pads.find((item) => item?.connected && item.index === deviceIndex);
         if (!pad) continue;
+        this.releaseInactiveBindings(pad, playerIndex);
         const blocked = this.blocked.get(playerIndex) ?? new Set<string>();
         for (const [action, kind] of Object.entries(this.actions)) {
           const binding = this.mapping[action];
@@ -212,15 +213,8 @@ export class GamepadPoller {
 
   private mapActions(pad: Gamepad, playerIndex: number): Record<string, ActionValue> {
     const values: Record<string, ActionValue> = Object.create(null) as Record<string, ActionValue>;
+    this.releaseInactiveBindings(pad, playerIndex);
     const blocked = this.blocked.get(playerIndex);
-    for (const binding of blocked ?? []) {
-      const kinds = Object.entries(this.actions).flatMap(([action, kind]) =>
-        this.mapping[action] === binding ? [kind] : [],
-      );
-      if (!kinds.length)
-        kinds.push(binding === 'leftStick' || binding === 'rightStick' || binding === 'dpad' ? 'stick' : 'button');
-      if (!kinds.some((kind) => this.active(this.readBinding(pad, binding, kind)))) blocked!.delete(binding);
-    }
     for (const [action, kind] of Object.entries(this.actions)) {
       const binding = this.mapping[action];
       if (!binding) continue;
@@ -230,6 +224,18 @@ export class GamepadPoller {
       } else values[action] = value;
     }
     return values;
+  }
+
+  private releaseInactiveBindings(pad: Gamepad, playerIndex: number): void {
+    const blocked = this.blocked.get(playerIndex);
+    for (const binding of blocked ?? []) {
+      const kinds = Object.entries(this.actions).flatMap(([action, kind]) =>
+        this.mapping[action] === binding ? [kind] : [],
+      );
+      if (!kinds.length)
+        kinds.push(binding === 'leftStick' || binding === 'rightStick' || binding === 'dpad' ? 'stick' : 'button');
+      if (!kinds.some((kind) => this.active(this.readBinding(pad, binding, kind)))) blocked!.delete(binding);
+    }
   }
 
   private active(value: ActionValue): boolean {

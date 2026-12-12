@@ -156,6 +156,32 @@ describe('GamepadPoller', () => {
     );
   });
 
+  it('accepts a fresh press before the first play poll after its release in edit mode', () => {
+    let current = pad(0, [1], [0.8, 0, 0, 0]);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
+    poller.setMapping({ move: 'leftStick', jump: 'a' }, { move: 'stick', jump: 'button' });
+    poller.onFrame(frames);
+    poller.poll();
+    poller.setMode('edit');
+
+    current = pad(0, [0], [0.8, 0, 0, 0]);
+    poller.poll(20);
+    poller.setMode('play');
+    current = pad(0, [1], [0.8, 0, 0, 0]);
+    poller.poll(30);
+
+    expect(frames).toHaveBeenCalledTimes(3);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: 0 }, jump: true } }));
+    current = pad(0, [1]);
+    poller.poll(40);
+    current = pad(0, [1], [0.8, 0, 0, 0]);
+    poller.poll(50);
+    expect(frames).toHaveBeenLastCalledWith(
+      expect.objectContaining({ actions: { move: { x: 0.8, y: 0 }, jump: true } }),
+    );
+  });
+
   it('waits for controls first pressed in edit mode to be released before play', () => {
     let current = pad(0, [1]);
     const frames = vi.fn();
