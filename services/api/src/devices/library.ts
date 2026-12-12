@@ -28,15 +28,25 @@ function fileUrl(deps: AppDeps, file: string): string {
 }
 
 function deviceActor(deps: AppDeps, device: DeviceRow) {
-  return actorForDevice(deps.db, { kind: 'device', deviceId: device.id, userId: device.userId });
+  return actorForDevice(deps.db, {
+    kind: 'device',
+    deviceId: device.id,
+    userId: device.userId,
+  });
 }
 
-async function libraryGames(deps: AppDeps, device: DeviceRow): Promise<HandheldLibrary['games']> {
+export async function libraryGamesForDevice(
+  deps: AppDeps,
+  device: DeviceRow,
+  requested?: ReadonlySet<string>,
+): Promise<HandheldLibrary['games']> {
+  if (targetForKind(device.kind) !== 'miyoo-mini' || requested?.size === 0) return [];
   const actor = deviceActor(deps, device);
   const games: HandheldLibrary['games'] = [];
   const seenSlugs = new Set<string>();
   // Membership is already unique and ordered by game ID, making the JSON validator stable across requests.
   for (const gameId of gameIdsForUser(deps.db, device.userId)) {
+    if (requested && !requested.has(gameId)) continue;
     const game = findPlayableGame(deps.db, actor, gameId);
     if (!game || game.delistedAt !== null) continue;
     let build: PublishedExport;
@@ -86,7 +96,7 @@ export async function buildLibrary(deps: AppDeps, device: DeviceRow): Promise<Ha
           sizeBytes: player.release.sizeBytes,
         }
       : null,
-    games: target === 'miyoo-mini' ? await libraryGames(deps, device) : [],
+    games: await libraryGamesForDevice(deps, device),
     checkAfterSec: 21_600,
   };
 }

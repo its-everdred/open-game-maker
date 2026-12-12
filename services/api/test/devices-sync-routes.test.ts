@@ -18,7 +18,9 @@ const upload = `${root}/devices/me/sync`;
 async function fixture() {
   const devices = deviceSyncFixture();
   const { app } = await makeApp(devices.deps);
-  const authorization = { authorization: `Bearer ${devices.credential.deviceToken}` };
+  const authorization = {
+    authorization: `Bearer ${devices.credential.deviceToken}`,
+  };
   const post = (records: unknown[], headers: Record<string, string> = authorization, header = devices.header()) =>
     app.request(upload, {
       method: 'POST',
@@ -74,7 +76,11 @@ it('refreshes authorized save heads and clean household/profile bests, and prese
   const { app, authorization, device, post, save, score, state, store } = await fixture();
   const profileId = store.profiles()[0]!.profileId;
   const clean = score(1, { value: 125, player: 'Mia' });
-  const questionable = score(2, { value: 900_000, prev: chainHash(clean), player: 'Too high' });
+  const questionable = score(2, {
+    value: 900_000,
+    prev: chainHash(clean),
+    player: 'Too high',
+  });
   const response = await post([clean, questionable, save(3, 0)]);
   const sync = DeviceSyncResponseSchema.parse(await response.json());
   expect(sync.results.map(({ status }) => status)).toEqual(['accepted', 'flagged', 'save_applied']);
@@ -128,7 +134,10 @@ it('replays the actual client against Hono after the middle of 1,500 committed s
   const lines: string[] = [];
   let previous = '';
   for (let seq = 1; seq <= 1500; seq += 1) {
-    const record = score(seq, { prev: previous, at: new Date(syncAt.getTime() + seq * 1000).toISOString() });
+    const record = score(seq, {
+      prev: previous,
+      at: new Date(syncAt.getTime() + seq * 1000).toISOString(),
+    });
     lines.push(canonicalize(record));
     previous = chainHash(record);
   }
@@ -145,14 +154,24 @@ it('replays the actual client against Hono after the middle of 1,500 committed s
     }
     return result;
   };
-  const options = { store, http, apiBase: credential.apiBase, deviceToken: credential.deviceToken };
+  const options = {
+    store,
+    http,
+    apiBase: credential.apiBase,
+    deviceToken: credential.deviceToken,
+  };
   expect(await syncOnce(options)).toMatchObject({
     sent: 1000,
     accepted: 500,
     errors: ['Device sync could not confirm the batch'],
   });
   expect(pendingRecords(store)[0]?.seq).toBe(501);
-  expect(await syncOnce(options)).toMatchObject({ sent: 1000, accepted: 500, duplicates: 500, errors: [] });
+  expect(await syncOnce(options)).toMatchObject({
+    sent: 1000,
+    accepted: 500,
+    duplicates: 500,
+    errors: [],
+  });
   expect(pendingRecords(store)).toEqual([]);
   expect(uploads).toBe(4);
   expect(deps.sqlite.prepare('SELECT count(*) AS count FROM game_scores').get()).toEqual({ count: 1500 });

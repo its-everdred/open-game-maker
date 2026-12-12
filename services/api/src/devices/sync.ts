@@ -27,7 +27,9 @@ const stateQuery = z.strictObject({
     .transform((ids) => (ids ? ids.split(',') : []))
     .pipe(z.array(z.string().min(1).max(200)).max(64)),
 });
-const profileMapping = z.strictObject({ userId: z.string().min(1).max(200).nullable() });
+const profileMapping = z.strictObject({
+  userId: z.string().min(1).max(200).nullable(),
+});
 
 export function setupSync(deps: AppDeps): void {
   uploadLimits.set(deps, createRateLimiter(60, 60_000));
@@ -73,7 +75,11 @@ export async function getState(c: DevicesContext, device: DeviceRow): Promise<Re
   const deps = c.get('deps');
   const { db, sqlite } = deps;
   const requested = new Set(parseQuery(c, stateQuery).games);
-  const actor = actorForDevice(db, { kind: 'device', userId: device.userId, deviceId: device.id });
+  const actor = actorForDevice(db, {
+    kind: 'device',
+    userId: device.userId,
+    deviceId: device.id,
+  });
   const profiles = sqlite
     .prepare<[string], Profile>(
       'SELECT profile_id AS profileId, name, user_id AS userId FROM device_profiles WHERE device_id = ? ORDER BY profile_id',
@@ -98,7 +104,12 @@ export async function getState(c: DevicesContext, device: DeviceRow): Promise<Re
     const bests: GameState['bests'] = [];
     for (const board of boards) {
       const household = listScores(sqlite, gameId, board, device.userId, 'household', 1).entries[0];
-      if (household) bests.push({ board: board.key, player: household.player, value: household.value });
+      if (household)
+        bests.push({
+          board: board.key,
+          player: household.player,
+          value: household.value,
+        });
       for (const profile of deviceProfileBests(sqlite, gameId, board, device))
         bests.push({ board: board.key, ...profile });
     }
