@@ -656,6 +656,18 @@ textarea.ogm-glass-input {
   border-color: var(--ogm-component-border-light-tb) var(--ogm-component-border-dark-lr);
   box-shadow: var(--ogm-component-shadow-soft);
 }
+.ogm-glass-button.ogm-action-glow:not(.ogm-embedded):is(
+    .ogm-tone-go,
+    .ogm-tone-create,
+    .ogm-tone-warn,
+    .ogm-tone-info,
+    .ogm-tone-danger
+  ) {
+  box-shadow: var(--ogm-component-action-shadow);
+}
+.ogm-glass-button.ogm-action-glow.ogm-tone-glassy:not(.ogm-embedded) {
+  box-shadow: var(--ogm-component-glassy-shadow);
+}
 .ogm-glass-button.ogm-tone-glassy:not(.ogm-embedded)::before {
   content: none;
 }
