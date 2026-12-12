@@ -1,5 +1,19 @@
 import { expect, it } from 'vitest';
-import { executorRoundTrip, executorVoiceStepsPassed, hasExecutorDelivery } from '../src/qa-executor-voice.js';
+import {
+  executorRoundTrip,
+  executorVoiceStepsPassed,
+  hasExecutorDelivery,
+  hasExecutorHandshake,
+} from '../src/qa-executor-voice.js';
+
+it('requires text support on the listening frame in the Executor voice handshake', () => {
+  const listening = { v: 1, type: 'state', state: 'listening' };
+  const connecting = { ...listening, state: 'connecting', capabilities: { text: true } };
+  const withoutText = { ...listening, capabilities: { text: false } };
+  const ready = { ...listening, capabilities: { text: true } };
+  expect(hasExecutorHandshake([listening, connecting, withoutText].map((frame) => JSON.stringify(frame)))).toBe(false);
+  expect(hasExecutorHandshake(['bad json', JSON.stringify(ready)])).toBe(true);
+});
 
 it('requires the voice receipt to identify the Executor journal turn', () => {
   expect(hasExecutorDelivery(['bad json', JSON.stringify({ type: 'delivery', status: 'delivered' })])).toBe(false);

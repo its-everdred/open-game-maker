@@ -69,10 +69,7 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
       const dictation = new URL(socket.url()).searchParams.get('mode') === 'dictate' ? ([] as string[]) : undefined;
       if (dictation) dictationSockets.push(dictation);
       socket.on('framereceived', ({ payload }) => {
-        if (typeof payload === 'string') {
-          frames.push(payload);
-          dictation?.push(payload);
-        }
+        if (typeof payload === 'string') (dictation ?? frames).push(payload);
       });
     });
     const step = async (name: StepName, run: () => Promise<string>) => {
@@ -142,8 +139,8 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
       const previousReplies = await replyRows.count();
       started = Date.now();
       await startVoiceConversation(dialog);
-      if (!(await until(() => tallyFrames(frames).states.includes('listening'))))
-        throw new Error('Voice never reached listening');
+      if (!(await until(() => hasExecutorHandshake(frames))))
+        throw new Error('Executor voice never reported listening with text support');
       await page.evaluate(() =>
         (window as unknown as { __ogmFakeMic: { play(name: string): void } }).__ogmFakeMic.play('talk'),
       );
@@ -172,23 +169,41 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
   return { steps, cost, stills };
 }
 
-export function hasExecutorDelivery(frames: readonly string[]): boolean {
+function hasFrame(frames: readonly string[], matches: (frame: Record<string, unknown>) => boolean): boolean {
   return frames.some((raw) => {
     try {
       const frame: unknown = JSON.parse(raw);
-      if (!frame || typeof frame !== 'object') return false;
-      const value = frame as Record<string, unknown>;
-      return (
-        value.type === 'delivery' &&
-        (value.status === 'delivered' || value.status === 'queued') &&
-        (typeof value.request_id === 'number' ||
-          typeof value.message_pos === 'number' ||
-          (typeof value.turn_marker === 'string' && /^[a-f0-9]{16}$/u.test(value.turn_marker)))
-      );
+      return Boolean(frame && typeof frame === 'object' && matches(frame as Record<string, unknown>));
     } catch {
       return false;
     }
   });
+}
+
+export function hasExecutorHandshake(frames: readonly string[]): boolean {
+  return hasFrame(
+    frames,
+    ({ v, type, state, capabilities }) =>
+      v === 1 &&
+      type === 'state' &&
+      state === 'listening' &&
+      capabilities !== null &&
+      typeof capabilities === 'object' &&
+      'text' in capabilities &&
+      capabilities.text === true,
+  );
+}
+
+export function hasExecutorDelivery(frames: readonly string[]): boolean {
+  return hasFrame(
+    frames,
+    ({ type, status, request_id, message_pos, turn_marker }) =>
+      type === 'delivery' &&
+      (status === 'delivered' || status === 'queued') &&
+      (typeof request_id === 'number' ||
+        typeof message_pos === 'number' ||
+        (typeof turn_marker === 'string' && /^[a-f0-9]{16}$/u.test(turn_marker))),
+  );
 }
 
 export function executorRoundTrip(
