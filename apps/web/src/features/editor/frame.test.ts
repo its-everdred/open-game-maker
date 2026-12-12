@@ -450,10 +450,11 @@ describe('game frame adapter', () => {
     controller.dispose();
   });
 
-  it('restores a snapshot when the frame starts in edit mode', async () => {
+  it('restores a snapshot in edit mode and keeps it paused until the host can resume', async () => {
     let options: GameFrameOptions | undefined;
     let restored!: () => void;
     let applied!: () => void;
+    let canResume = false;
     const save = { saveSchemaVersion: 1, data: { room: 'crypt' } };
     const frame = {
       bridge: { dropped: 0 },
@@ -481,12 +482,19 @@ describe('game frame adapter', () => {
       },
       startupRestore: async () => save,
       onStartupRestored: confirmed,
+      canResume: () => canResume,
     });
     options?.onReady?.(manifest, [], true);
     applied();
     await vi.waitFor(() => expect(frame.send).toHaveBeenCalledWith('save.restore', save));
     restored();
-    await vi.waitFor(() => expect(confirmed).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(controller.state().bridgeState).toBe('ready'));
+    expect(confirmed).toHaveBeenCalledOnce();
+    controller.resume();
+    expect(frame.send).not.toHaveBeenCalledWith('lifecycle.resume', {});
+    canResume = true;
+    controller.resume();
+    expect(frame.send).toHaveBeenCalledWith('lifecycle.resume', {});
     controller.dispose();
   });
   it('protects an existing save when a legacy game cannot hold startup', async () => {

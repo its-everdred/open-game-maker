@@ -37,7 +37,6 @@ export function snapshotRestoreOptions(
   gameId: string,
   snapshotId: string,
   buildId: string,
-  resumeAfterStartup: () => boolean,
   onRestored?: () => void,
   continuation?: SaveData<unknown>,
 ) {
@@ -47,10 +46,9 @@ export function snapshotRestoreOptions(
       if (snapshot.buildId !== buildId) throw new Error('snapshot_build_mismatch');
       return continuation ?? snapshot.save;
     },
-    ...(continuation ? { failStartupOnRestoreError: true } : {}),
+    failStartupOnRestoreError: true,
     onStartupRestored: onRestored,
     onStartupRestoreError: () => failSnapshotOpen(snapshotId),
-    resumeAfterStartup,
   };
 }
 

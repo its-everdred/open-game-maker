@@ -188,6 +188,7 @@ export function GameScreen({
   const canCaptureDraft = canEdit || (verified && me.data?.platformRole === 'qa');
   const linkedBuild = canInspect || snapshotId !== undefined ? requestedBuild : undefined;
   const pinnedSnapshot = snapshotId !== undefined && linkedBuild !== undefined;
+  const isolatedSnapshot = pinnedSnapshot && !isSlice && roomId === undefined;
   const snapshotMissingBuild = snapshotId !== undefined && !pinnedSnapshot;
   const accessPending =
     Boolean(sessionPending) ||
@@ -519,7 +520,7 @@ export function GameScreen({
     grantKey,
     snapshotKey,
     grant: draftGrant.data?.grant,
-    preserve: !!snapshotId && !isSlice && roomId === undefined,
+    preserve: isolatedSnapshot,
     frame: frameController,
     frameRef,
     ready: frameState.bridgeState === 'ready',
@@ -840,8 +841,7 @@ export function GameScreen({
       !skipRestore.current &&
       !freshStart;
     /* Restart from the pause menu plays the build from its start, not the snapshot again. */
-    const openSnapshot =
-      !isSlice && roomId === undefined && !framePreview && !skipRestore.current ? snapshotId : undefined;
+    const openSnapshot = isolatedSnapshot && !framePreview && !skipRestore.current ? snapshotId : undefined;
     const pendingContinuation = mountedGrant.continuation.current;
     const continuation =
       openSnapshot && pendingContinuation?.key === snapshotKey ? pendingContinuation.save : undefined;
@@ -880,6 +880,7 @@ export function GameScreen({
                       ...(recordReplay || enableReplay ? { seed: String(replaySeed) } : seed === null ? {} : { seed }),
                     },
                   }),
+              ...(isolatedSnapshot ? { canResume: () => resumeOrDeferSnapshot(generation) } : {}),
               ...(restoreOnStart
                 ? saveOptions(gameId, roomIdRef, menuOpenRef, away, awayHold, reportRestoreError)
                 : openSnapshot !== undefined
@@ -887,7 +888,6 @@ export function GameScreen({
                       gameId,
                       openSnapshot,
                       snapshot.buildId,
-                      () => resumeOrDeferSnapshot(generation),
                       () => {
                         if (snapshotGeneration.current !== generation) return;
                         if (
@@ -955,6 +955,7 @@ export function GameScreen({
     scenario,
     seed,
     snapshotId,
+    isolatedSnapshot,
     snapshotMissingBuild,
     resumeOrDeferSnapshot,
     reportGameLoad,
@@ -1518,7 +1519,6 @@ export function GameScreen({
     snapshotId !== undefined &&
     snapshotLoaded?.id === snapshotId &&
     snapshotLoaded.generation === snapshotGeneration.current &&
-    mode === 'play' &&
     frameState.bridgeState === 'ready' &&
     !frameState.startupSaveError;
   useEffect(() => {

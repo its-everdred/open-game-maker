@@ -380,7 +380,7 @@ describe('snapshot build access', () => {
       headers,
       body: JSON.stringify({ gameId: ids.game, buildId: ids.build, grant: token }),
     });
-    expect(await authorize.json()).toMatchObject({ allowed: true });
+    expect(await authorize.json()).toEqual({ allowed: true });
     const recaptured = await app.request(`/api/v1/games/${ids.game}/snapshots`, {
       method: 'POST',
       headers,

@@ -171,6 +171,8 @@ export type MountGameFrameOptions = {
   onStartupRestored?(): void;
   onStartupRestoreError?(error: unknown): void;
   resumeAfterStartup?(): boolean;
+  /** Whether the embedding surface can release a lifecycle pause now. */
+  canResume?(): boolean;
   create?(options: GameFrameOptions): FrameLike;
   onState?(state: GameFrameState): void;
   onSaveWrite?(payload: { saveSchemaVersion: number; data: unknown }): void;
@@ -201,7 +203,8 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   let pauseHolds = 0;
   let startupRestorePending = options.startupRestore !== undefined;
   const resumeFrame = () => {
-    if (!disposed && !startupRestorePending && pauseHolds === 0) frame.send('lifecycle.resume', {});
+    if (!disposed && !startupRestorePending && pauseHolds === 0 && options.canResume?.() !== false)
+      frame.send('lifecycle.resume', {});
   };
   const sendDesign = (rev: number, doc: DesignDoc, patches: readonly Patch[]) => {
     const prior = pendingDesign;

@@ -16,7 +16,7 @@ async function allows(deps: AppDeps, body: unknown): Promise<{ allowed: boolean;
     const grant = await inspectGrant(deps, request.grant, request.gameId, request.buildId);
     const allowed =
       grant.allowed && (await isComplete(buildDir(deps.config.gamesRoot, request.gameId, request.buildId)));
-    return { allowed, ...(allowed && grant.sessionBound ? { cacheable: true } : {}) };
+    return { allowed, ...(allowed && grant.cacheable ? { cacheable: true } : {}) };
   }
   const builds = publishedBuilds(deps).filter((build) => build.visibility === 'listed');
   if (typeof request.gameId === 'string' && typeof request.buildId === 'string' && request.blob === undefined) {

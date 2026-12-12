@@ -33,7 +33,7 @@ type MockMountOptions = {
   onAudioStart?(): void;
   startupRestore?(manifest: unknown): Promise<unknown>;
   onStartupRestored?(): void;
-  resumeAfterStartup?(): boolean;
+  canResume?(): boolean;
   failStartupOnRestoreError?: boolean;
   params?: Record<string, string>;
   replay?: { seed: number; maxEntries?: number };
@@ -910,7 +910,7 @@ describe('GameScreen', () => {
         await client.invalidateQueries({ queryKey: ['draft-grant', 'game', 'build'] });
       });
       await waitFor(() => expect(host.mountGameFrame.mock.calls.length).toBeGreaterThan(mounts));
-      expect(host.mountGameFrame.mock.calls.at(-1)?.[0]?.resumeAfterStartup?.()).toBe(false);
+      expect(host.mountGameFrame.mock.calls.at(-1)?.[0]?.canResume?.()).toBe(false);
     } finally {
       Reflect.deleteProperty(host.controller, 'captureSave');
     }
@@ -1038,7 +1038,7 @@ describe('GameScreen', () => {
         await client.invalidateQueries({ queryKey: ['draft-grant', 'game', 'build'] });
       });
       await waitFor(() => expect(host.mountGameFrame.mock.calls.length).toBeGreaterThan(mounts));
-      expect(host.mountGameFrame.mock.calls.at(-1)?.[0]?.resumeAfterStartup?.()).toBe(false);
+      expect(host.mountGameFrame.mock.calls.at(-1)?.[0]?.canResume?.()).toBe(false);
       await readyPlayFrame(undefined, true, [], false);
       host.controller.resume.mockClear();
       fireEvent.click(screen.getByRole('button', { name: 'Play' }));
@@ -1061,7 +1061,7 @@ describe('GameScreen', () => {
         await client.invalidateQueries({ queryKey: ['draft-grant', 'game', 'build'] });
       });
       await waitFor(() => expect(host.mountGameFrame.mock.calls.length).toBeGreaterThan(mounts));
-      expect(host.mountGameFrame.mock.calls.at(-1)?.[0]?.resumeAfterStartup?.()).toBe(false);
+      expect(host.mountGameFrame.mock.calls.at(-1)?.[0]?.canResume?.()).toBe(false);
       await readyPlayFrame(undefined, true, [], false);
       host.controller.resume.mockClear();
       Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
@@ -1578,13 +1578,14 @@ describe('GameScreen', () => {
     const reviewed = { rev: 1, buildId: 'build', doc: { schemaVersion: 1, globals: { g: 1 }, entities: {} } };
     editorApi.getBuildDesign.mockResolvedValue(reviewed);
     renderGame('/g/game?mode=edit&build=build&snapshot=snap_reviewed');
-    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    });
+    await readyPlayFrame(undefined, false, [], false);
     expect(editorApi.acquireLease).not.toHaveBeenCalled();
     for (const [, doc] of host.controller.applyDesign.mock.calls) expect(doc).toEqual(reviewed.doc);
-    expect(host.mountGameFrame.mock.calls.at(-1)?.[0]?.startupRestore).toBeTypeOf('function');
+    const options = host.mountGameFrame.mock.calls.at(-1)?.[0];
+    expect(options?.startupRestore).toBeTypeOf('function');
+    expect(window.__ogmSnapshot).toBeUndefined();
+    act(() => options?.onStartupRestored?.());
+    expect(window.__ogmSnapshot).toEqual({ id: 'snap_reviewed', state: 'restored' });
   });
   it('plays the branch head without another request when the link names the head build', async () => {
     renderGame('/g/game?mode=edit&build=build');
