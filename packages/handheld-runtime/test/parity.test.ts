@@ -59,6 +59,7 @@ describe.skipIf(!supportsCMake)('CTest parity', () => {
 
   it('checks the raw state record for the second seed against x86', () => {
     const seeded = (seedTwoFingerprint: string) => `
+printf '%s\\n' 'summary ticks=1 boot_work_units=0 work_units=0 max_wu_per60=0 heap_peak_kb=0'
 case "$*" in
   *'--seed 2'*) printf '%s\\n' 'state {"tick":1,"state":[0.7342509443406016,0.32499843230471015,0.28529605525545776],"fingerprint":"${seedTwoFingerprint}"}' ;;
   *) printf '%s\\n' 'state {"tick":1,"state":[0.6270739405881613,0.002735721180215478,0.5274470399599522],"fingerprint":"${'1'.repeat(64)}"}' ;;
@@ -72,6 +73,29 @@ esac`;
     const mismatch = runCase(script, 'seeded-random', arm, join(scratch, 'arm'), x86);
     expect(mismatch.status).toBe(1);
     expect(mismatch.stderr).toContain('seeded-random: seed-2-state.jsonl differs from x86');
+  });
+
+  it('checks state-only work totals and windows while allowing architecture-specific heap usage', () => {
+    const report = (work: number, firstWindow: number, secondWindow: number, heap: number) => `
+printf '%s\\n' 'perf t=60 work_units=${firstWindow} heap_kb=${heap}'
+printf '%s\\n' 'perf t=120 work_units=${secondWindow} heap_kb=${heap}'
+printf '%s\\n' 'summary ticks=120 boot_work_units=0 work_units=${work} max_wu_per60=2 heap_peak_kb=${heap}'
+printf '%s\\n' 'state {"tick":120,"state":0,"fingerprint":"${'a'.repeat(64)}"}'`;
+    const script = join(testDir, 'run_scenario.cmake');
+    const x86 = join(scratch, 'x86');
+    const arm = join(scratch, 'arm');
+    const args = ['-DTICKS=120', '-DEXPECTED_STATE=0'];
+    const baseline = runCase(script, 'timers', runtime('x86-runtime', report(3, 1, 2, 20)), x86, undefined, args);
+    expect(baseline.status, baseline.stderr).toBe(0);
+
+    const heapOnly = runCase(script, 'timers', runtime('arm-runtime', report(3, 1, 2, 10)), arm, x86, args);
+    expect(heapOnly.status, heapOnly.stderr).toBe(0);
+
+    for (const mismatchedReport of [report(4, 1, 2, 10), report(3, 2, 1, 10)]) {
+      const mismatch = runCase(script, 'timers', runtime('arm-runtime', mismatchedReport), arm, x86, args);
+      expect(mismatch.status).toBe(1);
+      expect(mismatch.stderr).toContain('timers: state.jsonl.work differs from x86');
+    }
   });
 
   it('checks deterministic CLI work while allowing architecture-specific heap usage', () => {
