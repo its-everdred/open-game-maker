@@ -1,13 +1,14 @@
 import type { Tier } from '@ogm/contracts/assets';
 import { SDK_PROTOCOL, type GameToHost, type HostToGame } from '@ogm/contracts/bridge';
 import type { GameManifest } from '@ogm/contracts/game';
-import type { ActionFrame, RigInputMapping } from '@ogm/contracts/input';
+import { POINTER_CONTROLS_CAPABILITY, type ActionFrame, type RigInputMapping } from '@ogm/contracts/input';
 
 import { hostAudioOutput, type HostAudioOutputOptions } from './audio-output.js';
 import { HostBridge, type HostFailure, type Role } from './bridge.js';
 import { HapticsController } from './haptics.js';
 import { GamepadPoller } from './gamepad.js';
 import { TouchOverlay } from './overlay.js';
+import { fitPointerRect } from './pointer-cursor.js';
 import { SettingsController, type Settings } from './settings.js';
 import { ViewportTracker } from './viewport.js';
 import { ReplayRecorder, type ReplayRecord } from './replay.js';
@@ -206,7 +207,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     onFatal: dispose,
     hello: {
       protocol: SDK_PROTOCOL,
-      capabilities: [...new Set([...options.capabilities, 'haptics'])],
+      capabilities: [...new Set([...options.capabilities, 'haptics', POINTER_CONTROLS_CAPABILITY])],
       mode: options.mode,
       ...(options.startupHold ? { startupHold: true } : {}),
       build: options.build,
@@ -282,11 +283,16 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     if (!pendingReplayInputs) for (const waiter of replayInputWaiters) waiter();
   });
 
+  let presentation: GameManifest['presentation'] | undefined;
   const overlay = new TouchOverlay({
     layer,
     inputs: { actions: {} },
     touch: 'tap',
     playerIndex: options.playerIndex,
+    pointerRect: () => {
+      const rect = iframe.getBoundingClientRect();
+      return presentation?.fit === 'fixed' ? fitPointerRect(rect, presentation.minLogical) : rect;
+    },
     onFrame: (frame) => {
       sendInputFrame(frame);
     },
@@ -302,6 +308,16 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     const controls = controlInputs.controls;
     const selected = controls && Object.hasOwn(controls, controlLayout) ? controls[controlLayout] : undefined;
     if (!selected) return gamepads.setMapping(options.inputMapping?.gamepad, controlInputs.actions, contextChanged);
+    if (selected.kind === 'pointer' && selected.pointer) {
+      const { position, primary, secondary, drag, zoom } = selected.pointer;
+      gamepads.setMapping(
+        { [position]: 'leftStick', [primary]: 'a', [secondary]: 'x', [drag]: 'y', [zoom]: 'shoulders' },
+        { [position]: 'stick', [primary]: 'button', [secondary]: 'button', [drag]: 'button', [zoom]: 'axis' },
+        contextChanged,
+        true,
+      );
+      return;
+    }
     const actions: GameManifest['inputs']['actions'] = Object.create(null) as GameManifest['inputs']['actions'];
     const sticks =
       selected.layout === 'tap'
@@ -339,7 +355,9 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     }
     gamepads.setMapping({ ...bindings, ...explicit }, actions, contextChanged);
   };
-  gamepads.onFrame(sendInputFrame);
+  gamepads.onFrame((frame) => {
+    if (!overlay.acceptPointerGamepad(frame)) sendInputFrame(frame);
+  });
   const viewport = new ViewportTracker({
     container: options.container,
     send: (value) => {
@@ -363,6 +381,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     }
     legacySelfControls = legacyTouch === 'self';
     const normalizedManifest: GameManifest = { ...manifest, inputs };
+    presentation = manifest.presentation;
     controlInputs = inputs;
     updateGamepad();
     const sticks = Object.values(inputs.actions).filter((kind) => kind === 'stick').length;
@@ -390,9 +409,9 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   bridge.on('host.controls', ({ layout, badges }) => {
     const contextChanged = layout !== controlLayout;
     controlLayout = layout;
+    updateGamepad(contextChanged);
     overlay.setLayout(layout);
     overlay.setBadges(badges);
-    updateGamepad(contextChanged);
   });
   bridge.on('load.done', (payload) => options.onLoad?.({ t: 'load.done', payload }));
   bridge.on('audio.relay', (payload) => options.onAudioRelay?.(payload));
@@ -403,6 +422,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   gamepads.setMode(options.mode === 'edit' ? 'edit' : 'play');
   overlay.setEnabled(options.mode === 'play');
   gamepads.start();
+  const send = bridge.send.bind(bridge) as GameFrame['send'];
 
   return {
     iframe,
@@ -410,7 +430,11 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     gamepads,
     overlay,
     viewport,
-    send: bridge.send.bind(bridge) as GameFrame['send'],
+    send: (type, payload) => {
+      if (type === 'lifecycle.pause') overlay.setPointerPaused(true);
+      send(type, payload);
+      if (type === 'lifecycle.resume') overlay.setPointerPaused(false);
+    },
     request: bridge.request.bind(bridge) as GameFrame['request'],
     captureStill: bridge.captureStill.bind(bridge),
     restoreSave: bridge.restoreSave.bind(bridge),

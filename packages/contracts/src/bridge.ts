@@ -12,6 +12,7 @@ import {
   hostTouchIconSchema,
   insetsSchema,
   MAX_PLAYERS,
+  validatePointerControlActions,
 } from './input.js';
 import {
   authorityModeSchema,
@@ -318,13 +319,16 @@ const readyManifestSchema = gameManifestSchema.extend({
   wasmRuntime: hostRuntime.optional(),
   ownedData: hostOwnedData.optional(),
   // Published builds embed their original manifest and cannot be rewritten. New manifests still reject this field.
-  inputs: gameManifestSchema.shape.inputs.extend({
-    touch: z.literal('self').optional(),
-    // A game built on a newer core may declare control keys this web app predates; it plays without them (#2352).
-    controls: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/u), hostControlSetSchema).optional(),
-    // Likewise an icon this app predates draws the neutral `action` icon (#2395).
-    icons: z.record(z.string().min(1).max(32), hostTouchIconSchema).optional(),
-  }),
+  inputs: z
+    .looseObject({
+      ...gameManifestSchema.shape.inputs.shape,
+      touch: z.literal('self').optional(),
+      // A game built on a newer core may declare control keys this web app predates; it plays without them (#2352).
+      controls: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/u), hostControlSetSchema).optional(),
+      // Likewise an icon this app predates draws the neutral `action` icon (#2395).
+      icons: z.record(z.string().min(1).max(32), hostTouchIconSchema).optional(),
+    })
+    .superRefine(validatePointerControlActions),
   logo: gameManifestSchema.shape.logo.unwrap().or(sharedMedia('png|webp|svg')).optional(),
   loading: z
     .looseObject({

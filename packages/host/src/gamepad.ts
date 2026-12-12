@@ -63,6 +63,7 @@ export class GamepadPoller {
   private mapping: GamepadMapping = {};
   private actions: ActionKinds = {};
   private mode: 'play' | 'edit' = 'play';
+  private continuous = false;
   private rafHandle: number | undefined;
 
   constructor(private readonly options: GamepadPollerOptions = {}) {
@@ -72,10 +73,17 @@ export class GamepadPoller {
     this.now = options.now ?? (() => performance.now());
   }
 
-  setMapping(mapping: GamepadMapping | undefined, actions: ActionKinds, contextChanged = false): void {
+  /** Pointer motion integrates stick velocity every host poll instead of sampling repeated holds at the normal rate. */
+  setMapping(
+    mapping: GamepadMapping | undefined,
+    actions: ActionKinds,
+    contextChanged = false,
+    continuous = false,
+  ): void {
     const nextMapping = { ...defaultGamepadMapping(actions), ...mapping };
     if (
       !contextChanged &&
+      continuous === this.continuous &&
       JSON.stringify(this.actions) === JSON.stringify(actions) &&
       JSON.stringify(this.mapping) === JSON.stringify(nextMapping)
     )
@@ -83,6 +91,7 @@ export class GamepadPoller {
     this.releasePrevious();
     this.actions = actions;
     this.mapping = nextMapping;
+    this.continuous = continuous;
   }
 
   /** Release the previous context before a physical button can acquire a new meaning. */
@@ -166,8 +175,14 @@ export class GamepadPoller {
       const previous = this.previous.get(playerIndex);
       if (this.mode === 'play' && previous) {
         const actions = this.neutralActions(previous.actions);
-        if (!this.sameActions(previous.actions, actions)) {
-          const frame: ActionFrame = { playerIndex, tick: Math.max(0, Math.floor(at)), source: 'gamepad', actions };
+        if (this.continuous || !this.sameActions(previous.actions, actions)) {
+          const frame: ActionFrame = {
+            playerIndex,
+            tick: Math.max(0, Math.floor(at)),
+            source: 'gamepad',
+            actions,
+            ...(this.continuous ? { cancelPending: true } : {}),
+          };
           for (const callback of this.frameCallbacks) callback(frame);
         }
       }
@@ -177,7 +192,8 @@ export class GamepadPoller {
     }
     for (const pad of pads) {
       if (!pad?.connected) continue;
-      if (!this.claims.has(pad.index) && this.anyButtonPressed(pad)) this.claim(pad.index);
+      const stickUsed = this.continuous && pad.axes.slice(0, 2).some((value) => Math.abs(value) > 0.15);
+      if (!this.claims.has(pad.index) && (this.anyButtonPressed(pad) || stickUsed)) this.claim(pad.index);
       const playerIndex = this.claims.get(pad.index);
       if (playerIndex === undefined) continue;
       const snapshot = this.snapshot(pad, playerIndex);
@@ -191,7 +207,8 @@ export class GamepadPoller {
       }
       const actions = this.mapActions(pad, playerIndex);
       const previous = this.previous.get(playerIndex);
-      if (previous && this.sameActions(previous.actions, actions) && at - previous.sentAt < 250) continue;
+      if (!this.continuous && previous && this.sameActions(previous.actions, actions) && at - previous.sentAt < 250)
+        continue;
       this.previous.set(playerIndex, { actions, sentAt: at });
       const frame: ActionFrame = { playerIndex, tick: Math.max(0, Math.floor(at)), source: 'gamepad', actions };
       for (const callback of this.frameCallbacks) callback(frame);
@@ -273,6 +290,7 @@ export class GamepadPoller {
         y: Number(pad.buttons[13]?.pressed ?? false) - Number(pad.buttons[12]?.pressed ?? false),
       };
     }
+    if (binding === 'shoulders' && kind === 'axis') return (pad.buttons[5]?.value ?? 0) - (pad.buttons[4]?.value ?? 0);
     const button = pad.buttons[BUTTONS[binding] ?? -1];
     return kind === 'axis' ? (button?.value ?? 0) : (button?.pressed ?? false);
   }
