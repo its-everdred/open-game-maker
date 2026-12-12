@@ -80,7 +80,9 @@
   };
   globalThis.queueMicrotask = (callback) => {
     if (typeof callback !== 'function') throw new TypeError('microtask callback must be a function');
-    Promise.resolve().then(() => callback());
+    Promise.resolve().then(() => {
+      callback();
+    });
   };
 
   globalThis.__ogmTick = (tick, nowMs) => {
