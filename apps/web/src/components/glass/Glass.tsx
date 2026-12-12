@@ -182,11 +182,19 @@ type ProgressProps = Omit<HTMLAttributes<HTMLDivElement>, 'children'> & {
   value: number;
   label: string;
   tone?: 'work' | 'you' | 'done' | 'minerals' | 'gas';
+  as?: 'div' | 'span';
 };
-export function GlassProgress({ value, label, tone = 'work', className, ...props }: ProgressProps) {
+export function GlassProgress({
+  value,
+  label,
+  tone = 'work',
+  as: Element = 'div',
+  className,
+  ...props
+}: ProgressProps) {
   const percent = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
   return (
-    <div
+    <Element
       {...props}
       role="progressbar"
       aria-label={label}
@@ -196,6 +204,6 @@ export function GlassProgress({ value, label, tone = 'work', className, ...props
       className={classes('ogm-glass-progress', `ogm-progress-${tone}`, className)}
     >
       <span style={{ width: `${percent}%` }} />
-    </div>
+    </Element>
   );
 }

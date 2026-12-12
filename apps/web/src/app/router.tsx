@@ -12,6 +12,7 @@ import { GameMenuProvider } from './GameMenu';
 import type { ScreenRoute } from './screen';
 import { StudioBackdrop, StudioLogo } from './StudioChrome';
 import { StudioMenu } from './StudioMenu';
+import { EDITOR_RESOURCES_MATCH } from '../routes/settings/resources-location';
 
 type ScreenModule = { route?: ScreenRoute };
 
@@ -133,6 +134,7 @@ function AppChrome({ children }: { children: ReactNode }) {
     Boolean(
       matchPath('/game/:gameId/review/:commandId', path) ||
       matchPath('/g/showcase/:id', path) ||
+      matchPath(EDITOR_RESOURCES_MATCH, path) ||
       matchPath('/:slug/review/*', path) ||
       matchPath('/:slug/review', path) ||
       matchPath('/:slug/edit', path) ||

@@ -9,6 +9,8 @@ import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
+import { authorizedCreatorReviewGame, listCurrentGameEditorGames } from '../games/authorize.js';
+import { adminResources, memberResources } from './contexts.js';
 import { scheduleEnergyReminder } from './reminders.js';
 import { readHistory } from './samples.js';
 import { readEnergySnapshot } from './source.js';
@@ -22,6 +24,12 @@ function snapshot(c: Context<ApiBindings>) {
     { db, zone: config.resetZoneDefault, readings: registry.energyReadings, netlifyLog: registry.energyNetlifyLog },
     new Date(),
   );
+}
+
+async function resourceReadings(c: Context<ApiBindings>, now: Date) {
+  const { energyReadings } = c.get('deps').registry;
+  const [readings, windows] = await Promise.all([energyReadings?.read(now), energyReadings?.accountWindows?.(now)]);
+  return [...(readings ?? []), ...(windows ?? [])];
 }
 
 async function admin(c: Context<ApiBindings>, userId: string) {
@@ -56,6 +64,51 @@ const routes = new Hono<ApiBindings>()
   .get('/', async (c) => {
     const actor = actorFromPrincipal(requirePrincipal(c, ['user']));
     return c.json(await creatorView(c, actor.userId, readPreference(c.get('deps').db, actor.userId)));
+  })
+  .get('/resources', async (c) => {
+    const principal = requirePrincipal(c, ['user']);
+    const deps = c.get('deps');
+    const now = new Date();
+    const games = listCurrentGameEditorGames(deps, principal);
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(
+      await memberResources(
+        deps,
+        { principal, headers: c.req.raw.headers },
+        await resourceReadings(c, now),
+        now,
+        games,
+      ),
+    );
+  })
+  .get('/resources/games/:gameId', async (c) => {
+    const principal = requirePrincipal(c, ['user']);
+    const game = authorizedCreatorReviewGame(c);
+    const now = new Date();
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(
+      await memberResources(
+        c.get('deps'),
+        { principal, headers: c.req.raw.headers },
+        await resourceReadings(c, now),
+        now,
+        [game],
+      ),
+    );
+  })
+  .get('/resources/admin', async (c) => {
+    platformAdmin(c);
+    const principal = requirePrincipal(c, ['user']);
+    const now = new Date();
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(
+      await adminResources(
+        c.get('deps'),
+        { principal, headers: c.req.raw.headers },
+        await resourceReadings(c, now),
+        now,
+      ),
+    );
   })
   .put('/preference', async (c) => {
     const actor = actorFromPrincipal(requirePrincipal(c, ['user']));

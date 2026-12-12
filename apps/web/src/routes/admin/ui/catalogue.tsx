@@ -13,6 +13,7 @@ import {
   GlassCheckbox,
   GlassChoice,
   GlassCover,
+  GlassWorkCard,
   GlassDialog,
   GlassField,
   GlassInput,
@@ -358,6 +359,25 @@ export const COLLECTIONS: Collection[] = [
         ),
       },
       EMPTY_STATE_ENTRY,
+      {
+        id: 'glass-work-card',
+        name: 'GlassWorkCard',
+        status: 'use',
+        rule: 'A work row with an optional still fading beneath the title. Use the game variant for thumbnail and share.',
+        importLine: lib('GlassWorkCard'),
+        exports: ['GlassWorkCard'],
+        material: 'glass',
+        demo: () => (
+          <GlassWorkCard
+            title="Goblin Cellar"
+            detail="3 active"
+            variant="game"
+            image="/proto/art/goblin-play.webp"
+            metrics="12%"
+            progress={12}
+          />
+        ),
+      },
       {
         id: 'glass-activity-banner',
         name: 'GlassActivityBanner',

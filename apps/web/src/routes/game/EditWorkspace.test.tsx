@@ -1,12 +1,14 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
+import { MemoryRouter, useLocation } from 'react-router';
 import type { StreamedChatMessage } from '../../features/build-chat/stream';
 import { usePanelNavigation } from '../../features/editor/panel-navigation';
 import { EditPlayBar, EditWorkspace, GameEditWorkspace } from './EditWorkspace';
 
 /* The real conversation streams from the API; the test plays its messages in directly. */
 let emitMessages: ((messages: StreamedChatMessage[]) => void) | undefined;
+vi.mock('../../features/energy/api', () => ({ useEnergy: () => ({ data: undefined }) }));
 vi.mock('./EditConversation', () => ({
   EditConversation: ({ onMessages }: { onMessages?(jobId: string, messages: StreamedChatMessage[]): void }) => {
     emitMessages = (messages) => onMessages?.('job', messages);
@@ -255,4 +257,21 @@ it('draws the chat bubble and the Play button as library orbs', () => {
   expect(button).toHaveClass('ogm-glass-orb', 'ogm-tone-go');
   fireEvent.click(button);
   expect(play).toHaveBeenCalledOnce();
+});
+
+it('opens Resources for the edited game and retains the current version as the return destination', () => {
+  function ResourceLocation() {
+    const { pathname, search, state } = useLocation();
+    return <output aria-label="Location">{`${pathname}${search}:${state?.resourcesFrom ?? ''}`}</output>;
+  }
+  render(
+    <MemoryRouter initialEntries={['/g/forest-road?mode=edit&v=trail']}>
+      <EditPlayBar resourcesGameId="forest-road" disabled={false} onPlay={vi.fn()} saved="" />
+      <ResourceLocation />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Minerals unknown, Gas unknown' }));
+  expect(screen.getByLabelText('Location')).toHaveTextContent(
+    '/g/forest-road/resources?mode=edit&v=trail:/g/forest-road?mode=edit&v=trail',
+  );
 });

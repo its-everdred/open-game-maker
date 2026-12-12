@@ -1,0 +1,15 @@
+{
+  "id": "ticket-list-work-images",
+  "date": "2026-12-11",
+  "quote": "these look great but any time here or in review list, anywhere we have a ticket list and there is a relevant screenshot or visual we could show to encompass the work, let’s include it on the left side of  the  card. maybe have it fade the right side of the image into the background of the card and have the card title text centered and positioned over the right side of the image.",
+  "source": "https://github.com/its-everdred/open-game-maker/issues/2539",
+  "scope": "role:ui",
+  "topic": "ticket-list-work-images",
+  "value": "show-relevant-work-visual",
+  "owner_ticket": 2539,
+  "check": {
+    "kind": "review-only",
+    "reason": "A reviewer checks that the screenshot or visual describes the work and that its fade leaves the card title readable."
+  },
+  "status": "active"
+}

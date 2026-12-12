@@ -492,24 +492,36 @@ test('counts the open decisions and walks through each one from the menu', async
   await capturePhone(page, testInfo, 'decisions-done');
 });
 
-test('rings Energy in the menu and opens its windows, then its settings', async ({ page }, testInfo) => {
+test('opens Resources from game select and returns to the library', async ({ page }, testInfo) => {
   testInfo.setTimeout(90_000);
   await installAuthRoutes(page, { signedIn: true });
   await stubBrandArt(page);
   await installGamesMenuApi(page);
-  await page.goto('/all');
+  await page.goto(`/all?spotlight=${gameId}`);
 
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('button', { name: /^Minerals .*Gas/ }).click();
-  const detail = page.getByRole('link', { name: 'Minerals and Gas settings' });
-  await expect(detail).toContainText('20% left');
   await capturePhone(page, testInfo, 'games-menu-energy');
-
-  await detail.click();
-  await expect(page).toHaveURL(/\/settings\/energy$/);
+  await page.getByRole('button', { name: /^Minerals .*Gas/ }).click();
+  await expect(page).toHaveURL(/\/settings\/energy\?from=games$/);
   await expect(page.getByRole('heading', { name: 'Resources' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Balanced' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: /^Moon Vault/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open Game Maker' })).toBeHidden();
+  const back = page.getByRole('button', { name: 'Back', exact: true });
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  const header = page.locator('.settings-glass-header');
+  const menuBox = await menu.boundingBox();
+  const backBox = await back.boundingBox();
+  const headerBox = await header.boundingBox();
+  expect(menuBox).toMatchObject({ width: 44, height: 44, y: backBox?.y });
+  expect(menuBox!.x + menuBox!.width).toBeCloseTo(headerBox!.x + headerBox!.width);
+  await menu.focus();
+  await menu.press('Space');
+  await expect(page.getByRole('dialog', { name: 'Menu', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
   await capturePhone(page, testInfo, 'settings-energy');
+  await back.click();
+  await expect(page).toHaveURL((url) => url.pathname === '/all' && url.searchParams.get('spotlight') === gameId);
 });
 
 // The prototype header keeps sound and builds visible; menu actions open beneath them.
@@ -629,6 +641,34 @@ async function installGamesMenuApi(page: Page, decisions: ReturnType<typeof blob
     if (url.pathname === '/api/v1/me')
       return json(route, { user: { id: 'u1' }, platformRole: 'none', capability: 'creator' });
     if (url.pathname === '/api/v1/energy') return json(route, energyView);
+    if (url.pathname === '/api/v1/energy/resources')
+      return json(route, {
+        meters: {
+          minerals: { usedPercent: 40, resetsAt: '2026-11-09T08:00:00.000Z', period: 'Weekly', basis: 'reported' },
+          gas: { usedPercent: null, resetsAt: null, period: null, basis: 'unknown' },
+        },
+        attribution: {
+          minerals: {
+            startsAt: '2026-11-02T08:00:00.000Z',
+            resetsAt: '2026-11-09T08:00:00.000Z',
+            basis: 'estimate',
+          },
+          gas: { basis: 'unknown' },
+          unassigned: { mineralsPercent: null, gasPercent: null },
+        },
+        games: [
+          {
+            id: gameId,
+            slug: 'moon-vault',
+            title: 'Moon Vault',
+            imageUrl: null,
+            mineralsPercent: 100,
+            gasPercent: null,
+            active: [],
+            previous: [],
+          },
+        ],
+      });
     return json(route, { error: 'not_mocked', path: url.pathname }, 404);
   });
   return answered;

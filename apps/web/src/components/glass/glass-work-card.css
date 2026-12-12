@@ -1,0 +1,159 @@
+.ogm-glass-row.ogm-work-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--ogm-component-compact-card-fill);
+}
+
+.ogm-work-card-illustrated {
+  --ogm-work-card-image-width: 56%;
+  min-height: 76px;
+  padding-left: calc(var(--ogm-work-card-image-width) * 0.4);
+  border: 0;
+}
+
+.ogm-work-card-media {
+  position: absolute;
+  z-index: -2;
+  inset: 0 auto 0 0;
+  width: var(--ogm-work-card-image-width);
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  -webkit-mask-image: var(--ogm-component-work-card-image-mask);
+  mask-image: var(--ogm-component-work-card-image-mask);
+}
+
+.ogm-work-card-illustrated::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--ogm-component-work-card-gloss);
+  content: '';
+}
+
+.ogm-work-card.ogm-work-card-illustrated::after {
+  inset: 0;
+}
+
+.ogm-work-card-game {
+  --ogm-work-card-image-width: 60%;
+  min-height: 84px;
+}
+
+.ogm-work-card-game.ogm-work-card-illustrated::before {
+  background: var(--ogm-component-work-card-gloss), var(--ogm-component-work-card-game-shade);
+}
+
+.ogm-work-card-copy {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font: var(--ogm-component-row-title-font);
+}
+
+.ogm-work-card-copy > :is(span, small):not(.ogm-work-card-progress) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ogm-work-card-copy > small {
+  color: var(--ogm-ink-muted);
+  font: var(--ogm-component-row-detail-font);
+}
+
+.ogm-work-card-illustrated .ogm-work-card-copy {
+  text-align: center;
+}
+
+.ogm-work-card-illustrated .ogm-work-card-copy > small {
+  color: var(--ogm-ink-ink-2);
+}
+
+.ogm-work-card-illustrated :is(.ogm-work-card-copy, .ogm-work-card-metrics) {
+  text-shadow:
+    0 1px 2px color-mix(in srgb, var(--ogm-ground-night) 90%, transparent),
+    0 0 14px color-mix(in srgb, var(--ogm-ground-night) 85%, transparent);
+}
+
+.ogm-work-card .ogm-work-card-progress {
+  display: block;
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+}
+
+.ogm-work-card-metrics {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  min-width: 64px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ogm-work-card.ogm-work-card-selected {
+  border-color: color-mix(in srgb, var(--ogm-role-working) 60%, transparent);
+  background: color-mix(in srgb, var(--ogm-role-working) 16%, var(--ogm-component-row-fill));
+}
+
+.ogm-work-card.ogm-work-card-selected::after {
+  background: var(--ogm-role-working);
+}
+
+.ogm-work-card-leading,
+.ogm-work-card-leading-initials,
+.ogm-work-card-leading-kind {
+  display: grid;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+}
+
+.ogm-work-card-leading-initials {
+  border-radius: var(--ogm-radius-pill);
+  color: var(--ogm-ink-dark);
+  background: var(--ogm-glass-gloss), var(--ogm-role-focus);
+  font: var(--ogm-component-row-title-font);
+}
+
+.ogm-work-card-leading-kind {
+  border-radius: var(--ogm-radius-sm);
+  color: var(--ogm-resource-gas-1);
+  background: var(--ogm-component-field-fill);
+}
+
+.ogm-glass-menu-item.ogm-resource-previous {
+  gap: 10px;
+  min-height: 52px;
+  padding-block: 0;
+  border-color: var(--ogm-ink-rule);
+  background: transparent;
+  font: var(--ogm-component-row-title-font);
+}
+
+.ogm-glass-menu-item.ogm-resource-previous > .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.ogm-resource-previous[aria-expanded='true'] > .icon {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ogm-resource-previous > .icon {
+    transition: transform 0.2s var(--ogm-motion-ease);
+  }
+}
+
+.ogm-glass-tag.ogm-resource-count {
+  height: 20px;
+  min-height: 20px;
+  padding-inline: 6px;
+}

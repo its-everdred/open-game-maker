@@ -84,6 +84,7 @@ import { useMenuRoomPause } from '../../features/room/useMenuRoomPause';
 import { useBranches } from '../games/useBranches';
 import type { GameSummary } from '../games/types';
 import { clearRoomGrant, storeRoomGrant } from '../join/grant-store';
+import { EDITOR_RESOURCES_MATCH } from '../settings/resources-location';
 import { LoadingLayer } from './LoadingLayer';
 import { EditPlayBar, GameEditWorkspace } from './EditWorkspace';
 import { useEditConversation } from './useEditConversation';
@@ -167,6 +168,7 @@ export function GameScreen({
   const isGameRouteRef = useRef(isGameRoute);
   isGameRouteRef.current = isGameRoute;
   const isScopeRoute = useMatch('/g/:gameId/assets/scope') !== null;
+  const isResourcesRoute = useMatch(EDITOR_RESOURCES_MATCH) !== null;
   const wantsEdit = searchParams.get('mode') === 'edit';
   const gamesOrigin = import.meta.env.VITE_GAMES_ORIGIN ?? 'http://127.0.0.1:10000';
   const { data: session, isPending: sessionPending } = useSession();
@@ -197,7 +199,7 @@ export function GameScreen({
   const [roomPeer, setRoomPeer] = useState(false);
   const mode: 'play' | 'edit' = canCreate && wantsEdit && (canEdit || roomPeer) ? 'edit' : 'play';
   useEffect(() => {
-    if (holdingList || accessFailed) return;
+    if (holdingList || accessFailed || isResourcesRoute) return;
     if (!wantsEdit || !game.data || accessPending || canEdit || roomPeer) return;
     const next = new URLSearchParams(searchParams);
     next.set('mode', 'play');
@@ -205,6 +207,7 @@ export function GameScreen({
   }, [
     holdingList,
     accessFailed,
+    isResourcesRoute,
     wantsEdit,
     game.data,
     accessPending,
@@ -1368,9 +1371,10 @@ export function GameScreen({
       snapshotAction,
     ],
   );
-  useGameMenuControls(holdingList ? undefined : playMenuControls);
+  useGameMenuControls(holdingList || isResourcesRoute ? undefined : playMenuControls);
 
   const hudShown =
+    !isResourcesRoute &&
     mode === 'play' &&
     frameRef.current !== undefined &&
     frameState.manifest !== undefined &&
@@ -1841,7 +1845,7 @@ export function GameScreen({
       />
     ) : null;
 
-  if (searchParams.get('mode') === 'edit' && accessPending) {
+  if (!isResourcesRoute && wantsEdit && accessPending) {
     return <section className="game-screen" aria-label="Play and edit" />;
   }
 
@@ -1860,6 +1864,7 @@ export function GameScreen({
             disabled={room.snapshot?.role === 'peer'}
             onPlay={() => (editorPlaying ? requestMode('play') : setEditorPlaying(true))}
             saved={savedLabel(editStartup ?? sessionView?.saved)}
+            resourcesGameId={canEdit ? gameId : undefined}
           />
         ) : null}
         <GameEditWorkspace
@@ -1883,7 +1888,8 @@ export function GameScreen({
         />
       </div>
       {/* The map maker edits the scene document, not the running build: a game that failed to load waits behind it. */}
-      {playFailed &&
+      {!isResourcesRoute &&
+      playFailed &&
       (isGameRoute || isScopeRoute || accessFailed) &&
       !(isScopeRoute && verified && !me.isError && !account.isError) ? (
         <div className="screen-error" role="alert">
@@ -1923,8 +1929,9 @@ export function GameScreen({
           />
         </div>
       ) : null}
-      {(!isScopeRoute || (!me.isError && !account.isError)) &&
-      (canEdit || (verified && (me.data?.platformRole === 'qa' || (isScopeRoute && !accessPending)))) ? (
+      {isResourcesRoute ||
+      ((!isScopeRoute || (!me.isError && !account.isError)) &&
+        (canEdit || (verified && (me.data?.platformRole === 'qa' || (isScopeRoute && !accessPending))))) ? (
         <Outlet context={{ readOnly: !canEdit, accessUnavailable: game.isError, retryAccess: () => game.refetch() }} />
       ) : null}
     </section>

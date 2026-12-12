@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { Icon } from '../../components/Icon';
 import { GlassOrb } from '../../components/glass';
@@ -6,10 +6,78 @@ import kit from '../glass-kit.module.css';
 import './settings.css';
 
 /** The ground every app settings page sits on: back orb, centred title, rows straight on the page. */
-export function SettingsPage({ title, back, children }: { title: string; back: string; children: ReactNode }) {
+export function SettingsPage({
+  title,
+  subtitle,
+  className,
+  back,
+  replaceBack = false,
+  controllerNavigation = false,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  className?: string;
+  back: string | -1;
+  replaceBack?: boolean;
+  controllerNavigation?: boolean;
+  children: ReactNode;
+}) {
   const navigate = useNavigate();
+  const pageRef = useRef<HTMLDivElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const goBack = () => {
+    if (back === -1) void navigate(-1);
+    else void navigate(back, { replace: replaceBack });
+  };
+
+  useLayoutEffect(() => {
+    const page = pageRef.current;
+    const backButton = backRef.current;
+    if (!controllerNavigation || !page || !backButton) return;
+    backButton.focus({ preventScroll: true });
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (event.defaultPrevented || !(target instanceof HTMLElement)) return;
+      const menu = page
+        .closest('.app-chrome')
+        ?.querySelector<HTMLButtonElement>('button[aria-controls="studio-menu-panel"]');
+      const menuOpen = menu?.getAttribute('aria-expanded') === 'true';
+      const menuPanel = menuOpen ? document.getElementById('studio-menu-panel') : null;
+      const scope = menuPanel ?? page;
+      if (target !== menu && !scope.contains(target)) return;
+      if (target.closest('input, select, textarea, [contenteditable="true"]')) return;
+      const dialog = target.closest('[role="dialog"]');
+      if (dialog && dialog !== menuPanel) return;
+
+      if (event.key === 'Escape' && !menuOpen) {
+        event.preventDefault();
+        (page.querySelector<HTMLButtonElement>('[data-resource-back]') ?? backButton).click();
+        return;
+      }
+
+      const horizontal = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+      if (!horizontal && event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+      const step = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
+      const controls = [...scope.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]')];
+      if (!menuOpen && menu && horizontal) controls.splice(1, 0, menu);
+      const visible = controls.filter(
+        (control) => control.tabIndex >= 0 && !control.closest('[hidden], [inert], [aria-hidden="true"]'),
+      );
+      // Back and Menu share a header. Crossing the header uses Left and Right, while Down enters the page.
+      const current = menu && target === menu && !horizontal ? 0 : visible.indexOf(target);
+      const next = visible[Math.max(0, Math.min(visible.length - 1, current + step))];
+      if (!next) return;
+      event.preventDefault();
+      next.focus();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [controllerNavigation]);
+
   return (
-    <div className={`${kit.g} settings-screen settings-glass`}>
+    <div ref={pageRef} className={[kit.g, 'settings-screen', 'settings-glass', className].filter(Boolean).join(' ')}>
       <div className={kit.glows} aria-hidden="true">
         <i />
         <i />
@@ -17,10 +85,17 @@ export function SettingsPage({ title, back, children }: { title: string; back: s
         <i />
       </div>
       <header className="settings-glass-header">
-        <GlassOrb size="sm" aria-label="Back" onClick={() => navigate(back)}>
+        <GlassOrb ref={backRef} size="sm" aria-label="Back" onClick={goBack}>
           <Icon name="caretLeft" />
         </GlassOrb>
-        <h1>{title}</h1>
+        {subtitle ? (
+          <div>
+            <h1>{title}</h1>
+            <span className="settings-glass-subtitle">{subtitle}</span>
+          </div>
+        ) : (
+          <h1>{title}</h1>
+        )}
       </header>
       <div className="settings-glass-content">{children}</div>
     </div>

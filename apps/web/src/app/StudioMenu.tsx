@@ -61,6 +61,7 @@ import { useAdminMe } from '../routes/admin/api';
 import { requireAdmin } from '../routes/admin/guard';
 import { useGames } from '../routes/games/useGames';
 import type { GameSummary } from '../routes/games/types';
+import { EDITOR_RESOURCES_MATCH, GAMES_RESOURCES_PATH, resourcesOrigin } from '../routes/settings/resources-location';
 import { useGameMenu, type GameMenuAction } from './GameMenu';
 import { VolumeCircle } from './VolumeCircle';
 import { BuildPanel, combinedPercent, missingReviewTargets } from '../features/worker-builds/BuildTracker';
@@ -101,8 +102,13 @@ export function StudioMenu() {
     return host;
   });
   const location = useLocation();
+  const isEditorResources = matchPath(EDITOR_RESOURCES_MATCH, location.pathname) !== null;
   const menu = useGameMenu();
-  const { controls, setOpen: setGameMenuOpen, setGlobalOpen, moreHost, pausePanelVisible, hostsPlayMenu } = menu;
+  const { setOpen: setGameMenuOpen, setGlobalOpen } = menu;
+  const controls = isEditorResources ? undefined : menu.controls;
+  const moreHost = isEditorResources ? null : menu.moreHost;
+  const pausePanelVisible = !isEditorResources && menu.pausePanelVisible;
+  const hostsPlayMenu = !isEditorResources && menu.hostsPlayMenu;
   const [open, setOpen] = useState(false);
   const lastPathname = useRef(location.pathname);
   useEffect(() => {
@@ -157,7 +163,7 @@ export function StudioMenu() {
   const [tasksLink, setTasksLink] = useState<{ creatorId: string; card?: string }>();
   const navigate = useNavigate();
   const isShowcase = Boolean(matchPath('/g/showcase/:id', location.pathname));
-  const game = isShowcase ? null : matchPath('/g/:gameId/*', location.pathname);
+  const game = isShowcase || isEditorResources ? null : matchPath('/g/:gameId/*', location.pathname);
   const isGameView = Boolean(game || isShowcase);
   const hasStudioHeader = Boolean(matchPath('/all', location.pathname) || matchPath('/new', location.pathname));
   // Kevin, 2026-12-01: "make menu accessible from game select": the games list shows the menu beside its header.
@@ -778,7 +784,14 @@ export function StudioMenu() {
         >
           {libraryMenu && (
             <header className="studio-library-sheet-head">
-              {session && canCreate ? <ResourceChip onToggle={() => toggleSheet('energy')} /> : null}
+              {session && canCreate ? (
+                <ResourceChip
+                  onToggle={() => {
+                    close();
+                    void navigate(GAMES_RESOURCES_PATH, { state: resourcesOrigin(location) });
+                  }}
+                />
+              ) : null}
               <GlassOrb ref={libraryClose} size="sm" aria-label="Close menu" onClick={close}>
                 <Icon name="close" />
               </GlassOrb>
@@ -1009,6 +1022,11 @@ export function StudioMenu() {
           }}
           creatorId={reviewPrincipal}
           gamePath={gamePath}
+          resourceGameId={
+            gameId && controls?.editorGameId === gameId && new URLSearchParams(location.search).get('mode') === 'edit'
+              ? gameId
+              : undefined
+          }
           title={(gameId && gameTitles.get(gameId)) || 'Menu'}
           onBug={() => toggleSheet('bug')}
           onActivity={

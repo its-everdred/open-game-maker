@@ -89,8 +89,8 @@
 }
 .glows i {
   position: absolute;
-  width: 330px;
-  height: 330px;
+  width: var(--ogm-glow-diameter, 330px);
+  height: var(--ogm-glow-diameter, 330px);
   border-radius: 50%;
   translate: -50% -50%;
   filter: blur(8px);

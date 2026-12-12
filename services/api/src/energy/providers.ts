@@ -4,6 +4,7 @@ import type { EnergyBasis, EnergyResource } from '@ogm/contracts';
 import { CapacityViewSchema, type CapacityView } from '@ogm/aiur-client';
 
 import { safeMicro, usdToMicro } from '../budget/micro.js';
+import { accountWindows } from './account-windows.js';
 
 // One provider reading (#1217). A share is null whenever it is unknown or stale: never 0, never 100.
 export type ProviderReading = {
@@ -19,6 +20,10 @@ export type ProviderReading = {
   // Money, for admins only; null where the provider reports none.
   spentMicroUsd: number | null;
   capMicroUsd: number | null;
+  // Capacity may project through a reset. Resources shows the observed amount.
+  reportedUsedPercent?: number | null;
+  durationMinutes?: number;
+  falCalls?: FalCall[];
   // The player-facing service this reading stands for, if any.
   service?: 'voice';
   // A quota's raw count, for admins (ElevenLabs characters).
@@ -41,6 +46,7 @@ export interface ProviderReadings {
     now: Date,
     options?: { fresh?: boolean },
   ): Promise<{ readings: ProviderReading[]; capacity: CapacityView | null }>;
+  accountWindows?(now: Date): Promise<ProviderReading[]>;
 }
 
 export type ProviderReadingsDeps = {
@@ -92,6 +98,7 @@ export function providerReadings(deps: ProviderReadingsDeps): ProviderReadings {
     read: async (now, options) => (await snapshot(now, options)).readings,
     capacity: getCapacity,
     snapshot,
+    accountWindows: accountWindows(deps, ttl, deps.timeoutMs ?? TIMEOUT_MS),
   };
 }
 
@@ -191,6 +198,7 @@ export function aiurReadings(provider: string, label: string, body: unknown): Pr
     const observedAt = iso(window.observed_at) ?? iso(record.observed_at);
     const fresh = freshness === 'fresh';
     const known = fresh && used !== null;
+    const duration = window.duration_minutes;
     return {
       id: `${provider}:${key}`,
       label: limits.length === 1 ? label : `${label} ${str(window.name) ?? key}`,
@@ -198,6 +206,9 @@ export function aiurReadings(provider: string, label: string, body: unknown): Pr
       kind: 'subscription_window',
       usedPercent: known ? used : null,
       resetsAt: iso(window.resets_at),
+      ...(typeof duration === 'number' && Number.isSafeInteger(duration) && duration > 0 && duration <= 31 * 24 * 60
+        ? { durationMinutes: duration }
+        : {}),
       observedAt,
       stale: !fresh && observedAt !== null,
       basis: known ? 'reported' : 'unknown',
@@ -297,6 +308,7 @@ export function aiurCapacityReadings(view: CapacityView): ProviderReading[] {
           provider,
           kind: source.billing === 'subscription' ? 'subscription_window' : 'metered_spend',
           usedPercent: remaining === null ? null : 100 - remaining,
+          reportedUsedPercent: account.remaining_percent === null ? null : 100 - account.remaining_percent,
           resetsAt: iso(account.resets_at),
           observedAt: iso(account.observed_at),
           freshness: account.freshness,
@@ -391,6 +403,25 @@ export async function readAiurCapacity(readings: ProviderReadings | null, now: D
 // Anything this large is not a fal price; it reads as unknown rather than overflowing the micro-dollar range.
 const MAX_USD = 1_000_000;
 
+export type FalCall = { endpoint: string | null; usd: number; jobId: string | null; bookedDate: string | null };
+
+function falCall(value: unknown): FalCall | null {
+  if (!isObject(value) || !falPrice(value.usd)) return null;
+  return {
+    endpoint:
+      typeof value.endpoint === 'string' && /^[a-z0-9][a-z0-9/_\-.]{0,180}$/iu.test(value.endpoint)
+        ? value.endpoint
+        : null,
+    usd: value.usd,
+    jobId: typeof value.job_id === 'string' && /^j_[a-f0-9-]{36}$/u.test(value.job_id) ? value.job_id : null,
+    // The ledger writes local wall time. Preserve its calendar day without inventing a time zone.
+    bookedDate: typeof value.when === 'string' ? (/^\d{4}-\d{2}-\d{2}(?=T)/u.exec(value.when)?.[0] ?? null) : null,
+  };
+}
+
+const falPrice = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < MAX_USD;
+
 // fal3d.py books each call at its listed price before sending it, so the total is an estimate. No ledger file
 // means nothing has been booked yet: 0 of the cap, not unknown.
 export function falReading(path: string, defaultCapUsd: number, now: Date): ProviderReading {
@@ -403,13 +434,11 @@ export function falReading(path: string, defaultCapUsd: number, now: Date): Prov
     ledger = { calls: [] };
   }
   if (!isObject(ledger) || !Array.isArray(ledger.calls)) return unknownReading(base);
-  const usd = ledger.calls.map((call) => (isObject(call) ? call.usd : undefined));
-  const price = (value: unknown): value is number =>
-    typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < MAX_USD;
-  if (!usd.every(price)) return unknownReading(base);
-  const capUsd = price(ledger.stop_usd) && ledger.stop_usd > 0 ? ledger.stop_usd : defaultCapUsd;
-  const total = usd.reduce((sum, value) => sum + value, 0);
-  if (!price(total)) return unknownReading(base);
+  const calls = ledger.calls.map(falCall);
+  if (!calls.every((call) => call !== null)) return unknownReading(base);
+  const capUsd = falPrice(ledger.stop_usd) && ledger.stop_usd > 0 ? ledger.stop_usd : defaultCapUsd;
+  const total = calls.reduce((sum, call) => sum + call.usd, 0);
+  if (!falPrice(total)) return unknownReading(base);
   const spent = safeMicro(usdToMicro(total.toFixed(6)));
   const cap = safeMicro(usdToMicro(capUsd.toFixed(6)));
   if (cap <= 0) return unknownReading(base);
@@ -422,6 +451,7 @@ export function falReading(path: string, defaultCapUsd: number, now: Date): Prov
     basis: 'estimate',
     spentMicroUsd: spent,
     capMicroUsd: cap,
+    falCalls: calls,
   };
 }
 

@@ -12,7 +12,7 @@ import './glass-users.css';
 const roles: AllowListRole[] = ['player', 'maker', 'admin'];
 const ADMIN_SECTIONS = [
   { value: 'users', label: 'Users' },
-  { value: 'budgets', label: 'Resources' },
+  { value: 'energy', label: 'Resources' },
   { value: 'builds', label: 'Work' },
   { value: 'intake', label: 'Intake' },
 ];

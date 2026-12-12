@@ -1,0 +1,112 @@
+.resource-admin-columns,
+.resource-admin-panel,
+.resource-admin-list {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 8px;
+}
+
+.resource-admin-columns {
+  gap: 12px;
+  align-items: start;
+}
+
+.resource-admin-panel p,
+.resource-admin-list,
+.resource-admin-cap,
+.resource-admin-heading h2 {
+  margin: 0;
+}
+
+.resource-admin-list {
+  padding: 0;
+  list-style: none;
+}
+
+.resource-admin-list > li {
+  min-width: 0;
+}
+
+.resource-admin-heading,
+.resource-admin-source-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.resource-admin-heading {
+  min-height: 40px;
+  gap: 10px;
+}
+
+.resource-admin-heading h2 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 700 calc(18px * var(--ogm-text-scale, 1)) / 1.15 var(--ogm-font-display);
+}
+
+.resource-admin-heading-shares {
+  display: flex;
+  flex: none;
+  gap: 10px;
+}
+
+.resource-admin-panel .resource-admin-cap {
+  padding-inline: 6px;
+  color: var(--ogm-ink-muted);
+  font: var(--ogm-type-cap);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.resource-admin-panel.resource-admin-sources {
+  gap: 6px;
+}
+
+.resource-admin-sources + .resource-admin-sources {
+  margin-block-start: 8px;
+}
+
+.resource-admin-source-heading {
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.resource-admin-source .ogm-meter-heading,
+.resource-admin-source .ogm-meter-heading > strong {
+  font-size: calc(15px * var(--ogm-text-scale, 1));
+}
+
+.resource-admin-source-heading > span,
+.resource-admin-source > small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.resource-admin-source-heading > strong {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 1024px) {
+  .resource-admin-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .resource-admin-pane {
+    max-height: calc(100dvh - 128px);
+    padding: 18px;
+    overflow-y: auto;
+  }
+
+  .resource-admin-panel,
+  .resource-admin-list {
+    gap: 12px;
+  }
+}

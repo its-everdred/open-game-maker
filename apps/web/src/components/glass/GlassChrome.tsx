@@ -148,26 +148,42 @@ type ResourceMeterProps = HTMLAttributes<HTMLDivElement> & {
   value: number | null;
   icon: ReactNode;
   detail: string;
+  period?: string;
+  extraDetail?: string;
   progressLabel?: string;
+  presentation?: 'remaining' | 'used';
 };
 export function GlassResourceMeter({
   resource,
   value,
   icon,
   detail,
+  period,
+  extraDetail,
   progressLabel,
+  presentation = 'remaining',
   className,
   ...props
 }: ResourceMeterProps) {
   const percent = value !== null && Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null;
   const name = resource === 'minerals' ? 'Minerals' : 'Gas';
+  const isUsed = presentation === 'used';
+  const remaining = percent === null ? null : isUsed ? 100 - percent : percent;
+  const reset = (
+    <span className="ogm-meter-detail">
+      {detail}
+      {period && <span className="ogm-meter-period">{period}</span>}
+      {extraDetail && <span className="ogm-meter-period">{extraDetail}</span>}
+    </span>
+  );
   return (
     <div
       {...props}
       className={classes(
         'ogm-glass-meter',
+        isUsed ? `ogm-glass-pane ogm-meter-used ogm-meter-${resource}` : undefined,
         percent === null ? 'ogm-unknown' : undefined,
-        percent === 0 ? 'ogm-out' : percent !== null && percent <= 10 ? 'ogm-low' : undefined,
+        remaining === 0 ? 'ogm-out' : remaining !== null && remaining <= 10 ? 'ogm-low' : undefined,
         className,
       )}
     >
@@ -176,12 +192,18 @@ export function GlassResourceMeter({
           {icon}
         </span>
         <span>{name}</span>
-        <strong>{percent === null ? 'Unknown' : `${percent}%`}</strong>
+        {!isUsed && <strong>{percent === null ? 'Unknown' : `${percent}%`}</strong>}
       </div>
-      {percent !== null && (
-        <GlassProgress label={progressLabel ?? `${name} remaining`} value={percent} tone={resource} />
+      {isUsed && (
+        <span className="ogm-meter-usage">
+          <strong>{percent === null ? 'Unknown' : `${percent}%`}</strong>
+          {percent !== null && <span>used</span>}
+        </span>
       )}
-      <span className="ogm-meter-detail">{detail}</span>
+      {percent !== null && (
+        <GlassProgress label={progressLabel ?? `${name} ${presentation}`} value={percent} tone={resource} />
+      )}
+      {reset}
     </div>
   );
 }

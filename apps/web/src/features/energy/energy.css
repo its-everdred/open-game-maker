@@ -166,32 +166,122 @@
   }
 }
 
-/* The Resources page. */
-.resource-tiles {
+/* Resources reserves the top row for the Back orb, title and shared Studio Menu. */
+.settings-glass.resources-screen {
+  padding-top: calc(var(--safe-t) + 14px);
+}
+
+.resources-screen > .settings-glass-header,
+.resources-screen > .settings-glass-content {
+  max-width: 1360px;
+  margin-inline: auto;
+}
+
+.resources-screen.settings-glass > .settings-glass-header {
+  min-height: 62px;
+  grid-template-columns: var(--ogm-orb-sm) minmax(0, 1fr) 44px;
+  align-items: start;
+  gap: 10px;
+  padding-inline-start: max(0px, 16px - max(14px, var(--safe-l)));
+}
+
+.resources-screen .settings-glass-header h1 {
+  line-height: 30px;
+  text-align: left;
+}
+
+.settings-glass-subtitle {
+  display: block;
+  margin-top: 2px;
+  color: var(--ogm-ink-muted);
+  font: 600 calc(13px * var(--ogm-text-scale, 1)) / 1.35 var(--ogm-font-body);
+  overflow-wrap: anywhere;
+}
+
+.resources-screen > .settings-glass-content {
+  display: block;
+  margin-top: 0;
+}
+
+.resource-layout,
+.resource-overview,
+.resource-tiles,
+.resource-main,
+.resource-list,
+.resource-disclosure {
   display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 12px;
+}
+
+.resource-tiles {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
-.resource-tile {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px;
+
+.resource-tiles > [role='status'] {
+  grid-column: 1 / -1;
 }
-.resource-tile-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+
+.resource-list,
+.resource-list > p {
+  margin: 0;
+}
+
+ul.resource-list {
+  padding: 0;
+  list-style: none;
+}
+
+.resource-list h2 {
   font: var(--ogm-component-row-title-font);
 }
-.resource-tile > strong {
-  font: var(--ogm-component-screen-title-font);
+
+.resource-share {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 700 calc(14px * var(--ogm-text-scale, 1)) / 1 var(--ogm-font-display);
+  white-space: nowrap;
 }
-.resource-tile > small {
+
+.resource-share > img {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.resource-share-note {
   color: var(--ogm-ink-muted);
   font: var(--ogm-component-row-detail-font);
 }
+
+@media (min-width: 1024px) {
+  .settings-glass.resources-screen {
+    --ogm-glow-diameter: 900px;
+    padding-top: calc(var(--safe-t) + 24px);
+    padding-inline: max(40px, var(--safe-l)) max(40px, var(--safe-r));
+    padding-bottom: max(32px, var(--safe-b));
+  }
+
+  .resources-screen.settings-glass > .settings-glass-header {
+    min-height: 72px;
+    padding-inline-start: 0;
+  }
+
+  .resource-layout {
+    grid-template-columns: 400px minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .resource-tiles {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
 .resource-amount {
   flex: none;
   color: var(--ogm-ink-muted);
