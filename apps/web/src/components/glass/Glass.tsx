@@ -11,15 +11,19 @@ import type {
 import { glassActivation } from './activation';
 import './glass.css';
 
-type Tone = 'glass' | 'go' | 'create' | 'warn' | 'info' | 'danger' | 'ghost' | 'glassy';
+type Tone = 'glass' | 'go' | 'create' | 'warn' | 'info' | 'danger' | 'ghost' | 'glassy' | 'light';
 type Size = 'sm' | 'md' | 'lg';
 const classes = (...items: (string | undefined | false)[]) => items.filter(Boolean).join(' ');
 
 type ButtonProps = ComponentPropsWithRef<'button'> & {
   tone?: Tone;
   size?: Size;
+  /** Size a large button like the default pill on short landscape screens. */
+  compactLandscape?: boolean;
   block?: boolean;
   embedded?: boolean;
+  /** Give a standalone primary action the glow for its role colour. */
+  glow?: boolean;
   accent?: 'go' | 'create' | 'warn' | 'info' | 'danger' | 'live';
   /** card: a pressable card (radius lg, content laid out by the screen) instead of a pill. */
   shape?: 'pill' | 'card';
@@ -29,8 +33,10 @@ type ButtonProps = ComponentPropsWithRef<'button'> & {
 export function GlassButton({
   tone = 'glass',
   size = 'md',
+  compactLandscape,
   block,
   embedded,
+  glow,
   accent,
   shape = 'pill',
   pressed,
@@ -49,8 +55,10 @@ export function GlassButton({
         'ogm-glass-button',
         `ogm-tone-${tone}`,
         `ogm-size-${size}`,
+        compactLandscape && 'ogm-landscape-compact',
         block && 'ogm-block',
         embedded && 'ogm-embedded',
+        glow && 'ogm-action-glow',
         shape === 'card' && 'ogm-shape-card',
         tone === 'glassy' && accent && `ogm-accent-${accent}`,
         pressed !== undefined && 'ogm-toggle',

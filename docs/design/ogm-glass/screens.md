@@ -2,13 +2,15 @@
 
 The New Game flow has no camera question; the selected style card’s source pack supplies the camera.
 
+Use `GlassButton glow` for the signed coloured bottom glow on standalone primary actions. See the button examples at `/admin/ui#buttons`.
+
 Canvas: https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM. Each link opens that artboard. Status: **existing** (restyle of a shipped screen), **Monday** (new for the 2026-11-30 launch), **future** (designed now, built later). Audit: routes in `apps/web/src/routes/*/route.tsx` at core main ed58582f2, captured at 390×844 and 1280×800 with the mocked API.
 
 | Screen | Artboard | Status | Route / code today | Tickets |
 |---|---|---|---|---|
 | Tokens, components | [Main](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Main), [Components](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Components) | Monday | `tokens.css`, `review-glass.css` | #1449 |
-| Title + Start | [Title](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Title) | existing | `/` TitleScreen, TitleTown | #1419 |
-| Sign in | [SignIn](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-SignIn) | existing | `/signin`, `/login` | #1407 |
+| Title + Start | [Title](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Title) | existing | `/` TitleScreen, TitleTown, compact landscape Start | #1419, #2578 |
+| Sign in | [SignIn](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-SignIn) | existing | `/signin`, `/login`, light Glass passkey option | #1407, #2578 |
 | Invite / join | [Join](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Join) | Monday | `/join/:inviteToken` | #1407 |
 | Account + view-as | [Account](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Account) | Monday | none (passkey offer only) | #1448 |
 | Home / game selection | [Home](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Home) | existing | `/all` GamesScreen | #1419, #1405 (Coming soon card) |

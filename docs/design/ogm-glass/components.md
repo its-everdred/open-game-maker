@@ -2,13 +2,15 @@
 
 Class names are those in [glass.css](glass.css); the canvas's Components artboard shows each one. Build them once in `apps/web/src/components/` (core #1449) and use them everywhere.
 
+`GlassButton glow` gives a standalone role-colour or glassy action its canvas bottom glow. Embedded, ghost and light buttons keep their existing shadow treatment.
+
 | Component | Class | Spec |
 |---|---|---|
 | Glow backdrop | `.glows` | Four radial glows, 84 vw (330 px phone), drifting on 41/53/47/61 s. Shipped as `GlowBackdrop`; every app screen except play and the title town. |
 | Pane | `.pane`, `.pane.strong`, `.pane.tint` | Fill `glass.fill` (.55) or `fill-strong` (.88 over a live game); blur 22 saturate 1.4; masked 1 px rim `component.rim` (core #2422); radius 20 (28 for sheets). Tint mixes 14% of a role colour into the fill and keeps the shared rim. |
 | Sheet | `.sheet` | Pane strong, inset 10 px, radius 28, over `.scrim`. Bottom sheets: radius 28 28 0 0 with a 44×5 grab handle. Enters with spring 600 ms. |
 | Orb | `.orb` (+ `.sm` 40, `.lg` 60) | Round glass button, 48 px, soft gloss from the top, masked 1 px rim `component.rim` (brightest top and bottom, shaded sides; core #2422). Solid only for `.go` (green), `.new` (yellow), `.rec` (red), `.live` (purple), and `info` (blue) for an open toggle such as the catalogue's Filters (core #2423). Icon only; `aria-label` required. A toggle (`pressed`) is solid ink when on, like the active segment (#2423). Badge `.dot` is always orange. Activity choice B adds a purple progress `.ring`. Icon always centred by `components/glass/circle-button.css`: a 22 px box (`--ogm-orb-icon`) filled by the drawing, never a text glyph or a nudge (#2190). |
-| Pill button | `.btn` (+ `.go .new .warn .info .danger .ghost .glassy`, `.sm` 44, `.lg` 68, `.block`) | 52 px, Fredoka 18. Solid role colour with gloss and a coloured glow for the one main action per view; plain glass for secondary; ghost for cancel/skip. Disabled at 45% opacity, desaturated. `GlassButton shape="card"` is a pressable card (radius 20, content laid out by the screen; core #2423). A glass toggle (`pressed`) is solid ink when on (#2423). |
+| Pill button | `.btn` (+ `.go .new .warn .info .danger .ghost .glassy .light`, `.sm` 44, `.lg` 68, `.block`) | 52 px, Fredoka 18. Solid role colour with gloss and a coloured glow for the one main action per view; plain glass for secondary; ghost for cancel/skip. `tone="light"` gives the passkey option a glossy ink fill and dark text (#2578). Disabled at 45% opacity, desaturated. `GlassButton shape="card"` is a pressable card (radius 20, content laid out by the screen; core #2423). A glass toggle (`pressed`) is solid ink when on (#2423). The title's large Start button uses `compactLandscape` for the 52 px pill on short landscape screens (#2578). |
 | Status pill | `.pill` (+ `.work .you .done .fail .wait .soon`) | 24 px, Nunito 800 12. Text never colour alone: always the word. |
 | Tag | `.tag` | 28 px outline chip: visibility (Published, Private), version, Estimate. |
 | Count | `.cnt` | 20 px chip after a section label. |

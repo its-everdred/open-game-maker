@@ -95,6 +95,13 @@
   font: var(--ogm-component-button-font-lg);
   padding: 0 32px;
 }
+@media (orientation: landscape) and (max-height: 500px) {
+  .ogm-glass-button.ogm-size-lg.ogm-landscape-compact {
+    min-height: var(--ogm-pill-md);
+    font: var(--ogm-component-button-font);
+    padding: 0 22px;
+  }
+}
 .ogm-glass-button.ogm-shape-card {
   border-radius: var(--ogm-radius-lg);
   text-align: start;
@@ -224,7 +231,8 @@
   width: var(--ogm-orb-lg);
   height: var(--ogm-orb-lg);
 }
-/* A glass toggle (the pressed prop) that is on is the active control: solid, like the active segment (core 2423). */
+/* The light pill and active glass toggles use the same ink fill as the active segment. */
+.ogm-glass-button.ogm-tone-light,
 .ogm-glass-button.ogm-toggle.ogm-tone-glass[aria-pressed='true'],
 .ogm-glass-orb.ogm-toggle.ogm-tone-glass[aria-pressed='true'] {
   color: var(--ogm-ink-dark);
@@ -647,6 +655,18 @@ textarea.ogm-glass-input {
   border: 1px solid;
   border-color: var(--ogm-component-border-light-tb) var(--ogm-component-border-dark-lr);
   box-shadow: var(--ogm-component-shadow-soft);
+}
+.ogm-glass-button.ogm-action-glow:not(.ogm-embedded):is(
+    .ogm-tone-go,
+    .ogm-tone-create,
+    .ogm-tone-warn,
+    .ogm-tone-info,
+    .ogm-tone-danger
+  ) {
+  box-shadow: var(--ogm-component-action-shadow);
+}
+.ogm-glass-button.ogm-action-glow.ogm-tone-glassy:not(.ogm-embedded) {
+  box-shadow: var(--ogm-component-glassy-shadow);
 }
 .ogm-glass-button.ogm-tone-glassy:not(.ogm-embedded)::before {
   content: none;
