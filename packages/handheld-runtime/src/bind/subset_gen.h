@@ -12,6 +12,8 @@
   "CSS", \
   "CSSStyleDeclaration", \
   "CSSStyleSheet", \
+  "CanvasGradient", \
+  "CanvasPattern", \
   "CanvasRenderingContext2D", \
   "Comment", \
   "DOMImplementation", \

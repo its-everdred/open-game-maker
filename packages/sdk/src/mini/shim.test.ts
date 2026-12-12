@@ -1,7 +1,9 @@
+import { Blob } from 'node:buffer';
+
 import { PROFILES } from '@ogm/contracts/browser';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createMiniContext } from './shim.js';
+import { createMiniContext, installMiniRealm } from './shim.js';
 import subset from './subset.json' with { type: 'json' };
 
 function setup() {
@@ -110,5 +112,46 @@ describe('Mini Canvas2D', () => {
     ctx.globalAlpha = -1;
     ctx.globalAlpha = Number.NaN;
     expect(ctx.globalAlpha).toBe(0.4);
+  });
+});
+
+function setupRealm(origin: string) {
+  const { raw } = setup();
+  const navigator = {};
+  const fetch = vi.fn();
+  const createImageBitmap = vi.fn();
+  const view = {
+    origin,
+    HTMLCanvasElement: { prototype: { getContext: () => raw } },
+    navigator,
+    performance,
+    fetch,
+    createImageBitmap,
+  };
+  const canvas = {
+    width: 320,
+    height: 240,
+    ownerDocument: { baseURI: `${origin}/`, defaultView: view, createElement: vi.fn() },
+  } as unknown as HTMLCanvasElement;
+  return { mini: installMiniRealm(canvas), navigator, fetch, createImageBitmap };
+}
+
+it('guards blocked navigator members even when the browser lacks them', () => {
+  const { navigator } = setupRealm('http://games.test');
+  for (const member of ['sendBeacon', 'serviceWorker']) {
+    const expected = new TypeError(`mini subset: navigator.${member} is not available`);
+    expect(() => Reflect.get(navigator, member)).toThrow(expected);
+    expect(() => Reflect.set(navigator, member, undefined)).toThrow(expected);
+  }
+});
+
+it('reports a PNG with invalid pixel data as a Mini TypeError', async () => {
+  const { mini, fetch, createImageBitmap } = setupRealm('https://games.test');
+  const header = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1);
+  fetch.mockResolvedValue({ ok: true, blob: async () => new Blob([header]) });
+  createImageBitmap.mockRejectedValue(new DOMException('Could not decode PNG', 'InvalidStateError'));
+  await expect(mini.loadImage('truncated.png')).rejects.toMatchObject({
+    name: 'TypeError',
+    message: 'mini subset: loadImage truncated.png has invalid PNG pixels',
   });
 });

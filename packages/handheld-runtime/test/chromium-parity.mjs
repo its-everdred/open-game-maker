@@ -137,6 +137,7 @@ async function drawInShim({ source, ticks, width, height }) {
   });
   globalThis.addEventListener('rejectionhandled', (event) => rejections.delete(event.promise));
   const schedule = (callback, delay, args, repeat) => {
+    if (typeof callback !== 'function') throw new TypeError('timer callback must be a function');
     const interval = Math.min(Math.max(Number(delay) || 0, repeat || firingTimers ? 1 : 0), 2147483647);
     const id = nextId++;
     timers.set(id, { id, due: now + interval, interval: repeat ? interval : 0, callback, args });
@@ -145,13 +146,18 @@ async function drawInShim({ source, ticks, width, height }) {
   Object.defineProperty(performance, 'now', { value: () => now });
   globalThis.setTimeout = (callback, delay, ...args) => schedule(callback, delay, args, false);
   globalThis.setInterval = (callback, delay, ...args) => schedule(callback, delay, args, true);
-  globalThis.clearTimeout = globalThis.clearInterval = (id) => timers.delete(Number(id));
+  globalThis.clearTimeout = globalThis.clearInterval = (id) => {
+    timers.delete(Number(id));
+  };
   globalThis.requestAnimationFrame = (callback) => {
+    if (typeof callback !== 'function') throw new TypeError('frame callback must be a function');
     const id = nextId++;
     frames.set(id, callback);
     return id;
   };
-  globalThis.cancelAnimationFrame = (id) => frames.delete(Number(id));
+  globalThis.cancelAnimationFrame = (id) => {
+    frames.delete(Number(id));
+  };
 
   const mini = MiniShim.installMiniRealm(canvas);
   let pendingImages = 0;

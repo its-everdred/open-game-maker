@@ -218,7 +218,7 @@ function guardWindow(view: Window & typeof globalThis): void {
     },
   });
   for (const key of blockedNavigator) {
-    if (key in view.navigator) blockProperty(view.navigator, key, `navigator.${key}`);
+    blockProperty(view.navigator, key, `navigator.${key}`);
   }
 }
 
@@ -303,7 +303,11 @@ export function installMiniRealm(
       if (!response.ok) throw new Error(`mini subset: loadImage ${path} failed with HTTP ${response.status}`);
       const blob = await response.blob();
       await checkPng(blob, path);
-      return decode(blob);
+      try {
+        return await decode(blob);
+      } catch {
+        throw new TypeError(`mini subset: loadImage ${path} has invalid PNG pixels`);
+      }
     },
   });
 }

@@ -40,6 +40,8 @@ function tick() {
   await unavailable(() => new DOMParser(), 'DOMParser');
   await unavailable(() => HTMLDivElement, 'HTMLDivElement');
   await unavailable(() => CSSStyleSheet, 'CSSStyleSheet');
+  await unavailable(() => CanvasGradient, 'CanvasGradient');
+  await unavailable(() => CanvasPattern, 'CanvasPattern');
   await unavailable(() => WebGLProgram, 'WebGLProgram');
   await unavailable(() => new Image(), 'Image');
   await unavailable(() => createImageBitmap(atlas), 'createImageBitmap');
@@ -52,6 +54,32 @@ function tick() {
   await unavailable(() => navigator.serviceWorker, 'navigator.serviceWorker');
   if (typeof performance.now() !== 'number' || typeof performance.timeOrigin !== 'number') {
     throw new Error('Expected the Mini clock and time origin');
+  }
+  for (const schedule of [setTimeout, setInterval]) {
+    await rejects(
+      () => {
+        schedule(null, 10_000);
+      },
+      TypeError,
+      'timer callback must be a function',
+    );
+  }
+  await rejects(
+    () => {
+      requestAnimationFrame(null);
+    },
+    TypeError,
+    'frame callback must be a function',
+  );
+  const unexpectedCallback = () => {
+    throw new Error('Cancelled callback ran');
+  };
+  if (
+    clearTimeout(setTimeout(unexpectedCallback, 0)) !== undefined ||
+    clearInterval(setInterval(unexpectedCallback, 0)) !== undefined ||
+    cancelAnimationFrame(requestAnimationFrame(unexpectedCallback)) !== undefined
+  ) {
+    throw new Error('Expected cancellation to return undefined');
   }
   await unavailable(() => {
     ctx.fillStyle = 'red';
