@@ -67,7 +67,10 @@ export const command: GmCommand = {
     const warnings = relatedWorkProblems(body, changed);
     const ticketIds = [...new Set(refs(body))];
     if (!ticketIds.length) problems.push('PR must link its ticket with Closes or Refs to check feature overlap');
-    const gameDesign = changed.some((file) => /^games\/[^/]+\/design\//.test(file) || standalone);
+    const gameDesign = changed.some(
+      (file) =>
+        /^games\/[^/]+\/design\//.test(file) || (standalone && /^(?:design|ui|hud|menus?|screens?)\//i.test(file)),
+    );
     if ((!docsOnly(changed) || gameDesign) && ticketIds.length) {
       try {
         if (ticketIds.length)

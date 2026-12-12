@@ -88,6 +88,32 @@ it('requires a ticket link for documentation-only PRs without reading GitHub', a
   expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(1);
 });
 
+it('keeps unrelated standalone docs independent of label lookup while checking UI design docs', async () => {
+  const root = tempDir('gm-pr-standalone-docs-');
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-C', root, '-c', 'user.name=test', '-c', 'user.email=test@example.test', ...args]);
+  git('init', '-q');
+  writeFileSync(join(root, 'README.md'), 'base');
+  git('add', 'README.md');
+  git('commit', '-qm', 'base');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  writeFileSync(join(root, 'README.md'), 'updated');
+  git('add', 'README.md');
+  git('commit', '-qm', 'docs');
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho unavailable >&2\nexit 1\n');
+  chmodSync(join(bin, 'gh'), 0o755);
+  writeFileSync(join(root, 'pr.md'), 'Refs #10\n');
+  const ctx = { cwd: root, env: { PATH: `${bin}:${process.env.PATH}` }, json: false, err() {}, out() {} } as GmContext;
+  expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(0);
+  mkdirSync(join(root, 'design'), { recursive: true });
+  writeFileSync(join(root, 'design', 'ui.md'), 'UI design');
+  git('add', 'design');
+  git('commit', '-qm', 'ui design');
+  expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(1);
+});
+
 it('checks direct ticket PR overlap when the linked ticket has no feature label', async () => {
   const root = tempDir('gm-pr-unfeatured-');
   const git = (...args: string[]) =>
