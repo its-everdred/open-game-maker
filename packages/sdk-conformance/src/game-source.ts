@@ -85,7 +85,8 @@ export async function writeRunRecord(outDir: string, game: GameSource): Promise<
   const design = join(game.dir, 'design');
   const recordedDesign = join(outDir, 'design');
   await rm(recordedDesign, { force: true, recursive: true });
-  if (existsSync(design)) await cp(design, recordedDesign, { recursive: true });
+  if (!game.manifest.capabilities.includes('external-game') && existsSync(design))
+    await cp(design, recordedDesign, { recursive: true });
   else await mkdir(recordedDesign, { recursive: true });
 }
 

@@ -46,7 +46,7 @@ describe('C6 pause-halts', () => {
     expect(result).toMatchObject({ status: 'pass', detail: expect.stringContaining('external simulation') });
   });
 
-  it('leaves an idle external simulation unchecked when its tick does not advance after resume', async () => {
+  it('fails closed when an idle external simulation cannot prove it resumed', async () => {
     const ctx = fakeContext({ manifest: { capabilities: ['external-game', 'external-state-probe'] } });
     const open = ctx.open;
     ctx.open = async (...args) => {
@@ -56,7 +56,7 @@ describe('C6 pause-halts', () => {
       return session;
     };
     const result = await c06Pause.run(ctx);
-    expect(result).toMatchObject({ status: 'unchecked', detail: expect.stringContaining('did not advance') });
+    expect(result).toMatchObject({ status: 'fail', detail: expect.stringContaining('inconclusive') });
   });
 
   it('rejects an external simulation whose pause flag changes but tick stays frozen', async () => {
@@ -80,7 +80,7 @@ describe('C6 pause-halts', () => {
       return session;
     };
     const result = await c06Pause.run(ctx);
-    expect(result).toMatchObject({ status: 'unchecked', detail: expect.stringContaining('did not advance') });
+    expect(result).toMatchObject({ status: 'fail', detail: expect.stringContaining('inconclusive') });
   });
 
   it('fails when the tick advances after pause', async () => {

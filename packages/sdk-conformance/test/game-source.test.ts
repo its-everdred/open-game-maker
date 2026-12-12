@@ -16,6 +16,8 @@ describe('game source', () => {
     const work = join(dir, 'work');
     mkdirSync(work);
     mkdirSync(join(dir, 'src'));
+    mkdirSync(join(dir, 'design'));
+    writeFileSync(join(dir, 'design/level.json'), JSON.stringify({ entities: { upstreamPlayer: {} } }));
     writeFileSync(join(dir, 'src/game.ts'), 'throw new Error("upstream file is not an SDK module")');
     writeFileSync(
       join(dir, 'gm.manifest.json'),
@@ -34,6 +36,8 @@ describe('game source', () => {
     expect(game.controls).toEqual([]);
     expect(game.design).toEqual({ schemaVersion: 1, globals: {}, entities: {} });
     expect(game.entityIds).toEqual([]);
+    await writeRunRecord(work, game);
+    expect((await loadPrevious(work)).entityIds).toEqual([]);
   });
 
   it('reads controls, design and entity ids from the template module, and records them as a --previous', async () => {

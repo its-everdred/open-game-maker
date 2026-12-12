@@ -1,6 +1,6 @@
 import { firstDifference } from '../json.js';
 import type { Check } from '../types.js';
-import { fail, pass, unchecked, withSession } from './util.js';
+import { fail, pass, withSession } from './util.js';
 
 function simulationTick(state: unknown): number | undefined {
   if (!state || typeof state !== 'object' || !('tick' in state)) return undefined;
@@ -35,7 +35,9 @@ export const c06Pause: Check = {
       const resumed = await session.text();
       const resumedSimulationTick = external ? simulationTick(resumed.state) : undefined;
       if (external && (resumedSimulationTick === undefined || resumedSimulationTick <= pausedSimulationTick!))
-        return unchecked('external simulation probe did not advance after resume; verify with an active simulation');
+        return fail(
+          'external pause check is inconclusive: simulation tick did not advance; verify an active simulation',
+        );
       if (resumed.tick <= paused.tick) return fail(`tick stayed at ${paused.tick} after resume`);
       return pass(
         external

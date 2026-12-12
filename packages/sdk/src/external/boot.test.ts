@@ -5,6 +5,7 @@ import { bootExternalGame, type ExternalGameAdapter } from './index.js';
 import { createCounterGame } from '../test/fixtures/counter-game.js';
 import * as testGlobals from '../test/globals.js';
 import * as thumbnail from '../saves/thumbnail.js';
+import * as standalone from '../shim-mgba/standalone.js';
 
 const bridge = vi.hoisted(() => ({
   onMessage: undefined as ((message: Envelope<string, unknown>) => void) | undefined,
@@ -64,12 +65,13 @@ async function launch(
   canvas?: HTMLCanvasElement,
   capabilities: string[] = ['host.pause', 'host.menuResume', 'host.externalGamepadMappings'],
   playerIndex = 0,
+  standalonePreview = false,
 ) {
   const pending = bootExternalGame({
     manifest: declared,
     adapter: engine,
     build: 'test',
-    hostOrigin: 'https://app.test',
+    ...(standalonePreview ? {} : { hostOrigin: 'https://app.test' }),
     canvas,
   });
   await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
@@ -698,6 +700,16 @@ describe('external game scaffold', () => {
     );
     expect(engine.start).not.toHaveBeenCalled();
     expect(restoreNative).toHaveBeenCalledOnce();
+  });
+
+  it('allows keyboard-only standalone preview with explicit host controller mappings', async () => {
+    const { engine } = adapter();
+    engine.input.gamepad = { gameplay: { go: 'rb' } };
+    const install = vi.spyOn(standalone, 'installStandaloneHost').mockImplementation(() => {});
+    const runtime = await launch(engine, false, manifest(), undefined, [], 0, true);
+    expect(install).toHaveBeenCalledOnce();
+    expect(engine.start).toHaveBeenCalledOnce();
+    runtime.dispose();
   });
 
   it('waits for async startup before applying input, settings, viewport, and pause', async () => {

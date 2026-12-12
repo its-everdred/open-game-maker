@@ -35,13 +35,14 @@ variants using those Vite modes.
   pause, the action is sent directly to its required binding. Escape opens the host pause menu.
   Optional `input.gamepad` declares the physical binding for each action and control layout. A host must advertise
   `host.externalGamepadMappings` to use these mappings; the adapter reports an error instead of guessing on older hosts.
+  A top-level standalone preview can use its keyboard; test physical gamepads inside an OGM host.
 - Optional `settings` and `viewport` hooks receive the latest host updates once startup has completed. The initial
   scaffold does not implement saves or snapshots: set `manifest.saves` to false. Imported save integration is separate
   work (#1386); a game requiring persistence needs that integration before use. Do not declare `deterministic` until
   replay restoration exists. Multiplayer and named scenarios also require game-specific integrations. Optional `state()` returns JSON-safe
   external simulation state with a finite numeric `tick` that advances during play. The SDK pause conformance check fails closed
-  without this probe and checks that it freezes on pause and advances after resume; an idle probe is unchecked, so
-  exercise an active simulation when verifying a turn-based game. Do not expose private game data.
+  without this probe and checks that it freezes on pause and advances after resume. An idle probe fails the check as
+  inconclusive; arrange an active simulation for the test build when verifying a turn-based game. Do not expose private game data.
 
 The SDK sends the regular manifest-ready handshake as soon as it mounts; `load.frame` and `load.done` wait for the
 adapter's first-frame callback. The scaffold declares `external-game` and an empty editor surface. The editor retains

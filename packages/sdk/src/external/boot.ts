@@ -92,7 +92,8 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
   };
   // Validate the mapping before starting or creating the bridge.
   createExternalInput(manifest, adapter.input, undefined, () => 0);
-  if (!options.hostOrigin && window.parent === window) installStandaloneHost(options.build);
+  const standalonePreview = !options.hostOrigin && window.parent === window;
+  if (standalonePreview) installStandaloneHost(options.build);
   const abort = new AbortController();
   const startedAt = performance.now();
   let paused = false;
@@ -183,7 +184,7 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
   let runtime: Runtime<EmptyDesign, unknown>;
   try {
     runtime = await boot(module, {
-      hostOrigin: options.hostOrigin ?? (window.parent === window ? location.origin : undefined),
+      hostOrigin: options.hostOrigin ?? (standalonePreview ? location.origin : undefined),
       build: options.build,
       headless: true,
       relayFaults: true,
@@ -198,7 +199,7 @@ export async function bootExternalGame(options: ExternalGameOptions): Promise<Ru
     throw error;
   }
   runtime.hooks.ready = false;
-  if (adapter.input.gamepad && !runtime.host.capabilities.has('host.externalGamepadMappings')) {
+  if (adapter.input.gamepad && !standalonePreview && !runtime.host.capabilities.has('host.externalGamepadMappings')) {
     const error = new Error('The host does not support external gamepad mappings');
     const send = runtime.send as (type: string, payload: unknown) => void;
     send('error', { code: 'runtime_failed', message: error.message });
