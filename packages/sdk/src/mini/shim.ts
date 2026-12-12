@@ -345,11 +345,16 @@ export function installMiniRealm(
       wrapped.registerBitmapFont(definition, atlas);
     },
     async loadImage(path: string) {
-      if (typeof path !== 'string' || !/^[\w.-][\w./-]*\.png$/i.test(path) || path.split('/').includes('..')) {
+      const segments = typeof path === 'string' ? path.split('/') : [];
+      if (
+        !segments[0] ||
+        !path.toLowerCase().endsWith('.png') ||
+        segments.some((segment) => segment === '..' || /[^ -~]|[\\:*?"<>|]/.test(segment))
+      ) {
         throw new TypeError('mini subset: loadImage requires a bundle-relative PNG path');
       }
       if (!root) throw new TypeError('mini subset: loadImage needs a bundle URL');
-      const response = await fetch(new URL(path, root), imageRequest);
+      const response = await fetch(new URL(segments.map(encodeURIComponent).join('/'), root), imageRequest);
       if (!response.ok) throw new Error(`mini subset: loadImage ${path} failed with HTTP ${response.status}`);
       const blob = await response.blob();
       await checkPng(blob, path);
