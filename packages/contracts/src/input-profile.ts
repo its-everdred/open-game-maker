@@ -85,9 +85,9 @@ export const inputProfileSchema = z
     const [field, table] =
       profile.source.kind === 'evdev'
         ? (['keys', profile.source.keys] as const)
-        : (['buttons', profile.source.buttons ?? {}] as const);
+        : (['buttons', profile.source.buttons] as const);
     const nativeCodes = new Map<HostButton, string>();
-    for (const [code, button] of Object.entries(table)) {
+    for (const [code, button] of Object.entries(table ?? {})) {
       const path = ['source', field, code];
       const firstCode = nativeCodes.get(button);
       if (firstCode === undefined) {
@@ -100,6 +100,16 @@ export const inputProfileSchema = z
       }
     }
 
+    const mappedButtons = new Set(nativeCodes.keys());
+    if (profile.source.kind === 'sdl-joystick') {
+      if (profile.source.hat) {
+        for (const direction of ['up', 'down', 'left', 'right'] as const) mappedButtons.add(direction);
+      }
+      for (const axis of Object.values(profile.source.axes ?? {})) {
+        if (axis === 'l2' || axis === 'r2') mappedButtons.add(axis);
+      }
+    }
+
     const back = profile.confirm === 'east' ? 'south' : 'east';
     const required: [string[], HostButton | undefined][] = [
       [['confirm'], profile.confirm],
@@ -109,8 +119,11 @@ export const inputProfileSchema = z
       [['system', 'back'], profile.system.back],
     ];
     for (const [path, button] of required) {
-      if (button !== undefined && !buttons.has(button)) {
+      if (button === undefined) continue;
+      if (!buttons.has(button)) {
         ctx.addIssue({ code: 'custom', path, message: `${button} is not in controls.buttons` });
+      } else if (table && !mappedButtons.has(button)) {
+        ctx.addIssue({ code: 'custom', path, message: `${button} is not mapped in source.${field}` });
       }
     }
   });

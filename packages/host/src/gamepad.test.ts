@@ -202,6 +202,31 @@ describe('GamepadPoller', () => {
     expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { navigate: { x: -1, y: -1 } } }));
   });
 
+  it.each(['control set', 'edit mode'])('blocks a held D-pad direction first bound after changing %s', (change) => {
+    let current = padWithDpad(1);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
+    poller.setMapping({ confirm: 'south' }, { confirm: 'button' });
+    poller.onFrame(frames);
+    if (change === 'edit mode') {
+      poller.setMode('edit');
+      poller.setMode('play');
+    } else {
+      poller.poll();
+    }
+
+    poller.setMapping({ move: 'dpad' }, { move: 'stick' }, true);
+    current = padWithDpad(1, 1);
+    poller.poll(20);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: 1 } } }));
+
+    current = padWithDpad(0);
+    poller.poll(30);
+    current = padWithDpad(1);
+    poller.poll(40);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: -1 } } }));
+  });
+
   it('blocks directions held in edit mode even if the binding changes before the first play poll', () => {
     let current = padWithDpad(1);
     const frames = vi.fn();
