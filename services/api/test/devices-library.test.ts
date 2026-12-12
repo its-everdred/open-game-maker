@@ -114,12 +114,17 @@ describe('paired handheld library', () => {
     const { app, deps, game, build, pair } = await makeLibraryFixture();
     const first = game(1);
     await build(first, 11, { sequence: 1 });
-    const device = pair([first.gameId], 'miyoo', 1, owner, 'A'.repeat(55));
+    const name = 'A'.repeat(60);
+    const device = pair([first.gameId], 'miyoo', 1, owner, name);
     const firstResponse = await app.request(`${libraryPath}?runtime=0.4.1`, { headers: auth(device) });
     const firstBody = handheldLibrarySchema.parse(await firstResponse.json());
     const etag = firstResponse.headers.get('etag')!;
     expect(etag).toMatch(/^W\/"[a-f0-9]{64}"$/u);
-    expect(firstBody.device.name).toBe('A'.repeat(40));
+    expect(firstBody.device).toEqual({
+      deviceId: device.deviceId,
+      name: name.slice(0, handheldLibrarySchema.shape.device.shape.name.maxLength ?? undefined),
+    });
+    expect(findDevice(deps.db, device.deviceId)?.name).toBe(name);
     expect(findDevice(deps.db, device.deviceId)?.runtime).toBe('0.4.1');
 
     vi.useFakeTimers({ toFake: ['Date'] });

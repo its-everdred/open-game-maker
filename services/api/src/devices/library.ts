@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import type { DeviceKind } from '@ogm/contracts/devices';
-import { handheldLibraryGameSchema, type HandheldLibrary } from '@ogm/contracts/handheld';
+import { handheldLibraryGameSchema, handheldLibrarySchema, type HandheldLibrary } from '@ogm/contracts/handheld';
 import type { ExportTarget } from '@ogm/contracts/input-profile';
 import { schema } from '@ogm/db';
 import { buildDir, isServableId } from '@ogm/games-host/layout';
@@ -71,11 +71,12 @@ async function libraryGames(deps: AppDeps, device: DeviceRow): Promise<HandheldL
 export async function buildLibrary(deps: AppDeps, device: DeviceRow): Promise<HandheldLibrary> {
   const target = targetForKind(device.kind);
   const player = target === 'miyoo-mini' ? await playerRelease(deps.config.gamesRoot) : undefined;
+  const nameLimit = handheldLibrarySchema.shape.device.shape.name.maxLength ?? undefined;
   return {
     v: 1,
     generatedAt: new Date().toISOString(),
     target,
-    device: { deviceId: device.id, name: device.name.slice(0, 40) },
+    device: { deviceId: device.id, name: device.name.slice(0, nameLimit) },
     account: { displayName: deviceDisplayName(deps.db, device.userId) },
     runtime: player
       ? {
