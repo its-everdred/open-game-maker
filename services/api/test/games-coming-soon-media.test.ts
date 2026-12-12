@@ -141,9 +141,21 @@ it.each(['list', 'detail'] as const)(
       expect((await app.request(expectedUrl, { headers: { cookie: session } })).status).toBe(200);
     }
 
-    // A failed draft's trailer cannot replace the playable card trailer.
+    // Owners and QA can see a tested draft trailer that the older card build does not yet contain.
     const draftMedia = join(deps.config.gamesRoot, ids.game, draftId, 'media');
     mkdirSync(draftMedia, { recursive: true });
+    unlinkSync(trailer);
+    writeFileSync(join(draftMedia, 'trailer-landscape.mp4'), 'draft trailer');
+    const draftUrl = expectedUrl.replace(buildId, draftId);
+    for (const session of [owner.session, qa]) {
+      expect((await read(session)).trailerUrl).toBe(draftUrl);
+      expect((await app.request(draftUrl, { headers: { cookie: session } })).status).toBe(200);
+    }
+    expect(await read(player.session)).not.toHaveProperty('trailerUrl');
+    expect((await app.request(draftUrl, { headers: { cookie: player.session } })).status).toBe(404);
+
+    // A failed draft's trailer cannot replace the playable card trailer.
+    writeFileSync(trailer, 'trailer bytes');
     writeFileSync(join(draftMedia, 'trailer-landscape.mp4'), 'failed draft');
     deps.db.update(schema.builds).set({ status: 'failed' }).where(eq(schema.builds.id, draftId)).run();
     expect((await read(owner.session)).trailerUrl).toBe(expectedUrl);

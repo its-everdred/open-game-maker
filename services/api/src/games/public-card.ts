@@ -20,13 +20,12 @@ type Media = {
   choices?: { genre: string[] };
 };
 
-/** Convert the selected card build's trailer to the session-protected media path. */
-export function cardTrailerUrl(
+function testedTrailerUrl(
   deps: AppDeps,
   gameId: string,
   media: { trailerUrl?: string } | undefined,
+  prefix: string,
 ): string | undefined {
-  const prefix = `${deps.config.gamesOrigin.replace(/\/$/u, '')}/g/${encodeURIComponent(gameId)}/`;
   const url = media?.trailerUrl;
   if (!url?.startsWith(prefix)) return undefined;
   const match = /^([A-Za-z0-9_-]+)\/media\/trailer-landscape\.mp4$/u.exec(url.slice(prefix.length));
@@ -46,6 +45,29 @@ export function cardTrailerUrl(
   return build
     ? `/api/v1/artifacts/media/d/${encodeURIComponent(gameId)}/${match[1]}/media/trailer-landscape.mp4`
     : undefined;
+}
+
+/** Convert the selected card build's trailer to the session-protected media path. */
+export function cardTrailerUrl(
+  deps: AppDeps,
+  gameId: string,
+  media: { trailerUrl?: string } | undefined,
+): string | undefined {
+  return testedTrailerUrl(
+    deps,
+    gameId,
+    media,
+    `${deps.config.gamesOrigin.replace(/\/$/u, '')}/g/${encodeURIComponent(gameId)}/`,
+  );
+}
+
+/** Preserve a viewer's own tested draft trailer when the card build does not have one. */
+export function viewerTrailerUrl(
+  deps: AppDeps,
+  gameId: string,
+  media: { trailerUrl?: string } | undefined,
+): string | undefined {
+  return testedTrailerUrl(deps, gameId, media, `/api/v1/artifacts/media/d/${encodeURIComponent(gameId)}/`);
 }
 
 function cardUrls(media: Media): string[] {

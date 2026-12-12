@@ -38,7 +38,7 @@ import { readQaState } from '../qa/state.js';
 import { budgetDefaults } from '../budget/accounts.js';
 import { getBudgetSettings } from '../budget/settings.js';
 import { newGameDailyUsage } from '../jobs/new-game-daily-limit.js';
-import { cardTrailerUrl, publicCardMedia, readPublicCardImage } from './public-card.js';
+import { cardTrailerUrl, publicCardMedia, readPublicCardImage, viewerTrailerUrl } from './public-card.js';
 import { gameAccesses, playGrants } from './access-batch.js';
 
 export const prefix = '/api/v1';
@@ -230,7 +230,7 @@ const routes = new Hono<ApiBindings>()
     const playedAt = new Map(plays.map((play) => [play.gameId, play.lastPlayedAt]));
     const media = await gameMedia(
       c.get('deps'),
-      games.filter((game) => game.releaseState !== 'coming_soon').map((game) => game.id),
+      games.map((game) => game.id),
       { principal, headers: c.req.raw.headers },
     );
     /* A coming soon card shows the same artwork to everyone, so it is read without the viewer's build access, as the
@@ -270,7 +270,9 @@ const routes = new Hono<ApiBindings>()
         }).ok;
         const viewerMedia = media.get(game.id);
         const card = cardMedia.get(game.id);
-        const trailerUrl = canPlay ? cardTrailerUrl(c.get('deps'), game.id, card) : undefined;
+        const trailerUrl = canPlay
+          ? (cardTrailerUrl(c.get('deps'), game.id, card) ?? viewerTrailerUrl(c.get('deps'), game.id, viewerMedia))
+          : undefined;
         return {
           ...gameResponse(game),
           creatorName: creatorNames.get(game.id),
@@ -315,16 +317,20 @@ const routes = new Hono<ApiBindings>()
         gameAccess,
       }),
     );
-    const viewerMedia =
-      game.releaseState === 'coming_soon'
-        ? (await gameMedia(c.get('deps'), [game.id])).get(game.id)
-        : (await gameMedia(c.get('deps'), [game.id], { principal, headers: c.req.raw.headers })).get(game.id);
+    const [viewerMediaByGame, cardMediaByGame] = await Promise.all([
+      gameMedia(c.get('deps'), [game.id], { principal, headers: c.req.raw.headers }),
+      game.releaseState === 'coming_soon' ? gameMedia(c.get('deps'), [game.id]) : undefined,
+    ]);
+    const viewerMedia = viewerMediaByGame.get(game.id);
+    const card = cardMediaByGame?.get(game.id);
     const trailerUrl =
-      game.releaseState === 'coming_soon' ? cardTrailerUrl(c.get('deps'), game.id, viewerMedia) : undefined;
+      game.releaseState === 'coming_soon'
+        ? (cardTrailerUrl(c.get('deps'), game.id, card) ?? viewerTrailerUrl(c.get('deps'), game.id, viewerMedia))
+        : undefined;
     const media =
       game.releaseState === 'coming_soon'
         ? {
-            ...publicCardMedia(game.id, viewerMedia),
+            ...publicCardMedia(game.id, card),
             ...(trailerUrl ? { trailerUrl } : {}),
           }
         : viewerMedia;
