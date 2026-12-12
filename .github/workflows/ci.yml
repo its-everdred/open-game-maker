@@ -109,7 +109,8 @@ jobs:
       - if: github.event_name == 'pull_request'
         run: pnpm install --frozen-lockfile
       # tsc -b compiles gm-cli and its project references only; the full build (web shell, captures) is not needed.
-      - if: github.event_name == 'pull_request'
+      - id: build_pr_cli
+        if: github.event_name == 'pull_request'
         run: pnpm --filter @ogm/gm-cli exec tsc -b
       - name: Related-work PR check
         if: github.event_name == 'pull_request'
@@ -123,7 +124,8 @@ jobs:
           node packages/gm-cli/dist/index.js work pr-check --body "$RUNNER_TEMP/pr-body.md" --base "$PR_BASE" --pr "$PR_NUMBER" --json
       - name: Select changed app screens with a design source
         id: app_parity_scope
-        if: github.event_name == 'pull_request'
+        # A PR body validation failure still allows advisory parity when the CLI is available.
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.build_pr_cli.conclusion == 'success' }}
         continue-on-error: true
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
@@ -137,7 +139,7 @@ jobs:
   app_parity:
     name: App design parity (advisory)
     needs: pr_body
-    if: github.event_name == 'pull_request' && needs.pr_body.outputs.app_parity_screens != '' && needs.pr_body.outputs.app_parity_screens != '[]'
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.pr_body.outputs.app_parity_screens != '' && needs.pr_body.outputs.app_parity_screens != '[]' }}
     # Advisory per #2154. Keep this job outside required.needs so even setup failures cannot block a PR.
     continue-on-error: true
     permissions:
