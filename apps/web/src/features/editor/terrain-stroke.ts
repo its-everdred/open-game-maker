@@ -61,6 +61,12 @@ export function useTerrainStroke(
     stroke.y = event.clientY;
   };
   return {
+    cancelUnreleased(): void {
+      if (ref.current && !ref.current.released) {
+        ref.current.cancelled = true;
+        ref.current = undefined;
+      }
+    },
     down(event: Pointer): boolean {
       if (!activePrefab?.startsWith('scenery-band:')) return false;
       const kind = activePrefab.slice('scenery-band:'.length);
@@ -122,6 +128,7 @@ export function useTerrainStroke(
           );
         })
         .catch(() => undefined);
+      session.getState().trackGesture?.(queue.current);
       return true;
     },
     cancel(event: Pointer): void {

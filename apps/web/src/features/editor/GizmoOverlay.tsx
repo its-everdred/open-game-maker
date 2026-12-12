@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 
 import type { Entity, GameManifest, PlacementResult, Pose, TargetRef } from '@ogm/contracts/browser';
@@ -42,12 +42,16 @@ type Drag = {
     origin: Promise<[number, number, number] | null>;
     sequence: number;
     pending: boolean;
+    work?: Promise<void>;
     released: boolean;
     cancelled: boolean;
   };
 };
 
+export type GizmoOverlayHandle = { cancelUnreleased(): void };
+
 type GizmoOverlayProps = {
+  ref?: Ref<GizmoOverlayHandle>;
   activePrefab?: string;
   frame: GameFrameController;
   manifest: GameManifest;
@@ -66,6 +70,7 @@ type GizmoOverlayProps = {
 const VALIDATION_INTERVAL_MS = 1000 / 15;
 
 export function GizmoOverlay({
+  ref,
   activePrefab,
   frame,
   manifest,
@@ -110,7 +115,11 @@ export function GizmoOverlay({
   const validationAtRef = useRef(-Infinity);
   const validationTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pendingValidationRef = useRef<Ghost | undefined>(undefined);
-  const dropRequestedRef = useRef(false);
+  const dropCompleteRef = useRef<(() => void) | undefined>(undefined);
+  const finishDrop = useCallback(() => {
+    dropCompleteRef.current?.();
+    dropCompleteRef.current = undefined;
+  }, []);
   const projectionSequence = useRef(0);
   const requestPointerRef = useRef<number | undefined>(undefined);
   const requestPathRef = useRef<Array<{ x: number; y: number }>>([]);
@@ -159,7 +168,7 @@ export function GizmoOverlay({
         setGhost(undefined);
         projectionSequence.current += 1;
         projectingRef.current = false;
-        dropRequestedRef.current = false;
+        finishDrop();
         if (!allowReadOnlyRequests || recoveredAsset) {
           requestPointerRef.current = undefined;
           requestTransformRef.current = undefined;
@@ -168,7 +177,7 @@ export function GizmoOverlay({
         }
         if (hadTransform) frame.applyDesign(state.headRev, state.doc, []);
       }),
-    [allowReadOnlyRequests, frame, session],
+    [allowReadOnlyRequests, finishDrop, frame, session],
   );
 
   useEffect(
@@ -183,26 +192,64 @@ export function GizmoOverlay({
       ghostRef.current = undefined;
       projectionSequence.current += 1;
       projectingRef.current = false;
-      dropRequestedRef.current = false;
+      finishDrop();
       if (dragRef.current?.projection) dragRef.current.projection.cancelled = true;
       dragRef.current = undefined;
       requestPointerRef.current = undefined;
       requestTransformRef.current = undefined;
       requestInterruptedRef.current = false;
     },
-    [activePrefab, frame],
+    [activePrefab, finishDrop, frame],
   );
 
+  useImperativeHandle(ref, () => ({
+    cancelUnreleased() {
+      terrain.cancelUnreleased();
+      if (holdRef.current) clearTimeout(holdRef.current.timer);
+      holdRef.current = undefined;
+      if (!dropCompleteRef.current) {
+        if (validationTimerRef.current !== undefined) clearTimeout(validationTimerRef.current);
+        validationTimerRef.current = undefined;
+        pendingValidationRef.current = undefined;
+        projectionSequence.current += 1;
+        projectingRef.current = false;
+        ghostRef.current = undefined;
+        setGhost(undefined);
+      }
+      const drag = dragRef.current;
+      const unfinishedDrag = drag !== undefined && !drag.projection?.released;
+      if (unfinishedDrag) {
+        if (drag.projection) drag.projection.cancelled = true;
+        dragRef.current = undefined;
+      }
+      const pinch = pinchRef.current;
+      pinchRef.current = undefined;
+      touchesRef.current.clear();
+      if ((unfinishedDrag && drag.intents.length) || pinch?.intents.length) {
+        const { headRev, doc } = session.getState();
+        frame.applyDesign(headRev, doc, []);
+      }
+    },
+  }));
+
   const validateGhost = (candidate: Ghost) => {
-    void frame.validatePlacement(candidate.prefab, candidate.pose).then((result) => {
-      if (ghostRef.current !== candidate) return;
-      const validated = { ...candidate, result };
-      ghostRef.current = validated;
-      setGhost(validated);
-      if (!dropRequestedRef.current) return;
-      dropRequestedRef.current = false;
-      if (result.ok) commitPlacement(validated, manifest, session, setGhost, ghostRef);
-    });
+    void frame.validatePlacement(candidate.prefab, candidate.pose).then(
+      (result) => {
+        if (ghostRef.current !== candidate) return;
+        const validated = { ...candidate, result };
+        ghostRef.current = validated;
+        setGhost(validated);
+        if (!dropCompleteRef.current) return;
+        try {
+          if (result.ok) commitPlacement(validated, manifest, session, setGhost, ghostRef);
+        } finally {
+          finishDrop();
+        }
+      },
+      () => {
+        if (ghostRef.current === candidate) finishDrop();
+      },
+    );
   };
 
   const requestValidation = (next: Ghost) => {
@@ -227,14 +274,14 @@ export function GizmoOverlay({
 
   const updateGhost = (clientX: number, clientY: number) => {
     const surface = surfaceRef.current;
-    if (activePrefab === undefined || surface === null || dropRequestedRef.current) return;
+    if (activePrefab === undefined || surface === null || dropCompleteRef.current) return;
     const point = normalizeFramePoint(clientX, clientY, surface.getBoundingClientRect());
     const sequence = ++projectionSequence.current;
     const accept = (pose: Pose | null) => {
       if (sequence !== projectionSequence.current) return;
       projectingRef.current = false;
       if (pose === null) {
-        dropRequestedRef.current = false;
+        finishDrop();
         return;
       }
       const next: Ghost = { prefab: activePrefab, pose };
@@ -301,7 +348,7 @@ export function GizmoOverlay({
     capturePointer(event.currentTarget, event.pointerId);
     if (terrain.down(event)) return;
     if (activePrefab !== undefined) {
-      dropRequestedRef.current = false;
+      finishDrop();
       updateGhost(event.clientX, event.clientY);
       return;
     }
@@ -398,7 +445,7 @@ export function GizmoOverlay({
       );
       pinch.intents.push(intent);
       pinch.doc = intent.doc;
-      frame.applyDesign(session.getState().headRev, intent.doc, intent.patches);
+      (frame.previewDesign ?? frame.applyDesign)(session.getState().headRev, intent.doc, intent.patches);
       frame.select([pinch.entity.id]);
       return;
     }
@@ -440,7 +487,7 @@ export function GizmoOverlay({
         const sequence = ++projection.sequence;
         projection.pending = true;
         const point = normalizeFramePoint(event.clientX, event.clientY, rect);
-        void Promise.all([projection.origin, frame.project(point.x, point.y, drag.entity.prefab)])
+        projection.work = Promise.all([projection.origin, frame.project(point.x, point.y, drag.entity.prefab)])
           .then(([origin, target]) => {
             if (projection.cancelled || sequence !== projection.sequence) return;
             projection.pending = false;
@@ -471,7 +518,7 @@ export function GizmoOverlay({
               const intent = updateEntityPoseIntent(drag.doc, drag.entity.id, pose, `Moved ${drag.entity.prefab}`);
               drag.intents.push(intent);
               drag.doc = intent.doc;
-              frame.applyDesign(session.getState().headRev, intent.doc, intent.patches);
+              (frame.previewDesign ?? frame.applyDesign)(session.getState().headRev, intent.doc, intent.patches);
               frame.select([drag.entity.id]);
             }
             if (projection.released && drag.intents.length > 0) {
@@ -500,7 +547,7 @@ export function GizmoOverlay({
       const intent = updateEntityPoseIntent(drag.doc, drag.entity.id, pose, `Moved ${drag.entity.prefab}`);
       drag.intents.push(intent);
       drag.doc = intent.doc;
-      frame.applyDesign(session.getState().headRev, intent.doc, intent.patches);
+      (frame.previewDesign ?? frame.applyDesign)(session.getState().headRev, intent.doc, intent.patches);
       frame.select([drag.entity.id]);
       return;
     }
@@ -557,6 +604,7 @@ export function GizmoOverlay({
     if (drag !== undefined && event.pointerId === drag.pointerId) {
       if (drag.projection?.pending) {
         drag.projection.released = true;
+        if (drag.projection.work) session.getState().trackGesture?.(drag.projection.work);
         return;
       }
       dragRef.current = undefined;
@@ -566,7 +614,12 @@ export function GizmoOverlay({
     if (activePrefab === undefined) return;
     const current = ghostRef.current;
     if (current?.result === undefined) {
-      dropRequestedRef.current = current !== undefined || projectingRef.current;
+      if (!dropCompleteRef.current && (current !== undefined || projectingRef.current)) {
+        const done = new Promise<void>((resolve) => {
+          dropCompleteRef.current = resolve;
+        });
+        session.getState().trackGesture?.(done);
+      }
       return;
     }
     if (current.result.ok) commitPlacement(current, manifest, session, setGhost, ghostRef);
@@ -596,7 +649,7 @@ export function GizmoOverlay({
       const state = session.getState();
       frame.applyDesign(state.headRev, state.doc, []);
     }
-    dropRequestedRef.current = false;
+    finishDrop();
     projectionSequence.current += 1;
     projectingRef.current = false;
     pendingValidationRef.current = undefined;
