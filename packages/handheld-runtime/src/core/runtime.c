@@ -7,7 +7,9 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "clone.h"
 #include "runtime.h"
+#include "worker.h"
 
 #define DEFAULT_MEM_KB 65536u
 #define DEFAULT_EPOCH_MS 1767225600000.0
@@ -211,7 +213,9 @@ ogm_rt_t *ogm_rt_new(const ogm_opts_t *opts) {
   rt->bundle_fd = -1;
   rt->epoch_ms = epoch_ms;
   rt->mem_kb = mem_kb;
+  rt->seed = opts->seed;
   rt->real_time = opts->real_time;
+  rt->worker_sync = opts->worker_sync;
   rt->measuring_work = true;
   rt->wall_origin_ms = ogm_monotonic_ms();
 
@@ -240,7 +244,8 @@ ogm_rt_t *ogm_rt_new(const ogm_opts_t *opts) {
       return startup_failure(rt, status, opts->startup_status);
     rt->bundle_dir_fixed = true;
   }
-  if (ogm_install_bindings(rt, opts) < 0 ||
+  if (ogm_install_bindings(rt, opts) < 0 || ogm_install_clone(rt->ctx) < 0 ||
+      ogm_install_worker(rt) < 0 ||
       install_script(rt, ogm_prelude_js, ogm_prelude_js_len, "ogm:prelude") <
           0 ||
       install_script(rt, ogm_fingerprint_js, ogm_fingerprint_js_len,
@@ -415,6 +420,7 @@ bool ogm_rt_exit_requested(const ogm_rt_t *rt, int *code) {
 void ogm_rt_free(ogm_rt_t *rt) {
   if (!rt)
     return;
+  ogm_worker_free(rt);
   if (rt->ctx) {
     JSContext *ctx = rt->ctx;
     JS_SetHostPromiseRejectionTracker(rt->js, NULL, NULL);
