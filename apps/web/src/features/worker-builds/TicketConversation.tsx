@@ -9,7 +9,14 @@ import { createReplyReader } from '../voice-preferences/reply-reader';
 import { ConversationReviews } from './ConversationReviews';
 import '../build-chat/conversation-modal.css';
 import './review-sheet.css';
-import { GlassButton, GlassChatMessage, GlassDialog, GlassOrb, GlassSegmented } from '../../components/glass';
+import {
+  GlassButton,
+  GlassChatMessage,
+  GlassChatStep,
+  GlassDialog,
+  GlassOrb,
+  GlassSegmented,
+} from '../../components/glass';
 import { Icon } from '../../components/Icon';
 
 export type ConversationTarget =
@@ -166,7 +173,11 @@ export function TicketConversation({
           onValueChange={(value) => setTab(value === 'reviews' ? 'reviews' : 'chat')}
         />
       )}
-      {conversation.data?.workerState === 'running' && <p role="status">Working</p>}
+      {conversation.data?.workerState === 'running' && (
+        <GlassChatStep state="working" role="status">
+          Working
+        </GlassChatStep>
+      )}
       <Conversation
         composer={
           tab === 'chat' && !conversation.isError
