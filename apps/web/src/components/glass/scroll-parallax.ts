@@ -27,7 +27,7 @@ export function refreshScrollParallax() {
 export function useScrollParallax(ref: RefObject<HTMLElement | null>, enabled: boolean) {
   useEffect(() => {
     const card = ref.current;
-    if (!enabled || !card) return;
+    if (!enabled || !card || typeof window.matchMedia !== 'function') return;
     if (!cards.size) {
       motion = window.matchMedia('(prefers-reduced-motion: reduce)');
       motion.addEventListener?.('change', refreshScrollParallax);

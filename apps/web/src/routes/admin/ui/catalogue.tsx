@@ -367,11 +367,7 @@ export const COLLECTIONS: Collection[] = [
         material: 'flat',
         demo: () => (
           <GlassScrollParallax className="ui-demo-cover">
-            <div data-parallax-card>
-              <div data-parallax-art>
-                <GlassCover title="Goblin Cellar" image="/proto/art/goblin-play.webp" />
-              </div>
-            </div>
+            <GlassCover data-parallax-card title="Goblin Cellar" image="/proto/art/goblin-play.webp" />
           </GlassScrollParallax>
         ),
       },

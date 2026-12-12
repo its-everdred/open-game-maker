@@ -130,7 +130,8 @@ export function GameCell({
       style={accent ? ({ '--k': accent } as CSSProperties) : undefined}
     >
       <GlassScrollParallax
-        enabled={!selected}
+        // The shared cover must keep the geometry measured for its return glide.
+        enabled={!selected && !closing}
         className="game-cell-tile"
         aria-hidden={selected || undefined}
         inert={selected}
