@@ -158,13 +158,8 @@ export async function packPak(bundleDir: string, outFile: string, identity?: { s
   const metadata = bundleMetadataSchema.parse(raw);
   const slug = identity?.slug ?? metadata.slug ?? metadata.id;
   const sdk = identity?.sdk ?? metadata.sdk;
-  if (
-    identity &&
-    ((metadata.slug && metadata.slug !== identity.slug) || (metadata.sdk && metadata.sdk !== identity.sdk))
-  ) {
-    throw new Error('Mini bundle identity differs from the production manifest');
-  }
-  const portableData = { ...(raw as Record<string, unknown>) };
+  // The tested publish snapshot knows the registered slug and the actual installed SDK version.
+  const portableData: Record<string, unknown> = { ...(raw as Record<string, unknown>), slug, sdk };
   for (const key of ['gameId', 'buildId', 'releaseId', 'releaseSeq', 'version']) delete portableData[key];
   if (String(portableData.id).startsWith('g_')) delete portableData.id;
   portableData.entry = metadata.kind === 'ogm' ? 'game.js' : metadata.rom?.file;

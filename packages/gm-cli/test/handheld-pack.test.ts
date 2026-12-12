@@ -218,6 +218,7 @@ describe('publish Mini artifact', () => {
   });
 
   it.skipIf(!ogmrt)('writes the pack and its exact sidecar only after the native smoke', async () => {
+    await editMetadata({ slug: 'older-source-name', sdk: '^1.0.0' });
     const { snapshot, checks, options } = await prepare(['mini'], ogmrt!);
     await stageMiniForPublish(options);
     const pak = join(snapshot, 'handheld/portable-pak-fixture-mini.ogmpak');
@@ -228,6 +229,7 @@ describe('publish Mini artifact', () => {
       pakSha256: createHash('sha256').update(bytes).digest('hex'),
       pakBytes: bytes.length,
     });
+    expect(sidecar).toMatchObject({ slug: 'portable-pak-fixture', sdk });
     expect(checks).toEqual(['handheld export: passed', 'handheld pak: passed', 'handheld smoke: passed']);
     expect(await readdir(scratch)).toEqual(['bundle', 'snapshot']);
   });
