@@ -19,10 +19,11 @@ function pad(index: number, buttons: number[], axes = [0, 0, 0, 0]): Gamepad {
   } as unknown as Gamepad;
 }
 
-function padWithDpad(up: number, down = 0): Gamepad {
-  const buttons = Array<number>(14).fill(0);
+function padWithDpad(up: number, down = 0, left = 0): Gamepad {
+  const buttons = Array<number>(15).fill(0);
   buttons[12] = up;
   buttons[13] = down;
+  buttons[14] = left;
   return pad(0, buttons);
 }
 
@@ -177,6 +178,28 @@ describe('GamepadPoller', () => {
     current = padWithDpad(1);
     poller.poll(50);
     expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: -1 } } }));
+  });
+
+  it('accepts a fresh direction when switching between D-pad stick bindings', () => {
+    let current = padWithDpad(1, 1);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 10 });
+    poller.setMapping({ move: 'dpad' }, { move: 'stick' });
+    poller.onFrame(frames);
+    poller.poll();
+
+    poller.setMapping({ navigate: 'dpad' }, { navigate: 'stick' }, true);
+    current = padWithDpad(1, 1, 1);
+    poller.poll(20);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { navigate: { x: -1, y: 0 } } }));
+
+    current = padWithDpad(0, 1, 1);
+    poller.poll(30);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { navigate: { x: -1, y: 0 } } }));
+
+    current = padWithDpad(1, 1, 1);
+    poller.poll(40);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { navigate: { x: -1, y: -1 } } }));
   });
 
   it('blocks directions held in edit mode even if the binding changes before the first play poll', () => {
