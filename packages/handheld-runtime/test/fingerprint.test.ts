@@ -25,4 +25,25 @@ describe('handheld replay fingerprints', () => {
     expect(context.__ogmFingerprint(state)).toBe(fingerprint);
     expect(replayFingerprint(state)).toBe(fingerprint);
   });
+
+  it('reports the same snapshot it fingerprints when state contains undefined', () => {
+    let reads = 0;
+    const state = {
+      get value() {
+        return ++reads;
+      },
+      missing: undefined,
+      items: [undefined],
+    };
+    const realm = { __ogmState: () => state };
+    runInNewContext(fingerprintSource, realm, { filename: 'fingerprint.js' });
+    const output = runInNewContext('__ogmStateJson(1, false)', realm) as string;
+
+    expect(JSON.parse(output)).toEqual({
+      tick: 1,
+      state: { items: [null], value: 1 },
+      fingerprint: replayFingerprint({ items: [undefined], missing: undefined, value: 1 }),
+    });
+    expect(reads).toBe(1);
+  });
 });

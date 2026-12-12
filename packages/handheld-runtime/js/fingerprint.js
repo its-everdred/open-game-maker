@@ -1,13 +1,22 @@
 (() => {
+  const orderedEntries = (value) => Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+
   // Keep canonical() and fingerprintText() in sync with packages/host/src/replay.ts.
   function canonical(value) {
     if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
     if (value && typeof value === 'object')
-      return `{${Object.entries(value)
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      return `{${orderedEntries(value)
         .map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`)
         .join(',')}}`;
     return JSON.stringify(value) ?? 'undefined';
+  }
+
+  function snapshotState(value) {
+    if (Array.isArray(value)) return value.map(snapshotState);
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(orderedEntries(value).map(([key, item]) => [key, snapshotState(item)]));
+    }
+    return value;
   }
 
   function fingerprintText(input) {
@@ -27,15 +36,17 @@
   globalThis.__ogmFingerprint = (state) => fingerprintText(canonical(state));
   globalThis.__ogmStateJson = (tick, trace) => {
     const state = readState();
-    let json = canonical(state);
+    if (trace) return `{"tick":${tick},"fingerprint":"${fingerprintText(canonical(state))}"}`;
+    // The JSON fallback must serialize the same values the fingerprint saw.
+    const snapshot = snapshotState(state);
+    let json = canonical(snapshot);
     const hash = fingerprintText(json);
-    if (trace) return `{"tick":${tick},"fingerprint":"${hash}"}`;
     // Replay fingerprints also cover JavaScript-only values. Keep their hashes
     // while using JSON's normal representation when the canonical text is not JSON.
     try {
       JSON.parse(json);
     } catch {
-      json = canonical(JSON.parse(JSON.stringify(state) ?? 'null'));
+      json = canonical(JSON.parse(JSON.stringify(snapshot) ?? 'null'));
     }
     return `{"tick":${tick},"state":${json},"fingerprint":"${hash}"}`;
   };
