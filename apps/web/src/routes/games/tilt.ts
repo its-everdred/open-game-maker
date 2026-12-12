@@ -16,12 +16,15 @@ function lean(tile: HTMLElement, event: PointerEvent<HTMLElement>) {
   if (!rect.width || !rect.height) return;
   const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
   const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+  const offsetX = (x - 0.5) * 2;
+  const offsetY = (y - 0.5) * 2;
   const max = event.pointerType === 'mouse' ? MOUSE_TILT : MAX_TILT;
-  tile.style.setProperty('--tilt-x', `${((0.5 - y) * 2 * max).toFixed(2)}deg`);
-  tile.style.setProperty('--tilt-y', `${((x - 0.5) * 2 * max).toFixed(2)}deg`);
-  // Unitless -1..1 offsets for the logo's parallax over the cover (ticket 2282).
-  tile.style.setProperty('--tilt-px', ((x - 0.5) * 2).toFixed(3));
-  tile.style.setProperty('--tilt-py', ((y - 0.5) * 2).toFixed(3));
+  tile.style.setProperty('--tilt-x', `${(-offsetY * max).toFixed(2)}deg`);
+  tile.style.setProperty('--tilt-y', `${(offsetX * max).toFixed(2)}deg`);
+  // Cap the combined parallax offset so the logo moves up to 8px even at a corner.
+  const parallaxScale = Math.max(1, Math.hypot(offsetX, offsetY));
+  tile.style.setProperty('--tilt-px', String(offsetX / parallaxScale));
+  tile.style.setProperty('--tilt-py', String(offsetY / parallaxScale));
   tile.classList.add('is-tilting');
 }
 

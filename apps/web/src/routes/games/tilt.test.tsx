@@ -55,9 +55,23 @@ it('leans less under a desktop mouse than under a finger (Kevin: hover was too t
   fireEvent.pointerMove(tile, { pointerType: 'mouse', clientX: 200, clientY: 0 });
   expect(tile.style.getPropertyValue('--tilt-x')).toBe('4.00deg');
   expect(tile.style.getPropertyValue('--tilt-y')).toBe('4.00deg');
-  // The logo's parallax offset follows the pointer, not the tilt angle.
-  expect(tile.style.getPropertyValue('--tilt-px')).toBe('1.000');
-  expect(tile.style.getPropertyValue('--tilt-py')).toBe('-1.000');
+});
+
+it.each(['mouse', 'touch'])('caps total logo parallax toward the %s pointer', (pointerType) => {
+  const { tile } = renderTile();
+  fireEvent.pointerDown(tile, { pointerType, clientX: 100, clientY: 50 });
+  fireEvent.pointerMove(tile, { pointerType, clientX: 200, clientY: 0 });
+
+  const x = Number(tile.style.getPropertyValue('--tilt-px'));
+  const y = Number(tile.style.getPropertyValue('--tilt-py'));
+  expect(Math.hypot(x, y)).toBeCloseTo(1, 10);
+  expect(x).toBeCloseTo(Math.SQRT1_2);
+  expect(y).toBeCloseTo(-Math.SQRT1_2);
+
+  fireEvent.pointerMove(tile, { pointerType, clientX: 200, clientY: 50 });
+  expect(Number(tile.style.getPropertyValue('--tilt-px'))).toBe(1);
+  expect(Number(tile.style.getPropertyValue('--tilt-py'))).toBe(0);
+  fireEvent.pointerUp(tile, { pointerType, clientX: 200, clientY: 50 });
 });
 
 it('stays still when Reduce Motion is on', () => {
