@@ -97,6 +97,13 @@ describe('handheld fixtures', () => {
 });
 
 describe('handheld contract', () => {
+  it('accepts game-manifest board keys in the export', () => {
+    const manifest = loadJson<OgmPakManifest>('fixtures/handheld/pak-manifest/ogm.json');
+    const key = `high_score_${'x'.repeat(53)}`;
+    const scoreboards = [{ key, title: 'High score', order: 'desc', unit: 'points' }];
+    expect(ogmPakManifestSchema.parse({ ...manifest, scoreboards }).scoreboards).toEqual(scoreboards);
+  });
+
   it('accepts an installed game before it has a release', () => {
     const unreleased = loadJson<HandheldGameStamp>('fixtures/handheld/game-stamp.json');
     delete unreleased.releaseId;
