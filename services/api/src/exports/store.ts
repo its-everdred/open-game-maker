@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import {
   comparePlayerVersions,
   exportResponseSchema,
-  Id,
   playerReleaseSchema,
   playerVersionSchema,
   Sha256Schema,
@@ -23,9 +22,10 @@ const runGm = createGmRunner(gmBin);
 const exportIdSchema = z.string().regex(/^exp_[0-7][0-9A-HJKMNP-TV-Z]{25}$/u);
 const exportRecordSchema = z.strictObject({
   response: exportResponseSchema,
-  userId: Id,
+  userId: z.string().min(1).max(200),
   layoutKey: Sha256Schema,
 });
+export const layoutSourceSchema = z.strictObject({ gameId: z.string().min(1), buildId: z.string().min(1) });
 
 export type ExportRecord = z.infer<typeof exportRecordSchema>;
 export type InstalledPlayer = { release: PlayerRelease; archive: string; directory: string };
@@ -48,7 +48,7 @@ async function missing<T>(operation: Promise<T>): Promise<T | undefined> {
   }
 }
 
-async function readJson(file: string): Promise<unknown> {
+export async function readJson(file: string): Promise<unknown> {
   const info = await missing(lstat(file));
   if (!info?.isFile()) return undefined;
   const raw = await missing(readFile(file, 'utf8'));
