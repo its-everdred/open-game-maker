@@ -139,7 +139,7 @@ function FontSection({
         <span className="new-font-styles" role="group" aria-label={`${label} font style`}>
           <GlassButton
             aria-label={`Bold ${label}`}
-            aria-pressed={value?.bold ?? false}
+            pressed={value?.bold ?? false}
             disabled={!group || !value || !changeFontStyle(group, value, { bold: !value.bold })}
             onClick={() => setStyle({ bold: !value?.bold })}
           >
@@ -148,7 +148,7 @@ function FontSection({
           {slot === 'gameText' && (
             <GlassButton
               aria-label={`Italic ${label}`}
-              aria-pressed={value?.italic ?? false}
+              pressed={value?.italic ?? false}
               disabled={!group || !value || !changeFontStyle(group, value, { italic: !value.italic })}
               onClick={() => setStyle({ italic: !value?.italic })}
             >
@@ -168,7 +168,7 @@ function FontSection({
         {categories.map((item) => (
           <GlassButton
             key={item}
-            aria-pressed={category === item}
+            pressed={category === item}
             onClick={() => setCategory(category === item ? undefined : item)}
           >
             {item}

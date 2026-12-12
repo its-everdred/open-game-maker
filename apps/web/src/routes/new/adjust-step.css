@@ -25,6 +25,11 @@
   overflow-x: auto;
   flex: none;
 }
+.adjust-kinds .catalogue-chip,
+.adjust-filters .catalogue-chip {
+  flex: none;
+  white-space: nowrap;
+}
 .adjust-set-choice {
   display: flex;
   justify-content: flex-end;
@@ -46,12 +51,6 @@
 
 /* NgAdjustLandscape: six set tiles across the compact landscape view. */
 @media (orientation: landscape) and (max-height: 540px) and (min-width: 760px) {
-  .new-game-screen:has(.adjust-step[data-browse='groups']) {
-    padding-bottom: 0;
-  }
-  .new-game-screen:has(.adjust-step[data-browse='groups']) .new-game-foot {
-    margin-top: 10px;
-  }
   .adjust-groups {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }

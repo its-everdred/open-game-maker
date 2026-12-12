@@ -24,10 +24,17 @@ test('Adjust keeps large catalogue images inside the phone viewport', async ({ p
     .toBe(1200);
   const want = page.getByRole('button', { name: 'Want SmallScaleInt', exact: true });
   await expect(want).toBeInViewport();
-  await expect(page.getByRole('button', { name: 'Next' })).toBeInViewport();
+  const next = page.getByRole('button', { name: 'Next' });
+  await expect(next).toBeInViewport();
+  await expect(next.locator('svg')).toHaveCSS('width', '24px');
+  await expect(next.locator('svg')).toHaveCSS('height', '24px');
   const grid = await page.locator('.adjust-groups').boundingBox();
   expect(grid!.x).toBeGreaterThanOrEqual(0);
   expect(grid!.x + grid!.width).toBeLessThanOrEqual(390);
+
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(want).toBeInViewport({ ratio: 0.8 });
+  expect((await next.boundingBox())!.y).toBeLessThan(80);
 });
 
 test('landscape font panes keep separate choices and expand side by side on desktop', async ({ page }, testInfo) => {
@@ -68,6 +75,7 @@ test('landscape font panes keep separate choices and expand side by side on desk
   const [previewBox, titleBox] = await Promise.all([preview.boundingBox(), title.boundingBox()]);
   expect(previewBox?.width).toBeCloseTo(330, 0);
   expect(previewBox!.x + previewBox!.width).toBeLessThan(titleBox!.x);
+  await expect(title.getByRole('button', { name: 'Alder' })).toBeInViewport({ ratio: 0.5 });
   const columnCount = await title
     .locator('.new-font-grid')
     .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
@@ -78,7 +86,10 @@ test('landscape font panes keep separate choices and expand side by side on desk
 
   await slots.getByRole('button', { name: 'Game text' }).click();
   await expect(title).toBeHidden();
-  await gameText.getByRole('button', { name: 'sans' }).click();
+  const sansFilter = gameText.getByRole('button', { name: 'sans' });
+  await sansFilter.click();
+  await expect(sansFilter).toHaveClass(/ogm-toggle/);
+  await expect(sansFilter).toHaveAttribute('aria-pressed', 'true');
   await gameText.getByRole('textbox', { name: 'Search game text fonts' }).fill('Tilia');
   await expect(gameText.getByRole('button', { name: 'Alder' })).toBeHidden();
   await gameText.getByRole('button', { name: 'Tilia' }).click();

@@ -5,8 +5,7 @@ import type { AgreedScope, ScopeChoices } from '@ogm/contracts';
 import { GENRE_SUGGESTED_TAGS, suggestedTagsFor } from '@ogm/contracts/browser';
 
 import { registerTestApi } from '../../app/testHook';
-import { GlassButton, GlassDrillTally, GlassStepDots, GlassTag } from '../../components/glass';
-import { Icon } from '../../components/Icon';
+import { CatalogueIcon, GlassButton, GlassDrillTally, GlassStepDots, GlassTag } from '../../components/glass';
 import { ScopeChat } from '../../features/scope-chat';
 import { CatalogueDetailScreen } from '../catalogue-detail/CatalogueDetailScreen';
 import { AdjustStep, initialAdjustView } from './AdjustStep';
@@ -442,9 +441,7 @@ export function NewGameScreen() {
             onClick={next}
           >
             {canvasActions ? (
-              <span className="new-next-icon" aria-hidden="true">
-                <Icon name="arrowLeft" />
-              </span>
+              <CatalogueIcon name="forward" size={24} />
             ) : count || (step === 'sound' && soundIds.some((id) => adjust.asset[id])) ? (
               'Next'
             ) : (
