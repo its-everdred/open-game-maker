@@ -157,20 +157,20 @@ export type SceneSummary = {
 };
 
 /** A scene's list entry from its committed log (revisions 1..rev in order). */
-export function sceneSummary(id: string, log: readonly SceneRevision[]): SceneSummary {
+export function sceneSummary(id: string, log: readonly SceneRevision[], name?: string): SceneSummary {
   const last = log.at(-1)!;
   const agents: Record<string, number> = {};
   for (const revision of log) {
     if (revision.author.startsWith('agent:')) agents[revision.author.slice('agent:'.length)] = revision.rev;
   }
-  const first = log[0]!;
+  const first = log[0]!.author;
   return {
     id,
-    name: first.name,
+    name,
     rev: last.rev,
     author: last.author,
     updatedAt: last.createdAt,
-    ...(first.author.startsWith('agent:') ? { ticket: first.author.slice('agent:'.length) } : {}),
+    ...(first.startsWith('agent:') ? { ticket: first.slice('agent:'.length) } : {}),
     agents,
   };
 }

@@ -1726,8 +1726,8 @@ describe('GameScreen', () => {
     },
   );
 
-  it('edits runtime lighting when the game declares no editor panels', async () => {
-    renderGame('/g/game?mode=edit');
+  it('edits and saves the running lighting when the selected map is not loaded in the game', async () => {
+    renderGame('/g/game?mode=edit&scene=hall-of-statues');
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
     const onState = host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState;
     act(() =>
@@ -1757,6 +1757,14 @@ describe('GameScreen', () => {
       ),
     );
     expect(editorApi.getEditorBaseline).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save as default' }));
+    await waitFor(() =>
+      expect(fallbackAdmission.admitJob).toHaveBeenCalledWith(
+        expect.objectContaining({
+          plan: expect.objectContaining({ summary: expect.stringContaining('the scene the editor shows') }),
+        }),
+      ),
+    );
   });
 
   it('opens declared developer panels and dispatches actions in edit mode', async () => {

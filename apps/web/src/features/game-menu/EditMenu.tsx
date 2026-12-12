@@ -306,7 +306,7 @@ export function EditMenu({
                   requests={[...decisions, ...inbox.commands]}
                   reviews={inbox.reviews}
                   cover={game?.coverUrl}
-                  onActivity={() => setView('activity')}
+                  onClose={onClose}
                 />
               ) : null}
               <EditMenuPlaces

@@ -199,7 +199,8 @@ describe('shared scene store', () => {
 
   it('creates a named copy atomically and reopens it through the scene list', async () => {
     const { root } = checkout();
-    const { app } = await makeApp(setup(root));
+    const deps = setup(root);
+    const { app } = await makeApp(deps);
     const scenesUrl = `/api/v1/games/${ids.game}/editor/scenes`;
     const url = `${scenesUrl}/hall-of-statues`;
     const doc = { ...cave(), scene: 'hall-of-statues' };
@@ -235,6 +236,20 @@ describe('shared scene store', () => {
       name,
       doc: { scene: doc.scene, layers: { decor: { tiles: { '1,1': { asset: CHEST, lockedBy: 'creator' } } } } },
     });
+
+    const internal = agentApp(deps);
+    const agentUrl = `http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/${doc.scene}`;
+    const headers = { authorization: 'Bearer own' };
+    const pulled = await internal.request(agentUrl, { headers });
+    expect(pulled.status).toBe(200);
+    const store = (await pulled.json()) as { head: { rev: number }; log: SceneRevision[] };
+    expect(store.head.rev).toBe(1);
+    expect(store).not.toHaveProperty('name');
+    expect(store.log[0]).not.toHaveProperty('name');
+
+    const seeded = await internal.request(`${agentUrl}/seed`, json({ head: { rev: 0, doc }, log: [] }, headers));
+    expect(seeded.status).toBe(200);
+    expect(await seeded.json()).toEqual(store);
   });
 
   it("saves Kevin's map edits as his revisions, which the agent pulls and cannot overwrite", async () => {
@@ -393,6 +408,8 @@ describe('shared scene store', () => {
     });
     expect((await seed([revision(1, 'agent:1208'), revision(2, 'kevin')])).status).toBe(400);
     expect((await seed([revision(2, 'agent:1208'), revision(1, 'agent:1208')])).status).toBe(400);
+    const namedRevision = { ...revision(1, 'agent:1208'), name: 'Creator title' };
+    expect((await seed([namedRevision])).status).toBe(400);
     expect((await internal.request(url, { headers: { authorization: 'Bearer own' } })).status).toBe(404);
     const ok = await seed([revision(1, 'agent:1208')]);
     expect(ok.status).toBe(200);

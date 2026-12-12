@@ -526,9 +526,12 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
           panels.flatMap(({ id, visible, values }) => {
             const panel = declared.get(id);
             if (!panel) return [];
-            const controls = new Set(panel.controls);
+            const valueIds = new Set(panel.controls);
+            if (panel.id === 'arena') {
+              for (const action of panel.actions ?? []) valueIds.add(action.id);
+            }
             const currentValues = Object.fromEntries(
-              Object.entries(values ?? {}).filter(([controlId]) => controls.has(controlId)),
+              Object.entries(values ?? {}).filter(([valueId]) => valueIds.has(valueId)),
             );
             return [[id, { visible, values: currentValues }]];
           }),

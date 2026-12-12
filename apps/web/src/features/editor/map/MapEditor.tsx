@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { EditorLibrary, SceneDoc } from '@ogm/contracts/browser';
 
 import { Icon } from '../../../components/Icon';
@@ -162,6 +162,14 @@ function MapEditorReady({
   const tray = useRef<HTMLDivElement>(null);
   const [trayInset, setTrayInset] = useState({ bottom: 0, right: 0 });
 
+  useLayoutEffect(() => {
+    const current = stroke.current;
+    if (!current || current.dragging || current.start === doc) return;
+    current.doc = rebaseMapDraft(current.start, current.doc, doc);
+    current.start = doc;
+    setStrokeDoc(current.doc);
+  }, [doc]);
+
   useEffect(() => {
     const element = tray.current;
     if (!element) return;
@@ -287,12 +295,6 @@ function MapEditorReady({
           saved: result.doc,
           history: rebaseMapHistory(latest.history, doc, result.doc),
         };
-        if (mounted.current && stroke.current && !stroke.current.dragging) {
-          const head = next.history.present;
-          stroke.current.doc = rebaseMapDraft(stroke.current.start, stroke.current.doc, head);
-          stroke.current.start = head;
-          setStrokeDoc(stroke.current.doc);
-        }
         setDraft(next);
       }
       if (mounted.current) onSaved?.(id);

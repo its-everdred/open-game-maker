@@ -114,7 +114,7 @@ export default new Hono<ApiBindings>()
     return c.json({
       rev: store.head.rev,
       doc: store.head.doc,
-      name: store.log[0]?.name,
+      name: store.name,
       author: last?.author ?? null,
       sprites,
     });

@@ -136,7 +136,7 @@ describe('edit menu (#1326)', () => {
       ticket: '42',
       options: [{ media: { kind: 'video', url: '/torch.mp4', poster: '/torch.webp' } }],
     } as unknown as CreatorCommand;
-    renderMenu({
+    const { onClose } = renderMenu({
       editorLayout: true,
       game: { id: 'g1', ownerId: 'u1', coverUrl: '/dusk-helm.webp' },
       decisions: [decision],
@@ -196,8 +196,10 @@ describe('edit menu (#1326)', () => {
     const conversation = screen.getByRole('dialog', { name: 'Dusk and torch' });
     expect(conversation).toBeVisible();
     fireEvent.click(within(conversation).getByRole('button', { name: 'Close conversation' }));
-    fireEvent.click(work.getByRole('button', { name: 'All' }));
-    expect(screen.getByRole('heading', { name: 'Activity' })).toBeVisible();
+    const all = work.getByRole('link', { name: 'All' });
+    expect(all).toHaveAttribute('href', '/all/activity?game=g1');
+    fireEvent.click(all);
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   // Ticket 2155: reviews waiting on the creator come first, then the game's tools; everything else sits behind More.

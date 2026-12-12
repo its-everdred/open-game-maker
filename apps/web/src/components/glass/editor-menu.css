@@ -147,6 +147,7 @@
 .ogm-edit-menu-section-action[data-all] {
   margin-block: -2px;
   margin-inline-start: auto;
+  text-decoration: none;
 }
 
 .ogm-edit-menu-review > .ogm-glass-button {

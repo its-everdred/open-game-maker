@@ -19,7 +19,7 @@ export function MapSaveDialog({
   onSave(id: string, name: string): Promise<void>;
 }) {
   const id = useId();
-  const initialName = savedName ?? scene.replaceAll('-', ' ');
+  const initialName = savedName ?? scene.replaceAll('-', ' ').trim();
   const [name, setName] = useState(initialName);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);

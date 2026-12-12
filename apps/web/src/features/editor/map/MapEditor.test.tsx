@@ -41,19 +41,23 @@ vi.mock('./MapCanvas', () => ({
         onHover({ point: cell, cell });
       }}
     >
-      {[0, 1].map((x) => (
-        <button
-          key={x}
-          onClick={() => {
-            const cell = { x, y: 0 };
-            const at = { point: cell, cell };
-            onPress(at);
-            onRelease(at);
-          }}
-        >
-          Paint cell {x}
-        </button>
-      ))}
+      {[0, 1].map((x) => {
+        const cell = { x, y: 0 };
+        const at = { point: cell, cell };
+        return (
+          <button
+            key={x}
+            onPointerDown={() => onPress(at)}
+            onPointerUp={() => onRelease(at)}
+            onClick={() => {
+              onPress(at);
+              onRelease(at);
+            }}
+          >
+            Paint cell {x}
+          </button>
+        );
+      })}
       {children}
     </div>
   ),
@@ -235,6 +239,21 @@ it('creates a named map from the editor and reopens it from the real scene strip
   expect(screen.getByRole('textbox', { name: 'Scene name' })).toHaveValue(name);
 });
 
+it('saves an existing legacy scene whose ID ends in a hyphen', async () => {
+  getEditorScene.mockResolvedValue({ ...opened, doc: { ...opened.doc, scene: 'cellar-' } });
+  saveEditorScene.mockImplementationOnce(async (_game, _scene, { doc }) => ({ rev: 2, doc, saved: true }));
+  render(<MapEditor gameId="map-legacy-name" scene="cellar-" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'stone' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Paint cell 0' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save map' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Save map' })).getByRole('button', { name: 'Save' }));
+  expect(saveEditorScene).toHaveBeenCalledWith('map-legacy-name', 'cellar-', {
+    baseRev: 1,
+    doc: expect.objectContaining({ scene: 'cellar-' }),
+    label: 'Map maker',
+  });
+});
+
 it('rebases edits and undo onto the merged revision returned while painting', async () => {
   let finishSave: (value: unknown) => void = () => {};
   saveEditorScene.mockReturnValueOnce(
@@ -283,13 +302,14 @@ it('rebases edits and undo onto the merged revision returned while painting', as
   });
 });
 
-it('updates the reopened map when a save from its previous mount finishes', async () => {
+it('preserves a stroke in the reopened map when a save from its previous mount finishes', async () => {
   let finishSave: (value: unknown) => void = () => {};
   saveEditorScene.mockReturnValueOnce(
     new Promise((resolve) => {
       finishSave = resolve;
     }),
   );
+  saveEditorScene.mockImplementationOnce(async (_game, _scene, { doc }) => ({ rev: 3, doc, saved: true }));
   const editor = render(<MapEditor gameId="map-reopen-during-save" scene="cellar" />);
   fireEvent.click(await screen.findByRole('button', { name: 'stone' }));
   fireEvent.click(screen.getByRole('button', { name: 'Paint cell 0' }));
@@ -298,9 +318,34 @@ it('updates the reopened map when a save from its previous mount finishes', asyn
   const sent = saveEditorScene.mock.calls[0]?.[2] as { doc: SceneDoc };
   editor.unmount();
   render(<MapEditor gameId="map-reopen-during-save" scene="cellar" />);
-  const save = await screen.findByRole('button', { name: 'Save map' });
-  await act(async () => finishSave({ rev: 2, doc: sent.doc, saved: true }));
+  fireEvent.click(await screen.findByRole('button', { name: 'stone' }));
+  const save = screen.getByRole('button', { name: 'Save map' });
+  const cell = screen.getByRole('button', { name: 'Paint cell 1' });
+  fireEvent.pointerDown(cell);
+  const merged = structuredClone(sent.doc);
+  merged.layers.floor!.tiles!['2,0'] = { asset: 'agent-stone', facing: 'E' };
+  await act(async () => finishSave({ rev: 2, doc: merged, saved: true }));
   expect(save).toHaveAttribute('data-unchanged', 'true');
-  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  fireEvent.pointerUp(cell);
   expect(save).toHaveAttribute('data-unchanged', 'false');
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(save).toHaveAttribute('data-unchanged', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
+  fireEvent.click(save);
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Save map' })).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(save).toHaveAttribute('data-unchanged', 'true'));
+  expect(saveEditorScene.mock.calls[1]?.[2]).toMatchObject({
+    baseRev: 2,
+    doc: {
+      layers: {
+        floor: {
+          tiles: {
+            '0,0': { asset: 'stone' },
+            '1,0': { asset: 'stone' },
+            '2,0': { asset: 'agent-stone' },
+          },
+        },
+      },
+    },
+  });
 });

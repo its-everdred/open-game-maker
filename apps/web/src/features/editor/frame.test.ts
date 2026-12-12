@@ -67,7 +67,7 @@ describe('game frame adapter', () => {
     controller.dispose();
   });
 
-  it('publishes runtime editor panel state for declared controls only', () => {
+  it('publishes runtime editor panel state for declared controls and Arena action counts', () => {
     const listeners = new Map<string, (payload: never) => void>();
     const states: { editorPanels?: Record<string, { visible: boolean; values?: Record<string, unknown> }> }[] = [];
     const frame = {
@@ -96,17 +96,38 @@ describe('game frame adapter', () => {
       onState: (state) => states.push(state),
     });
     frameOptions!.onReady!(
-      { ...manifest, editorPanels: [{ id: 'tuning', controls: ['hero.speed'] }] } as GameManifest,
+      {
+        ...manifest,
+        editorPanels: [
+          { id: 'tuning', controls: ['hero.speed'] },
+          {
+            id: 'arena',
+            controls: ['enemy.count'],
+            actions: [
+              { id: 'enemy.spawn.goblin', label: 'Spawn Goblin' },
+              { id: 'enemy.clear', label: 'Clear' },
+            ],
+          },
+        ],
+      },
       [],
       false,
     );
     listeners.get('editor.panels.set')!({
       panels: [
         { id: 'tuning', visible: false, values: { 'hero.speed': 7, 'hero.unknown': 9 } },
+        {
+          id: 'arena',
+          visible: true,
+          values: { 'enemy.count': 4, 'enemy.spawn.goblin': 2, 'enemy.clear': 3, 'enemy.spawn.unknown': 9 },
+        },
         { id: 'audio', visible: true },
       ],
     } as never);
-    expect(states.at(-1)?.editorPanels).toEqual({ tuning: { visible: false, values: { 'hero.speed': 7 } } });
+    expect(states.at(-1)?.editorPanels).toEqual({
+      tuning: { visible: false, values: { 'hero.speed': 7 } },
+      arena: { visible: true, values: { 'enemy.count': 4, 'enemy.spawn.goblin': 2, 'enemy.clear': 3 } },
+    });
     controller.dispose();
   });
 

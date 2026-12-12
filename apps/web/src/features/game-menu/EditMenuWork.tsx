@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 import type { MemberJob } from '@ogm/contracts/browser';
 
-import { GlassActivityRow, GlassButton } from '../../components/glass';
+import { GlassActivityRow } from '../../components/glass';
 import { jobBucket, workerBucket } from '../../routes/activity/useActivityGames';
 import { openConversation } from '../build-chat/conversation';
 import type { WorkerBuild } from '../worker-builds/BuildTracker';
@@ -19,7 +20,7 @@ export function EditMenuWork({
   requests,
   reviews,
   cover,
-  onActivity,
+  onClose,
 }: {
   gameId: string;
   creatorId?: string;
@@ -28,7 +29,7 @@ export function EditMenuWork({
   requests: readonly ReviewCommand[];
   reviews: readonly WorkerReview[];
   cover?: string | null;
-  onActivity(): void;
+  onClose(): void;
 }) {
   const [ticket, setTicket] = useState<{ gameId: string; ticket: string; title: string }>();
   const questions = new Map<string, ReviewCommand>();
@@ -59,9 +60,14 @@ export function EditMenuWork({
         <section className="game-menu-sec" aria-label="Work">
           <h3 className="game-menu-sh">
             Work <span className="game-menu-cnt">{rows.length}</span>
-            <GlassButton tone="ghost" className="ogm-edit-menu-section-action" data-all onClick={onActivity}>
+            <Link
+              className="ogm-glass-button ogm-tone-ghost ogm-size-md ogm-edit-menu-section-action"
+              data-all
+              to={`/all/activity?game=${encodeURIComponent(gameId)}`}
+              onClick={onClose}
+            >
               All
-            </GlassButton>
+            </Link>
           </h3>
           {rows.slice(0, 3).map((row) => {
             const request = row.ticket ? questions.get(row.ticket) : undefined;

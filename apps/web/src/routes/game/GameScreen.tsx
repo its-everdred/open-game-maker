@@ -587,7 +587,8 @@ export function GameScreen({
         try {
           request = hd2dSaveRequest(
             { gameId, branchId: jobBranch },
-            { scene: searchParams.get('scene') ?? scenario ?? undefined, doc, defaults },
+            // The live frame runs a scenario. Saved Map documents are edited outside that frame.
+            { scene: scenario ?? undefined, doc, defaults },
             `edit:${crypto.randomUUID()}`,
           );
         } catch {
@@ -597,7 +598,7 @@ export function GameScreen({
         }
         submitEditRequest(request, resolve);
       }),
-    [gameId, jobBranch, scenario, searchParams, submitEditRequest],
+    [gameId, jobBranch, scenario, submitEditRequest],
   );
   const requestFallbackPlacement = useCallback(
     (prefab: string, point: { x: number; y: number }, path?: Array<{ x: number; y: number }>) => {

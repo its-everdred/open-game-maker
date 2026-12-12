@@ -1,4 +1,5 @@
 import { and, asc, eq } from 'drizzle-orm';
+import { z } from 'zod';
 
 import {
   SceneDocSchema,
@@ -18,9 +19,14 @@ import { sceneSummary, type SceneSummary } from '../scenery/source.js';
  * The shared scene store (#1209): #1207's head and revision log in the API's database, so the creator's map maker and
  * every agent's `gm scene pull`/`push` meet on one history. The rules are `commitScene`'s; this only persists them.
  */
-export type SceneStore = { head: SceneHead; log: SceneRevision[] };
+export type SceneStore = { head: SceneHead; log: SceneRevision[]; name?: string };
 /** The database or a transaction on it. */
 type Conn = Pick<Db, 'select' | 'insert'>;
+
+/** The creator's title is stored on the first revision in the database. The revision exchanged with agents is unchanged. */
+const StoredSceneRevisionSchema = SceneRevisionSchema.extend({
+  name: z.string().trim().min(1).max(200).optional(),
+}).transform(({ name, ...revision }) => ({ name, revision }));
 
 export function readScene(db: Conn, gameId: string, scene: string): SceneStore | undefined {
   const head = db
@@ -29,14 +35,18 @@ export function readScene(db: Conn, gameId: string, scene: string): SceneStore |
     .where(and(eq(schema.sceneHeads.gameId, gameId), eq(schema.sceneHeads.scene, scene)))
     .get();
   if (!head) return undefined;
-  const log = db
+  const revisions = db
     .select({ revision: schema.sceneRevisions.revision })
     .from(schema.sceneRevisions)
     .where(and(eq(schema.sceneRevisions.gameId, gameId), eq(schema.sceneRevisions.scene, scene)))
     .orderBy(asc(schema.sceneRevisions.rev))
     .all()
-    .map((row) => SceneRevisionSchema.parse(JSON.parse(row.revision)));
-  return { head: { rev: head.rev, doc: SceneDocSchema.parse(JSON.parse(head.doc)) }, log };
+    .map((row) => StoredSceneRevisionSchema.parse(JSON.parse(row.revision)));
+  return {
+    head: { rev: head.rev, doc: SceneDocSchema.parse(JSON.parse(head.doc)) },
+    log: revisions.map(({ revision }) => revision),
+    name: revisions[0]?.name,
+  };
 }
 
 export function listScenes(db: Db, gameId: string): SceneSummary[] {
@@ -47,8 +57,8 @@ export function listScenes(db: Db, gameId: string): SceneSummary[] {
     .orderBy(asc(schema.sceneHeads.scene))
     .all();
   return heads.flatMap(({ scene }) => {
-    const log = readScene(db, gameId, scene)?.log ?? [];
-    return log.length > 0 ? [sceneSummary(scene, log)] : [];
+    const store = readScene(db, gameId, scene);
+    return store && store.log.length > 0 ? [sceneSummary(scene, store.log, store.name)] : [];
   });
 }
 
@@ -142,7 +152,7 @@ export function writeScene(db: Db, gameId: string, write: SceneWrite): CommitSce
         set: { rev: result.head.rev, doc, updatedAt },
       })
       .run();
-    return { ...result, revision };
+    return result;
   });
 }
 

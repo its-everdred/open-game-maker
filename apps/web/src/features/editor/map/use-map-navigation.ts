@@ -13,7 +13,7 @@ export function useMapNavigation(gameId: string) {
 
   const close = useCallback(() => {
     setChoosing(false);
-    // Other editor panels still use the selected scene to target their saves.
+    // Keep the selected scene available when Map opens again.
     const scene = navigation.current.params.get('scene');
     setClosedScene(scene === null ? null : `${gameId}/${scene}`);
   }, [gameId]);
