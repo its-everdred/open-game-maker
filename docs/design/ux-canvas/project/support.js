@@ -111,19 +111,27 @@
     });
   };
   Mount.prototype.importChild = function (n, scope) {
+    var name = n.getAttribute('name');
+    var keyAttr = n.getAttribute('key');
+    var keyMatch = ONE.exec(keyAttr || '');
+    var key = keyMatch ? lookup(scope, keyMatch[1]) : keyAttr;
     var props = {};
     Array.prototype.slice.call(n.attributes).forEach(function (a) {
-      if (a.name === 'name' || a.name.indexOf('hint-') === 0) return;
+      if (a.name === 'name' || a.name === 'key' || a.name.indexOf('hint-') === 0) return;
       var m = ONE.exec(a.value);
       props[camel(a.name)] = m ? lookup(scope, m[1]) : fill(a.value, scope);
     });
     var size = (n.getAttribute('hint-size') || '100%,100%').split(',');
     var child = this.children.get(n);
-    if (!child) {
+    if (!child || child.key !== key) {
       var host = document.createElement('div');
-      host.style.cssText = 'position:relative;width:' + size[0] + ';height:' + size[1];
-      var comp = loadComponent(n.getAttribute('name'));
+      host.style.position = 'relative';
+      host.style.width = size[0];
+      /* Let the transcript and attachment rows expand the composer in its footer. */
+      host.style[name === 'ChatComposer' ? 'minHeight' : 'height'] = size[1];
+      var comp = loadComponent(name);
       child = new Mount(host, comp.tpl, comp.C, props);
+      child.key = key;
       this.children.set(n, child);
     }
     child.inst.props = props;

@@ -35,6 +35,8 @@ these things:
 - re-types the SVG blobs, which have no file extension
 - applies each artboard's `data-props` defaults, so ChatComposer opened alone shows its idle "Message" state on a
   plain page
+- lets the chat composer grow with its transcript and attachments, and gives each Activity ticket its own composer
+  state using the import's `key`
 
 Small runtime differences from the canvas are possible.
 
@@ -89,7 +91,10 @@ Themes wave 2 and the wave 3 passes on Activity, Games and menus, the asset brow
 - **Settings** (#2583): Settings, Admin, Users, UsersInvite, UserType and UsersLandscape share one header: no GM logo,
   Back level with the menu orb, the title centred.
 - The same 17 artboards carry the retired product name in their logo alt text on the canvas, and this export again
-  changes it to "Open Game Maker". Every other file matches the canvas's sha256. No new `_blob/` file is referenced.
+  changes it to "Open Game Maker". No new `_blob/` file is referenced.
+- The offline copy also corrects Activity scrolling, ticket selection and dialog keyboard controls. AssetBrowser
+  sorts across packs in alphabetical modes, ThemeOptions labels target their own fields, ChatComposer hides inactive
+  actions from assistive technology, and EditMenu and PauseMenu link to the matching review and conversation.
 
 ## Changes since 1797031595-de98
 

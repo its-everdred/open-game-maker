@@ -354,8 +354,8 @@ class Component extends DCLogic {
         .filter((c) => !c.hidden);
       if (s.sort) cats.sort((a, b) => (s.sort === 'za' ? -1 : 1) * a.name.localeCompare(b.name));
     }
-    const byName = (a, b) => (s.sort === 'za' ? -1 : 1) * d.assets[a].name.localeCompare(d.assets[b].name);
-    const leafIds = n.assets ? this.visible(n.assets).slice().sort(s.sort ? byName : () => 0) : [];
+    const byName = (a, b) => (s.sort === 'za' ? -1 : 1) * a.name.localeCompare(b.name);
+    const leafIds = n.assets ? this.visible(n.assets) : [];
     const isAudioLeaf = albumNodes.length > 0;
     const tog = (id) => {
       const sel = Object.assign({}, s.sel);
@@ -384,8 +384,8 @@ class Component extends DCLogic {
         });
       }
     }
-    if (s.sort) order.sort((a, b) => (s.sort === 'za' ? -1 : 1) * a.localeCompare(b));
     const flat = order.reduce((a, pk) => a.concat(groupsMap[pk]), []);
+    if (s.sort) flat.sort(byName);
     const groups = flat.length ? [{ head: false, pack: '', count: String(flat.length), items: flat }] : [];
     const track = (id) => {
       const x = d.assets[id];
@@ -413,7 +413,7 @@ class Component extends DCLogic {
       };
     };
     const albums = albumNodes.map((k) => {
-      const ids = this.visible(k.assets).slice().sort(s.sort ? byName : () => 0);
+      const ids = this.visible(k.assets).slice().sort(s.sort ? (a, b) => byName(d.assets[a], d.assets[b]) : () => 0);
       return {
         name: k.name, label: k.name + (k.artist ? ', ' + k.artist : '') + ', ' + ids.length, img: k.img,
         sub: k.artist || '', hasSub: !!k.artist, count: String(ids.length), hidden: ids.length === 0,

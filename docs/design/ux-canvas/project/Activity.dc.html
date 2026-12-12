@@ -23,7 +23,7 @@
 .scope{position:relative;display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 14px 0 4px;border-radius:24px;color:var(--ink);font:600 17px var(--display);border:0;background:var(--gloss),rgba(26,24,36,.3)}
 .scope img{width:40px;height:40px;border-radius:20px;object-fit:cover}
 .scope svg{color:var(--muted)}
-.ac-body{position:absolute;inset:136px 14px 0;display:flex;flex-direction:column;gap:16px;overflow:hidden}
+.ac-body{position:absolute;inset:136px 14px 0;display:flex;flex-direction:column;gap:16px;overflow-x:hidden;overflow-y:auto}
 .ac-scope{position:absolute;left:14px;right:14px;top:76px;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .ac-scope .scope{min-width:0;gap:8px;font-size:16px;padding-right:12px}
 .ac-scope .scope img{width:40px;height:40px}
@@ -172,16 +172,16 @@
 .minirow{display:flex;align-items:center;gap:10px;min-height:48px}
 .row.sel{box-shadow:0 0 0 3px #74c8ed}</style>
 </helmet>
-<div class="{{rootCls}}" style="{{rootStyle}}">
+<div class="{{rootCls}}" style="{{rootStyle}}" ref="{{restoreFocus}}">
 <div class="glows" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-<div class="top">
+<div class="top" inert="{{backgroundInert}}">
 <a class="orb" href="Games.dc.html" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
 <h1 class="h1" style="font-size:26px;line-height:48px;flex:1">Activity</h1>
 <sc-if value="{{desk}}" hint-placeholder-val="{{ false }}"><button class="scope" type="button" aria-label="Game: Dusk Helm" aria-haspopup="listbox"><img src="/_blob/726322b49cbb6779addc964e3cf5fdd9" alt="">Dusk Helm<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button><div style="flex:1"></div></sc-if>
 <sc-if value="{{desk}}" hint-placeholder-val="{{ false }}"><div class="seg vw" role="group" aria-label="View"><sc-for list="{{views}}" as="v" hint-placeholder-count="4"><button type="button" aria-pressed="{{v.pressed}}" aria-label="{{v.label}}" onClick="{{v.pick}}"><sc-if value="{{v.isList}}" hint-placeholder-val="{{ true }}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"></path><circle cx="4.5" cy="6" r="1"></circle><circle cx="4.5" cy="12" r="1"></circle><circle cx="4.5" cy="18" r="1"></circle></svg></sc-if><sc-if value="{{v.isBoard}}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"></rect><rect x="10" y="4" width="5" height="11" rx="1.5"></rect><rect x="17" y="4" width="4" height="7" rx="1.5"></rect></svg></sc-if><sc-if value="{{v.isTime}}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"></path><path d="M8 7h7M10 12h10M8 17h6"></path></svg></sc-if><sc-if value="{{v.isBo}}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"></path><path d="M3 12.5l9 5 9-5"></path><path d="M3 17l9 5 9-5"></path></svg></sc-if></button></sc-for></div></sc-if><sc-if value="{{phone}}" hint-placeholder-val="{{ true }}"><a class="orb" href="EditMenu.dc.html" aria-label="Menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></a></sc-if>
 </div>
 <sc-if value="{{phone}}" hint-placeholder-val="{{ true }}"><div class="ac-scope"><button class="scope" type="button" aria-label="Game: Dusk Helm" aria-haspopup="listbox"><img src="/_blob/726322b49cbb6779addc964e3cf5fdd9" alt="">Dusk Helm<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button><div class="seg vw" role="group" aria-label="View"><sc-for list="{{views}}" as="v" hint-placeholder-count="4"><button type="button" aria-pressed="{{v.pressed}}" aria-label="{{v.label}}" onClick="{{v.pick}}"><sc-if value="{{v.isList}}" hint-placeholder-val="{{ true }}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"></path><circle cx="4.5" cy="6" r="1"></circle><circle cx="4.5" cy="12" r="1"></circle><circle cx="4.5" cy="18" r="1"></circle></svg></sc-if><sc-if value="{{v.isBoard}}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"></rect><rect x="10" y="4" width="5" height="11" rx="1.5"></rect><rect x="17" y="4" width="4" height="7" rx="1.5"></rect></svg></sc-if><sc-if value="{{v.isTime}}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"></path><path d="M8 7h7M10 12h10M8 17h6"></path></svg></sc-if><sc-if value="{{v.isBo}}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"></path><path d="M3 12.5l9 5 9-5"></path><path d="M3 17l9 5 9-5"></path></svg></sc-if></button></sc-for></div></div></sc-if>
-<div class="ac-body">
+<div class="ac-body" inert="{{backgroundInert}}">
 
 <sc-if value="{{listPhone}}" hint-placeholder-val="{{ true }}"><div class="v-list">
 <div class="pane" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
@@ -200,12 +200,12 @@
 <sc-if value="{{listDesk}}" hint-placeholder-val="{{ false }}"><div class="v-list">
 <div class="lhead" aria-hidden="true"><span>#</span><span style="text-align:center">Ticket</span><span>State</span><span>Agent</span><span>Progress</span><span>Waits on</span><span style="text-align:right">Est</span></div>
 <sc-for list="{{orderSecs}}" as="os" hint-placeholder-count="3"><div class="lsec"><span class="cap">{{os.label}}</span><span class="cnt">{{os.n}}</span></div>
-<sc-for list="{{os.items}}" as="t" hint-placeholder-count="3"><a class="{{t.lrowCls}}" href="{{t.href}}" onClick="{{t.pick}}" style="{{t.rimStyle}}"><sc-if value="{{t.hasImg}}" hint-placeholder-val="{{ true }}"><img class="wk-img" src="{{t.img}}" alt=""></sc-if><span class="qn">{{t.qn}}</span><span class="t wk-t">{{t.name}}</span><span><span class="{{t.pillCls}}">{{t.pill}}</span></span><span class="ag" style="{{t.agStyle}}"><sc-if value="{{t.hasAgent}}" hint-placeholder-val="{{ true }}"><i>{{t.agMono}}</i></sc-if>{{t.agName}}</span><span class="pg"><span class="bar thin"><b style="{{t.barStyle}}"></b></span><span class="num" style="{{t.numStyle}}">{{t.pctTxt}}</span></span><span class="s">{{t.waitTxt}}</span><span class="est">{{t.estTxt}}</span></a></sc-for>
+<sc-for list="{{os.items}}" as="t" hint-placeholder-count="3"><a class="{{t.lrowCls}}" href="{{t.href}}" onClick="{{t.pick}}" data-ticket="{{t.id}}" style="{{t.rimStyle}}"><sc-if value="{{t.hasImg}}" hint-placeholder-val="{{ true }}"><img class="wk-img" src="{{t.img}}" alt=""></sc-if><span class="qn">{{t.qn}}</span><span class="t wk-t">{{t.name}}</span><span><span class="{{t.pillCls}}">{{t.pill}}</span></span><span class="ag" style="{{t.agStyle}}"><sc-if value="{{t.hasAgent}}" hint-placeholder-val="{{ true }}"><i>{{t.agMono}}</i></sc-if>{{t.agName}}</span><span class="pg"><span class="bar thin"><b style="{{t.barStyle}}"></b></span><span class="num" style="{{t.numStyle}}">{{t.pctTxt}}</span></span><span class="s">{{t.waitTxt}}</span><span class="est">{{t.estTxt}}</span></a></sc-for>
 </sc-for>
 </div></sc-if>
 
 <sc-if value="{{isBoard}}" hint-placeholder-val="{{ false }}"><div class="v-kanban"><sc-for list="{{boardCols}}" as="gr" hint-placeholder-count="4"><section class="kcol" aria-label="{{gr.label}}"><div class="cap">{{gr.label}} <span class="cnt">{{gr.n}}</span></div><div class="kgrid">
-<sc-for list="{{gr.items}}" as="t" hint-placeholder-count="2"><a class="{{t.sqCls}}" href="{{t.href}}" onClick="{{t.pick}}" aria-label="{{t.aria}}"><sc-if value="{{t.hasImg}}" hint-placeholder-val="{{ true }}"><img src="{{t.img}}" alt=""></sc-if><span class="t">{{t.name}}</span><sc-if value="{{t.showPct}}" hint-placeholder-val="{{ true }}"><span class="ft"><span class="bar thin"><b style="{{t.barStyle}}"></b></span><span class="num" style="{{t.numStyle}}">{{t.pctTxt}}</span></span></sc-if><sc-if value="{{t.showPill}}" hint-placeholder-val="{{ false }}"><span class="ft" style="justify-content:center"><span class="{{t.pillCls}}">{{t.pill}}</span></span></sc-if></a></sc-for>
+<sc-for list="{{gr.items}}" as="t" hint-placeholder-count="2"><a class="{{t.sqCls}}" href="{{t.href}}" onClick="{{t.pick}}" data-ticket="{{t.id}}" aria-label="{{t.aria}}"><sc-if value="{{t.hasImg}}" hint-placeholder-val="{{ true }}"><img src="{{t.img}}" alt=""></sc-if><span class="t">{{t.name}}</span><sc-if value="{{t.showPct}}" hint-placeholder-val="{{ true }}"><span class="ft"><span class="bar thin"><b style="{{t.barStyle}}"></b></span><span class="num" style="{{t.numStyle}}">{{t.pctTxt}}</span></span></sc-if><sc-if value="{{t.showPill}}" hint-placeholder-val="{{ false }}"><span class="ft" style="justify-content:center"><span class="{{t.pillCls}}">{{t.pill}}</span></span></sc-if></a></sc-for>
 </div></section></sc-for></div>
 <div class="kdots" role="group" aria-label="Columns"><sc-for list="{{pairs}}" as="pr" hint-placeholder-count="2"><button type="button" aria-label="{{pr.label}}" aria-pressed="{{pr.pressed}}" onClick="{{pr.pick}}"><i></i></button></sc-for></div></sc-if>
 
@@ -219,7 +219,7 @@
 <div class="gx" aria-hidden="true"><span>9:00</span><span>12:00</span><span>15:00</span><span>18:00</span></div>
 <sc-for list="{{phases}}" as="ph" hint-placeholder-count="3">
 <div class="gph"><span class="cap">{{ph.label}}</span><div class="bar thin"><b style="{{ph.barStyle}}"></b></div><span class="sub">{{ph.pctTxt}}</span></div>
-<sc-for list="{{ph.items}}" as="t" hint-placeholder-count="2"><a class="{{t.grCls}}" href="{{t.href}}" onClick="{{t.pick}}" aria-label="{{t.aria}}"><span class="{{t.gnCls}}"><sc-if value="{{t.hasImg}}" hint-placeholder-val="{{ true }}"><img class="wk-img" src="{{t.img}}" alt=""></sc-if><span>{{t.name}}</span></span><span class="gt"><sc-if value="{{t.waits}}" hint-placeholder-val="{{ false }}"><i class="gdep" style="{{t.depStyle}}"></i></sc-if><b class="{{t.barCls}}" style="{{t.spanStyle}}"><i style="{{t.fillStyle}}"></i></b></span></a></sc-for>
+<sc-for list="{{ph.items}}" as="t" hint-placeholder-count="2"><a class="{{t.grCls}}" href="{{t.href}}" onClick="{{t.pick}}" data-ticket="{{t.id}}" aria-label="{{t.aria}}"><span class="{{t.gnCls}}"><sc-if value="{{t.hasImg}}" hint-placeholder-val="{{ true }}"><img class="wk-img" src="{{t.img}}" alt=""></sc-if><span>{{t.name}}</span></span><span class="gt"><sc-if value="{{t.waits}}" hint-placeholder-val="{{ false }}"><i class="gdep" style="{{t.depStyle}}"></i></sc-if><b class="{{t.barCls}}" style="{{t.spanStyle}}"><i style="{{t.fillStyle}}"></i></b></span></a></sc-for>
 </sc-for>
 <i class="gnow" aria-hidden="true"></i>
 </div>
@@ -241,14 +241,14 @@
 <sc-if value="{{desk}}" hint-placeholder-val="{{ false }}"><div class="bo-map">
 <svg class="links" aria-hidden="true"><path d="{{linkD}}" fill="none" stroke="rgba(242,234,214,.35)" stroke-width="2"></path><path d="{{waitD}}" fill="none" stroke="#f76d67" stroke-width="2" stroke-dasharray="6 5"></path><path d="{{critD}}" fill="none" stroke="#ff9133" stroke-width="3"></path></svg>
 <sc-for list="{{waveCaps}}" as="w" hint-placeholder-count="3"><div class="wcap" style="{{w.style}}"><span class="cap">{{w.label}}</span><span class="cnt">{{w.n}}</span><span class="sub" style="font-size:12px">{{w.est}}</span></div></sc-for>
-<sc-for list="{{boCards}}" as="t" hint-placeholder-count="9"><a class="{{t.boCls}}" href="{{t.href}}" onClick="{{t.pick}}" style="{{t.boStyle}}"><sc-if value="{{t.hasImg}}" hint-placeholder-val="{{ true }}"><img class="wk-img" src="{{t.img}}" alt=""></sc-if><div class="hd wk-t"><span class="t" style="flex:1;font-size:16px">{{t.name}}</span><span class="{{t.pillCls}}">{{t.pill}}</span></div><div class="af wk-t" style="justify-content:center">{{t.estTxt}}</div></a></sc-for>
-<div class="pane bo-foot"><span class="cap" style="color:#ff9133">Critical path</span><div class="chain"><sc-for list="{{critRows}}" as="c" hint-placeholder-count="3"><sc-if value="{{c.arrow}}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></sc-if><sc-if value="{{c.card}}" hint-placeholder-val="{{ true }}"><a class="{{c.cls}}" href="TicketChat.dc.html"><sc-if value="{{c.hasImg}}" hint-placeholder-val="{{ true }}"><img class="wk-img" src="{{c.img}}" alt=""></sc-if><span class="t grow wk-t" style="font-size:15px">{{c.name}}</span></a></sc-if></sc-for></div><div class="lg" aria-hidden="true"><span><i></i>After</span><span><i class="w"></i>Waits on</span><span><i class="c"></i>Critical path</span></div></div>
+<sc-for list="{{boCards}}" as="t" hint-placeholder-count="9"><a class="{{t.boCls}}" href="{{t.href}}" onClick="{{t.pick}}" data-ticket="{{t.id}}" style="{{t.boStyle}}"><sc-if value="{{t.hasImg}}" hint-placeholder-val="{{ true }}"><img class="wk-img" src="{{t.img}}" alt=""></sc-if><div class="hd wk-t"><span class="t" style="flex:1;font-size:16px">{{t.name}}</span><span class="{{t.pillCls}}">{{t.pill}}</span></div><div class="af wk-t" style="justify-content:center">{{t.estTxt}}</div></a></sc-for>
+<div class="pane bo-foot"><span class="cap" style="color:#ff9133">Critical path</span><div class="chain"><sc-for list="{{critRows}}" as="c" hint-placeholder-count="3"><sc-if value="{{c.arrow}}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></sc-if><sc-if value="{{c.card}}" hint-placeholder-val="{{ true }}"><a class="{{c.cls}}" href="{{c.href}}" onClick="{{c.pick}}" data-ticket="critical-{{c.id}}"><sc-if value="{{c.hasImg}}" hint-placeholder-val="{{ true }}"><img class="wk-img" src="{{c.img}}" alt=""></sc-if><span class="t grow wk-t" style="font-size:15px">{{c.name}}</span></a></sc-if></sc-for></div><div class="lg" aria-hidden="true"><span><i></i>After</span><span><i class="w"></i>Waits on</span><span><i class="c"></i>Critical path</span></div></div>
 </div></sc-if>
 </div></sc-if>
 </div>
 
 <sc-if value="{{modal}}" hint-placeholder-val="{{ false }}"><div class="tk-scrim" onClick="{{closeModal}}"></div>
-<section class="pane strong tkm" role="dialog" aria-modal="true" aria-label="{{sel.name}}">
+<section class="pane strong tkm" role="dialog" aria-modal="true" aria-label="{{sel.name}}" onKeyDown="{{modalKey}}">
 <header class="tkm-h">
 <sc-if value="{{sel.hasImg}}" hint-placeholder-val="{{ true }}"><img class="th" src="{{sel.img}}" alt=""></sc-if>
 <div class="tt"><h2 class="h2"><span>#{{sel.id}}</span>{{sel.name}}</h2><div class="meta"><span class="{{sel.pillCls}}">{{sel.pill}}</span><span class="num" style="{{sel.numStyleSm}}">{{sel.pctTxt}}</span><span>{{sel.phaseTxt}}</span><span>{{sel.estTxt}}</span></div></div>
@@ -257,26 +257,28 @@
 <a class="orb" href="https://github.com" aria-label="Issue on GitHub"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 0 0-3 18.5c.5.1.7-.2.7-.5v-1.7c-2.6.6-3.2-1.2-3.2-1.2-.4-1.1-1-1.4-1-1.4-.9-.6 0-.6 0-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1 2.9.8.1-.6.3-1 .6-1.3-2.1-.2-4.3-1-4.3-4.7 0-1 .4-1.9 1-2.6-.1-.2-.4-1.2.1-2.5 0 0 .8-.3 2.6 1a9 9 0 0 1 4.8 0c1.8-1.3 2.6-1 2.6-1 .5 1.3.2 2.3.1 2.5.6.7 1 1.6 1 2.6 0 3.7-2.2 4.5-4.3 4.7.3.3.6.9.6 1.8v2.7c0 .3.2.6.7.5A9.5 9.5 0 0 0 12 2.5z"></path></svg></a>
 <sc-if value="{{sel.hasPr}}" hint-placeholder-val="{{ true }}"><a class="prl" href="https://github.com" aria-label="{{sel.prAria}}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"></circle><circle cx="6" cy="18" r="2.5"></circle><circle cx="18" cy="18" r="2.5"></circle><path d="M6 8.5v7M18 15.5V10a3 3 0 0 0-3-3h-4M13 4.5 10.5 7 13 9.5"></path></svg>{{sel.prTxt}}</a></sc-if>
 <button class="orb" type="button" aria-label="Copy link"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"></path><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"></path></svg></button>
-<button class="orb" type="button" aria-label="Close" onClick="{{closeModal}}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+<button class="orb" type="button" aria-label="Close" onClick="{{closeModal}}" ref="{{focusClose}}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
 </div>
 </header>
 <div class="tkm-b">
 <aside class="tkm-side">
 <div class="bar"><b style="{{sel.barStyle}}"></b></div>
 <ol class="wph" aria-label="Work phases"><sc-for list="{{sel.phasesList}}" as="p" hint-placeholder-count="8"><li class="{{p.cls}}"><span class="ic"><sc-if value="{{p.isDone}}" hint-placeholder-val="{{ true }}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></span><span class="n">{{p.name}}</span><small>{{p.detail}}</small></li></sc-for></ol>
-<sc-if value="{{sel.hasAfter}}" hint-placeholder-val="{{ true }}"><div class="sec"><div class="cap">Waits on</div><a class="{{sel.after.cls}}" href="TicketChat.dc.html"><sc-if value="{{sel.after.hasImg}}" hint-placeholder-val="{{ true }}"><img class="wk-img" src="{{sel.after.img}}" alt=""></sc-if><span class="t grow wk-t" style="font-size:15px">{{sel.after.name}}</span><span class="{{sel.after.pillCls}}">{{sel.after.pill}}</span></a></div></sc-if>
-<sc-if value="{{sel.hasUnblocks}}" hint-placeholder-val="{{ true }}"><div class="sec"><div class="cap">Unblocks</div><sc-for list="{{sel.unblocks}}" as="u" hint-placeholder-count="1"><a class="{{u.cls}}" href="TicketChat.dc.html"><sc-if value="{{u.hasImg}}" hint-placeholder-val="{{ true }}"><img class="wk-img" src="{{u.img}}" alt=""></sc-if><span class="t grow wk-t" style="font-size:15px">{{u.name}}</span><span class="{{u.pillCls}}">{{u.pill}}</span></a></sc-for></div></sc-if>
+<sc-if value="{{sel.hasAfter}}" hint-placeholder-val="{{ true }}"><div class="sec"><div class="cap">Waits on</div><a class="{{sel.after.cls}}" href="{{sel.after.href}}" onClick="{{sel.after.pick}}"><sc-if value="{{sel.after.hasImg}}" hint-placeholder-val="{{ true }}"><img class="wk-img" src="{{sel.after.img}}" alt=""></sc-if><span class="t grow wk-t" style="font-size:15px">{{sel.after.name}}</span><span class="{{sel.after.pillCls}}">{{sel.after.pill}}</span></a></div></sc-if>
+<sc-if value="{{sel.hasUnblocks}}" hint-placeholder-val="{{ true }}"><div class="sec"><div class="cap">Unblocks</div><sc-for list="{{sel.unblocks}}" as="u" hint-placeholder-count="1"><a class="{{u.cls}}" href="{{u.href}}" onClick="{{u.pick}}"><sc-if value="{{u.hasImg}}" hint-placeholder-val="{{ true }}"><img class="wk-img" src="{{u.img}}" alt=""></sc-if><span class="t grow wk-t" style="font-size:15px">{{u.name}}</span><span class="{{u.pillCls}}">{{u.pill}}</span></a></sc-for></div></sc-if>
 </aside>
 <div class="tkm-chat chat">
 <div class="thread">
+<sc-if value="{{sel.hasTranscript}}" hint-placeholder-val="{{ true }}">
 <div class="msg sys">Started from the plan · step 4 of 11</div>
 <div class="step"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#94d742" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Searched 2,117 map layouts for forest roads</div>
 <div class="step"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#94d742" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Laid the road from the approved forest set</div>
 <div class="msg a">Round 2 is up.<img src="/_blob/ea050f349c381e13fd18f91eef34fe1c" alt="Forest road round 2" style="height:240px"></div>
 <div class="msg me">Make the bend wider near the camp</div>
+</sc-if>
 <div class="step"><span class="pulse" style="width:8px;height:8px;background:#74c8ed;box-shadow:none"></span>{{sel.note}}</div>
 </div>
-<div class="foot"><dc-import name="ChatComposer" placeholder="Message the agent" hint-size="100%,52px"></dc-import></div>
+<div class="foot"><dc-import name="ChatComposer" key="{{sel.id}}" placeholder="Message the agent" hint-size="100%,52px"></dc-import></div>
 </div>
 </div>
 </section></sc-if>
@@ -316,7 +318,11 @@ class Component extends DCLogic {
       var qi = queue.indexOf(t.id);
       return {
         id: t.id, name: t.name, note: t.note, hasImg: pic, img: pic ? B + IMG[t.img] : '',
-        href: t.href, pick: desk ? function (e) { if (e && e.preventDefault) e.preventDefault(); self.setState({ sel: t.id, modal: true }); } : null,
+        href: t.href, pick: desk ? function (e) {
+          if (e && e.preventDefault) e.preventDefault();
+          if (!modal) self.ticketTrigger = e && e.currentTarget ? e.currentTarget.dataset.ticket : t.id;
+          self.setState({ sel: t.id, modal: true });
+        } : null,
         pctTxt: t.pct + '%', showPct: t.st === 'work' || t.st === 'you', showPill: t.st === 'queued' || t.st === 'done', pillCls: p[0], pill: p[1],
         numStyle: 'color:' + (t.st === 'you' ? '#ff9133' : t.st === 'done' ? '#94d742' : t.st === 'queued' ? '#c4beb0' : '#74c8ed'), numStyleSm: 'font-size:16px;color:' + (t.st === 'you' ? '#ff9133' : '#74c8ed'),
         barStyle: 'width:' + t.pct + '%;background:' + k, rimStyle: t.st === 'you' ? '--rim-grad:linear-gradient(180deg,#ff9133,rgba(255,145,51,.45))' : '',
@@ -377,21 +383,56 @@ class Component extends DCLogic {
     var boCards = T.map(function (t) { return Object.assign({}, dById[t.id], { boStyle: 'left:' + pos[t.id].x + 'px;top:' + pos[t.id].y + 'px;width:' + CW + 'px;height:' + CH + 'px;' + (dById[t.id].rimStyle || '') }); });
     var waveCaps = waveIds.map(function (ids, c) { var h = ids.reduce(function (a, id) { return a + byId[id].est; }, 0); return { label: 'Wave ' + (c + 1), n: ids.length, est: '~' + h + ' h', style: 'left:' + (c * (CW + colGap) + 6) + 'px' }; });
     var critRows = [];
-    CRIT.forEach(function (id, i) { var t = byId[id]; if (i) critRows.push({ arrow: true, card: false }); critRows.push({ arrow: false, card: true, name: t.name, hasImg: !!t.img, img: t.img ? B + IMG[t.img] : '', cls: 'row wk' + (t.img ? ' pic' : '') }); });
+    CRIT.forEach(function (id, i) {
+      if (i) critRows.push({ arrow: true, card: false });
+      var ticket = dById[id];
+      critRows.push(Object.assign({}, ticket, { card: true, cls: 'row wk' + (ticket.hasImg ? ' pic' : '') }));
+    });
     var views = [['list', 'List'], ['kanban', 'Board'], ['gantt', 'Timeline'], ['build', 'Build order']].map(function (v) {
       return { label: v[1], pressed: view === v[0] ? 'true' : 'false', isList: v[0] === 'list', isBoard: v[0] === 'kanban', isTime: v[0] === 'gantt', isBo: v[0] === 'build', pick: function () { self.setState({ view: v[0] }); } };
     });
     var st = byId[selId]; var sd = dById[selId];
-    var mini = function (t) { var d = dById[t.id]; return { name: t.name, hasImg: !!t.img, img: d.img, cls: 'row minirow wk' + (t.img ? ' pic' : ''), pillCls: PILL[t.st][0], pill: PILL[t.st][1] }; };
+    var mini = function (t) { var d = dById[t.id]; return Object.assign({}, d, { cls: 'row minirow wk' + (d.hasImg ? ' pic' : '') }); };
     var unb = T.filter(function (t) { return t.dep === selId; }).map(mini);
     var aft = st.dep ? byId[st.dep] : null;
     var PH = [['Reading ticket', ''], ['Plan', ''], ['Progress', '6 edits'], ['Commits', ''], ['Testing', ''], ['CI', ''], ['Review', ''], ['Merge', '']];
     var curIx = st.st === 'done' ? 8 : st.st === 'queued' ? 0 : st.st === 'you' ? 6 : (st.pct >= 50 ? 3 : 2);
     var phasesList = PH.map(function (p, i) { return { name: p[0], detail: i < curIx ? (i === 2 ? '6 edits' : i === 3 ? '3 commits' : '') : (i === curIx ? (p[1] || 'now') : ''), cls: i < curIx ? 'done' : i === curIx ? 'cur' : 'todo', isDone: i < curIx }; });
-    var sel = Object.assign({}, sd, { hasAfter: !!aft, after: aft ? mini(aft) : {}, unblocks: unb, hasUnblocks: unb.length > 0, phasesList: phasesList });
+    var sel = Object.assign({}, sd, { hasAfter: !!aft, after: aft ? mini(aft) : {}, unblocks: unb, hasUnblocks: unb.length > 0, phasesList: phasesList, hasTranscript: selId === '41' });
+    var closeModal = function () {
+      self.restoreTicketFocus = true;
+      self.setState({ modal: false });
+    };
+    var focusAfterRender = function (el) {
+      queueMicrotask(function () { if (el && el.isConnected) el.focus(); });
+    };
     return {
       desk: desk, phone: !desk, sel: sel, views: views, modal: modal,
-      closeModal: function () { self.setState({ modal: false }); },
+      backgroundInert: modal ? '' : undefined,
+      closeModal: closeModal,
+      modalKey: function (e) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeModal();
+        } else if (e.key === 'Tab') {
+          var controls = Array.from(e.currentTarget.querySelectorAll('a[href],button,input')).filter(function (el) {
+            return el.tabIndex >= 0 && !el.disabled;
+          });
+          var first = controls[0];
+          var last = controls[controls.length - 1];
+          if (e.shiftKey ? e.target === first : e.target === last) {
+            e.preventDefault();
+            (e.shiftKey ? last : first).focus();
+          }
+        }
+      },
+      focusClose: focusAfterRender,
+      restoreFocus: function (root) {
+        if (!self.restoreTicketFocus) return;
+        self.restoreTicketFocus = false;
+        var trigger = self.ticketTrigger && root.querySelector('[data-ticket="' + self.ticketTrigger + '"]');
+        focusAfterRender(trigger || root.querySelector('.seg.vw [aria-pressed="true"]'));
+      },
       rootCls: (desk ? 'g wide rim acv' : 'g phone rim acv'), rootStyle: desk ? 'width:1440px;height:900px' : '',
       isList: view === 'list', listPhone: view === 'list' && !desk, listDesk: view === 'list' && desk,
       boardCols: boardCols, pairs: pairs, isBoard: view === 'kanban', isTime: view === 'gantt', isBo: view === 'build', groups: groups, orderSecs: orderSecs, phases: phases, sum: sum,
