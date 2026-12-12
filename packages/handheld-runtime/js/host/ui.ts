@@ -47,20 +47,23 @@ export const pauseItems = ['Resume', 'Restart', 'Quit to library'] as const;
 type Surface = 'playing' | 'paused' | 'flushing' | 'sleeping' | 'loading' | 'crashed';
 type Position = 'east' | 'south';
 type Point = readonly [number, number];
+type LineIcon = 'confirm' | 'back' | 'pause';
 
-/** Rasterize the shared confirm and back icons, whose artwork contains only move and line pairs. */
-function iconPixels(icon: 'confirm' | 'back'): Point[] {
+/** Rasterize the shared icons from their move and line commands. */
+function iconPixels(icon: LineIcon): Point[] {
   const path = TOUCH_ICON_SVG[icon].match(/<path d="([^"]+)"/)?.[1] ?? '';
-  const parts = path.match(/[MmLl]|-?\d+/g) ?? [];
+  const parts = path.match(/[MmLlVv]|-?\d+/g) ?? [];
   const pixels = new Map<number, Point>();
   let op = 'M';
   let x = 0;
   let y = 0;
   for (let index = 0; index < parts.length;) {
-    if (/^[MmLl]$/.test(parts[index]!)) op = parts[index++]!;
-    const nextX = Number(parts[index++]) + (op === op.toLowerCase() ? x : 0);
-    const nextY = Number(parts[index++]) + (op === op.toLowerCase() ? y : 0);
-    if (op === 'L' || op === 'l') {
+    if (/^[MmLlVv]$/.test(parts[index]!)) op = parts[index++]!;
+    const relative = op === op.toLowerCase();
+    const vertical = op === 'V' || op === 'v';
+    const nextX = vertical ? x : Number(parts[index++]) + (relative ? x : 0);
+    const nextY = Number(parts[index++]) + (relative ? y : 0);
+    if (op !== 'M' && op !== 'm') {
       const count = Math.ceil(Math.max(Math.abs(nextX - x), Math.abs(nextY - y)) / 16);
       for (let step = 0; step <= count; step++) {
         const ratio = step / Math.max(1, count);
@@ -77,16 +80,19 @@ function iconPixels(icon: 'confirm' | 'back'): Point[] {
   return [...pixels.values()];
 }
 
-const icons = { confirm: iconPixels('confirm'), back: iconPixels('back') };
+const icons = { confirm: iconPixels('confirm'), back: iconPixels('back'), pause: iconPixels('pause') };
 
 export function overlayCommands(
   width: number,
   height: number,
-  surface: Surface,
-  selected: number,
-  notice?: string,
-  started = true,
-  confirm: Position = 'east',
+  {
+    surface,
+    selected,
+    notice,
+    started,
+    confirm,
+    pauseHint,
+  }: { surface: Surface; selected: number; notice?: string; started: boolean; confirm: Position; pauseHint: boolean },
 ): OverlayCommand[] {
   const list: OverlayCommand[] = [];
   const fill = (x: number, y: number, w: number, h: number, rgba: number) => list.push({ x, y, w, h, rgba });
@@ -119,6 +125,10 @@ export function overlayCommands(
 
   const center = Math.floor(width / 2);
   if (surface === 'sleeping') return list;
+  if (surface === 'playing' && pauseHint) {
+    fill(width - 25, 5, 20, 20, 0xe6252e42);
+    icon('pause', width - 23, 7);
+  }
   if (surface === 'paused' || surface === 'crashed') {
     const left = Math.max(8, center - 114);
     const panelWidth = width - left * 2;

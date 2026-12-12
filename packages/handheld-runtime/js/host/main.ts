@@ -28,6 +28,7 @@ let protectSave = false;
 let starting = true;
 let painted = false;
 let selected = 0;
+let pauseHint = false;
 let notice: string | undefined;
 let noticeUntil = 0;
 let running = true;
@@ -43,7 +44,9 @@ function paint() {
   const mode = lifecycle.mode();
   const surface = starting && mode === 'playing' ? 'loading' : mode;
   const confirm = session?.settings.confirmButton === 'south' ? 'south' : 'east';
-  native.core?.paintOverlay(overlayCommands(w, h, surface, selected, notice, manifest !== undefined, confirm));
+  native.core?.paintOverlay(
+    overlayCommands(w, h, { surface, selected, notice, started: !!manifest, confirm, pauseHint }),
+  );
 }
 
 function showNotice(message: string) {
@@ -212,6 +215,10 @@ function message(envelope: NativeIncoming): void {
     case 'host.pause':
       pausePlay();
       break;
+    case 'host.pause.visible':
+      pauseHint = envelope.payload.visible;
+      paint();
+      break;
     case 'host.root':
       restart();
       break;
@@ -282,6 +289,7 @@ function restart() {
         protectSave = false;
         starting = true;
         painted = false;
+        pauseHint = false;
         Reflect.deleteProperty(globalThis, '__ogmObservedFrame');
         notice = undefined;
         input.setBack(false);
