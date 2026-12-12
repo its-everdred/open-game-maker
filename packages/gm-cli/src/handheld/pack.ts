@@ -21,6 +21,8 @@ import { readTar, writeTar, type TarMember } from './tar.js';
 const miniBudget = PROFILES.mini.budgets.bundle!;
 const metadataPath = 'portable.json';
 const sizeOfSram = 32 * 1024;
+const outerBundleFiles = ['credits.json', 'rights.json', 'budget-report.json'];
+const outerBundleRoots = new Set([metadataPath, ...outerBundleFiles, 'media']);
 
 // PGS-12 resolves the declaration to one profile and includes its bundle metadata.
 const bundleMetadataSchema = z.looseObject({
@@ -34,7 +36,10 @@ const bundleMetadataSchema = z.looseObject({
   entry: z.string().optional(),
   kind: z.enum(['ogm', 'rom']).default('ogm'),
   rom: z.strictObject({ system: z.literal('gba'), file: pakPathSchema, sram: z.literal('srm') }).optional(),
-  render: z.object({ logical: z.object({ w: z.number(), h: z.number() }).optional() }).optional(),
+  render: portableManifestSchema.shape.render.shape.default.optional(),
+  requires: portableManifestSchema.shape.requires.optional(),
+  pad: portableManifestSchema.shape.pad,
+  offlineModes: portableManifestSchema.shape.offlineModes,
   scoreboards: z.array(scoreboardDeclSchema).optional(),
   saves: pakSavesSchema.optional(),
   budgets: portableManifestSchema.shape.budgets,
@@ -72,10 +77,14 @@ function checkPaths(paths: Iterable<string>): void {
 }
 
 async function bundleFiles(root: string): Promise<BundleFile[]> {
+  if (!(await lstat(root)).isDirectory()) throw new Error('Mini bundle must be a directory');
   const files: BundleFile[] = [];
   async function walk(dir: string, parent: string) {
     for (const name of await readdir(dir)) {
       const relative = parent ? `${parent}/${name}` : name;
+      if (parent === 'game' && outerBundleRoots.has(name.toLowerCase())) {
+        throw new Error(`Pak path collision: ${relative} is reserved for outer bundle metadata or media`);
+      }
       const source = join(dir, name);
       const stat = await lstat(source);
       if (stat.isDirectory()) await walk(source, relative);
@@ -140,7 +149,7 @@ export async function packPak(bundleDir: string, outFile: string, identity?: { s
   if (!portable || portable.source !== join(bundleDir, metadataPath) || portable.size > MINI_PAK_HARD_MAX_BYTES) {
     throw new Error('Mini bundle must have a root portable.json');
   }
-  for (const name of ['credits.json', 'rights.json', 'budget-report.json']) {
+  for (const name of outerBundleFiles) {
     if (!files.some(({ path, source }) => path === name && source === join(bundleDir, name))) {
       throw new Error(`Mini bundle must have a root ${name}`);
     }
@@ -158,6 +167,7 @@ export async function packPak(bundleDir: string, outFile: string, identity?: { s
   const portableData = { ...(raw as Record<string, unknown>) };
   for (const key of ['gameId', 'buildId', 'releaseId', 'releaseSeq', 'version']) delete portableData[key];
   if (String(portableData.id).startsWith('g_')) delete portableData.id;
+  portableData.entry = metadata.kind === 'ogm' ? 'game.js' : metadata.rom?.file;
   const metadataBytes = Buffer.from(`${JSON.stringify(portableData)}\n`);
   portable.size = metadataBytes.length;
   const sizeBytes = files.reduce((total, file) => total + file.size, 0);
