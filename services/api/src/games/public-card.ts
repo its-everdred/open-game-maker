@@ -1,6 +1,8 @@
 import { readFile, stat } from 'node:fs/promises';
 import { extname } from 'node:path';
+import { schema } from '@ogm/db';
 import { blobPath, buildDir, resolveFile } from '@ogm/games-host/layout';
+import { and, eq } from 'drizzle-orm';
 import type { AppDeps } from '../app/types.js';
 import { HttpError } from '../app/errors.js';
 import { findGame } from './games.js';
@@ -17,6 +19,34 @@ type Media = {
   tags?: string[];
   choices?: { genre: string[] };
 };
+
+/** Convert the selected card build's trailer to the session-protected media path. */
+export function cardTrailerUrl(
+  deps: AppDeps,
+  gameId: string,
+  media: { trailerUrl?: string } | undefined,
+): string | undefined {
+  const prefix = `${deps.config.gamesOrigin.replace(/\/$/u, '')}/g/${encodeURIComponent(gameId)}/`;
+  const url = media?.trailerUrl;
+  if (!url?.startsWith(prefix)) return undefined;
+  const match = /^([A-Za-z0-9_-]+)\/media\/trailer-landscape\.mp4$/u.exec(url.slice(prefix.length));
+  if (!match) return undefined;
+  const build = deps.db
+    .select({ id: schema.builds.id })
+    .from(schema.builds)
+    .where(
+      and(
+        eq(schema.builds.id, match[1]!),
+        eq(schema.builds.gameId, gameId),
+        eq(schema.builds.status, 'tested'),
+        eq(schema.builds.artifact, 'present'),
+      ),
+    )
+    .get();
+  return build
+    ? `/api/v1/artifacts/media/d/${encodeURIComponent(gameId)}/${match[1]}/media/trailer-landscape.mp4`
+    : undefined;
+}
 
 function cardUrls(media: Media): string[] {
   return [
