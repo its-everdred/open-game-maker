@@ -59,7 +59,7 @@ architecture doc owns the runtime choice, and the standard depends only on the c
 | Profile | Devices | Phase | Screen (physical → logical) | CPU / RAM | Render APIs | DOM | Input set | Storage | Network | Assumed runtime |
 |---|---|---|---|---|---|---|---|---|---|---|
 | `web` | Phone and desktop browsers (iPhone Safari is the reference, `skills/gm-performance/SKILL.md:3`) | Today | Any; phone portrait to desktop | Phone class | WebGL2, Canvas2D, WASM | Yes | `touch` + `keyboard` + `pad-full` | Origin storage | Online; hosted saves | OGM host + games origin |
-| `mini` | Miyoo Mini Flip, Mini v4 (2.8" 750×560), Mini Plus (3.5" 640×480); SigmaStar SSD202D | **MVP** | 750×560 or 640×480 → logical **320×240** at 2× (letterboxed 55/40 px on 750×560) | 2× Cortex-A7 1.2 GHz, **128 MB total** | **Canvas2D subset in software**; no WebGL, no WASM assumed | **No** | `pad-min` | SD card | Flip has 2.4 GHz Wi-Fi [UNV]; assume offline, sync opportunistic | OGM mini runtime (to be built; for example QuickJS + software canvas over steward-fu SDL2) |
+| `mini` | Miyoo Mini Flip, Mini v4 (2.8" 750×560), Mini Plus (3.5" 640×480); SigmaStar SSD202D | **MVP** | 752×560 or 640×480 framebuffer → logical **320×240** at 2× for pixel art, or native **752×560** or **640×480** at 1× for D21 | 2× Cortex-A7 1.2 GHz, **128 MB total** | **Canvas2D subset in software**; no WebGL, no WASM assumed | **No** | `pad-min` | SD card | Flip has 2.4 GHz Wi-Fi [UNV]; assume offline, sync opportunistic | OGM mini runtime (to be built; for example QuickJS + software canvas over steward-fu SDL2) |
 | `handheld-linux` | Anbernic RG35XX/RG40XX (H700, Mali-G31), Trimui Smart Pro/Brick (A133P, GE8300), Miyoo Flip (RK3566, Mali-G52); Knulli, ROCKNIX, muOS | Later | 640×480 (most), 1024×768, 1280×720 | 4× A53/A55, 1 GB | WebGL2 over GLES3, Canvas2D (Skia) | **No** (assumed) [UNV] | `pad-min` (+ sticks on some) | SD card | Wi-Fi | jsgamelauncher-style Node + SDL runtime |
 | `handheld-android` | Retroid Pocket 4/5, AYN, Anbernic Android | Later | 4:3 and 16:9, up to 1080p | 3–16 GB | WebGL2, Canvas2D, WASM | Yes | `pad-full` + `touch` | App storage | Wi-Fi | Chrome / WebView (PWA or APK wrapper) |
 | `deck` | Steam Deck LCD and OLED | Later (after the Mini) | **1280×800** (16:10) | Zen 2 4C/8T, 16 GB | WebGL2, Canvas2D, WASM | Yes | `pad-full` + `touch` | Disk | Usually online | Chromium wrapper (Electron) or a Gaming Mode browser |
@@ -118,8 +118,8 @@ Frame target: 60 fps simulation everywhere; the SDK's fixed step is already 1/60
 - `deck`: the smallest glyph is at least 9 px tall at 1280×800, and 12 px is recommended. This follows Valve's Deck
   Verified criteria ([compat doc](https://partner.steamgames.com/doc/steamdeck/compat), read from search snippets
   [UNV]). Prompts show the glyphs of the active input.
-- `mini`, `handheld-linux` and `handheld-android` at 640×480: the smallest glyph is 8 logical px at 320×240, which
-  is 16 device px.
+- `mini`, `handheld-linux` and `handheld-android` at 640×480: the smallest glyph is 16 device px. This is 8 logical
+  px for a 320×240 layout at 2× and 16 logical px in a native layout at 1×.
 - Every profile shows controller icons, never letters (preference `controller-icons`, `skills/gm-input/SKILL.md`
   "Icons, prompts and access").
 
@@ -189,7 +189,11 @@ schema lacks: `assetBudgets` and `maxPlayers`.
 
 Score boards use the top-level `scoreboards` field from the architecture research
 ([research/saves-scores-sync.md](research/saves-scores-sync.md), "Manifest: scoreboards"), so the standard does not
-add a second declaration.
+add a second declaration. Board keys use HX-01's lowercase, hyphenated key schema.
+
+For `mini`, PGS-01 accepts logical sizes of exactly 320×240, 640×480 or 752×560. A 752×560 layout can declare
+`render.mini.fallbackLogical: { w: 640, h: 480 }` when the entry and its tier carry both layouts. PGS-12 preserves
+both dimensions in the resolved `portable.json`; PGS-09 verifies both declared layouts.
 
 **Rules that `gm check portable --profile <p>` enforces (PGS-02):**
 
@@ -352,7 +356,8 @@ an OSK path, [compat doc](https://partner.steamgames.com/doc/steamdeck/compat)).
 ## 5. Assets
 
 - **Tiers.** Add a `mini` tier to `tierSchema` (`packages/contracts/src/assets.ts:6`):
-  - Images: 1× pixel art only, capped at 512 px, lossless.
+  - Images: lossless, capped at 512 px per texture. Pixel art uses 1× sources; D21 allows pre-baked art at its
+    native draw size. Split larger backgrounds into textures within the cap.
   - No models or KTX2; mini-tier MP3 as in §4.7.
   - The model recipes for `low` stay as they are (0.25 ratio, 512 px textures, `packages/gm-cli/src/commands/build/assets/model.ts:10-14`).
 - **Per-profile budgets.** Today `gm build assets` has one limit set for every tier, applied to boot assets only
@@ -363,9 +368,9 @@ an OSK path, [compat doc](https://partner.steamgames.com/doc/steamdeck/compat)).
   trusting the lock.
 - **Art variants.** Per-ratio title and loading art gains a `handheld-4x3` key. Dusk Helm and Goblin Cellar have no
   4:3 art (`games/dusk-helm/gm.manifest.json:89-107`).
-- **Rights.** Export runs #1482's E2 gate. Only `audience: public` assets with `redistribution: in-build|free` ship.
-  Kevin's D1 and D2 decisions are still open (report §4). This gates which games can be exported for sharing; it does
-  not change the standard.
+- **Rights.** Shareable exports require `audience: public` and `redistribution: in-build|free`. Personal device
+  exports use the separate, fail-closed HX-18 check (D23 and Q1). The build preserves the selected tier's rights
+  metadata so both checks can use the actual assets in the published pak.
 
 ## 6. Build and export contract
 
@@ -405,7 +410,7 @@ the agent-run gate, and an on-device smoke run by Kevin confirms it once per pro
 
 | Setting | mini | handheld-linux | handheld-android | deck |
 |---|---|---|---|---|
-| Viewport (DPR 1) | 640×480 and 750×560 | 640×480, 1280×720 | 640×480, 1920×1080 | 1280×800 |
+| Viewport (DPR 1) | 640×480 and 752×560 | 640×480, 1280×720 | 640×480, 1920×1080 | 1280×800 |
 | Touch / mouse | off / never used | off / never used | on / never used | on / never used |
 | Input | injected standard gamepad, `pad-min` buttons only, Nintendo labels | `pad-min` | `pad-full` | `pad-full` |
 | GPU | `--disable-webgl --disable-3d-apis`, plus the mini-subset shim realm | WebGL2 on | on | on |
@@ -436,7 +441,7 @@ the agent-run gate, and an on-device smoke run by Kevin confirms it once per pro
 - `frametime.ts:81-119` CPU throttle.
 - sdk-conformance C1–C12: add C13 "boots without `multiplayer`" and C14 "suspend flush".
 
-**Emulation lane (later).** When the architecture doc's local emulation harness exists (for example the Mini runtime
+**Emulation lane (HX-39).** When the architecture doc's local emulation harness exists (for example the Mini runtime
 built for x86, or QEMU armhf), `gm verify profile mini --runtime <path>` runs the same journey inside it. The browser
 shim lane stays the fast default.
 
@@ -445,8 +450,9 @@ shim lane stays the fast default.
 > **Update 2026-12-11 (architecture decision D19):** Kevin said "blobs on flip is my MVP". The handheld MVP is now
 > Blobs VS Blocks on the Mini Flip through a mini-subset entry over its unchanged rules and CPU
 > ([blobs-flip.md](blobs-flip.md)). In the table below, the `portable-2d` template, House of Loki on the Mini and the
-> RestoreBound port move to later, and "Blobs on the Mini" moves to MVP. The original rows are kept as written for
-> the record; [standard-build-order.md](standard-build-order.md) carries the new phases.
+> RestoreBound port move to later, and "Blobs on the Mini" moves to MVP. D25 also defers the on-screen controls and
+> text-entry rows. The table records the earlier proposal; [standard-build-order.md](standard-build-order.md)
+> carries the current phases.
 
 | Piece | MVP (Mini) | Later |
 |---|---|---|
@@ -478,15 +484,14 @@ Effort: S ≤ 1 day, M 2–4 days, L about a week, XL more than 2 weeks or a new
 | [House of Loki](standard-gaps/house-of-loki.md) | GBA ROM (Butano C++) in EmulatorJS and mGBA WASM, WebGL | Buttons only; SRAM save through the SDK; offline; landscape 240×160 integer fit | `portable.kind: "rom"` descriptor; map `.srm` to the save envelope; a native GBA emulator on each device does the rest; the music source is still unidentified (RIGHTS.md) | **S** (ROM in an emulator, or the web build) | **S** | **S** | **S** (ROM passthrough to Onion's GBA core; no web runtime) |
 | [RestoreBound](standard-gaps/restorebound.md) | Kaboom 3000 WebGL, 320×240 logical at 3× framebuffer | Native 4:3 at 320×240 (exactly 2× on 640×480); synthesized Web Audio; offline; about 495 KB of JS | Pad-activated start gate (click only today); name entry → `textEntry`; save → SDK (it uses localStorage); for the Mini, replace Kaboom drawing with the mini subset (sprites are palette pixel grids, `public/sprites.js`) and drop the 3× framebuffer | **M** | **M** | **M** | **L** (best first web-game port) |
 
-**What this says for MVP planning:**
+**Later rollout options from the original gap analysis:**
 
-- The first real Mini export should be **House of Loki as a ROM**. It needs no new runtime, so it exercises install,
+- **House of Loki as a ROM** needs no new runtime, so it exercises install,
   save sync and the export UI end to end.
-- The first OGM-native Mini game should come from the **`portable-2d` template**.
-- **RestoreBound** is the first existing web game worth porting.
+- The **`portable-2d` template** gives new games a Mini-ready starting point.
+- **RestoreBound** is a straightforward next port after Blobs.
 
-None of the three-dimensional or Phaser games should be forced onto the Mini. Their portable reach is Deck and Android
-handhelds, plus Linux handhelds once that runtime is proven.
+For Goblin Cellar and Dusk Helm, prioritise Deck and Android handhelds, then Linux handhelds once that runtime is proven.
 
 ## 10. Decisions taken (Kevin away)
 

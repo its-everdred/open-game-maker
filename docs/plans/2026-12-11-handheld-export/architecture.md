@@ -296,8 +296,8 @@ Budgets warn first and become gates after HX-14 measures the device (standard S7
 | Blobs look | the Flip build reads as Blobs | `ogmrt --dump` stills at 752×560 from scripted replays, beside the phone build's stills, posted as a review card | HX-56 |
 | Blobs perf | Blobs fits the Flip | three Blobs replays in the work-unit gate; peak memory in the 128 MB armv7 container | HX-58 |
 
-Kevin is needed three times: approving the HX-56 review card (stills, no hardware), HX-14 (bring-up and calibration,
-about 15 minutes; it also runs the Blobs spike bundle), and the HX-40 sign-off, which is him playing Blobs.
+Kevin runs the HX-14 diagnostic bring-up and calibration (about 15 minutes, including the Blobs spike bundle).
+That can happen before HX-56, when Kevin reviews the harness stills. HX-40 device play follows both gates.
 
 ## 4. API
 
@@ -366,19 +366,16 @@ MVP waves (HX graph alone; bold = critical path, *italic* = Blobs epic E10 and i
 | 3 | HX-03, HX-09, HX-19, HX-21, **HX-23**, HX-35, HX-38, *HX-50*, *HX-53* |
 | 4 | HX-04, HX-12, HX-20, **HX-27**, HX-36, *HX-52* |
 | 5 | HX-05, HX-22, HX-24, HX-25, HX-28, **HX-29** |
-| 6 | **HX-11**, HX-14 (gate: Kevin), HX-30, *HX-54*, *HX-55* |
-| 7 | **HX-13**, HX-39, *HX-56* (gate: Kevin review), *HX-58* |
+| 6 | **HX-11**, HX-14 (gate: Kevin), HX-30, *HX-54* |
+| 7 | **HX-13**, HX-39, *HX-55*, *HX-56* (gate: Kevin review), *HX-58* |
 | 8 | **HX-40** Kevin plays Blobs on his Flip |
 
 **Critical path (8):** HX-02 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40 (button names → contracts →
 pairing → score records → device-sync → host shim → Player UI → Kevin plays Blobs). The same 8 with the PGS tickets
 included.
 
-**Tied lanes.** Three more lanes tie at 8 tickets, so a slip on any of them moves the MVP:
-
-- … HX-29 → HX-11 → HX-39 → HX-40 (parity check).
-- HX-02 → HX-01 → HX-03 → HX-04 → HX-05 → HX-54 → HX-56 → HX-40 (Flip input map into the review card).
-- HX-02 → HX-01 → HX-03 → HX-12 → HX-25 → HX-14 → HX-58 → HX-40 (presenter → updater → device bring-up → Blobs perf).
+**Tied lanes.** The [generated build order](build-order.md#summary) lists each eight-ticket path, including the
+parity check, Blobs scores, the Flip input map and review card, and the device bring-up and performance checks.
 
 **Blobs renderer lane.** HX-08 → HX-57 → HX-50 → HX-52 → HX-56 → HX-40 (PGS-10 → PGS-11 feed HX-50) has slack by
 count but carries the most complexity, so it gets the strongest worker.
@@ -406,8 +403,8 @@ says otherwise.*
 | Q7 | Confirm button on Nintendo-labelled devices | follow device (A/east) / south everywhere | Follow the device, with a player override | HX-03, HX-05 | Kevin · before HX-03 |
 | Q8 | Pause when the last pad disconnects? | yes / no | Yes | HX-06 | Kevin · before HX-06 |
 | Q9 | Auto-install updates at Player launch, or only on "Update all"? | auto / button | Auto when on Wi-Fi and the battery is above 30%, with a setting to turn it off | HX-25 | Kevin · before HX-25 |
-| Q10 | Device bring-up on Kevin's Flip (15 min checklist, now including the Blobs spike bundle) | — | Schedule once HX-12 lands | HX-14, HX-58, HX-40 | Kevin · wave 6 (after HX-25, HX-29) |
-| Q11 | Approve the Flip stills of Blobs (review card) | approve / needs changes | — (Kevin's eye) | HX-40 device run | Kevin · wave 6 |
+| Q10 | Device bring-up on Kevin's Flip (15 min checklist, now including the Blobs spike bundle) | — | Schedule once the HX-14 dependencies land | HX-14, HX-58, HX-40 | Kevin · wave 6 (after HX-25, HX-29) |
+| Q11 | Approve the Flip stills of Blobs (review card) | approve / needs changes | — (Kevin's eye) | HX-40 device run | Kevin · wave 7 |
 | Q12 | CPU levels 4–5 on the Flip | hide until optimised / offer slow | Hide until a later search-optimisation ticket (D20) | nothing in the MVP | Kevin · any time |
 
 ## 7. Research

@@ -10,10 +10,28 @@ Tickets are not filed: the NUC Executor files and queues them after Kevin reads 
 - Heaviest MVP chain by complexity: HX-02 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40.
 - Widest MVP wave: 9 tickets. With 4 agents, waves 1–3 are capacity-bound; later waves are dependency-bound.
 - **Combined with the portable standard (PGS-*)**, the MVP critical path is **8 tickets**: HX-02 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40. Combined MVP waves are listed below.
-- Lanes tied at 8 tickets into the capstone (any slip on one of them moves the MVP date): HX-02 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40; HX-02 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-39 → HX-40; HX-02 → HX-01 → HX-03 → HX-04 → HX-05 → HX-54 → HX-56 → HX-40; HX-02 → HX-01 → HX-03 → HX-12 → HX-25 → HX-14 → HX-58 → HX-40.
+- Lanes tied at 8 tickets into the capstone:
+  - HX-02 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40
+  - PGS-01 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-13 → HX-40
+  - HX-02 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-39 → HX-40
+  - PGS-01 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-39 → HX-40
+  - HX-02 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-55 → HX-40
+  - PGS-01 → HX-01 → HX-23 → HX-27 → HX-29 → HX-11 → HX-55 → HX-40
+  - HX-02 → HX-01 → HX-03 → HX-04 → HX-05 → HX-54 → HX-56 → HX-40
+  - PGS-01 → HX-01 → HX-03 → HX-04 → HX-05 → HX-54 → HX-56 → HX-40
+  - HX-02 → HX-01 → HX-03 → HX-04 → PGS-03 → HX-54 → HX-56 → HX-40
+  - PGS-01 → HX-01 → HX-03 → HX-04 → PGS-03 → HX-54 → HX-56 → HX-40
+  - HX-02 → HX-01 → HX-03 → HX-12 → HX-25 → HX-14 → HX-58 → HX-40
+  - PGS-01 → HX-01 → HX-03 → HX-12 → HX-25 → HX-14 → HX-58 → HX-40
+  - HX-02 → HX-01 → HX-09 → HX-12 → HX-25 → HX-14 → HX-58 → HX-40
+  - PGS-01 → HX-01 → HX-09 → HX-12 → HX-25 → HX-14 → HX-58 → HX-40
+  - PGS-01 → PGS-10 → HX-09 → HX-12 → HX-25 → HX-14 → HX-58 → HX-40
+  - PGS-01 → PGS-08 → PGS-12 → HX-19 → HX-25 → HX-14 → HX-58 → HX-40
+  - HX-02 → HX-01 → HX-23 → HX-27 → HX-29 → HX-14 → HX-58 → HX-40
+  - PGS-01 → HX-01 → HX-23 → HX-27 → HX-29 → HX-14 → HX-58 → HX-40
 - MVP subject (D19): **Kevin plays Blobs VS Blocks on his Miyoo Mini Flip** (solo Endless and Versus-CPU; online later). Design: `blobs-flip.md`.
-- Gates: `kevin-review` (HX-56: Kevin approves Flip stills from the harness before hardware), `kevin-hardware` (HX-14, HX-40 need Kevin's Mini Flip), `deck-hardware` (HX-49). Agents verify everything else with the harness (E7).
-- Mechanical checks: pass (no cycles, no missing deps, every ticket reaches its capstone, no MVP ticket depends on or gates on a later one, HX or PGS).
+- Gates: `kevin-review` (HX-56: Kevin approves Flip stills before HX-40 gameplay), `kevin-hardware` (HX-14 diagnostic bring-up can run earlier; HX-40 requires both gates), `deck-hardware` (HX-49). Agents verify everything else with the harness (E7).
+- Mechanical checks: pass (unique ticket ids, no cycles or missing deps, each HX ticket reaches its capstone, no MVP ticket depends on or gates on a later one, HX or PGS).
 
 ## Waves (MVP)
 
@@ -24,8 +42,8 @@ Tickets are not filed: the NUC Executor files and queues them after Kevin reads 
 | 3 | HX-03 Device input profiles, HX-09 ogm2d: native Canvas2D-subset renderer, HX-19 Mini packager: PGS-12 bundle → .ogmpak, HX-21 SD-card layout builder and validator, **HX-23** Device pairing: claim token + device principal, HX-35 Fake handheld API, HX-38 Perf gate on work units, HX-50 Blobs mini entry: simulation host, flow and menus on the mini subset, HX-53 Blobs mini audio tier: music, SFX and voice within budget |
 | 4 | HX-04 Profile-aware binding, stick fallback, Start/Select, HX-12 Miyoo presenter, evdev input and App/OGM package, HX-20 Export API: build export zips from published builds, **HX-27** Scores and device-record contracts + DB, HX-36 Handheld pad journeys: profile-driven fake pads, HX-52 Blobs mini renderer: boards, pieces and anime HUD on the Canvas2D subset |
 | 5 | HX-05 One confirm/back source, HX-22 Export UX in the OGM app, HX-24 Library and update API, HX-25 Player updater: Wi-Fi sync and self-update, HX-28 Browser high scores end to end, **HX-29** @gm/device-sync library |
-| 6 | **HX-11** Native host shim (host.js): HostApi inside the Player, HX-14 Device bring-up on Kevin's Mini Flip, HX-30 Ingest and Wi-Fi sync endpoints, HX-54 Blobs input actions on the Flip, HX-55 Blobs scores through @gm/sdk/scores (moved from PGS-21) |
-| 7 | **HX-13** Player library screen and settings, HX-39 Cross-layer parity check, HX-56 Review card: Kevin approves Flip stills from the harness, HX-58 Blobs perf and memory budget on the Flip |
+| 6 | **HX-11** Native host shim (host.js): HostApi inside the Player, HX-14 Device bring-up on Kevin's Mini Flip, HX-30 Ingest and Wi-Fi sync endpoints, HX-54 Blobs input actions on the Flip |
+| 7 | **HX-13** Player library screen and settings, HX-39 Cross-layer parity check, HX-55 Blobs scores through @gm/sdk/scores (moved from PGS-21), HX-56 Review card: Kevin approves Flip stills from the harness, HX-58 Blobs perf and memory budget on the Flip |
 | 8 | **HX-40** MVP acceptance: Kevin plays Blobs VS Blocks on his Mini Flip |
 
 Bold = on the MVP critical path (HX graph alone).
@@ -41,8 +59,8 @@ PGS gates on `arch:*` ids are mapped to HX tickets with `companion_gate_map`; HX
 | 3 | HX-03, HX-09, HX-21, **HX-23**, HX-35, HX-38, HX-51, HX-53, PGS-11, PGS-12 |
 | 4 | HX-04, HX-12, HX-19, **HX-27**, HX-36, HX-50 |
 | 5 | HX-05, HX-20, HX-25, HX-28, **HX-29**, HX-52, PGS-03, PGS-09 |
-| 6 | **HX-11**, HX-14, HX-22, HX-24, HX-30, HX-54, HX-55 |
-| 7 | **HX-13**, HX-39, HX-56, HX-58 |
+| 6 | **HX-11**, HX-14, HX-22, HX-24, HX-30, HX-54 |
+| 7 | **HX-13**, HX-39, HX-55, HX-56, HX-58 |
 | 8 | **HX-40** |
 
 ## Waves (later phase)
@@ -90,7 +108,7 @@ C + QuickJS-ng player with its own framebuffer; Miyoo presenter first, libretro 
 | HX-08 | ogmrt core: QuickJS-ng, framebuffer, tick loop, replay, dump | MVP | 4 | 1 | — |
 | HX-09 | ogm2d: native Canvas2D-subset renderer | MVP | 3 | 3 | HX-08, HX-01 |
 | HX-10 | Audio: SDK audio facade on device (MP3 via minimp3) | MVP | 3 | 2 | HX-08 |
-| HX-11 | Native host shim (host.js): HostApi inside the Player | MVP | 4 | 6 | HX-04, HX-08, HX-01, HX-29, HX-12, HX-09 |
+| HX-11 | Native host shim (host.js): HostApi inside the Player | MVP | 4 | 6 | HX-04, HX-08, HX-01, HX-29, HX-12, HX-09, HX-50 |
 | HX-12 | Miyoo presenter, evdev input and App/OGM package | MVP | 4 | 4 | HX-08, HX-03, HX-09 |
 | HX-13 | Player library screen and settings | MVP | 3 | 7 | HX-11, HX-09, HX-25, HX-12 |
 | HX-14 | Device bring-up on Kevin's Mini Flip | MVP | 3 | 6 | HX-12, HX-09, HX-38, HX-25, HX-29 |
@@ -188,7 +206,7 @@ Kevin's MVP ("blobs on flip is my MVP", 2026-12-11): a mini entry, renderer, bak
 | HX-52 | Blobs mini renderer: boards, pieces and anime HUD on the Canvas2D subset | MVP | 5 | 4 | HX-50, HX-51, HX-09 |
 | HX-53 | Blobs mini audio tier: music, SFX and voice within budget | MVP | 2 | 3 | HX-18, HX-10 |
 | HX-54 | Blobs input actions on the Flip | MVP | 2 | 6 | HX-03, HX-04, HX-05, HX-50 |
-| HX-55 | Blobs scores through @gm/sdk/scores (moved from PGS-21) | MVP | 2 | 6 | HX-28, HX-50 |
+| HX-55 | Blobs scores through @gm/sdk/scores (moved from PGS-21) | MVP | 2 | 7 | HX-28, HX-50, HX-11 |
 | HX-56 | Review card: Kevin approves Flip stills from the harness | MVP | 2 | 7 | HX-52, HX-53, HX-54, HX-12 |
 
 ## Research-note ticket ids
@@ -249,11 +267,12 @@ The research notes number their recommended tickets locally. They map to HX tick
 **Acceptance.**
 
 - [ ] Each schema parses its valid fixture and rejects its invalid one with a named path
-- [ ] OgmPakManifest carries {v:1, gameId, slug, buildId, releaseSeq, version, target, entry:'game.js', sha256 per file, sizeBytes, logical:{w:320,h:240}, scoreboards[], saves}
+- [ ] OgmPakManifest carries the Mini logical viewport (320x240, 640x480 or 752x560), an optional 640x480 fallback for 752x560, and validated scoreboards; published build and release ids live in the install stamp
+- [ ] PlayerRelease identifies the SD install ZIP and the separate runtime ustar pak with a digest and byte count for each
 - [ ] HandheldLibrary carries runtime {version, url, sha256} and games[{gameId, buildId, version, url, sha256, sizeBytes}]
 - [ ] No other contracts file edited except index.ts append
 
-**Test plan.** pnpm --filter @gm/contracts test; vitest round-trip of every fixture
+**Test plan.** pnpm --filter @ogm/contracts test; vitest round-trip of every fixture
 
 **Depends on.** HX-02
 
@@ -470,7 +489,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 *Epic E2 · MVP · complexity 3 · wave 3 · kind impl* · gates: pgs:PGS-10
 
-**Goal.** Software renderer implementing the mini API subset (standard §4.7 / PGS-10): drawImage with integer positions and source rect, fillRect, clearRect, fillText with SDK bitmap fonts, save/restore, globalAlpha, integer translate/scale; RGB565 output, 2x scale into 640x480, centred in 752x560, 180° rotation where the firmware needs it.
+**Goal.** Software renderer implementing the mini API subset (standard §4.7 / PGS-10): drawImage with integer positions and source rect, fillRect, clearRect, fillText with SDK bitmap fonts, save/restore, globalAlpha, integer translate/scale; RGB565 output, 2x scaling for 320x240 games and 1x for native 640x480 and 752x560 layouts, centred and rotated 180° where the firmware needs it.
 
 **Scope (owner files).**
 
@@ -483,6 +502,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 - [ ] Every PGS-10 conformance page renders the same frame in Chromium (shim realm) and ogmrt (pixel diff 0 at threshold 0.1)
 - [ ] Calls outside the subset throw TypeError naming the call (same message as the PGS-10 shim)
 - [ ] 1,000 16x16 drawImage calls per frame stay under the work budget fixture
+- [ ] Presentation goldens cover both native pairs at 1x, including the 640x480 layout centred on the Flip
 
 **Test plan.** ctest goldens; x86 and qemu-arm identical hashes (after HX-37)
 
@@ -535,14 +555,14 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Acceptance.**
 
-- [ ] The runtime fixture game and the Blobs mini entry (HX-50) run unchanged in the browser shim and in ogmrt
+- [ ] The runtime fixture game and the Blobs mini entry (HX-50) run unchanged in the browser shim and in ogmrt; the host reports the selected authored viewport
 - [ ] hello.capabilities excludes multiplayer
 - [ ] Score submit appends a signed line to OGM/data/<gameId>/scores.jsonl
 - [ ] lifecycle.suspend flushes the save within 250 ms (standard §7 step 4)
 
 **Test plan.** ogmrt headless replay test; vitest for pure modules
 
-**Depends on.** HX-04, HX-08, HX-01, HX-29, HX-12, HX-09
+**Depends on.** HX-04, HX-08, HX-01, HX-29, HX-12, HX-09, HX-50
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/ogm-code-read.md#4-host-controller-layer-gmhost`; `docs/plans/2026-12-11-handheld-export/research/saves-scores-sync.md#9-sdk-change`
 
@@ -607,7 +627,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 *Epic E2 · MVP · complexity 3 · wave 6 · kind gate* · gates: kevin-hardware
 
-**Goal.** Human-in-the-loop gate: Kevin copies the test SD folder, runs the bring-up app, and the ticket records firmware version, free RAM, qjs bench, blit rate at 640x480/752x560, evtest codes and photos.
+**Goal.** Diagnostic bring-up can precede HX-56 visual approval. Kevin runs the bring-up app and records firmware version, free RAM, qjs bench, blit rate at 640x480/752x560, evtest codes and photos.
 
 **Scope (owner files).**
 
@@ -675,7 +695,8 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 - [ ] Two packs of the same bundle have identical sha256
 - [ ] ogmrt runs the pak's entry for 300 ticks headless without error
-- [ ] Pak over the mini row of standard §1.3 (24 MB) fails with the largest files listed
+- [ ] The pack preserves the Mini bundle's logical viewport and any declared fallback
+- [ ] Under S7, game paks above 24 MiB warn and paks above 30 MiB fail with the largest files listed, using the emitted archive size
 
 **Test plan.** vitest; ogmrt smoke on fixture
 
@@ -701,7 +722,8 @@ The research notes number their recommended tickets locally. They map to HX tick
 - [ ] Blocked export returns 409 with exportBlockers list
 - [ ] Zip layout validates with HX-21 validator
 - [ ] Personal zip contains single-use pair.json; shareable contains none
-- [ ] Same request twice reuses the cached artifact by (buildId, playerVersion, mode)
+- [ ] Shareable requests can reuse a cached ZIP keyed by buildId, playerVersion and firmware; personal requests get a fresh claim
+- [ ] Operator release upload verifies and stores the matching SD ZIP and runtime ustar pak before making the release visible
 
 **Test plan.** vitest route tests; HX-21 validate on output
 
@@ -801,18 +823,19 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 *Epic E5 · MVP · complexity 2 · wave 5 · kind impl*
 
-**Goal.** GET /api/v1/devices/me/library returns the Player release and the paired account's handheld games (latest compatible build per game) with sha256 and download URLs; downloads resume via Range.
+**Goal.** GET /api/v1/devices/me/library returns the runtime ustar and the paired account's eligible current handheld games with sha256 and download URLs; downloads resume via Range.
 
 **Scope (owner files).**
 
-- `services/api/src/devices/library.ts`
-- `services/games-host/src/server.ts (Range for /h/ paks, if not already)`
+- `services/api/src/devices/{library,download,routes}.ts`
 
 **Acceptance.**
 
 - [ ] Response validates against HandheldLibrary
 - [ ] Range request returns 206
 - [ ] Unpaired request 401
+- [ ] The library and GET/HEAD downloads enforce current play access and personal export rights, including on range retries
+- [ ] Game downloads are limited to the current playable build or an eligible recently superseded build; runtime bytes match the ustar digest and size advertised in the library
 
 **Test plan.** vitest; curl against local stack
 
@@ -820,7 +843,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Deep dive.** [`tickets/HX-24.md`](tickets/HX-24.md) (research-spike step 3; follow it where it is more specific than this contract)
 
-**Deep-dive corrections (merged).** No games-host change: /g/* is grant-gated and there is no /h/; downloads are API routes /devices/me/files/games/:gameId/:buildId and /devices/me/files/runtime/:version with Range in devices/download.ts; routes registered in devices/routes.ts; runtime nullable.
+**Deep-dive corrections (merged).** API downloads are /devices/me/files/games/:gameId/:buildId and /devices/me/files/runtime/:version; runtime is nullable. Reuse currentPublishedBuild, recentlySupersededBuild and HX-20's current personal export rights check.
 
 ### HX-25 — Player updater: Wi-Fi sync and self-update
 
@@ -836,7 +859,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 **Acceptance.**
 
 - [ ] Against the fake API: 200/404/500/slow handled; interrupted download resumes; bad sha256 discarded
-- [ ] Self-update rollback after 2 failed starts
+- [ ] Self-update rolls back after 2 failed starts and leaves the rejected runtime inactive on the next launch
 - [ ] No network: Player starts instantly with installed games
 
 **Test plan.** fake API integration under qemu; docker armv7 smoke
@@ -890,6 +913,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 **Acceptance.**
 
 - [ ] v2 record parses as unsupported not error
+- [ ] The top-level manifest and the pak validate the same scoreboard declaration schema from HX-01
 - [ ] Unique index enforced in a test
 - [ ] drizzle check passes
 
@@ -1093,7 +1117,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Acceptance.**
 
-- [ ] Serves HandheldLibrary fixtures
+- [ ] Serves HandheldLibrary fixtures and accepts real runtime ustar files from updater integration tests
 - [ ] Idempotent score posts
 - [ ] Fault flags via query/env
 
@@ -1208,7 +1232,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 - [ ] Nondeterministic fixture fails with first divergent tick
 - [ ] Blobs Endless and Versus-CPU replays give the same state fingerprint in the browser shim, x86 ogmrt and qemu-arm ogmrt
 
-**Test plan.** template game + Date.now fixture
+**Test plan.** runtime fixture, Blobs replays and deliberate desynchronization fixture
 
 **Depends on.** HX-11, HX-36, HX-37, HX-52
 
@@ -1230,8 +1254,9 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Acceptance.**
 
-- [ ] Scripted container run: export -> SD layout -> Player -> Blobs Endless replay -> score -> Wi-Fi sync (fake and staging API) -> score on the Blobs tile
+- [ ] Scripted container run: export -> SD layout -> Player -> Blobs Endless and Versus-CPU replays -> score -> Wi-Fi sync against the real local stack -> score on the Blobs tile
 - [ ] A new Blobs build is published; at the next Player launch on Wi-Fi the library shows "1 update" and one press installs it, previous build kept for rollback
+- [ ] Player self-update installs the verified ustar served by the real local stack and rolls back a failed runtime boot
 - [ ] Kevin's Flip: install from the zip in under 5 minutes following the guide; Blobs boots to the title in under 5 s
 - [ ] Kevin plays solo Endless (Blocks and Blobs) and Versus-CPU (level 1-3) on the Flip's buttons at >= 30 fps with no hitch at piece spawn
 - [ ] Kevin's Endless score appears on the Blobs tile in OGM after Wi-Fi sync
@@ -1245,7 +1270,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Deep dive.** [`tickets/HX-40.md`](tickets/HX-40.md) (research-spike step 3; follow it where it is more specific than this contract)
 
-**Deep-dive corrections (merged).** Scope adds scripts/handheld/mvp-acceptance.sh, apps/web/e2e/handheld-mvp.case.ts, scripts/handheld/{sd-headless.sh,...}, evidence/mvp-acceptance/*.json; 'staging API' = HX-35 fake API + local real API (startLocalApi/startLocalGamesHost); simulated device is debian:bookworm-slim armv7 at 128 MB (glibc); container needs Node 24.
+**Deep-dive corrections (merged).** Scope adds scripts/handheld/mvp-acceptance.sh, apps/web/e2e/handheld-mvp.case.ts, scripts/handheld/{sd-headless.sh,...}, evidence/mvp-acceptance/*.json. Simulated device is debian:bookworm-slim armv7 at 128 MB (glibc); container needs Node 24.
 
 ### HX-41 — Deck input fixes: pad de-dup, resume rescan, touch modality
 
@@ -1443,7 +1468,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
 
-**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
+**Deep dive.** [`blobs-flip.md`](blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ### HX-51 — Blobs mini art bake from the existing render and HUD
 
@@ -1469,7 +1494,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`; `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
 
-**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
+**Deep dive.** [`blobs-flip.md`](blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ### HX-52 — Blobs mini renderer: boards, pieces and anime HUD on the Canvas2D subset
 
@@ -1487,15 +1512,15 @@ The research notes number their recommended tickets locally. They map to HX tick
 - [ ] Uses only PGS-10 subset calls (the shim throws otherwise) and only HX-51 baked assets
 - [ ] Shim-realm and ogmrt x86 frames identical (pixel diff 0) for the five review scenarios
 - [ ] Smallest glyph >= 16 device px (standard section 1.4); prompts are controller icons
-- [ ] Draw work per frame within the HX-58 budget on the Versus-CPU replay
+- [ ] Record draw work per frame on the Versus-CPU replay as input to HX-58
 
-**Test plan.** shim goldens; ogmrt --dump goldens; gm verify profile mini (PGS-09)
+**Test plan.** shim goldens; ogmrt --dump goldens
 
 **Depends on.** HX-50, HX-51, HX-09
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
 
-**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
+**Deep dive.** [`blobs-flip.md`](blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ### HX-53 — Blobs mini audio tier: music, SFX and voice within budget
 
@@ -1512,7 +1537,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 **Acceptance.**
 
 - [ ] Decoded SFX + voice slot <= 4 MB; music streams
-- [ ] No `none` asset in the mini tier; music present on personal exports, absent with a logged blocker on shareable ones
+- [ ] No `none` asset in the mini tier; if the pak contains personal-only music, Shareable is blocked with the pack named
 - [ ] Every cue the Endless and Versus-CPU replays trigger has a sound (ogmrt --audio-dump)
 
 **Test plan.** ogmrt --audio-dump on the two replays; budget-report.json
@@ -1521,7 +1546,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
 
-**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
+**Deep dive.** [`blobs-flip.md`](blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ### HX-54 — Blobs input actions on the Flip
 
@@ -1547,39 +1572,39 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
 
-**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
+**Deep dive.** [`blobs-flip.md`](blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ### HX-55 — Blobs scores through @gm/sdk/scores (moved from PGS-21)
 
-*Epic E10 · MVP · complexity 2 · wave 6 · kind impl*
+*Epic E10 · MVP · complexity 2 · wave 7 · kind impl*
 
-**Goal.** Move Blobs' profile high-score tables (src/features/profile.ts) to @gm/sdk/scores boards declared in portable.scores, with a one-time migration on the web, so the same submit path writes scores.jsonl on the Flip and shows on the Blobs tile in OGM.
+**Goal.** Move Blobs' profile high-score tables (src/features/profile.ts) to @gm/sdk/scores boards declared in the top-level scoreboards field, with a one-time migration on the web, so the same submit path writes scores.jsonl on the Flip and shows on the Blobs tile in OGM.
 
 **Scope (owner files).**
 
 - `games/blobs/src/features/profile.ts`
 - `games/blobs/src/features/score.ts (submit on result)`
-- `games/blobs/gm.manifest.json (portable.scores)`
+- `games/blobs/gm.manifest.json (top-level scoreboards)`
 
 **Acceptance.**
 
-- [ ] Endless result submits to `endless/<runStyle>`; Versus-CPU win submits to `versus-cpu/wins-L<n>`
+- [ ] Endless submits to `endless-tetromino`, `endless-colour-pair` or `endless-alternating`; Versus-CPU wins use `versus-cpu-wins-l1` through `versus-cpu-wins-l3`; every key validates in both manifest and pak
 - [ ] Existing web entries visible after migration
-- [ ] In ogmrt the submit appends a signed line (HX-11) and the fake API sync (HX-35) shows it as the tile best
+- [ ] In ogmrt the submit appends a signed line (HX-11) accepted by the fake API (HX-35); HX-40 checks the best on the real app tile
 
 **Test plan.** game vitest; ogmrt + fake API run
 
-**Depends on.** HX-28, HX-50
+**Depends on.** HX-28, HX-50, HX-11
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
 
-**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
+**Deep dive.** [`blobs-flip.md`](blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ### HX-56 — Review card: Kevin approves Flip stills from the harness
 
 *Epic E10 · MVP · complexity 2 · wave 7 · kind gate* · gates: kevin-review
 
-**Goal.** Render the real Flip build in ogmrt at 752x560 from scripted replays (title, mode/CPU select, Endless Blobs mid-chain, Endless Blocks 4-line clear, Versus-CPU clash, results with score), pair each with the same moment from the phone build, add a 10 s Versus GIF and the HX-51 contact sheet, and post one review round with gm review post; Kevin approves before any hardware run.
+**Goal.** Render the real Flip build in ogmrt at 752x560 from scripted replays (title, mode/CPU select, Endless Blobs mid-chain, Endless Blocks 4-line clear, Versus-CPU clash, results with score), pair each with the same moment from the phone build, add a 10 s Versus GIF and the HX-51 contact sheet, and post one review round with gm review post. Kevin approves before HX-40 device play; HX-14 diagnostic bring-up can run earlier.
 
 **Scope (owner files).**
 
@@ -1596,7 +1621,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
 
-**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
+**Deep dive.** [`blobs-flip.md`](blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ### HX-57 — Runtime for Blobs: native structuredClone + CPU worker on core 2
 
@@ -1623,7 +1648,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`
 
-**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
+**Deep dive.** [`blobs-flip.md`](blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ### HX-58 — Blobs perf and memory budget on the Flip
 
@@ -1649,7 +1674,7 @@ The research notes number their recommended tickets locally. They map to HX tick
 
 **Research.** `docs/plans/2026-12-11-handheld-export/research/blobs-flip-spike.md`; `docs/plans/2026-12-11-handheld-export/blobs-flip.md`
 
-**Deep dive.** [`docs/plans/2026-12-11-handheld-export/blobs-flip.md`](docs/plans/2026-12-11-handheld-export/blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
+**Deep dive.** [`blobs-flip.md`](blobs-flip.md) (research-spike step 3; follow it where it is more specific than this contract)
 
 ## Discovery policy
 

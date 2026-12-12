@@ -1,14 +1,29 @@
 """Level build-order.json: validate the graph, compute waves and critical paths, render build-order.md.
-Usage: python3 level.py  (run from this folder). Rewrites build-order.json and build-order.md in place."""
+Usage: python3 level.py. Regenerates build-order.json and build-order.md after validation."""
 import json, collections, pathlib
+from functools import cache
 here = pathlib.Path(__file__).parent
 pack = json.loads((here / "build-order.json").read_text())
 T = {t["id"]: t for t in pack["tickets"]}
 errors = []
+
+
+def require_valid_graph():
+    if errors:
+        raise SystemExit("Invalid build order:\n" + "\n".join(errors))
+
+
+if len(T) != len(pack["tickets"]):
+    errors.append("duplicate HX ticket id")
+caps = pack["capstones"]
+for phase, ticket_id in caps.items():
+    if ticket_id not in T:
+        errors.append(f"{phase} capstone -> missing {ticket_id}")
 for t in T.values():
     for d in t["depends_on"] + t["serializes_with"]:
         if d not in T: errors.append(f"{t['id']} -> missing {d}")
     if not t["scope"] or not t["acceptance"]: errors.append(f"{t['id']} lacks scope/acceptance")
+require_valid_graph()
 # cycles + waves (longest path from roots)
 wave, state = {}, {}
 def depth(i):
@@ -19,11 +34,11 @@ def depth(i):
     state[i] = 2
     return wave[i]
 for i in T: depth(i)
+require_valid_graph()
 # reachability to capstones
 children = collections.defaultdict(list)
 for t in T.values():
     for d in t["depends_on"]: children[d].append(t["id"])
-caps = pack["capstones"]
 def reaches(i, cap, seen=None):
     seen = seen or set()
     if i == cap: return True
@@ -56,6 +71,11 @@ for t in pack["tickets"]:
     C[t["id"]] = [d for d in t["depends_on"]] + [g[4:] for g in t["gates"] if g.startswith("pgs:")]
 gmap = pack["companion_gate_map"]
 for t in comp["tickets"]:
+    if t["id"] in C:
+        errors.append(f"combined: duplicate ticket id {t['id']}")
+    for gate in t.get("gates", []):
+        if gate not in gmap:
+            errors.append(f"combined: {t['id']} -> unmapped gate {gate}")
     C[t["id"]] = list(t["depends_on"]) + [gmap[g] for g in t.get("gates", []) if g in gmap and gmap[g].startswith("HX-")]
 for i, ds in C.items():
     for d in ds:
@@ -67,6 +87,7 @@ for i, ds in C.items():
     if is_mvp(i):
         for d in ds:
             if d in C and not is_mvp(d): errors.append(f"combined: MVP {i} depends on later {d}")
+require_valid_graph()
 cw, cs = {}, {}
 def cdepth(i):
     if cs.get(i) == 1: errors.append(f"combined cycle at {i}"); return 0
@@ -74,18 +95,32 @@ def cdepth(i):
     cs[i] = 1; cw[i] = 1 + max((cdepth(d) for d in C[i]), default=0); cs[i] = 2
     return cw[i]
 for i in C: cdepth(i)
+require_valid_graph()
 memo = {}
 def cbest(i):
     if i in memo: return memo[i]
     prev = max((cbest(d) for d in C[i]), key=lambda p: p[0], default=(0, []))
     memo[i] = (prev[0] + 1, prev[1] + [i]); return memo[i]
 comb = cbest(caps["mvp"])
-# Tied lanes: every direct dependency of the capstone whose longest chain equals the critical one
-cotied = [cbest(d)[1] + [caps["mvp"]] for d in sorted(C[caps["mvp"]]) if cbest(d)[0] + 1 == comb[0]]
+
+
+@cache
+def longest_paths(i):
+    if not C[i]:
+        return [(i,)]
+    return [
+        path + (i,)
+        for dependency in sorted(set(C[i]))
+        if cw[dependency] + 1 == cw[i]
+        for path in longest_paths(dependency)
+    ]
+
+
+cotied = longest_paths(caps["mvp"])
 cwaves = collections.defaultdict(list)
-comp_mvp = {t["id"] for t in comp["tickets"] if str(t.get("phase", t.get("mvp", ""))).startswith("mvp")}
 for i, w in cw.items():
-    if (i in T and T[i]["mvp"]) or i in comp_mvp: cwaves[w].append(i)
+    if is_mvp(i):
+        cwaves[w].append(i)
 pack["combined"] = {"mvp_critical_path": {"length": comb[0], "path": comb[1]}, "mvp_tied_lanes": cotied,
                     "mvp_waves": {str(w): sorted(v) for w, v in sorted(cwaves.items())}}
 waves = collections.defaultdict(list)
@@ -99,7 +134,6 @@ pack["critical_path"] = {"mvp_by_tickets": {"length": by_count[0], "path": by_co
 pack["validation"] = {"errors": errors, "tickets": len(T), "mvp_tickets": sum(t["mvp"] for t in T.values()),
                       "widest_mvp_wave": max(len(v) for v in mvp_waves.values())}
 for t in pack["tickets"]: t["wave"] = wave[t["id"]]
-(here / "build-order.json").write_text(json.dumps(pack, indent=1, ensure_ascii=False) + "\n")
 
 # Markdown
 crit_set = set(by_count[1])
@@ -112,10 +146,11 @@ L = ["# Handheld export: build order", "",
      f"- Heaviest MVP chain by complexity: " + " → ".join(by_cx[1]) + ".",
      f"- Widest MVP wave: {pack['validation']['widest_mvp_wave']} tickets. With 4 agents, waves 1–3 are capacity-bound; later waves are dependency-bound.",
      f"- **Combined with the portable standard (PGS-*)**, the MVP critical path is **{comb[0]} tickets**: " + " → ".join(comb[1]) + ". Combined MVP waves are listed below.",
-     f"- Lanes tied at {comb[0]} tickets into the capstone (any slip on one of them moves the MVP date): " + "; ".join(" → ".join(x) for x in cotied) + ".",
+     f"- Lanes tied at {comb[0]} tickets into the capstone:"] + [
+     "  - " + " → ".join(path) for path in cotied] + [
      f"- MVP subject (D19): **Kevin plays Blobs VS Blocks on his Miyoo Mini Flip** (solo Endless and Versus-CPU; online later). Design: `blobs-flip.md`.",
-     f"- Gates: `kevin-review` (HX-56: Kevin approves Flip stills from the harness before hardware), `kevin-hardware` (HX-14, HX-40 need Kevin's Mini Flip), `deck-hardware` (HX-49). Agents verify everything else with the harness (E7).",
-     f"- Mechanical checks: {'pass' if not errors else 'FAIL: ' + '; '.join(errors)} (no cycles, no missing deps, every ticket reaches its capstone, no MVP ticket depends on or gates on a later one, HX or PGS).", "",
+     "- Gates: `kevin-review` (HX-56: Kevin approves Flip stills before HX-40 gameplay), `kevin-hardware` (HX-14 diagnostic bring-up can run earlier; HX-40 requires both gates), `deck-hardware` (HX-49). Agents verify everything else with the harness (E7).",
+     "- Mechanical checks: pass (unique ticket ids, no cycles or missing deps, each HX ticket reaches its capstone, no MVP ticket depends on or gates on a later one, HX or PGS).", "",
      "## Waves (MVP)", "", "| Wave | Tickets |", "|---|---|"]
 for w, ids in pack["mvp_waves"].items():
     L.append(f"| {w} | " + ", ".join(("**%s**" % i if i in crit_set else i) + " " + T[i]["title"] for i in ids) + " |")
@@ -149,5 +184,6 @@ L += ["## Discovery policy", "",
       "- Review findings go back to the owning ticket, never to a new ticket.",
       "- Nice-to-haves go to `deferred-findings.md` in this folder; the Executor does not grow the backlog from them.",
       "- A finding that invalidates a decision in `decisions.md` stops the affected lane and is raised to Kevin with the decision id.", ""]
+(here / "build-order.json").write_text(json.dumps(pack, indent=1, ensure_ascii=False) + "\n")
 (here / "build-order.md").write_text("\n".join(L))
 print(json.dumps(pack["validation"]), pack["critical_path"]["mvp_by_tickets"], pack["combined"]["mvp_critical_path"])

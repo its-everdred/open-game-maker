@@ -29,7 +29,7 @@ ce-plan output for the research spike, written headless (scheduled run, Kevin aw
   [portable game standard](portable-game-standard.md) owns game-side contracts.
 - **Execution profile:** fleet workers in cloud containers; every ticket verifiable without hardware except HX-14 and the
   HX-40 sign-off (gate `kevin-hardware`). Kevin approves harness stills of the Flip build (HX-56, gate `kevin-review`)
-  before the device run.
+  before the HX-40 gameplay session. HX-14 diagnostic bring-up and calibration can run before HX-56.
 - **Stop conditions:** HX-14 shows Blobs' rules cannot hold a 60 Hz tick, or a level-1 CPU search on the worker core
   outlasts a piece's fall at level-1 gravity, on the Flip → stop E10 and raise to Kevin with the measurements and the
   D20 reserve (Node/V8) costed. HX-58 shows the Blobs renderer below 30 fps at 752×560 → switch to the 640×480 layout
@@ -41,7 +41,7 @@ ce-plan output for the research spike, written headless (scheduled run, Kevin aw
 
 ### Requirements
 
-R1–R20 in [requirements.md](requirements.md), each labelled decided (Kevin), decided (preference) or proposed default.
+R1–R23 in [requirements.md](requirements.md), each labelled decided (Kevin), decided (preference) or proposed default.
 
 ### Flows
 
@@ -76,7 +76,7 @@ Export and first install, upgrade over Wi-Fi, scores back into OGM, Steam Deck (
 Each HX ticket in [build-order.json](build-order.json) is one unit (U-ID = ticket id) with goal, owner files,
 acceptance, test plan and dependencies; per-ticket research docs are in [tickets/](tickets/). Blobs tickets
 (HX-50–HX-58) point to [blobs-flip.md](blobs-flip.md) as their deep dive. **Precedence:** deep dives written before
-D19 (for example HX-11's and HX-40's use of the portable-2d template and House of Loki as subjects) yield to
+D19 (for example HX-11's use of the portable-2d template and House of Loki) yield to
 build-order.json, decisions D19–D26 and blobs-flip.md where they disagree.
 
 ## Verification Contract

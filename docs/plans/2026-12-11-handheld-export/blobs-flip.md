@@ -14,7 +14,8 @@ The MVP is done when Kevin plays Blobs VS Blocks on his Miyoo Mini Flip:
 - **Controls:** the Flip's own buttons.
 - **Score sync:** his score syncs back and shows on the Blobs tile in OGM.
 - **Look:** it reads as Blobs (anime battle, intense) at phone-size quality, not a debug board.
-- **Look approval:** Kevin approves stills of the Flip build in the harness before he touches hardware (HX-56).
+- **Look approval:** Kevin approves harness stills before playing the complete build in HX-40 (HX-56). HX-14 may run
+  the standalone calibration and rules/CPU diagnostics earlier.
 
 ## 1. What runs, and what is new
 
@@ -34,8 +35,8 @@ declared in the manifest's `portable.entries.mini`.
 
 ## 2. Screen and layout
 
-**Native resolution, not 320×240 at 2×.** Blobs draws at the panel's native **752×560**, with a **640×480** layout for
-firmwares that run the panel at 640×480 (D21).
+**Native resolution.** Blobs draws at **752×560** at 1×, with a **640×480** layout for lower-resolution firmware or
+the performance fallback (D21). Declare both in one pak using `logical` and `fallbackLogical`.
 
 D5's 320×240-at-2× stays the rule for pixel-art games. Blobs' pieces are lit, anti-aliased 3D renders, so halving
 them would read as a debug board. The `pixel-integer-scale` preference governs pixel art, and nothing here is scaled:
@@ -94,7 +95,7 @@ its sources.
 
 ### 3.2 Review card before hardware (HX-56)
 
-Before Kevin installs anything, the harness renders the real Flip build in `ogmrt` at 752×560, using scripted replays
+Before Kevin installs the full Blobs build in HX-40, the harness renders it in `ogmrt` at 752×560, using scripted replays
 (`ogmrt blobs.js --replay <scenario> --dump <tick>:<png>`):
 
 - The title screen and the mode and CPU-level select.
@@ -158,7 +159,8 @@ Music is streamed.
 
 - Music is `private` / `in-build`. Personal exports ship it under Q1's recommended answer ("allow for my devices per
   pack after a licence read"). Pixabay's licence permits use inside a game, so it is read and allowed (D23).
-- Shareable exports drop the music and log the blocker (S8).
+- A published build with that music blocks Shareable and names the pack (S8). A separately published music-free build
+  can be shared if it passes the same rights check.
 - `none` never ships in any mode: the goblin fighter's PixelFrog sprites and the six combo-flame SFX stay off the Flip.
 
 **Size budget.** The `.ogmpak` must stay ≤ 24 MB (standard §1.3).
@@ -200,9 +202,9 @@ HX-58 turns these estimates into gates once HX-14 measures them.
 ## 7. Scores (HX-55)
 
 - **Boards.** Blobs' local profile tables, keyed `<mode>/<runStyle>` with a top 5 (`src/features/profile.ts:16-45`),
-  become `@gm/sdk/scores` boards. They are declared in `portable.scores` as `endless/tetromino`,
-  `endless/colour-pair`, `endless/alternating` and `versus-cpu/wins-L<n>`.
-- **Sync path.** On the Flip a submit appends a signed line to `OGM/data/blobs/scores.jsonl` (HX-11, HX-29). The Wi-Fi
+  become `@gm/sdk/scores` boards. They are declared in the top-level `scoreboards` field as `endless-tetromino`,
+  `endless-colour-pair`, `endless-alternating` and `versus-cpu-wins-l1` through `versus-cpu-wins-l3`.
+- **Sync path.** On the Flip a submit appends a signed line to `OGM/data/<gameId>/scores.jsonl` (HX-11, HX-29). The Wi-Fi
   sync (HX-30) carries it to OGM, and the Blobs tile shows the household best (HX-28, S5).
 - **Migration.** Existing web profile entries migrate once, on first load.
 
@@ -210,7 +212,7 @@ HX-58 turns these estimates into gates once HX-14 measures them.
 
 | Risk | Likelihood | Mitigation |
 |---|---|---|
-| A7 is slower than the 10–20× estimate, so Blobs CPU searches outlast a piece | Medium | HX-14 runs the spike bundle first, in wave 4. Fallbacks in order: fewer candidates per level (the mini CPU spec is data), level 1–2 only, then the Node/V8 reserve (D20) |
+| A7 is slower than the 10–20× estimate, so Blobs CPU searches outlast a piece | Medium | HX-14 runs the spike bundle during bring-up. Fallbacks in order: fewer candidates per level (the mini CPU spec is data), level 1–2 only, then the Node/V8 reserve (D20) |
 | Software draw at 752×560 misses 30 fps | Medium | Dirty rectangles; MI_GFX blits; drop to the 640×480 layout (36% fewer pixels) |
 | Baked art reads flat next to the phone build | Medium | Bake at exact draw size from the real render; `gm-reference-qa`; Kevin's review card before hardware |
 | 48 MB memory budget [UNV] | Low–medium | Atlases per layout only; 16-bit atlases for opaque art; HX-14 measures free RAM |

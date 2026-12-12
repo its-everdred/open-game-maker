@@ -26,6 +26,7 @@ instead of duplicating them:
 - `arch:T1`, `arch:T3` and `arch:T5`: positional names, profile-aware binding, and the Auto/Show/Hide setting.
 - `arch:T8`: a handheld QA journey profile.
 - `arch:H3`: browser high scores on the H1 contracts.
+- `arch:export-rights`: HX-18 provides the export policies used by PGS-12.
 
 Two further gates are architecture decisions:
 - `arch-runtime-review`: the architecture picks the Mini runtime and reviews the mini subset. It gates PGS-10's merge
@@ -38,9 +39,9 @@ PGS-10 can be built against standard §4.7 before its review.
 PGS-24 are later (Deck and Android handhelds) but already feed the capstone, so the standard is proven on every
 existing game.
 
-**Deferred (not tickets):** Mini variants of Blobs, Goblin Cellar and Dusk Helm (each XL); the Linux-handheld runtime
-lane of `gm verify profile`; the Steam OSK hook for `host.textEntry`; on-hardware budget tuning for profiles other
-than the Mini.
+**Deferred:** Mini variants of Goblin Cellar and Dusk Helm (each XL), the Linux-handheld runtime lane of
+`gm verify profile`, the Steam OSK hook for `host.textEntry`, and on-hardware budget tuning for profiles other
+than the Mini. The Blobs Mini variant is in the [handheld build order](build-order.md) under E10.
 
 **Discovery policy:** an acceptance blocker found during a ticket becomes a new ticket linked to the epic. A review
 finding goes back to the owning ticket. A nice-to-have goes to the deferred list above. No open-ended backlog.
@@ -95,6 +96,7 @@ finding goes back to the owning ticket. A nice-to-have goes to the deferred list
   - Pattern: copy netManifestSchema (packages/contracts/src/net.ts:34-40) for a nested optional block
 - **Acceptance:**
   - [ ] Blobs' current gm.manifest.json and the standard §3.2 example both parse; a manifest with `portable.targets: ['psp']` fails with the profile name
+  - [ ] Mini render declarations accept the 320×240 pixel-art mode and 752×560 or 640×480 native modes. A 752×560 primary can declare a 640×480 fallback; other pairings fail.
   - [ ] PROFILES.mini.capabilities excludes webgl2 and dom; PROFILES.deck.screen is 1280×800
   - [ ] `a`→`south` alias resolves; `start` is marked reserved
   - [ ] All existing contracts tests pass; `pnpm -r typecheck` green
@@ -190,7 +192,7 @@ finding goes back to the owning ticket. A nice-to-have goes to the deferred list
 - **Lane / phase / complexity / risk:** assets / mvp / 3 / low; repo `open-game-maker`
 - **Goal:** `gm build assets` produces a mini tier and reports bundle/boot totals per profile against standard §1.3.
 - **Scope:**
-  - packages/gm-cli/src/commands/build/assets/{image.ts,audio.ts,budget.ts,model.ts}: mini tier (1× pixel art ≤512 px lossless, no models/KTX2, mono 22.05 kHz ~64 kbps MP3)
+  - packages/gm-cli/src/commands/build/assets/{image.ts,audio.ts,budget.ts,model.ts}: mini tier (lossless textures ≤512 px, including 1× pixel art and D21 native-size art, no models/KTX2, mono 22.05 kHz ~64 kbps MP3)
   - budget.ts: per-profile rows from PROFILES; totals from the cache plan (packages/contracts/src/assets.ts:68-87); warn at budget, fail at 1.25× (standard S7)
   - Per-ratio art key `handheld-4x3` accepted
 - **Acceptance:**
@@ -215,6 +217,7 @@ finding goes back to the owning ticket. A nice-to-have goes to the deferred list
 - **Acceptance:**
   - [ ] `gm verify profile deck --game blobs` runs the 11-step journey and reports pass/fail per step with screenshots
   - [ ] Mini lane fails a WebGL game at boot with 'requires webgl2' rather than timing out
+  - [ ] Mini lane exercises both declared native layouts at DPR 1 and verifies the selected logical viewport for each run
   - [ ] Peak memory and smallest glyph are reported in JSON
 - **Test plan:**
   - vitest for config builders; one Playwright self-test against a fixture game in CI
@@ -258,16 +261,16 @@ finding goes back to the owning ticket. A nice-to-have goes to the deferred list
 - **Scope:**
   - packages/gm-cli/src/commands/export/ (new): layout per standard §6 (portable.json, game/, credits.json, rights.json, budget-report.json, media/)
   - Rewrite root-absolute /a/<sha> URLs (packages/gm-cli/src/commands/build/assets/manifest.ts:17) to relative; only the profile tier's assets
-  - Run gm check portable and the #1482 E2 rights gate; fail closed with reasons
+  - Run gm check portable and the #1482 E2 rights gate; fail closed with reasons. Mini publish staging uses the personal policy; delivery reapplies the requested mode's policy.
   - ROM passthrough: portable.kind rom copies the cart and a converted save
   - Offline host: reuse #1482 E1 if landed; otherwise depend on the architecture doc's host ticket
 - **Acceptance:**
-  - [ ] `gm export --profile mini` on the portable-2d fixture writes the tree; portable.json validates against PGS-01
+  - [ ] `gm export --profile mini` on a self-contained SDK fixture writes the tree; portable.json validates against PGS-01 and preserves the declared native layout and fallback
   - [ ] No `/a/` reference remains under game/
-  - [ ] A fixture with a private-audience asset is refused naming asset and pack
+  - [ ] A fixture with an asset ineligible for the chosen export mode is refused, naming asset and pack; confirmed private in-build assets pass only the personal policy
 - **Test plan:**
   - vitest export tests; unzip-and-serve Playwright smoke for the fixture
-- **Dependencies:** PGS-01, PGS-08; gates: arch-packaging-contract
+- **Dependencies:** PGS-01, PGS-08; gates: arch-packaging-contract, arch:export-rights
 
 ### PGS-13 Skills carry the standard
 

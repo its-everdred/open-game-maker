@@ -43,7 +43,7 @@ shell and the device-free test harness.
 | R19 | Only games built for the standard's `mini` profile reach the Mini; Phaser/three.js games show why and point to Deck/Android | proposed default |
 | R20 | No new keys, purchases or paid services; no deploys during research | decided (task rules) |
 | R21 | **MVP acceptance: Kevin plays Blobs VS Blocks on his Miyoo Mini Flip** — solo Endless and Versus-CPU at least (online later), installed and updated the planned easy way (R10/R11 zip + "Update all"), on the Flip's buttons, with a score that syncs back to OGM. Supersedes R9's open subject | decided (Kevin, 2026-12-11: "blobs on flip is my MVP") |
-| R22 | On the Flip, Blobs reads as Blobs (anime battle, intense) at phone-size quality; its art is derived from the existing Blobs assets, never invented; Kevin approves harness stills before hardware | decided (Kevin, same task) |
+| R22 | On the Flip, Blobs reads as Blobs (anime battle, intense) at phone-size quality; its art is derived from the existing Blobs assets, never invented; Kevin approves harness stills before HX-40 device play. HX-14 diagnostic bring-up can run earlier | decided (Kevin, same task) |
 | R23 | Blobs' rules and CPU run unchanged on the Flip; only a new entry, renderer, asset/audio tier, input map and score wiring are added | decided (Kevin, same task) |
 
 ## Out of scope (this feature)

@@ -111,12 +111,13 @@
    ],
    "acceptance": [
     "Each schema parses its valid fixture and rejects its invalid one with a named path",
-    "OgmPakManifest carries {v:1, gameId, slug, buildId, releaseSeq, version, target, entry:'game.js', sha256 per file, sizeBytes, logical:{w:320,h:240}, scoreboards[], saves}",
+    "OgmPakManifest carries the Mini logical viewport (320x240, 640x480 or 752x560), an optional 640x480 fallback for 752x560, and validated scoreboards; published build and release ids live in the install stamp",
+    "PlayerRelease identifies the SD install ZIP and the separate runtime ustar pak with a digest and byte count for each",
     "HandheldLibrary carries runtime {version, url, sha256} and games[{gameId, buildId, version, url, sha256, sizeBytes}]",
     "No other contracts file edited except index.ts append"
    ],
    "test_plan": [
-    "pnpm --filter @gm/contracts test",
+    "pnpm --filter @ogm/contracts test",
     "vitest round-trip of every fixture"
    ],
    "research": [
@@ -408,7 +409,7 @@
     "pgs:PGS-10"
    ],
    "kind": "impl",
-   "goal": "Software renderer implementing the mini API subset (standard §4.7 / PGS-10): drawImage with integer positions and source rect, fillRect, clearRect, fillText with SDK bitmap fonts, save/restore, globalAlpha, integer translate/scale; RGB565 output, 2x scale into 640x480, centred in 752x560, 180° rotation where the firmware needs it.",
+   "goal": "Software renderer implementing the mini API subset (standard §4.7 / PGS-10): drawImage with integer positions and source rect, fillRect, clearRect, fillText with SDK bitmap fonts, save/restore, globalAlpha, integer translate/scale; RGB565 output, 2x scaling for 320x240 games and 1x for native 640x480 and 752x560 layouts, centred and rotated 180° where the firmware needs it.",
    "scope": [
     "packages/handheld-runtime/src/gfx/*.c",
     "packages/handheld-runtime/src/bind/canvas.c (QuickJS: a CanvasRenderingContext2D-shaped object exposing only the subset)",
@@ -417,7 +418,8 @@
    "acceptance": [
     "Every PGS-10 conformance page renders the same frame in Chromium (shim realm) and ogmrt (pixel diff 0 at threshold 0.1)",
     "Calls outside the subset throw TypeError naming the call (same message as the PGS-10 shim)",
-    "1,000 16x16 drawImage calls per frame stay under the work budget fixture"
+    "1,000 16x16 drawImage calls per frame stay under the work budget fixture",
+    "Presentation goldens cover both native pairs at 1x, including the 640x480 layout centred on the Flip"
    ],
    "test_plan": [
     "ctest goldens",
@@ -477,7 +479,8 @@
     "HX-01",
     "HX-29",
     "HX-12",
-    "HX-09"
+    "HX-09",
+    "HX-50"
    ],
    "serializes_with": [],
    "suggested_after": [],
@@ -494,7 +497,7 @@
     "packages/host/src/input-profile.ts (import only)"
    ],
    "acceptance": [
-    "The runtime fixture game and the Blobs mini entry (HX-50) run unchanged in the browser shim and in ogmrt",
+    "The runtime fixture game and the Blobs mini entry (HX-50) run unchanged in the browser shim and in ogmrt; the host reports the selected authored viewport",
     "hello.capabilities excludes multiplayer",
     "Score submit appends a signed line to OGM/data/<gameId>/scores.jsonl",
     "lifecycle.suspend flushes the save within 250 ms (standard §7 step 4)"
@@ -608,7 +611,7 @@
     "kevin-hardware"
    ],
    "kind": "gate",
-   "goal": "Human-in-the-loop gate: Kevin copies the test SD folder, runs the bring-up app, and the ticket records firmware version, free RAM, qjs bench, blit rate at 640x480/752x560, evtest codes and photos.",
+   "goal": "Diagnostic bring-up can precede HX-56 visual approval. Kevin runs the bring-up app and records firmware version, free RAM, qjs bench, blit rate at 640x480/752x560, evtest codes and photos.",
    "scope": [
     "docs/plans/2026-12-11-handheld-export/evidence/bring-up.md (written by the worker from Kevin's results)"
    ],
@@ -689,7 +692,8 @@
    "acceptance": [
     "Two packs of the same bundle have identical sha256",
     "ogmrt runs the pak's entry for 300 ticks headless without error",
-    "Pak over the mini row of standard §1.3 (24 MB) fails with the largest files listed"
+    "The pack preserves the Mini bundle's logical viewport and any declared fallback",
+    "Under S7, game paks above 24 MiB warn and paks above 30 MiB fail with the largest files listed, using the emitted archive size"
    ],
    "test_plan": [
     "vitest",
@@ -726,7 +730,8 @@
     "Blocked export returns 409 with exportBlockers list",
     "Zip layout validates with HX-21 validator",
     "Personal zip contains single-use pair.json; shareable contains none",
-    "Same request twice reuses the cached artifact by (buildId, playerVersion, mode)"
+    "Shareable requests can reuse a cached ZIP keyed by buildId, playerVersion and firmware; personal requests get a fresh claim",
+    "Operator release upload verifies and stores the matching SD ZIP and runtime ustar pak before making the release visible"
    ],
    "test_plan": [
     "vitest route tests",
@@ -864,15 +869,16 @@
    "suggested_after": [],
    "gates": [],
    "kind": "impl",
-   "goal": "GET /api/v1/devices/me/library returns the Player release and the paired account's handheld games (latest compatible build per game) with sha256 and download URLs; downloads resume via Range.",
+   "goal": "GET /api/v1/devices/me/library returns the runtime ustar and the paired account's eligible current handheld games with sha256 and download URLs; downloads resume via Range.",
    "scope": [
-    "services/api/src/devices/library.ts",
-    "services/games-host/src/server.ts (Range for /h/ paks, if not already)"
+    "services/api/src/devices/{library,download,routes}.ts"
    ],
    "acceptance": [
     "Response validates against HandheldLibrary",
     "Range request returns 206",
-    "Unpaired request 401"
+    "Unpaired request 401",
+    "The library and GET/HEAD downloads enforce current play access and personal export rights, including on range retries",
+    "Game downloads are limited to the current playable build or an eligible recently superseded build; runtime bytes match the ustar digest and size advertised in the library"
    ],
    "test_plan": [
     "vitest",
@@ -882,7 +888,7 @@
    "tracker": null,
    "wave": 5,
    "deep_dive": "tickets/HX-24.md",
-   "corrections": "No games-host change: /g/* is grant-gated and there is no /h/; downloads are API routes /devices/me/files/games/:gameId/:buildId and /devices/me/files/runtime/:version with Range in devices/download.ts; routes registered in devices/routes.ts; runtime nullable."
+   "corrections": "API downloads are /devices/me/files/games/:gameId/:buildId and /devices/me/files/runtime/:version; runtime is nullable. Reuse currentPublishedBuild, recentlySupersededBuild and HX-20's current personal export rights check."
   },
   {
    "id": "HX-25",
@@ -908,7 +914,7 @@
    ],
    "acceptance": [
     "Against the fake API: 200/404/500/slow handled; interrupted download resumes; bad sha256 discarded",
-    "Self-update rollback after 2 failed starts",
+    "Self-update rolls back after 2 failed starts and leaves the rejected runtime inactive on the next launch",
     "No network: Player starts instantly with installed games"
    ],
    "test_plan": [
@@ -983,6 +989,7 @@
    ],
    "acceptance": [
     "v2 record parses as unsupported not error",
+    "The top-level manifest and the pak validate the same scoreboard declaration schema from HX-01",
     "Unique index enforced in a test",
     "drizzle check passes"
    ],
@@ -1255,7 +1262,7 @@
     "packages/gm-verify/src/handheld/fake-api.ts"
    ],
    "acceptance": [
-    "Serves HandheldLibrary fixtures",
+    "Serves HandheldLibrary fixtures and accepts real runtime ustar files from updater integration tests",
     "Idempotent score posts",
     "Fault flags via query/env"
    ],
@@ -1410,7 +1417,7 @@
     "Blobs Endless and Versus-CPU replays give the same state fingerprint in the browser shim, x86 ogmrt and qemu-arm ogmrt"
    ],
    "test_plan": [
-    "template game + Date.now fixture"
+    "runtime fixture, Blobs replays and deliberate desynchronization fixture"
    ],
    "research": [
     "docs/plans/2026-12-11-handheld-export/research/local-emulation-harness.md#recommended-tickets"
@@ -1460,8 +1467,9 @@
     "docs/plans/2026-12-11-handheld-export/evidence/mvp-acceptance.md"
    ],
    "acceptance": [
-    "Scripted container run: export -> SD layout -> Player -> Blobs Endless replay -> score -> Wi-Fi sync (fake and staging API) -> score on the Blobs tile",
+    "Scripted container run: export -> SD layout -> Player -> Blobs Endless and Versus-CPU replays -> score -> Wi-Fi sync against the real local stack -> score on the Blobs tile",
     "A new Blobs build is published; at the next Player launch on Wi-Fi the library shows \"1 update\" and one press installs it, previous build kept for rollback",
+    "Player self-update installs the verified ustar served by the real local stack and rolls back a failed runtime boot",
     "Kevin's Flip: install from the zip in under 5 minutes following the guide; Blobs boots to the title in under 5 s",
     "Kevin plays solo Endless (Blocks and Blobs) and Versus-CPU (level 1-3) on the Flip's buttons at >= 30 fps with no hitch at piece spawn",
     "Kevin's Endless score appears on the Blobs tile in OGM after Wi-Fi sync",
@@ -1478,7 +1486,7 @@
    "tracker": null,
    "wave": 8,
    "deep_dive": "tickets/HX-40.md",
-   "corrections": "Scope adds scripts/handheld/mvp-acceptance.sh, apps/web/e2e/handheld-mvp.case.ts, scripts/handheld/{sd-headless.sh,...}, evidence/mvp-acceptance/*.json; 'staging API' = HX-35 fake API + local real API (startLocalApi/startLocalGamesHost); simulated device is debian:bookworm-slim armv7 at 128 MB (glibc); container needs Node 24."
+   "corrections": "Scope adds scripts/handheld/mvp-acceptance.sh, apps/web/e2e/handheld-mvp.case.ts, scripts/handheld/{sd-headless.sh,...}, evidence/mvp-acceptance/*.json. Simulated device is debian:bookworm-slim armv7 at 128 MB (glibc); container needs Node 24."
   },
   {
    "id": "HX-41",
@@ -1756,7 +1764,7 @@
    "tracker": null,
    "mvp": true,
    "epic": "E10",
-   "deep_dive": "docs/plans/2026-12-11-handheld-export/blobs-flip.md",
+   "deep_dive": "blobs-flip.md",
    "id": "HX-50",
    "title": "Blobs mini entry: simulation host, flow and menus on the mini subset",
    "complexity": 4,
@@ -1798,7 +1806,7 @@
    "tracker": null,
    "mvp": true,
    "epic": "E10",
-   "deep_dive": "docs/plans/2026-12-11-handheld-export/blobs-flip.md",
+   "deep_dive": "blobs-flip.md",
    "id": "HX-51",
    "title": "Blobs mini art bake from the existing render and HUD",
    "complexity": 4,
@@ -1836,7 +1844,7 @@
    "tracker": null,
    "mvp": true,
    "epic": "E10",
-   "deep_dive": "docs/plans/2026-12-11-handheld-export/blobs-flip.md",
+   "deep_dive": "blobs-flip.md",
    "id": "HX-52",
    "title": "Blobs mini renderer: boards, pieces and anime HUD on the Canvas2D subset",
    "complexity": 5,
@@ -1854,12 +1862,11 @@
     "Uses only PGS-10 subset calls (the shim throws otherwise) and only HX-51 baked assets",
     "Shim-realm and ogmrt x86 frames identical (pixel diff 0) for the five review scenarios",
     "Smallest glyph >= 16 device px (standard section 1.4); prompts are controller icons",
-    "Draw work per frame within the HX-58 budget on the Versus-CPU replay"
+    "Record draw work per frame on the Versus-CPU replay as input to HX-58"
    ],
    "test_plan": [
     "shim goldens",
-    "ogmrt --dump goldens",
-    "gm verify profile mini (PGS-09)"
+    "ogmrt --dump goldens"
    ],
    "wave": 4
   },
@@ -1876,7 +1883,7 @@
    "tracker": null,
    "mvp": true,
    "epic": "E10",
-   "deep_dive": "docs/plans/2026-12-11-handheld-export/blobs-flip.md",
+   "deep_dive": "blobs-flip.md",
    "id": "HX-53",
    "title": "Blobs mini audio tier: music, SFX and voice within budget",
    "complexity": 2,
@@ -1892,7 +1899,7 @@
    ],
    "acceptance": [
     "Decoded SFX + voice slot <= 4 MB; music streams",
-    "No `none` asset in the mini tier; music present on personal exports, absent with a logged blocker on shareable ones",
+    "No `none` asset in the mini tier; if the pak contains personal-only music, Shareable is blocked with the pack named",
     "Every cue the Endless and Versus-CPU replays trigger has a sound (ogmrt --audio-dump)"
    ],
    "test_plan": [
@@ -1914,7 +1921,7 @@
    "tracker": null,
    "mvp": true,
    "epic": "E10",
-   "deep_dive": "docs/plans/2026-12-11-handheld-export/blobs-flip.md",
+   "deep_dive": "blobs-flip.md",
    "id": "HX-54",
    "title": "Blobs input actions on the Flip",
    "complexity": 2,
@@ -1952,30 +1959,31 @@
    "tracker": null,
    "mvp": true,
    "epic": "E10",
-   "deep_dive": "docs/plans/2026-12-11-handheld-export/blobs-flip.md",
+   "deep_dive": "blobs-flip.md",
    "id": "HX-55",
    "title": "Blobs scores through @gm/sdk/scores (moved from PGS-21)",
    "complexity": 2,
    "depends_on": [
     "HX-28",
-    "HX-50"
+    "HX-50",
+    "HX-11"
    ],
-   "goal": "Move Blobs' profile high-score tables (src/features/profile.ts) to @gm/sdk/scores boards declared in portable.scores, with a one-time migration on the web, so the same submit path writes scores.jsonl on the Flip and shows on the Blobs tile in OGM.",
+   "goal": "Move Blobs' profile high-score tables (src/features/profile.ts) to @gm/sdk/scores boards declared in the top-level scoreboards field, with a one-time migration on the web, so the same submit path writes scores.jsonl on the Flip and shows on the Blobs tile in OGM.",
    "scope": [
     "games/blobs/src/features/profile.ts",
     "games/blobs/src/features/score.ts (submit on result)",
-    "games/blobs/gm.manifest.json (portable.scores)"
+    "games/blobs/gm.manifest.json (top-level scoreboards)"
    ],
    "acceptance": [
-    "Endless result submits to `endless/<runStyle>`; Versus-CPU win submits to `versus-cpu/wins-L<n>`",
+    "Endless submits to `endless-tetromino`, `endless-colour-pair` or `endless-alternating`; Versus-CPU wins use `versus-cpu-wins-l1` through `versus-cpu-wins-l3`; every key validates in both manifest and pak",
     "Existing web entries visible after migration",
-    "In ogmrt the submit appends a signed line (HX-11) and the fake API sync (HX-35) shows it as the tile best"
+    "In ogmrt the submit appends a signed line (HX-11) accepted by the fake API (HX-35); HX-40 checks the best on the real app tile"
    ],
    "test_plan": [
     "game vitest",
     "ogmrt + fake API run"
    ],
-   "wave": 6
+   "wave": 7
   },
   {
    "serializes_with": [],
@@ -1990,7 +1998,7 @@
    "tracker": null,
    "mvp": true,
    "epic": "E10",
-   "deep_dive": "docs/plans/2026-12-11-handheld-export/blobs-flip.md",
+   "deep_dive": "blobs-flip.md",
    "id": "HX-56",
    "title": "Review card: Kevin approves Flip stills from the harness",
    "complexity": 2,
@@ -2000,7 +2008,7 @@
     "HX-54",
     "HX-12"
    ],
-   "goal": "Render the real Flip build in ogmrt at 752x560 from scripted replays (title, mode/CPU select, Endless Blobs mid-chain, Endless Blocks 4-line clear, Versus-CPU clash, results with score), pair each with the same moment from the phone build, add a 10 s Versus GIF and the HX-51 contact sheet, and post one review round with gm review post; Kevin approves before any hardware run.",
+   "goal": "Render the real Flip build in ogmrt at 752x560 from scripted replays (title, mode/CPU select, Endless Blobs mid-chain, Endless Blocks 4-line clear, Versus-CPU clash, results with score), pair each with the same moment from the phone build, add a 10 s Versus GIF and the HX-51 contact sheet, and post one review round with gm review post. Kevin approves before HX-40 device play; HX-14 diagnostic bring-up can run earlier.",
    "scope": [
     "games/blobs/review/mini-flip/ (stills manifest; media in the review mirror)"
    ],
@@ -2025,7 +2033,7 @@
    "tracker": null,
    "mvp": true,
    "epic": "E2",
-   "deep_dive": "docs/plans/2026-12-11-handheld-export/blobs-flip.md",
+   "deep_dive": "blobs-flip.md",
    "id": "HX-57",
    "title": "Runtime for Blobs: native structuredClone + CPU worker on core 2",
    "complexity": 3,
@@ -2063,7 +2071,7 @@
    "tracker": null,
    "mvp": true,
    "epic": "E7",
-   "deep_dive": "docs/plans/2026-12-11-handheld-export/blobs-flip.md",
+   "deep_dive": "blobs-flip.md",
    "id": "HX-58",
    "title": "Blobs perf and memory budget on the Flip",
    "complexity": 2,
@@ -2208,6 +2216,7 @@
   "arch:T5": "HX-06",
   "arch:T8": "HX-36",
   "arch:H3": "HX-28",
+  "arch:export-rights": "HX-18",
   "arch-runtime-review": "resolved by architecture.md decision D1 (native QuickJS-ng Player implementing the mini subset); HX-09 is the native implementation",
   "arch-packaging-contract": "resolved: architecture.md accepts the standard §6 bundle unchanged; HX-19 packs it, HX-21 lays it out"
  },
@@ -2237,6 +2246,16 @@
     "HX-40"
    ],
    [
+    "PGS-01",
+    "HX-01",
+    "HX-23",
+    "HX-27",
+    "HX-29",
+    "HX-11",
+    "HX-13",
+    "HX-40"
+   ],
+   [
     "HX-02",
     "HX-01",
     "HX-23",
@@ -2244,6 +2263,36 @@
     "HX-29",
     "HX-11",
     "HX-39",
+    "HX-40"
+   ],
+   [
+    "PGS-01",
+    "HX-01",
+    "HX-23",
+    "HX-27",
+    "HX-29",
+    "HX-11",
+    "HX-39",
+    "HX-40"
+   ],
+   [
+    "HX-02",
+    "HX-01",
+    "HX-23",
+    "HX-27",
+    "HX-29",
+    "HX-11",
+    "HX-55",
+    "HX-40"
+   ],
+   [
+    "PGS-01",
+    "HX-01",
+    "HX-23",
+    "HX-27",
+    "HX-29",
+    "HX-11",
+    "HX-55",
     "HX-40"
    ],
    [
@@ -2257,11 +2306,111 @@
     "HX-40"
    ],
    [
+    "PGS-01",
+    "HX-01",
+    "HX-03",
+    "HX-04",
+    "HX-05",
+    "HX-54",
+    "HX-56",
+    "HX-40"
+   ],
+   [
+    "HX-02",
+    "HX-01",
+    "HX-03",
+    "HX-04",
+    "PGS-03",
+    "HX-54",
+    "HX-56",
+    "HX-40"
+   ],
+   [
+    "PGS-01",
+    "HX-01",
+    "HX-03",
+    "HX-04",
+    "PGS-03",
+    "HX-54",
+    "HX-56",
+    "HX-40"
+   ],
+   [
     "HX-02",
     "HX-01",
     "HX-03",
     "HX-12",
     "HX-25",
+    "HX-14",
+    "HX-58",
+    "HX-40"
+   ],
+   [
+    "PGS-01",
+    "HX-01",
+    "HX-03",
+    "HX-12",
+    "HX-25",
+    "HX-14",
+    "HX-58",
+    "HX-40"
+   ],
+   [
+    "HX-02",
+    "HX-01",
+    "HX-09",
+    "HX-12",
+    "HX-25",
+    "HX-14",
+    "HX-58",
+    "HX-40"
+   ],
+   [
+    "PGS-01",
+    "HX-01",
+    "HX-09",
+    "HX-12",
+    "HX-25",
+    "HX-14",
+    "HX-58",
+    "HX-40"
+   ],
+   [
+    "PGS-01",
+    "PGS-10",
+    "HX-09",
+    "HX-12",
+    "HX-25",
+    "HX-14",
+    "HX-58",
+    "HX-40"
+   ],
+   [
+    "PGS-01",
+    "PGS-08",
+    "PGS-12",
+    "HX-19",
+    "HX-25",
+    "HX-14",
+    "HX-58",
+    "HX-40"
+   ],
+   [
+    "HX-02",
+    "HX-01",
+    "HX-23",
+    "HX-27",
+    "HX-29",
+    "HX-14",
+    "HX-58",
+    "HX-40"
+   ],
+   [
+    "PGS-01",
+    "HX-01",
+    "HX-23",
+    "HX-27",
+    "HX-29",
     "HX-14",
     "HX-58",
     "HX-40"
@@ -2320,12 +2469,12 @@
     "HX-22",
     "HX-24",
     "HX-30",
-    "HX-54",
-    "HX-55"
+    "HX-54"
    ],
    "7": [
     "HX-13",
     "HX-39",
+    "HX-55",
     "HX-56",
     "HX-58"
    ],
@@ -2385,8 +2534,7 @@
    "HX-14",
    "HX-30",
    "HX-41",
-   "HX-54",
-   "HX-55"
+   "HX-54"
   ],
   "7": [
    "HX-13",
@@ -2396,6 +2544,7 @@
    "HX-34",
    "HX-39",
    "HX-42",
+   "HX-55",
    "HX-56",
    "HX-58"
   ],
@@ -2452,12 +2601,12 @@
    "HX-11",
    "HX-14",
    "HX-30",
-   "HX-54",
-   "HX-55"
+   "HX-54"
   ],
   "7": [
    "HX-13",
    "HX-39",
+   "HX-55",
    "HX-56",
    "HX-58"
   ],
