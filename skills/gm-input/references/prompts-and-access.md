@@ -17,9 +17,9 @@ icons it shows in its own HUD. Layout of prompts on screen (bottom centre, clear
 ## Prompts in the game's HUD
 
 Kevin's rule is icons, never letters, for controller buttons, and games never draw the controller.
-`host.controls?.glyph(action)` returns `{ icon, svg }`: the icon the host overlay draws for that action in the current
-control set (an action in no set gets the icon guessed from its name). The SVG strokes in `currentColor` at 100% of
-its box. Show it beside the action's words; without `host.controls`, show the words alone.
+`host.controls?.glyph(action)` returns the current action `icon` and `svg`, with `button.position` when the host maps it
+to one physical button. For a pad the shared SVG includes a position badge. The SVG uses `currentColor` at 100% of its
+box. Show it beside the action's words. Without `host.controls`, show the words alone.
 
 - DOM: `iconBox.innerHTML = glyph.svg` in a sized element whose `color` sets the stroke.
 - Canvas: an image ignores `currentColor`, so set it first:

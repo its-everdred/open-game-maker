@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { Patch } from './bridge.js';
-import type { ActionFrame, ActionValue, ControlsLayout, Insets, TouchIcon, Vec3 } from './input.js';
+import type { ActionFrame, ActionValue, ControlsLayout, HostButton, Insets, TouchIcon, Vec3 } from './input.js';
 import { controlSetSchema, MAX_PLAYERS, touchIconSchema, vec3Schema, viewIdSchema } from './input.js';
 import { netManifestSchema } from './net.js';
 import { ownedDataSchema } from './owned-data.js';
@@ -548,6 +548,8 @@ export type PlayerSettings = {
 };
 
 /** A4 §6 host surface plus test-hook registration. */
+export type ControlGlyph = { icon: TouchIcon; svg: string; button?: { position: HostButton } };
+
 export interface HostApi {
   capabilities: ReadonlySet<string>;
   /** Seeded random source for replayable game logic. The host supplies the seed for the session. */
@@ -580,8 +582,8 @@ export interface HostApi {
    */
   controls?: {
     set(options: { layout: ControlsLayout; badges?: Readonly<Record<string, number>> }): void;
-    /** The icon the host shows for an action, for in-game prompts: draw it instead of a key or button letter. */
-    glyph(action: string): { icon: TouchIcon; svg: string };
+    /** Shared action art with a position badge when the player uses a pad. */
+    glyph(action: string): ControlGlyph;
   };
   /** Update declared editor panel visibility and current control values for this running session. */
   editor?: {
