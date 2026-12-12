@@ -14,7 +14,8 @@ typedef struct {
 
 /* Keep a descriptor to the parent directory and never follow links below a
  * root. ELOOP denotes a path that the filesystem binding disallows. */
-int ogm_fs_resolve(const char *path, bool create_parents, ogm_fs_path *target);
+int ogm_fs_resolve(const char *path, bool write, bool create_parents,
+                   ogm_fs_path *target);
 void ogm_fs_path_close(ogm_fs_path *path);
 int ogm_fs_stat(const ogm_fs_path *path, struct stat *info);
 int ogm_fs_open_file(const ogm_fs_path *path, int flags, struct stat *info);

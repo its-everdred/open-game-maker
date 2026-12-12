@@ -27,8 +27,10 @@ cp "$root/test/fixtures/frame-2x2.js" "$scratch/js/player.js"
 printf 'void 0;\n' > "$scratch/js/host.js"
 
 stage() {
+    # This layout fixture verifies staging the curl bytes and mode. The update
+    # flow exercises the actual cross-built curl.
     "$root/scripts/stage-miyoo.sh" --version "$version" --ogmrt "$binary" \
-        --js "$scratch/js" --out "$1" --pak --zip
+        --curl "$binary" --js "$scratch/js" --out "$1" --pak --zip
 }
 stage "$card"
 (CDPATH= cd -- "$card" && find App OGM -type f | LC_ALL=C sort)
@@ -36,8 +38,10 @@ test "$(cat "$card/OGM/runtime/current")" = "$version"
 test -x "$app/launch.sh"
 test -x "$runtime/run.sh"
 test -x "$runtime/bin/ogmrt"
+test -x "$runtime/bin/curl"
 test -d "$runtime/lib"
 cmp "$runtime/etc/profile.json" "$root/../host/src/profiles/miyoo-mini-flip.json"
+cmp "$runtime/etc/cacert.pem" "$root/pkg/miyoo/cacert.pem"
 
 tar -tf "$scratch/$archive.ogmpak" > "$scratch/pak.list"
 mkdir "$scratch/pak"
@@ -51,7 +55,8 @@ import { join } from 'node:path';
 
 const [scratch, app, runtime, version] = process.argv.slice(2);
 const runtimeMembers = [
-  'bin/ogmrt', 'etc/profile.json', 'js/host.js', 'js/player.js', 'run.sh',
+  'bin/curl', 'bin/ogmrt', 'etc/cacert.pem', 'etc/licenses/curl.txt', 'etc/licenses/mbedtls.txt',
+  'etc/profile.json', 'js/host.js', 'js/player.js', 'run.sh', 'update.sh',
 ];
 const pakMembers = [...runtimeMembers, 'runtime.json']
   .sort()
@@ -85,7 +90,7 @@ const icon = readFileSync(join(app, config.icon));
 assert.equal(icon.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
 assert.equal(icon.readUInt32BE(16), 70);
 assert.equal(icon.readUInt32BE(20), 70);
-for (const script of [join(app, config.launch), join(runtime, 'run.sh')]) {
+for (const script of [join(app, config.launch), join(runtime, 'run.sh'), join(runtime, 'update.sh')]) {
   const source = readFileSync(script, 'utf8');
   assert.ok(source.startsWith('#!/bin/sh\n'));
   assert.ok(!source.includes('\r'));
@@ -97,6 +102,8 @@ unzip -q "$scratch/$archive.zip" -d "$scratch/zip"
 diff -r "$card" "$scratch/zip"
 test -x "$scratch/zip/App/OGM/launch.sh"
 test -x "$scratch/zip/OGM/runtime/$version/run.sh"
+test -x "$scratch/zip/OGM/runtime/$version/update.sh"
+test -x "$scratch/zip/OGM/runtime/$version/bin/curl"
 test -x "$scratch/zip/OGM/runtime/$version/bin/ogmrt"
 stage "$scratch/repack/SD card"
 cmp "$scratch/$archive.ogmpak" "$scratch/repack/$archive.ogmpak"
@@ -117,6 +124,8 @@ test "$SDL_VIDEODRIVER" = mmiyoo
 test "${LD_LIBRARY_PATH%%:*}" = "$OGM_RUNTIME/lib"
 case " $* " in
     *" --game $OGM_ROOT/games/fixture/b_123 "*)
+        test "$OGM_GAME_SESSION" = 1
+        test ! -e "$OGM_RUN/net"
         echo game >> "$OGM_RUN/order"
         exit 1 ;;
     *" $OGM_RUNTIME/js/player.js "*)
@@ -132,7 +141,10 @@ esac
 EOF
 chmod +x "$scratch/bin/ogm-mock"
 mkdir -p "$OGM_ROOT/games/fixture/b_123"
-printf 'b_123\n' > "$OGM_ROOT/games/fixture/current"
+touch "$OGM_ROOT/games/fixture/b_123/ogmpak.json" "$OGM_ROOT/games/fixture/b_123/game.json"
+printf 'incomplete\n' > "$OGM_ROOT/games/fixture/current"
+mkdir "$OGM_ROOT/games/fixture/incomplete"
+printf 'b_123\n' > "$OGM_ROOT/games/fixture/previous"
 OGM_PRESENTER=sdl2 SDL_VIDEODRIVER= sh "$app/launch.sh"
 test "$(cat "$OGM_RUN/order")" = "$(printf 'library\ngame\nlibrary')"
 printf 'Miyoo tree, archive, launch environment and game return verified\n'

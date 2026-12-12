@@ -12,7 +12,10 @@
 
 static const int dir_flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC;
 
-static const char *path_root(const char *path, size_t *matched) {
+enum root_kind { ROOT_CARD, ROOT_APP, ROOT_RUN };
+
+static const char *path_root(const char *path, size_t *matched,
+                             enum root_kind *kind) {
   const char *names[] = {"OGM_ROOT", "OGM_APP", "OGM_RUN"};
   const char *root = NULL;
   *matched = 0;
@@ -27,9 +30,55 @@ static const char *path_root(const char *path, size_t *matched) {
         (path[length] == '\0' || path[length] == '/')) {
       root = value;
       *matched = length;
+      *kind = (enum root_kind)i;
     }
   }
   return root;
+}
+
+static bool subtree(const char *path, const char *dir) {
+  size_t length = strlen(dir);
+  return !strncmp(path, dir, length) && (!path[length] || path[length] == '/');
+}
+
+static bool game_id(const char *path) {
+  size_t prefix = strspn(path, "abcdefghijklmnopqrstuvwxyz");
+  if (prefix == 0 || prefix > 3 || path[prefix] != '_')
+    return false;
+  const char *id = path + prefix + 1;
+  size_t length = strcspn(id, "/");
+  if (length == 36)
+    return strspn(id, "0123456789abcdef-") == length;
+  return prefix == 1 && path[0] == 'g' && length == 26 &&
+         *id >= '0' && *id <= '7' &&
+         strspn(id, "0123456789ABCDEFGHJKMNPQRSTVWXYZ") == length;
+}
+
+/* The game host can maintain saves and signed scores. The updater's
+ * credentials, downloads and boot files are reserved for the Player. */
+static bool game_path_allowed(enum root_kind kind, const char *path, bool write,
+                              bool create) {
+  if (kind == ROOT_RUN)
+    return !strcmp(path, "faults.log") ||
+           (!write && (!strcmp(path, "session.json") ||
+                       !strcmp(path, "clock-source")));
+  if (kind == ROOT_APP)
+    return !write;
+  if (!write && (subtree(path, "games") || subtree(path, "runtime")))
+    return true;
+  if (create && !strcmp(path, "data"))
+    return true;
+  if (strncmp(path, "data/", 5))
+    return false;
+  const char *data = path + 5;
+  if (game_id(data))
+    return true;
+  if (!strcmp(data, "device.json") || !strcmp(data, "device.key") ||
+      !strcmp(data, "seq"))
+    return true;
+  return !write &&
+         (!strcmp(data, "profiles.json") || !strcmp(data, "profiles.json.bak") ||
+          !strcmp(data, "player-settings.json") || !strcmp(data, "remote.json"));
 }
 
 static int normalize_relative(char *path) {
@@ -73,9 +122,11 @@ static int open_dir(int parent, const char *name, bool create) {
   return fd;
 }
 
-int ogm_fs_resolve(const char *path, bool create_parents, ogm_fs_path *target) {
+int ogm_fs_resolve(const char *path, bool write, bool create_parents,
+                   ogm_fs_path *target) {
   size_t length;
-  const char *root = path_root(path, &length);
+  enum root_kind kind = ROOT_CARD;
+  const char *root = path_root(path, &length, &kind);
   if (!root) {
     errno = ELOOP;
     return -1;
@@ -86,6 +137,12 @@ int ogm_fs_resolve(const char *path, bool create_parents, ogm_fs_path *target) {
   *target = (ogm_fs_path){.parent = -1, .relative = relative};
   if (normalize_relative(relative) < 0)
     goto fail;
+  const char *game_session = getenv("OGM_GAME_SESSION");
+  if (game_session && !strcmp(game_session, "1") &&
+      !game_path_allowed(kind, relative, write, create_parents)) {
+    errno = ELOOP;
+    goto fail;
+  }
 
   target->parent = open(root, dir_flags);
   if (target->parent < 0)

@@ -83,19 +83,56 @@ run_runtime() {
     if [ -n "${OGM_EXEC_WRAPPER:-}" ]; then
         # Intentional splitting of the wrapper, keeping runtime arguments quoted.
         # shellcheck disable=SC2086
-        $OGM_EXEC_WRAPPER "$@"
+        exec $OGM_EXEC_WRAPPER "$@"
     elif [ -n "$padsp" ]; then
-        LD_PRELOAD="$padsp${LD_PRELOAD:+:$LD_PRELOAD}" "$@"
+        LD_PRELOAD="$padsp${LD_PRELOAD:+:$LD_PRELOAD}" exec "$@"
     else
-        "$@"
+        exec "$@"
     fi
+}
+
+stop_daemon() {
+    if [ -n "$daemon" ]; then
+        kill "$daemon" 2>/dev/null || :
+        wait "$daemon" 2>/dev/null || :
+        daemon=
+    fi
+    rm -rf "$OGM_RUN/net"
+}
+
+stop_player() {
+    stop_daemon
+    kill "$player" 2>/dev/null || :
+    wait "$player" 2>/dev/null || :
+    exit 1
+}
+
+game_build() {
+    build=$(head -n 1 "$game/$1" 2>/dev/null) || return 1
+    case $build in
+        ''|.*|*.|*[!a-zA-Z0-9._+-]*) return 1 ;;
+    esac
+    [ -f "$game/$build/ogmpak.json" ] && [ -f "$game/$build/game.json" ]
 }
 
 while :; do
     set_cpu ondemand "${OGM_UI_MHZ:-1300}"
     rm -f "$OGM_RUN/next-game"
+    # Requests belong to a single Player session. Resumable bytes live on SD.
+    rm -rf "$OGM_RUN/net"
+    mkdir -m 700 "$OGM_RUN/net"
+    daemon=
+    (run_runtime "$OGM_RUNTIME/js/player.js" "$@") &
+    player=$!
+    trap 'stop_player' HUP INT TERM
+    if [ -f "$OGM_RUNTIME/update.sh" ]; then
+        sh "$OGM_RUNTIME/update.sh" daemon "$player" &
+        daemon=$!
+    fi
     status=0
-    run_runtime "$OGM_RUNTIME/js/player.js" "$@" || status=$?
+    wait "$player" || status=$?
+    stop_daemon
+    trap - HUP INT TERM
     [ "$status" -eq 10 ] || exit "$status"
 
     slug=$(head -n 1 "$OGM_RUN/next-game" 2>/dev/null) || slug=
@@ -103,10 +140,13 @@ while :; do
         ''|.*|*.|*[!a-zA-Z0-9_-]*) printf 'OGM: invalid game slug\n' >&2; continue ;;
     esac
     game="$OGM_ROOT/games/$slug"
-    build=$(head -n 1 "$game/current" 2>/dev/null) || build=
-    case $build in
-        ''|.*|*.|*[!a-zA-Z0-9._+-]*) printf 'OGM: invalid game build\n' >&2; continue ;;
-    esac
+    if ! game_build current && ! game_build previous; then
+        printf 'OGM: invalid game build\n' >&2
+        continue
+    fi
     set_cpu performance "${OGM_GAME_MHZ:-1400}"
-    run_runtime --host "$OGM_RUNTIME/js/host.js" --game "$game/$build" || :
+    (
+        export OGM_GAME_SESSION=1
+        run_runtime --host "$OGM_RUNTIME/js/host.js" --game "$game/$build"
+    ) || :
 done

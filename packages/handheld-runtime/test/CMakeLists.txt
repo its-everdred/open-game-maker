@@ -72,9 +72,19 @@ ogm_test(canvas-present-rotate180 run_canvas_features "-DSCREEN=640x480" "-DROTA
   "-DEXPECTED_FRAME=058fb47929128f496c33c2ca84cf191a54b3b43bd272885e37526ed3f3f8cf3a")
 
 ogm_test(platform-fs run_fs)
+ogm_test(platform-game-fs run_game_fs)
 ogm_test(platform-sys run_platform)
 ogm_test(platform-audio-cli run_platform)
 ogm_test(platform-input-replay run_platform)
+
+find_program(OGM_TOOLS_NODE node)
+find_program(OGM_TOOLS_TAR tar)
+if(OGM_TOOLS_NODE AND OGM_TOOLS_TAR AND
+   (NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR))
+  add_test(NAME platform-pak-tools COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tools/pak_test.sh"
+      "$<TARGET_FILE:ogmrt>" ${CMAKE_CROSSCOMPILING_EMULATOR})
+  set_tests_properties(platform-pak-tools PROPERTIES TIMEOUT 30)
+endif()
 
 add_executable(ogmrt-evdev-test input/evdev_test.c)
 target_include_directories(ogmrt-evdev-test PRIVATE ../src/input)
