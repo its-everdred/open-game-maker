@@ -204,7 +204,11 @@ test('switches Activity views and opens a scheduled ticket’s conversation', as
   await buildOrder.click();
   await expect(buildOrder).toHaveAttribute('aria-pressed', 'true');
   await expect(page).toHaveURL(/view=build/);
-  await expect(page.getByRole('region', { name: 'Build order', exact: true })).toContainText('Forest backdrop');
+  const buildOrderTicket = page.getByRole('region', { name: 'Build order', exact: true }).getByRole('link', {
+    name: 'Forest backdrop',
+  });
+  await expect(buildOrderTicket).toBeVisible();
+  await expect(buildOrderTicket).toHaveCSS('color', 'rgb(242, 234, 214)');
   await list.click();
   await scope.selectOption('all');
   await expect(list).toHaveAttribute('aria-pressed', 'true');
