@@ -125,8 +125,15 @@ describe('createMenu', () => {
     expect(clicks).toEqual(['settings']);
   });
 
-  it("presses the focused item from the on-screen controller's A button, once while it is held", () => {
+  it('keeps the existing touch confirm when the physical controller confirms from the right', () => {
     const { root, clicks } = title();
+    setHostInput({
+      profileId: 'miyoo-mini-flip',
+      confirm: 'east',
+      back: 'south',
+      menu: { confirm: 'charge', back: 'attack' },
+      bindings: { attack: 'south', charge: 'east' },
+    });
     open({ root });
     deliverMenuFrame(frame('touch', { attack: true }));
     deliverMenuFrame(frame('touch', { attack: true }));

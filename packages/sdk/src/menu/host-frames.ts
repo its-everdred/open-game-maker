@@ -52,7 +52,8 @@ export function getHostInput(): HostInputPayload | undefined {
 
 export function deliverMenuFrame(frame: ActionFrame, act = true): void {
   let menuBindings = bindings;
-  if (hostInput) {
+  // Touch buttons still have the actions the displayed control set declares.
+  if (hostInput && frame.source === 'gamepad') {
     const stick = bindings ? bindings.stick : Object.keys(kinds).find((action) => kinds[action] === 'stick');
     menuBindings = { stick, confirm: hostInput.menu.confirm, back: hostInput.menu.back };
   }
