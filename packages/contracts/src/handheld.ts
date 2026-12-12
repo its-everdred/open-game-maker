@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { Id } from './api.js';
+import { BoundaryVerdict } from './commit.js';
 import { IsoTimeSchema, Sha256Schema, StableIdSchema } from './design-log.js';
 import { exportTargetSchema, type ExportTarget } from './input-profile.js';
 import { ScoreboardDefSchema } from './scores.js';
@@ -36,6 +37,8 @@ export function comparePlayerVersions(left: PlayerVersion, right: PlayerVersion)
 
 /** Standard §1.3 mini row (24 MB) and §4.2 item 3 (64 KiB saves). */
 export const MINI_BUNDLE_MAX_BYTES = 25_165_824;
+/** Standard S7 allows a warning band up to 1.25 times the Mini bundle budget. */
+export const MINI_PAK_HARD_MAX_BYTES = (MINI_BUNDLE_MAX_BYTES * 5) / 4;
 export const MINI_SAVE_MAX_BYTES = 65_536;
 export const OGMPAK_MANIFEST_FILE = 'ogmpak.json';
 export const HANDHELD_GAME_STAMP_FILE = 'game.json';
@@ -45,6 +48,8 @@ const slugSchema = z
   .max(64)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
 const titleSchema = z.string().min(1).max(80);
+// Registered games use prefixed UUIDs. Forks use prefixed stable IDs.
+const gameIdSchema = z.union([Id, StableIdSchema.and(z.string().regex(/^g_/u))]);
 const releaseVersion = z.string().min(1).max(32);
 const releaseSeq = z.number().int().nonnegative();
 const archiveBytes = z.number().int().positive();
@@ -69,7 +74,7 @@ export const pakSavesSchema = z.strictObject({
 
 export const pakFileSchema = z.strictObject({
   sha256: Sha256Schema,
-  size: z.number().int().nonnegative().max(MINI_BUNDLE_MAX_BYTES),
+  size: z.number().int().nonnegative().max(MINI_PAK_HARD_MAX_BYTES),
 });
 
 const pakShape = {
@@ -85,7 +90,7 @@ const pakShape = {
   /** Every member except ogmpak.json itself. */
   files: z.record(pakPathSchema, pakFileSchema),
   /** Sum of the listed members, excluding tar headers, padding, and the manifest itself. */
-  sizeBytes: miniPayloadBytes,
+  sizeBytes: archiveBytes.max(MINI_PAK_HARD_MAX_BYTES),
   scoreboards: z.array(scoreboardDeclSchema).max(8),
   saves: pakSavesSchema,
 };
@@ -107,12 +112,27 @@ export const ogmPakManifestSchema = z
   ])
   .superRefine((pak, ctx) => {
     let total = 0;
+    const filePaths = new Set<string>();
+    const directoryPaths = new Set<string>();
     for (const [path, file] of Object.entries(pak.files)) {
       total += file.size;
-      const root = path.split('/', 1)[0].toLowerCase();
+      const normalized = path.toLowerCase();
+      const segments = normalized.split('/');
+      const root = segments[0];
       if (root === OGMPAK_MANIFEST_FILE || root === HANDHELD_GAME_STAMP_FILE) {
         ctx.addIssue({ code: 'custom', path: ['files', path], message: `reserved metadata path ${root}` });
       }
+      let conflict = filePaths.has(normalized) || directoryPaths.has(normalized);
+      let directory = '';
+      for (const segment of segments.slice(0, -1)) {
+        directory = directory ? `${directory}/${segment}` : segment;
+        conflict ||= filePaths.has(directory);
+        directoryPaths.add(directory);
+      }
+      if (conflict) {
+        ctx.addIssue({ code: 'custom', path: ['files', path], message: 'path conflicts with another pak member' });
+      }
+      filePaths.add(normalized);
     }
     if (total !== pak.sizeBytes)
       ctx.addIssue({
@@ -152,7 +172,7 @@ function releaseTriplet(value: { releaseId?: string; releaseSeq?: number; versio
 export const handheldGameStampSchema = z
   .strictObject({
     v: z.literal(1),
-    gameId: Id,
+    gameId: gameIdSchema,
     slug: slugSchema,
     title: titleSchema,
     kind: z.enum(['ogm', 'rom']),
@@ -167,13 +187,10 @@ export const handheldGameStampSchema = z
   .superRefine(releaseTriplet);
 export type HandheldGameStamp = z.infer<typeof handheldGameStampSchema>;
 
-function matchesDeviceFileUrl(url: string, filePath: string): boolean {
+function matchesHttpPath(url: string, path: string): boolean {
   try {
     const parsed = new URL(url);
-    return (
-      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
-      parsed.pathname === `/api/v1/devices/me/files/${filePath}`
-    );
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.pathname === path;
   } catch {
     return false;
   }
@@ -187,14 +204,14 @@ export const playerRuntimeSchema = z
     sizeBytes: archiveBytes,
   })
   .superRefine((runtime, ctx) => {
-    if (!matchesDeviceFileUrl(runtime.url, `runtime/${runtime.version}`)) {
+    if (!matchesHttpPath(runtime.url, `/api/v1/devices/me/files/runtime/${runtime.version}`)) {
       ctx.addIssue({ code: 'custom', path: ['url'], message: 'expected the device runtime file URL for this version' });
     }
   });
 
 export const handheldLibraryGameSchema = z
   .strictObject({
-    gameId: Id,
+    gameId: gameIdSchema,
     slug: slugSchema,
     title: titleSchema,
     kind: z.enum(['ogm', 'rom']),
@@ -209,7 +226,7 @@ export const handheldLibraryGameSchema = z
   })
   .superRefine((game, ctx) => {
     releaseTriplet(game, ctx);
-    if (!matchesDeviceFileUrl(game.url, `games/${game.gameId}/${game.buildId}`)) {
+    if (!matchesHttpPath(game.url, `/api/v1/devices/me/files/games/${game.gameId}/${game.buildId}`)) {
       ctx.addIssue({ code: 'custom', path: ['url'], message: 'expected the device game file URL for this build' });
     }
   });
@@ -275,6 +292,13 @@ export const exportBlockerSchema = z.strictObject({
 });
 export type ExportBlocker = z.infer<typeof exportBlockerSchema>;
 
+/** Machine-readable result of `gm check assets --artifact --export … --json`. */
+export const artifactExportRightsSchema = BoundaryVerdict.extend({ blockers: z.array(exportBlockerSchema) }).refine(
+  ({ allowed, reasons, blockers }) => blockers.length === reasons.length && allowed === (blockers.length === 0),
+  'export rights reasons and blockers must agree with the decision',
+);
+export type ArtifactExportRights = z.infer<typeof artifactExportRightsSchema>;
+
 const exportModeCompatSchema = z.strictObject({
   allowed: z.boolean(),
   blockers: z.array(exportBlockerSchema),
@@ -316,14 +340,20 @@ export type ExportCompat = z.infer<typeof exportCompatSchema>;
 export const exportResponseSchema = z
   .strictObject({
     exportId: StableIdSchema,
-    gameId: Id,
+    gameId: gameIdSchema,
     buildId: StableIdSchema,
     ...releaseFields,
     target: exportTargetSchema,
     mode: exportModeSchema,
     firmware: handheldFirmwareSchema,
     playerVersion: playerVersionSchema,
-    url: z.union([z.url(), z.string().regex(/^\/api\/v1\/games\/[^/?#]+\/exports\/[^/?#]+\/download$/u)]),
+    url: z.union([
+      z
+        .url()
+        .regex(/^https?:\/\//u)
+        .meta({ format: 'uri' }),
+      z.string().regex(/^\/api\/v1\/games\/[^/?#]+\/exports\/[^/?#]+\/download$/u),
+    ]),
     fileName: z
       .string()
       .max(255)
@@ -337,6 +367,10 @@ export const exportResponseSchema = z
   })
   .superRefine((response, ctx) => {
     releaseTriplet(response, ctx);
+    const downloadPath = `/api/v1${exportsPath(response.gameId, response.exportId)}/download`;
+    if (response.url !== downloadPath && !matchesHttpPath(response.url, downloadPath)) {
+      ctx.addIssue({ code: 'custom', path: ['url'], message: 'expected the download URL for this export' });
+    }
     if (response.includesPairing !== (response.mode === 'personal'))
       ctx.addIssue({
         code: 'custom',

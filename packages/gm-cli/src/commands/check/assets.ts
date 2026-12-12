@@ -2,17 +2,21 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 
+import { z } from 'zod';
+
 import { rightsForCard } from '@ogm/asset-cards/lock-entry';
 import { buildPackIndex, cardById, packOf } from '@ogm/asset-cards';
-import { cachePlanSchema, type BoundaryVerdict } from '@ogm/contracts';
+import { cachePlanSchema, type ArtifactExportRights, type BoundaryVerdict, type ExportBlocker } from '@ogm/contracts';
+import { lockEntrySchema } from '@ogm/contracts/assets';
 
-import { EXIT, type GmCommand } from '../../command.js';
+import { exportBlockers, exportPack } from '../../assets-export/plan.js';
+import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { repoVisibility, requireAssetsRoot } from '../../context.js';
-import { readLock } from '../../lock.js';
+import { InvalidLockError, readLock } from '../../lock.js';
 import { checkPublishManifests } from '../../publish-assets.js';
 import { scanReferences, unlisted, type References } from '../../references.js';
 import { repoPaths, resolveEntry } from '../../resolve.js';
-import { refusalsForCheck, type Refusal } from '../../rules.js';
+import { refusalsForCheck, type LockRights, type Refusal } from '../../rules.js';
 
 async function assetFiles(cwd: string): Promise<string[]> {
   const root = join(cwd, 'assets');
@@ -79,23 +83,95 @@ function unlistedRefusals(listed: string[], references: References): Refusal[] {
   }));
 }
 
-function printRefusals(ctx: Parameters<GmCommand['run']>[0], refusals: Refusal[], json: boolean): void {
+type CheckRefusal = Refusal & { exportInfo?: { pack: string; license: string; reason: string } };
+
+function exportBlockerFor(item: CheckRefusal): ExportBlocker {
+  const info = item.exportInfo;
+  return {
+    kind: 'rights',
+    reason: (info?.reason || item.detail || item.rule).slice(0, 200),
+    ...(/^t[123]:/u.test(item.id) ? { assetId: item.id.slice(0, 120) } : {}),
+    ...(info?.pack ? { pack: info.pack.slice(0, 120) } : {}),
+    ...(info?.license ? { license: info.license.slice(0, 120) } : {}),
+  };
+}
+
+function printRefusals(ctx: Parameters<GmCommand['run']>[0], refusals: CheckRefusal[], artifactExport: boolean): void {
   const reasons: BoundaryVerdict['reasons'] = refusals.map((item) => ({
     code: 'rights',
     path: item.path,
     detail: `${item.id} ${item.rule} ${item.detail}`,
   }));
-  if (json) ctx.out(JSON.stringify({ allowed: reasons.length === 0, reasons } satisfies BoundaryVerdict));
-  else for (const item of refusals) ctx.err(`${item.id}  ${item.rule}  ${item.detail}`);
+  if (ctx.json) {
+    const verdict: BoundaryVerdict = { allowed: reasons.length === 0, reasons };
+    if (artifactExport) {
+      const result: ArtifactExportRights = { ...verdict, blockers: refusals.map(exportBlockerFor) };
+      ctx.out(JSON.stringify(result));
+    } else {
+      ctx.out(JSON.stringify(verdict));
+    }
+  } else for (const item of refusals) ctx.err(`${item.id}  ${item.rule}  ${item.detail}`);
+}
+
+const rawAssetsSchema = z.object({ assets: z.array(z.unknown()) });
+const assetIdentitySchema = lockEntrySchema.pick({ id: true }).extend({
+  credit: lockEntrySchema.shape.credit.catch(undefined),
+  derived_from: lockEntrySchema.shape.derived_from.catch(undefined),
+  license: lockEntrySchema.shape.license.catch('unknown licence'),
+  path: lockEntrySchema.shape.path.catch('assets.lock.json'),
+});
+
+function invalidLockRefusals(error: unknown, checkingExport: boolean): CheckRefusal[] {
+  const lockRefusal: Refusal = {
+    code: 'rights',
+    rule: 'stale-rights',
+    id: 'assets.lock.json',
+    detail: error instanceof Error ? error.message : String(error),
+  };
+  if (!checkingExport || !(error instanceof InvalidLockError)) return [lockRefusal];
+  const raw = rawAssetsSchema.safeParse(error.input);
+  if (!raw.success) return [lockRefusal];
+
+  // An invalid lock always fails. Read the rejected entries only to identify affected assets in the verdict.
+  const refusals = new Map<number, CheckRefusal>();
+  let hasOtherIssues = false;
+  for (const issue of error.validation.issues) {
+    const [root, index, field] = issue.path;
+    if (root !== 'assets' || typeof index !== 'number' || field !== 'rights') {
+      hasOtherIssues = true;
+      continue;
+    }
+    if (refusals.has(index)) continue;
+    const entry = assetIdentitySchema.safeParse(raw.data.assets[index]);
+    if (!entry.success) {
+      hasOtherIssues = true;
+      continue;
+    }
+    const exportInfo = {
+      pack: exportPack(entry.data),
+      license: entry.data.license,
+      reason: 'Asset has missing or invalid rights',
+    };
+    refusals.set(index, {
+      code: 'rights',
+      rule: 'export',
+      id: entry.data.id,
+      path: entry.data.path,
+      detail: `${exportInfo.pack} ${exportInfo.license}: ${exportInfo.reason}`,
+      exportInfo,
+    });
+  }
+  return [...refusals.values(), ...(hasOtherIssues || refusals.size === 0 ? [lockRefusal] : [])];
 }
 
 export const command: GmCommand = {
   name: 'check assets',
-  summary: 'verify asset files, lock integrity, publish rights, and that the code uses only listed assets',
-  usage: '[--publish] [--artifact] [--repo-visibility public|private] [--json]',
+  summary: 'verify asset files, lock integrity, publish or export rights, and that the code uses only listed assets',
+  usage: '[--publish] [--export personal|shareable] [--artifact] [--repo-visibility public|private] [--json]',
   example: 'check assets --publish --repo-visibility public',
   flags: {
     publish: { type: 'boolean', default: false, help: 'apply publish-time rights rules' },
+    export: { type: 'string', help: 'personal or shareable: apply export rights rules' },
     'repo-visibility': { type: 'string', help: 'public or private repository visibility' },
     artifact: {
       type: 'boolean',
@@ -104,7 +180,12 @@ export const command: GmCommand = {
     },
   },
   async run(ctx, _args, flags) {
+    const exportMode = flags.export;
+    if (exportMode !== undefined && exportMode !== 'personal' && exportMode !== 'shareable') {
+      throw new UsageError('--export must be personal or shareable', 'gm help check assets');
+    }
     const artifact = flags.artifact === true;
+    const artifactExport = artifact && exportMode !== undefined;
     const files = artifact ? [] : await assetFiles(ctx.cwd);
     const references: References = artifact
       ? { ids: new Map(), sites: new Map(), patterns: [], sources: [] }
@@ -113,15 +194,8 @@ export const command: GmCommand = {
     try {
       lock = await readLock(ctx.cwd);
     } catch (error) {
-      const refusals: Refusal[] = [
-        {
-          code: 'rights',
-          rule: 'stale-rights',
-          id: 'assets.lock.json',
-          detail: error instanceof Error ? error.message : String(error),
-        },
-      ];
-      printRefusals(ctx, refusals, ctx.json);
+      const refusals = invalidLockRefusals(error, exportMode !== undefined);
+      printRefusals(ctx, refusals, artifactExport);
       ctx.emit('assets.check', { publish: flags.publish === true, violations: refusals.length });
       return EXIT.failed;
     }
@@ -140,32 +214,58 @@ export const command: GmCommand = {
       }));
       refusals.push(...unlistedRefusals([], references));
       refusals.push(...stagingRefusals);
-      if (artifact) refusals.push(...(await shippedRefusals(ctx.cwd, new Set())));
+      if (artifact) {
+        if (exportMode) {
+          refusals.push({
+            code: 'rights',
+            rule: 'export',
+            id: 'assets.lock.json',
+            path: 'assets.lock.json',
+            detail: 'a built release needs an asset lock for an export rights check',
+          });
+        }
+        refusals.push(...(await shippedRefusals(ctx.cwd, new Set())));
+      }
       if (refusals.length === 0 && !ctx.json) ctx.out('no assets');
-      printRefusals(ctx, refusals, ctx.json);
+      printRefusals(ctx, refusals, artifactExport);
       ctx.emit('assets.check', { publish: flags.publish === true, violations: refusals.length });
       return refusals.length === 0 ? EXIT.ok : EXIT.failed;
     }
 
-    const assetsRoot = lock.assets.some((entry) => !entry.id.startsWith('t3:')) ? requireAssetsRoot(ctx) : null;
-    /* Only the locked packs: the library-wide index can be stale and rebuilding it waits on a host lock (#2102). */
+    const directIds = lock.assets.map((entry) => entry.id);
+    const sourceIds = exportMode
+      ? [...new Set(lock.assets.flatMap((entry) => entry.derived_from ?? []))].filter((id) => /^t[12]:/.test(id))
+      : [];
+    const assetsRoot = directIds.some((id) => !id.startsWith('t3:'))
+      ? requireAssetsRoot(ctx)
+      : sourceIds.length > 0
+        ? ctx.assetsRoot
+        : null;
+    /* Only the relevant packs: the library-wide index can be stale and rebuilding it waits on a host lock (#2102). */
     const index = assetsRoot
       ? await buildPackIndex(
           assetsRoot,
-          lock.assets.map((entry) => packOf(entry.id) ?? ''),
+          [...directIds, ...sourceIds].map((id) => packOf(id) ?? ''),
         )
       : null;
     const collections = index?.collections ?? {};
     const byId = new Map((index?.cards ?? []).map((card) => [card.id, card]));
+    const findCard = (id: string) => {
+      const card = byId.get(id) ?? (assetsRoot && index ? cardById(assetsRoot, index, id) : undefined);
+      if (card) byId.set(card.id, card);
+      return card;
+    };
     const publish = flags.publish === true;
     const currentVisibility = await repoVisibility(ctx.cwd, flags['repo-visibility']);
     /* `gm build assets` resolves files itself so a missing one fails only that asset; it passes `skipFiles`. */
     /* A built release holds the processed files under a/, not the lock's sources; shippedRefusals covers them. */
     const checkFiles = flags.skipFiles !== true && !artifact;
-    const refusals: Refusal[] = [...stagingRefusals];
+    const refusals: CheckRefusal[] = [...stagingRefusals];
+    const currentRightsById = new Map<string, LockRights>();
     for (const entry of lock.assets) {
-      const card = byId.get(entry.id) ?? (assetsRoot && index ? cardById(assetsRoot, index, entry.id) : undefined);
-      if (card) byId.set(card.id, card);
+      const card = findCard(entry.id);
+      const currentRights = card ? rightsForCard(card, collections) : undefined;
+      if (exportMode && currentRights) currentRightsById.set(entry.id, currentRights);
       if (checkFiles) {
         const resolution = await resolveEntry(entry, {
           cwd: ctx.cwd,
@@ -193,10 +293,42 @@ export const command: GmCommand = {
             publish,
             visibility: currentVisibility,
             ...(lock.audience ? { audience: lock.audience } : {}),
-            ...(card ? { currentRights: rightsForCard(card, collections) } : {}),
+            ...(currentRights ? { currentRights } : {}),
           },
         ).map((item) => ({ ...item, path: entry.path })),
       );
+    }
+    if (exportMode) {
+      const currentSources = new Map(
+        sourceIds.flatMap((id) => {
+          // Older Pixabay lock IDs retain underscores that the card generator replaces with hyphens.
+          const card =
+            findCard(id) ??
+            (id.startsWith('t1:pixabay-music-curated/') ? findCard(id.replaceAll('_', '-')) : undefined);
+          if (!card) return [];
+          return [
+            [
+              id,
+              {
+                status: card.status,
+                license: card.resolved.license,
+                rights: currentRightsById.get(id) ?? rightsForCard(card, collections),
+              },
+            ] as const,
+          ];
+        }),
+      );
+      const pathsById = new Map(lock.assets.map((entry) => [entry.id, entry.path]));
+      for (const blocker of exportBlockers(lock, exportMode, { currentRights: currentRightsById, currentSources })) {
+        refusals.push({
+          code: 'rights',
+          rule: 'export',
+          id: blocker.id,
+          path: pathsById.get(blocker.id)!,
+          detail: `${blocker.pack} ${blocker.license}: ${blocker.reason}`,
+          exportInfo: blocker,
+        });
+      }
     }
     const lockedPaths = new Set(lock.assets.flatMap((entry) => repoPaths(entry, byId.get(entry.id))));
     for (const path of files.filter((file) => !lockedPaths.has(file))) {
@@ -215,7 +347,7 @@ export const command: GmCommand = {
       ),
     );
     if (artifact) refusals.push(...(await shippedRefusals(ctx.cwd, new Set(lock.assets.map((entry) => entry.id)))));
-    printRefusals(ctx, refusals, ctx.json);
+    printRefusals(ctx, refusals, artifactExport);
     ctx.emit('assets.check', { publish, violations: refusals.length });
     return refusals.length === 0 ? EXIT.ok : EXIT.failed;
   },
