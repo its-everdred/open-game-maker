@@ -360,5 +360,7 @@ export function formatRow(card: ResolvedCard): string {
   const status =
     card.status === 'measured' && kindsOf(card).includes('audio') ? 'measured [low-confidence]' : card.status;
   const tool = card.tool ? `  ${safe(card.tool.url)}` : '';
-  return `${[card.id, kind, status, card.resolved.style_family ?? '-', card.title].map(safe).join('  ')}${tool}${generation}${madeBy}`;
+  const preview = card.card_type === 'asset' && card.kind === 'tool' && (card.previews?.sheet ?? card.previews?.thumb);
+  const previewRow = preview ? `  preview=${safe(preview)}` : '';
+  return `${[card.id, kind, status, card.resolved.style_family ?? '-', card.title].map(safe).join('  ')}${tool}${previewRow}${generation}${madeBy}`;
 }
