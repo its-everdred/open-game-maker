@@ -19,12 +19,13 @@ function estimateQuote(estimate: MemberEstimate): Quote | undefined {
   const [minimum, maximum] = rangePercent ?? rangeUnits;
   const low = estimateNumber.format(minimum);
   const high = estimateNumber.format(maximum);
-  const unit = rangePercent ? '%' : '';
-  const cost = `${overBalance || low === high ? high : `${low}–${high}`}${unit}`;
+  const inBudgetUnits = rangePercent === null;
+  const unit = inBudgetUnits ? '' : '%';
+  const cost = overBalance || low === high ? high : `${low}–${high}`;
   return {
-    cost,
+    cost: inBudgetUnits && overBalance && maximum === 0 ? 'under 0.1' : `${cost}${unit}`,
     left: overBalance ? `${estimateNumber.format(remainingPercent)}${unit}` : undefined,
-    inBudgetUnits: rangePercent === null,
+    inBudgetUnits,
   };
 }
 
@@ -70,6 +71,7 @@ export function EditComposerEstimate({
         !composer.hasAttribute('data-recording') &&
         !composer.hasAttribute('data-voice-live') &&
         !document.hidden &&
+        !composer.closest('[inert], [hidden]') &&
         composer.checkVisibility?.() !== false;
       if (!hasVisibleDraft) {
         if (!draftRequest) return;
@@ -81,10 +83,8 @@ export function EditComposerEstimate({
       }
       const at = performance.now();
       if (draftRequest && at - draftRequest.at < ESTIMATE_MAX_AGE_MS) return;
-      if (draftRequest?.controller) {
-        draftRequest.controller.abort();
-        setQuote(undefined);
-      }
+      draftRequest?.controller?.abort();
+      if (draftRequest) setQuote(undefined);
       const controller = new AbortController();
       draftRequest = { controller, at };
       window.clearTimeout(refreshTimer);
@@ -110,6 +110,10 @@ export function EditComposerEstimate({
 
     const observer = new MutationObserver(syncDraft);
     observer.observe(composer, { attributes: true, attributeFilter: ['data-recording', 'data-voice-live'] });
+    // The asset catalogue keeps the editor mounted and marks its underlay inert without resizing it.
+    for (let parent = composer.parentElement; parent; parent = parent.parentElement) {
+      observer.observe(parent, { attributes: true, attributeFilter: ['inert', 'hidden'] });
+    }
     // Successful sends clear the vendor's value programmatically before re-enabling its send control.
     observer.observe(send, { attributes: true, attributeFilter: ['disabled'] });
     const resize =

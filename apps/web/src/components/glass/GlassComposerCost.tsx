@@ -5,15 +5,13 @@ type Props =
   | { variant: 'warning'; quote?: { cost: string; left: string; inBudgetUnits?: boolean } };
 
 export function GlassComposerCost(props: Props) {
-  const icon = <img src="/resources/minerals.svg" alt="" />;
   if (props.variant === 'warning') {
     const { quote } = props;
     return (
       <div className={quote ? 'glass-composer-cost-warning' : undefined} role="status">
         {quote && (
           <>
-            {!quote.inBudgetUnits && icon}
-            Needs about {quote.cost}
+            Over daily allowance. Estimated {quote.cost}
             {quote.inBudgetUnits ? ' budget units' : ''}, {quote.left} left
           </>
         )}
@@ -24,11 +22,10 @@ export function GlassComposerCost(props: Props) {
     <span
       className={props.over ? 'glass-composer-cost over' : 'glass-composer-cost'}
       role="img"
-      aria-label={props.inBudgetUnits ? `About ${props.cost} budget units` : `About ${props.cost} of your Minerals`}
+      aria-label={`Estimated cost ${props.cost}${props.inBudgetUnits ? ' budget units' : ' of your daily build allowance'}`}
     >
-      {!props.inBudgetUnits && icon}
       {props.cost}
-      {props.inBudgetUnits ? ' units' : ''}
+      {props.inBudgetUnits ? ' units' : ' daily'}
     </span>
   );
 }

@@ -2,9 +2,8 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
   height: 32px;
-  padding: 0 10px 0 6px;
+  padding: 0 10px;
   border-radius: 16px;
   background: color-mix(in srgb, var(--ogm-ground-night) 45%, transparent);
   font: 800 13px/1 var(--ogm-font-body);
@@ -13,23 +12,12 @@
   white-space: nowrap;
 }
 
-.glass-composer-cost img,
-.glass-composer-cost-warning img {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  object-fit: contain;
-}
-
 .glass-composer-cost.over {
   color: var(--ogm-role-needs-you);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ogm-role-needs-you) 60%, transparent);
 }
 
 .glass-composer-cost-warning {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   padding: 6px 10px 2px;
   font: 700 13px/1.3 var(--ogm-font-body);
   color: var(--ogm-role-needs-you);

@@ -28,8 +28,10 @@ export function netCharges(rows: readonly { jobId: string; kind: keyof Charge; a
   );
 }
 
-export function allowanceRemaining(input: { db: Db; userId: string; now: Date; defaults: BudgetDefaults }) {
-  const settings = getBudgetSettings(input.db, input.defaults);
+export function allowanceRemaining(
+  input: { db: Db; userId: string; now: Date; defaults: BudgetDefaults },
+  settings = getBudgetSettings(input.db, input.defaults),
+) {
   const dailyMicroUsd = dailyAllowance(input.db, input.userId, input.defaults);
   return {
     dailyMicroUsd,

@@ -719,7 +719,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-composer-cost',
         name: 'GlassComposerCost',
         status: 'use',
-        rule: 'Show an estimated Minerals cost beside Send, with a warning above the field when the request exceeds the balance.',
+        rule: 'Show the estimated cost beside Send and warn above the field when it exceeds the daily build allowance.',
         importLine: lib('GlassComposerCost'),
         exports: ['GlassComposerCost'],
         material: 'flat',

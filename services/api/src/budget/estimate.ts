@@ -6,7 +6,8 @@ import type { AppEvents } from '../app/events.js';
 import { HttpError } from '../app/errors.js';
 import { sizeFor } from '../jobs/admission.js';
 import { allowanceRemaining } from './allowance.js';
-import { hasExplicitAllowance, type BudgetDefaults } from './settings.js';
+import { getBudgetSettings, hasExplicitAllowance, type BudgetDefaults } from './settings.js';
+import { toUnits } from './units.js';
 import { weeklyJobs } from './weekly-jobs.js';
 
 type RowKind = Exclude<JobKind, 'scope'>;
@@ -56,26 +57,23 @@ export function estimate(
   const sizeClass = classify(input.summary, kind, input.complexity);
   const row = sizeClassRow(deps.db, kind, sizeClass);
   const now = (deps.now ?? (() => new Date()))();
-  const { dailyMicroUsd, remainingMicroUsd } = allowanceRemaining({
-    db: deps.db,
-    userId: input.creatorId,
-    now,
-    defaults: deps.defaults,
-  });
+  const settings = getBudgetSettings(deps.db, deps.defaults);
+  const { dailyMicroUsd, remainingMicroUsd } = allowanceRemaining(
+    { db: deps.db, userId: input.creatorId, now, defaults: deps.defaults },
+    settings,
+  );
   const weekly = weeklyJobs(deps.db, input.creatorId, now, deps.defaults.resetZone);
   const remaining = kind === 'new_game' || kind === 'scope' ? weekly.remaining.newGames : weekly.remaining.edits;
   const dailyLimitActive = deps.defaults.defaultAllowanceConfigured || hasExplicitAllowance(deps.db, input.creatorId);
   const overBalance = dailyLimitActive && row.p80MicroUsd > remainingMicroUsd;
   let allowance: NonNullable<Estimate['allowance']> = { rangePercent: null, remainingPercent: 0, overBalance };
-  if (dailyLimitActive && dailyMicroUsd > 0) {
-    const percent = (microUsd: number) => (microUsd / dailyMicroUsd) * 100;
-    const high = percent(row.p80MicroUsd);
-    const left = Math.min(100, percent(remainingMicroUsd));
-    // Whole percentages keep the underlying costs private. Separate a close overage visibly at that precision.
-    const sameRoundedPercent = overBalance && Math.round(high) === Math.round(left);
+  const dailyUnits = toUnits(dailyMicroUsd, settings).units;
+  if (dailyLimitActive && dailyUnits > 0) {
+    // Quote only at the precision of member budget units. Admission compares the raw amounts above.
+    const percent = (microUsd: number) => Math.round((toUnits(microUsd, settings).units / dailyUnits) * 100);
     allowance = {
-      rangePercent: [Math.round(percent(row.p50MicroUsd)), sameRoundedPercent ? Math.ceil(high) : Math.round(high)],
-      remainingPercent: sameRoundedPercent ? Math.floor(left) : Math.round(left),
+      rangePercent: [percent(row.p50MicroUsd), percent(row.p80MicroUsd)],
+      remainingPercent: Math.min(100, percent(remainingMicroUsd)),
       overBalance,
     };
   }

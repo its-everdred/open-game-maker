@@ -106,7 +106,7 @@ describe('POST /api/v1/budget/estimate', () => {
     expect(await response.json()).toMatchObject({ fits: false, allowance: { overBalance: false } });
   });
 
-  it('keeps a marginal overage visible without exposing fractional balance percentages', async () => {
+  it('reports an overage even when the estimate and remaining balance round to the same percentage', async () => {
     const deps = worked();
     deps.db.insert(schema.allowances).values({ userId: ids.creator, dailyMicroUsd: 5_000_000 }).run();
     deps.db
@@ -119,7 +119,25 @@ describe('POST /api/v1/budget/estimate', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       rangeUnits: [15, 20],
-      allowance: { rangePercent: [30, 41], remainingPercent: 40, overBalance: true },
+      allowance: { rangePercent: [30, 40], remainingPercent: 40, overBalance: true },
+    });
+  });
+
+  it('uses rounded units when the daily allowance is below the display precision', async () => {
+    const deps = worked();
+    deps.db.insert(schema.allowances).values({ userId: ids.creator, dailyMicroUsd: 100 }).run();
+    deps.db
+      .update(schema.sizeClasses)
+      .set({ p50MicroUsd: 49, p80MicroUsd: 101 })
+      .where(and(eq(schema.sizeClasses.kind, 'feature'), eq(schema.sizeClasses.sizeClass, 'medium')))
+      .run();
+    const { app } = await makeApp(deps);
+    const response = await request(app, 'fix the jump', 2);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      rangeUnits: [0, 0],
+      fits: false,
+      allowance: { rangePercent: null, remainingPercent: 0, overBalance: true },
     });
   });
 
