@@ -50,6 +50,7 @@ export interface GameFrameOptions {
   inputMapping?: Partial<RigInputMapping>;
   inputProfile?: InputProfile;
   onSystemButton?: (button: GamepadSystemButton) => void;
+  onPadsLost?: () => void;
   role: () => Role;
   onReady?: (manifest: GameManifest, marks: [string, number][], startupHold?: boolean) => void;
   onSaveWrite?: (payload: { saveSchemaVersion: number; data: unknown }) => void;
@@ -102,6 +103,14 @@ export class HostError extends Error {
     super(code);
     this.name = 'HostError';
   }
+}
+
+function touchFacts(profile: InputProfile) {
+  const { physical, touch } = profile.controls;
+  return {
+    physical,
+    canTouch: () => touch || (!physical && (window.matchMedia?.('(any-pointer: coarse)').matches ?? false)),
+  };
 }
 
 export function createGameFrame(options: GameFrameOptions): GameFrame {
@@ -288,26 +297,46 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     if (!pendingReplayInputs) for (const waiter of replayInputWaiters) waiter();
   });
 
+  let activeProfile = options.inputProfile ?? profileFor('');
+  let claimedPadCount = 0;
+  let hostInput: HostInputPayload | undefined;
+  let sentHostInput: string | undefined;
+  const publishHostInput = (): void => {
+    if (!hostInput) return;
+    const payload = { ...hostInput, modality: overlay.modality };
+    const serialized = JSON.stringify(payload);
+    if (serialized === sentHostInput) return;
+    if (bridge.send('host.input', payload)) sentHostInput = serialized;
+  };
   const overlay = new TouchOverlay({
     layer,
     inputs: { actions: {} },
     touch: 'tap',
     playerIndex: options.playerIndex,
+    ...touchFacts(activeProfile),
+    onModalityChange: publishHostInput,
     onFrame: (frame) => {
       sendInputFrame(frame);
     },
   });
   overlay.setLoading(true);
-  let activeProfile = options.inputProfile ?? profileFor('');
   const onSystemButton = options.onSystemButton;
   const gamepads = new GamepadPoller({
-    onActivity: (at) => overlay.noteGamepadInput(at),
+    onActivity: () => overlay.noteGamepadInput(),
     onSystemButton: onSystemButton && ((button) => onSystemButton(button)),
     onConnection: (pads) => {
       const next = options.inputProfile ?? profileFor(pads[0]?.id ?? '');
       if (next.id !== activeProfile.id) {
         activeProfile = next;
         updateGamepad(true);
+      }
+      // Retain touch capability from the last pad's device profile while bindings return to the generic profile.
+      if (pads.length > 0) overlay.setDeviceFacts(touchFacts(next));
+      const lastPadLost = claimedPadCount > 0 && pads.length === 0;
+      claimedPadCount = pads.length;
+      if (lastPadLost && frameMode === 'play') {
+        overlay.notePadsLost();
+        options.onPadsLost?.();
       }
     },
   });
@@ -316,14 +345,6 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   let frameMode = options.mode;
   let controlLayout = 'gameplay';
   let confirmSetting: Settings['confirmButton'];
-  let hostInput: HostInputPayload | undefined;
-  let sentHostInput: string | undefined;
-  const publishHostInput = (): void => {
-    if (!hostInput) return;
-    const serialized = JSON.stringify(hostInput);
-    if (serialized === sentHostInput) return;
-    if (bridge.send('host.input', hostInput)) sentHostInput = serialized;
-  };
   const updateGamepad = (contextChanged = false): void => {
     gamepads.setSystemButtons({
       // HX-01 calls a handheld's dedicated Menu its home button and reserves Start for pause on every profile.
@@ -417,8 +438,12 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   bridge.on('load.done', (payload) => options.onLoad?.({ t: 'load.done', payload }));
   bridge.on('audio.relay', (payload) => options.onAudioRelay?.(payload));
   bridge.on('input.rawKey', ({ code, down }) => {
-    overlay.noteKeyboardInput();
+    if (down) overlay.noteKeyboardInput();
     options.onRawKey?.(code, down);
+  });
+  bridge.on('input.modality', ({ kind }) => {
+    if (kind === 'touch') overlay.noteTouchInput();
+    else overlay.noteKeyboardInput();
   });
   updateGamepad();
   gamepads.setMode(options.mode === 'edit' ? 'edit' : 'play');
@@ -464,6 +489,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     setSettings: (value) => {
       haptics.setSettings(value);
       overlay.setTouchSide(value.touchSide ?? 'right');
+      overlay.setVisibilityMode(value.onScreenControls ?? 'auto');
       settings.set(value);
       const previousConfirm = resolveConfirm(activeProfile, confirmSetting);
       confirmSetting = value.confirmButton;

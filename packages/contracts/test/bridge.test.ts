@@ -60,6 +60,25 @@ describe('bridge contract', () => {
     ).toBe(false);
   });
 
+  it('describes on-screen control overrides and game-frame touch or keyboard input on the v1 wire', () => {
+    const settings = { mute: false, volume: 1, textScale: 1, reduceMotion: false };
+    const message = { v: 1, id: 'settings-1', t: 'settings' };
+    for (const payload of [settings, { ...settings, onScreenControls: 'hide' }]) {
+      expect(hostToGameSchema.safeParse({ ...message, payload }).success).toBe(true);
+      expect(bridgeJson({ ...message, payload })).toBe(true);
+    }
+    const invalid = { ...message, payload: { ...settings, onScreenControls: 'other' } };
+    expect(hostToGameSchema.safeParse(invalid).success).toBe(false);
+    expect(bridgeJson(invalid)).toBe(false);
+
+    const modality = { v: 1, id: 'modality-1', t: 'input.modality' };
+    for (const kind of ['touch', 'keys', 'pad']) {
+      const input = { ...modality, payload: { kind } };
+      expect(gameToHostSchema.safeParse(input).success).toBe(kind !== 'pad');
+      expect(bridgeJson(input)).toBe(kind !== 'pad');
+    }
+  });
+
   it('carries runtime visibility and values for declared editor panels', () => {
     const message = {
       v: 1,

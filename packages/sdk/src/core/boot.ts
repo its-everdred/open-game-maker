@@ -10,6 +10,7 @@ import { SdkHostApi, type SendEnvelope } from './host-api.js';
 import { RuntimeImpl, type BuildKind, type Runtime } from './runtime.js';
 import { SeededRng } from './rng.js';
 import { GM_PAUSED_FLAG, GM_PAUSE_EVENT } from '../audio/unlock.js';
+import { reportInputModality } from '../input/modality.js';
 import { deliverMenuFrame, setHostInput, setMenuControlInputs } from '../menu/host-frames.js';
 import { createNetController } from '../net/index.js';
 import { createSaveMachine, type SaveMachine } from '../saves/machine.js';
@@ -198,6 +199,10 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     typeof window !== 'undefined' && !options.headless
       ? installFaultRelay(window, (fault) => send('fault', fault))
       : () => undefined;
+  const stopModality =
+    typeof window !== 'undefined' && window.parent !== window && !options.headless
+      ? reportInputModality((kind) => send('input.modality', { kind }))
+      : undefined;
   const rng = runtimeRng();
   const host = new SdkHostApi(send, (kind, payload) => events.push(++eventCursor, kind, payload), rng);
   const designState: { current?: D } = {};
@@ -229,6 +234,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
         }),
       );
     runtime.addCleanup(stopFaults);
+    if (stopModality) runtime.addCleanup(stopModality);
     runtime.addCleanup(() => host.dispose());
     runtime.addCleanup(installQa(instance));
     runtime.setLocalPlayerIndex(hello.payload.playerIndex);
@@ -375,6 +381,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     return runtime;
   } catch (error) {
     stopFaults();
+    stopModality?.();
     try {
       send('error', { code: 'boot_failed', message: String(error) });
     } catch {

@@ -203,6 +203,7 @@ export const hostToGameSchema = z
         musicVolume: z.number().min(0).max(1).optional(),
         haptics: z.boolean().optional(),
         touchSide: z.enum(['left', 'right']).optional(),
+        onScreenControls: z.enum(['auto', 'show', 'hide']).optional(),
         gameOptions: z
           .record(z.string(), z.union([z.boolean(), z.string().describe('Text option value'), z.number()]))
           .optional(),
@@ -487,6 +488,7 @@ export const gameToHostSchema = z
     envelope('host.root', z.looseObject({})),
     /** Host hotkeys while the iframe has focus. */
     envelope('input.rawKey', z.looseObject({ code: z.string().max(32), down: z.boolean() })),
+    envelope('input.modality', z.looseObject({ kind: z.enum(['touch', 'keys']) })),
     /** The host fills identity and slot. */
     envelope('save.write', save),
     envelope('save.restored', z.looseObject({ save: save.optional() })),

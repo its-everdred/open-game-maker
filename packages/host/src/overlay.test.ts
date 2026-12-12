@@ -9,7 +9,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function pointer(type: string, values: { pointerId: number; clientX: number; clientY: number }): Event {
+function pointer(
+  type: string,
+  values: { pointerId: number; clientX: number; clientY: number; pointerType?: string },
+): Event {
   const event = new Event(type, { bubbles: true, cancelable: true });
   Object.assign(event, values);
   return event;
@@ -266,25 +269,6 @@ describe('TouchOverlay', () => {
     );
     stick.dispatchEvent(pointer('pointerup', { pointerId: 1, clientX: 40, clientY: 10 }));
     expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: 0 } } }));
-    overlay.dispose();
-  });
-
-  it('hides for two seconds after keyboard input', () => {
-    vi.useFakeTimers();
-    const layer = document.createElement('div');
-    const overlay = new TouchOverlay({
-      layer,
-      inputs: { actions: { jump: 'button' } },
-      touch: 'stick',
-      playerIndex: 0,
-      onFrame: vi.fn(),
-      coarsePointer: () => true,
-      now: () => Date.now(),
-    });
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
-    expect(layer.hidden).toBe(true);
-    vi.advanceTimersByTime(2_001);
-    expect(layer.hidden).toBe(false);
     overlay.dispose();
   });
 
@@ -572,7 +556,7 @@ describe('TouchOverlay', () => {
 
   it('frees a held floating stick when keyboard input takes over, so the next touch steers again', () => {
     vi.useFakeTimers();
-    const layer = document.createElement('div');
+    const layer = document.body.appendChild(document.createElement('div'));
     const onFrame = vi.fn();
     const overlay = new TouchOverlay({
       layer,
@@ -589,8 +573,7 @@ describe('TouchOverlay', () => {
     zone.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 100, clientY: 400 }));
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
     expect(stick.style.opacity).toBe('0.2');
-    vi.advanceTimersByTime(2_001);
-    zone.dispatchEvent(pointer('pointerdown', { pointerId: 2, clientX: 60, clientY: 400 }));
+    zone.dispatchEvent(pointer('pointerdown', { pointerId: 2, clientX: 60, clientY: 400, pointerType: 'touch' }));
     zone.dispatchEvent(pointer('pointermove', { pointerId: 2, clientX: 60, clientY: 375 }));
     expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: -0.5 } } }));
     overlay.dispose();

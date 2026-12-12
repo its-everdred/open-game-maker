@@ -3,9 +3,10 @@ import { Outlet, useLocation } from 'react-router';
 import type { PlayerSettings } from '@ogm/contracts/browser';
 
 import { Icon } from '../../components/Icon';
-import { GlassMenuItem, GlassRow, GlassSegmented } from '../../components/glass';
+import { GlassMenuItem } from '../../components/glass';
 import { loadSettings, saveSettings } from '../../features/editor/hud/settings';
 import { TextSizeSlider } from '../../features/settings/TextSizeSlider';
+import { TouchControlSettings } from '../../features/settings/TouchControlSettings';
 import { signOut } from '../../lib/api/auth';
 import { ConfirmButtonSetting } from '../../features/settings/ConfirmButtonSetting';
 
@@ -44,18 +45,7 @@ export function SettingsScreen() {
         <SettingsAccount />
         <div className="settings-group">
           <TextSizeSlider value={settings.textScale} onChange={(textScale) => update({ textScale })} />
-          <GlassRow className="settings-row">
-            <span className="settings-grow">Touch buttons</span>
-            <GlassSegmented
-              label="Touch buttons side"
-              value={settings.touchSide ?? 'right'}
-              options={[
-                { value: 'left', label: 'Left' },
-                { value: 'right', label: 'Right' },
-              ]}
-              onValueChange={(value) => update({ touchSide: value === 'left' ? 'left' : 'right' })}
-            />
-          </GlassRow>
+          <TouchControlSettings settings={settings} onSettings={update} />
           <ConfirmButtonSetting
             rowClassName="settings-row"
             labelClassName="settings-grow"

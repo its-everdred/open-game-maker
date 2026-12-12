@@ -14,6 +14,7 @@ import {
 } from '../../../components/glass';
 import { Icon } from '../../../components/Icon';
 import { TextSizeSlider } from '../../settings/TextSizeSlider';
+import { TouchControlSettings } from '../../settings/TouchControlSettings';
 import { mappableActions } from '../../../routes/game/control-bindings';
 import { assignableKey } from '../../../routes/game/control-keys';
 import { snapOptionNumber } from '../../../routes/game/option-number';
@@ -32,6 +33,8 @@ export function ControlsPage({
   confirmControl,
   bindings,
   reservedKeys,
+  settings,
+  onSettings,
   onChange,
   onReset,
 }: {
@@ -40,13 +43,21 @@ export function ControlsPage({
   confirmControl?: ReactNode;
   bindings?: Record<string, string>;
   reservedKeys?: string[];
+  settings: Pick<PlayerSettings, 'onScreenControls' | 'touchSide'>;
+  onSettings(patch: Partial<PlayerSettings>): void;
   onChange(bindings: Record<string, string>): void;
   onReset(): void;
 }) {
   const [capturing, setCapturing] = useState<string>();
+  const touchControls = (
+    <div className="touch-control-settings-group">
+      <TouchControlSettings settings={settings} onSettings={onSettings} />
+    </div>
+  );
   if (!bindings || !Object.keys(bindings).length)
     return (
       <>
+        {touchControls}
         {confirmControl}
         <p className="mf-note">
           {Object.keys(actions).length ? 'Controls are set by this game.' : 'No controls listed'}
@@ -90,6 +101,7 @@ export function ControlsPage({
 
   return (
     <>
+      {touchControls}
       {confirmControl}
       <div className="mf-binds-head" aria-hidden="true">
         <span>Action</span>

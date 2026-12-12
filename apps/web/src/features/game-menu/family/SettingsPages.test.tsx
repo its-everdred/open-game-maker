@@ -29,7 +29,17 @@ it('builds every settings page from the UI library', () => {
   expect(screen.getByRole('button', { name: 'Lower foes' })).toHaveClass('ogm-glass-orb');
   expect(screen.getByRole('button', { name: 'Play' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
   expect(rawControls(container)).toEqual([]);
-  rerender(<ControlsPage actions={{}} bindings={{ Space: 'jump' }} onChange={vi.fn()} onReset={vi.fn()} />);
+  rerender(
+    <ControlsPage
+      actions={{}}
+      bindings={{ Space: 'jump' }}
+      settings={{}}
+      onSettings={vi.fn()}
+      onChange={vi.fn()}
+      onReset={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole('group', { name: 'On-screen controls' })).toHaveClass('ogm-glass-segmented');
   expect(screen.getByRole('button', { name: 'Reset controls' })).toHaveClass('ogm-glass-button');
   expect(rawControls(container, ['.mf-key'])).toEqual([]);
 });
@@ -44,6 +54,8 @@ it('takes only a free, unmodified key as a new binding', () => {
       actions={{}}
       bindings={{ Space: 'jump', KeyK: 'hit' }}
       reservedKeys={['KeyR']}
+      settings={{}}
+      onSettings={vi.fn()}
       onChange={onChange}
       onReset={vi.fn()}
     />,

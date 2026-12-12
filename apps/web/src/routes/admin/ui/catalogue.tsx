@@ -632,7 +632,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'glass-row',
         name: 'GlassRow',
         status: 'preferred',
-        rule: 'A row in a list (settings, users, versions).',
+        rule: 'A row in a list (settings, users, versions). Use the card surface for grouped controller settings.',
         importLine: lib('GlassRow'),
         exports: ['GlassRow'],
         material: 'glass',
@@ -642,7 +642,7 @@ export const COLLECTIONS: Collection[] = [
               <span>Music</span>
               <GlassTag>On</GlassTag>
             </GlassRow>
-            <GlassRow>
+            <GlassRow surface="card">
               <span>Effects</span>
               <GlassTag>Off</GlassTag>
             </GlassRow>
