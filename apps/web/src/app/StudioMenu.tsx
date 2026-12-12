@@ -36,6 +36,7 @@ import { JobConversationModal } from '../features/build-chat/JobConversationModa
 import { openConversation } from '../features/build-chat/conversation';
 import { resetReviewDrafts } from '../features/commands-inbox/drafts';
 import { isTerminal, setJobPaused, useMyJobs } from '../features/build-chat/jobs';
+import { budgetPauseLabel } from '../features/build-chat/job-status';
 import { DecisionDeck } from '../features/commands-inbox/DecisionDeck';
 import {
   useCoreReviewCommands,
@@ -664,6 +665,7 @@ export function StudioMenu() {
                     {group.jobs.map((job) => {
                       const state = menuJobState(job);
                       const percent = buildPercent(job);
+                      const paused = budgetPauseLabel(job);
                       return (
                         <li key={job.id} className="studio-menu-job-row">
                           <GlassMenuItem
@@ -677,8 +679,8 @@ export function StudioMenu() {
                             }}
                           >
                             <strong>{job.plan.title}</strong>
-                            <span className="studio-menu-job-state">{menuJobStateLabel(state)}</span>
-                            <span className="studio-menu-job-stage">{buildStage(job)}</span>
+                            <span className="studio-menu-job-state">{paused ?? menuJobStateLabel(state)}</span>
+                            <span className="studio-menu-job-stage">{paused ? '' : buildStage(job)}</span>
                             <span className="studio-menu-job-percent">{percent}%</span>
                             <GlassProgress
                               className="studio-menu-job-progress"
@@ -1200,6 +1202,7 @@ function buildPath(job: MemberJob): string {
 
 function menuJobState(job: MemberJob): MenuJobState {
   if (isTerminal(job.state)) return 'finished';
+  if (job.state === 'paused_budget') return 'paused';
   if (job.stage === 'parked') return 'parked';
   if (job.stage === 'paused' || job.stage === 'out_of_budget') return 'paused';
   if (
@@ -1256,7 +1259,7 @@ function PauseControl({ job }: { job: MemberJob }): ReactElement | null {
 }
 
 function isBuilding(job: MemberJob): boolean {
-  if (isTerminal(job.state)) return false;
+  if (isTerminal(job.state) || job.state === 'paused_budget') return false;
   if (job.stage) return job.stage === 'building' || job.stage === 'final_tests' || job.stage === 'fixing';
   return job.state === 'running';
 }

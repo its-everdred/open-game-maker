@@ -8,16 +8,25 @@ import type { AdminGame } from './types';
 import { GlassButton, GlassInput } from '../../components/glass/Glass';
 import { GlassSelect } from '../../components/glass/GlassForms';
 
-type Action = { kind: 'delist' | 'flag' | 'release' | 'coming_soon' | 'grant'; game: AdminGame };
+type ListingAction = { kind: 'delist' | 'relist'; game: AdminGame };
+type Action = ListingAction | { kind: 'flag' | 'release' | 'coming_soon' | 'grant'; game: AdminGame };
+const actionTitles: Record<Action['kind'], string> = {
+  delist: 'Delist this game?',
+  relist: 'Relist this game?',
+  flag: 'Flag this game?',
+  grant: 'Grant early access?',
+  release: 'Release this game?',
+  coming_soon: 'Mark Coming Soon?',
+};
 
 export function Oversight() {
   const data = useAdminBuilds();
   const [action, setAction] = useState<Action | null>(null);
   const [reason, setReason] = useState<'spam' | 'harmful' | 'other'>('harmful');
   const [email, setEmail] = useState('');
-  const delist = useMutation({
-    mutationFn: (gameId: string) =>
-      adminRequest(`/admin/games/${encodeURIComponent(gameId)}/delist`, { method: 'POST' }),
+  const listing = useMutation({
+    mutationFn: ({ kind, game }: ListingAction) =>
+      adminRequest(`/admin/games/${encodeURIComponent(game.id)}/${kind}`, { method: 'POST' }),
     onSuccess: async () => {
       await invalidateAdmin(adminKeys.builds());
       setAction(null);
@@ -53,10 +62,10 @@ export function Oversight() {
       setEmail('');
     },
   });
-  const activeMutation =
-    action?.kind === 'delist' ? delist : action?.kind === 'flag' ? flag : action?.kind === 'grant' ? grant : release;
+  const mutations = { delist: listing, relist: listing, flag, release, coming_soon: release, grant };
+  const activeMutation = mutations[action?.kind ?? 'release'];
   const openAction = (next: Action) => {
-    delist.reset();
+    listing.reset();
     flag.reset();
     release.reset();
     grant.reset();
@@ -64,7 +73,7 @@ export function Oversight() {
   };
   const confirm = () => {
     if (!action || activeMutation.isPending) return;
-    if (action.kind === 'delist') delist.mutate(action.game.id);
+    if (action.kind === 'delist' || action.kind === 'relist') listing.mutate(action);
     else if (action.kind === 'flag') flag.mutate(action.game.id);
     else if (action.kind === 'grant') {
       if (email) grant.mutate(action.game.id);
@@ -117,18 +126,16 @@ export function Oversight() {
                         Grant access
                       </GlassButton>
                     )}
-                    {!game.delistedAt ? (
-                      <GlassButton
-                        size="lg"
-                        disabled={delist.isPending || flag.isPending}
-                        onClick={() => openAction({ kind: 'delist', game })}
-                      >
-                        Delist
-                      </GlassButton>
-                    ) : null}
+                    <GlassButton
+                      size="lg"
+                      disabled={listing.isPending || flag.isPending}
+                      onClick={() => openAction({ kind: game.delistedAt ? 'relist' : 'delist', game })}
+                    >
+                      {game.delistedAt ? 'Relist' : 'Delist'}
+                    </GlassButton>
                     <GlassButton
                       size="sm"
-                      disabled={delist.isPending || flag.isPending}
+                      disabled={listing.isPending || flag.isPending}
                       onClick={() => openAction({ kind: 'flag', game })}
                     >
                       Flag abuse
@@ -144,17 +151,7 @@ export function Oversight() {
         <ConfirmDialog
           busy={activeMutation.isPending}
           error={activeMutation.isError ? 'Change could not be saved. Try again.' : undefined}
-          title={
-            action.kind === 'delist'
-              ? 'Delist this game?'
-              : action.kind === 'flag'
-                ? 'Flag this game?'
-                : action.kind === 'grant'
-                  ? 'Grant early access?'
-                  : action.kind === 'release'
-                    ? 'Release this game?'
-                    : 'Mark Coming Soon?'
-          }
+          title={actionTitles[action.kind]}
           onCancel={() => setAction(null)}
           onConfirm={confirm}
         >

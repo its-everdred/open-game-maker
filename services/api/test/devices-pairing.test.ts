@@ -87,7 +87,8 @@ async function fixture() {
     deps,
     app,
     mint: (games = gameIds) => post('/devices/pair-tokens', { gameIds: games }, asUser(owner.userId)),
-    claim: (body: PairClaimRequest, ip = '192.0.2.12') => post('/devices/pair/claim', body, { 'x-forwarded-for': ip }),
+    claim: (body: PairClaimRequest, ip = '192.0.2.12', headers: Record<string, string> = {}) =>
+      post('/devices/pair/claim', body, { ...headers, 'x-forwarded-for': ip }),
     me: (token: string) => app.request('/api/v1/devices/me', { headers: { authorization: `Bearer ${token}` } }),
   };
 }
@@ -247,11 +248,53 @@ describe('one-use device pairing routes', () => {
     expect(await (await app.request('/api/v1/me/devices', { headers: asUser(owner.userId) })).json()).toEqual({
       devices: [],
     });
+  });
 
-    const transfer = mintClaimToken(deps, { userId: other.userId, gameIds });
-    expect(await claimed(await claim({ claimToken: transfer.claimToken, ...device }))).toMatchObject({
-      userId: other.userId,
-    });
+  it('allows the owner to retry removal without changing when the device was revoked', async () => {
+    const { app, deps, claim } = await fixture();
+    clock(time);
+    const { claimToken } = mintClaimToken(deps, { userId: owner.userId, gameIds });
+    await claimed(await claim({ claimToken, ...device }));
+    const remove = (userId: string) =>
+      app.request(`/api/v1/me/devices/${device.deviceId}`, { method: 'DELETE', headers: asUser(userId) });
+
+    expect((await remove(owner.userId)).status).toBe(204);
+    vi.setSystemTime(time + 60_000);
+    await expectError(await remove(other.userId), 404, 'device_not_found');
+    expect((await remove(owner.userId)).status).toBe(204);
+    expect(findDevice(deps.db, device.deviceId)?.revokedAt).toBe(stamp);
+  });
+
+  it('clears profile account mappings only when a revoked device changes owners', async () => {
+    const { app, deps, claim } = await fixture();
+    clock(time);
+    const pair = async (userId: string) => {
+      const { claimToken } = mintClaimToken(deps, { userId, gameIds });
+      return claimed(await claim({ claimToken, ...device }));
+    };
+    const revoke = () =>
+      app.request(`/api/v1/me/devices/${device.deviceId}`, { method: 'DELETE', headers: asUser(owner.userId) });
+
+    await pair(owner.userId);
+    const profile = {
+      deviceId: device.deviceId,
+      profileId: 'prf_01JF0000000000000000000000',
+      name: 'Test profile',
+      color: '#4ea1ff',
+      createdAt: stamp,
+      userId: owner.userId,
+    };
+    deps.db.insert(schema.deviceProfiles).values(profile).run();
+    const readProfile = () =>
+      deps.db.select().from(schema.deviceProfiles).where(eq(schema.deviceProfiles.deviceId, device.deviceId)).get();
+
+    expect((await revoke()).status).toBe(204);
+    await pair(owner.userId);
+    expect(readProfile()).toEqual(profile);
+
+    expect((await revoke()).status).toBe(204);
+    expect(await pair(other.userId)).toMatchObject({ userId: other.userId });
+    expect(readProfile()).toEqual({ ...profile, userId: null });
   });
 
   it('refuses expired and unauthentic claims, invalid public keys, and accounts that lost access', async () => {
@@ -296,10 +339,11 @@ describe('one-use device pairing routes', () => {
   it('rate limits claim attempts per client before verifying bearer data', async () => {
     const { claim } = await fixture();
     const request = { claimToken: 'invalid-test-claim', ...device };
+    const proxyHeaders = { 'x-nf-client-connection-ip': '198.51.100.10' };
     for (let index = 0; index < 10; index += 1) {
-      await expectError(await claim(request), 401, 'claim_token_invalid');
+      await expectError(await claim(request, '192.0.2.12', proxyHeaders), 401, 'claim_token_invalid');
     }
-    await expectError(await claim(request), 429, 'rate_limited');
-    await expectError(await claim(request, '192.0.2.13'), 401, 'claim_token_invalid');
+    await expectError(await claim(request, '192.0.2.12', proxyHeaders), 429, 'rate_limited');
+    await expectError(await claim(request, '192.0.2.13', proxyHeaders), 401, 'claim_token_invalid');
   });
 });

@@ -29,9 +29,18 @@ const deck: DeviceSummary = {
   kind: 'steamdeck',
   lastSeenAt: null,
 };
+const queryKey = devicesQueryKey('test-owner');
 
 function json(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
+}
+
+function deferredResponse() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((finish) => {
+    resolve = finish;
+  });
+  return { promise, resolve };
 }
 
 function Routes() {
@@ -74,14 +83,18 @@ it('links through the normal Settings route and renders both active devices with
 });
 
 it('renames a device inline through its owner endpoint', async () => {
+  const renamed = { ...handheld, name: 'Travel Miyoo' };
   const fetch = vi.fn(async (_url: string, init: RequestInit) =>
-    init.method === 'PATCH' ? json({ ...handheld, name: 'Travel Miyoo' }) : json({ devices: [handheld, deck] }),
+    init.method === 'PATCH' ? json(renamed) : json({ devices: [handheld, deck] }),
   );
   vi.stubGlobal('fetch', fetch);
-  open();
+  const query = open();
   const input = await screen.findByRole('textbox', { name: `Device name for ${handheld.name}` });
+  const stale = deferredResponse();
+  fetch.mockImplementationOnce(() => stale.promise);
+  const staleRead = query.refetchQueries({ queryKey });
   fireEvent.change(input, {
-    target: { value: 'Travel Miyoo' },
+    target: { value: renamed.name },
   });
   expect(screen.getByRole('button', { name: 'Save device name' })).toBeEnabled();
   fireEvent.keyDown(input, { key: 'Enter' });
@@ -92,6 +105,12 @@ it('renames a device inline through its owner endpoint', async () => {
     expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ name: 'Travel Miyoo' }) }),
   );
   expect(screen.getByDisplayValue(deck.name)).toBeVisible();
+
+  await act(async () => {
+    stale.resolve(json({ devices: [handheld, deck] }));
+    await staleRead;
+  });
+  expect(query.getQueryData(queryKey)).toEqual({ devices: [renamed, deck] });
 });
 
 it('confirms removal, permits cancellation, and lets a failed revocation be retried', async () => {
@@ -102,7 +121,7 @@ it('confirms removal, permits cancellation, and lets a failed revocation be retr
     return removals === 1 ? json({ error: 'unavailable' }, 503) : new Response(null, { status: 204 });
   });
   vi.stubGlobal('fetch', fetch);
-  open();
+  const query = open();
 
   const remove = await screen.findByRole('button', { name: `Remove ${handheld.name}` });
   fireEvent.click(remove);
@@ -117,6 +136,9 @@ it('confirms removal, permits cancellation, and lets a failed revocation be retr
   fireEvent.click(screen.getByRole('button', { name: 'Remove device' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not remove this device.');
   expect(screen.getByDisplayValue(handheld.name)).toBeVisible();
+  const stale = deferredResponse();
+  fetch.mockImplementationOnce(() => stale.promise);
+  const staleRead = query.refetchQueries({ queryKey });
   fireEvent.click(screen.getByRole('button', { name: 'Remove device' }));
   await waitFor(() => expect(screen.queryByDisplayValue(handheld.name)).toBeNull());
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -126,6 +148,12 @@ it('confirms removal, permits cancellation, and lets a failed revocation be retr
     `/api/v1/me/devices/${handheld.deviceId}`,
     expect.objectContaining({ method: 'DELETE' }),
   );
+
+  await act(async () => {
+    stale.resolve(json({ devices: [handheld, deck] }));
+    await staleRead;
+  });
+  expect(query.getQueryData(queryKey)).toEqual({ devices: [deck] });
 });
 
 it('keeps a revoked device removed when an older device list arrives late', async () => {
