@@ -176,6 +176,8 @@ export function SettingsDevices() {
       </div>
       {confirmation && (
         <GlassDialog
+          className="settings-device-confirm"
+          backdropClassName="settings-device-scrim"
           title={`Remove ${confirmation.name}?`}
           onClose={() => {
             if (!remove.isPending) setConfirmation(null);
