@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { AiurComposer as ComposerElement } from '@aiur/conversation';
 import { MAX_CHAT_ATTACHMENTS } from '@ogm/contracts/browser';
@@ -81,13 +81,17 @@ function micButton(composer: ComposerElement) {
   return composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
 }
 
-function modeChoice(name: 'Dictate' | 'Talk live') {
-  return within(screen.getByRole('group', { name: 'Voice mode' })).getByRole('button', { name });
+function composerButton(composer: ComposerElement, part: string) {
+  return composer.shadowRoot!.querySelector<HTMLButtonElement>(`[part="${part}"]`)!;
 }
 
-function chooseVoiceMode(composer: ComposerElement, name: 'Dictate' | 'Talk live') {
-  fireEvent.click(micButton(composer));
-  fireEvent.click(modeChoice(name));
+async function switchToLive(composer: ComposerElement, text = '') {
+  if (!composer.hasAttribute('data-recording')) fireEvent.click(micButton(composer));
+  const voice = composerButton(composer, 'voice');
+  await waitFor(() => expect(voice).toHaveAttribute('aria-label', 'Talk live'));
+  expect(voice.hidden).toBe(false);
+  fireEvent.click(voice);
+  act(() => fake.listeners.get('transcript')!({ kind: 'final', text }));
 }
 
 it('keeps a short microphone tap recording when event delivery is delayed', async () => {
@@ -474,45 +478,60 @@ it('sends a settled dictation before starting a live call', async () => {
   const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={postText} />);
   const composer = container.querySelector('aiur-composer') as ComposerElement;
   await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
-  chooseVoiceMode(composer, 'Dictate');
+  fireEvent.click(micButton(composer));
   await waitFor(() => expect(fake.listeners.get('transcript')).toBeDefined());
   fireEvent.click(composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="stop"]')!);
   await waitFor(() => expect(micButton(composer).hidden).toBe(false));
   fireEvent.click(micButton(composer));
-  expect(screen.queryByRole('group', { name: 'Voice mode' })).toBeNull();
   act(() => fake.listeners.get('transcript')!({ kind: 'final', text: 'Make it brighter' }));
   await waitFor(() => expect(composer.value).toBe('Make it brighter'));
   await act(async () => expect(await composer.send()).toBe(true));
   expect(postText).toHaveBeenCalledWith('draft', 'Make it brighter', undefined);
   expect(composer.value).toBe('');
-  chooseVoiceMode(composer, 'Talk live');
+  await switchToLive(composer);
   await waitFor(() => expect(composer.hasAttribute('data-live-call')).toBe(true));
   act(() => fake.listeners.get('voice:state')!({ capabilities: { text: true } }));
   expect(fake.sendText).not.toHaveBeenCalled();
-  const end = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="stop"]')!;
-  expect(end).toHaveAttribute('aria-label', 'End voice conversation');
+  const end = composerButton(composer, 'cancel');
+  expect(end).toHaveAttribute('aria-label', 'Close voice');
   expect(end.hidden).toBe(false);
   fireEvent.click(end);
   await waitFor(() => expect(fake.end).toHaveBeenCalled());
 });
 
-it('opens the mic menu without recording and starts live voice in the selection gesture', async () => {
+it('dictates on the mic tap and carries the transcript into live voice', async () => {
   fake.start.mockClear();
+  fake.sendText.mockClear();
   const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
   const composer = container.querySelector('aiur-composer') as ComposerElement;
-  await waitFor(() => expect(micButton(composer)).toHaveAttribute('aria-label', 'Choose voice mode'));
-  expect(screen.queryByRole('button', { name: 'Talk live' })).toBeNull();
-  fireEvent.click(micButton(composer));
-  expect(modeChoice('Dictate')).toBeVisible();
-  expect(composer.hasAttribute('data-recording')).toBe(false);
-  expect(fake.listeners.has('transcript')).toBe(false);
-  expect(fake.start).not.toHaveBeenCalled();
+  const voice = composerButton(composer, 'voice');
+  await waitFor(() => expect(micButton(composer)).toHaveAttribute('aria-label', 'Voice'));
+  expect(voice.hidden).toBe(true);
 
-  fireEvent.click(modeChoice('Talk live'));
-  expect(fake.start).toHaveBeenCalledOnce();
-  expect(fake.listeners.has('transcript')).toBe(false);
-  await waitFor(() => expect(composer.hasAttribute('data-live-call')).toBe(true));
-  expect(screen.queryByRole('group', { name: 'Voice mode' })).toBeNull();
+  fireEvent.click(micButton(composer));
+  await waitFor(() => expect(composer).toHaveAttribute('data-recording'));
+  expect(fake.start).not.toHaveBeenCalled();
+  act(() =>
+    fake.listeners.get('transcript')!({
+      kind: 'partial',
+      text: 'Make it brighter',
+      settled: 'Make it',
+      interim: 'brighter',
+    }),
+  );
+  const caption = composer.shadowRoot!.querySelector('[part="voice-caption"]')!;
+  expect(caption).toHaveTextContent('Make it brighter');
+  expect(caption.querySelector('.voice-caption-interim')).toHaveTextContent('brighter');
+
+  await switchToLive(composer, 'Make it brighter');
+  await waitFor(() => expect(voice).toHaveAttribute('aria-pressed', 'true'));
+  act(() => fake.listeners.get('voice:state')!({ capabilities: { text: true } }));
+  expect(fake.sendText).toHaveBeenCalledExactlyOnceWith('Make it brighter');
+
+  fake.end.mockImplementationOnce(() => fake.listeners.get('voice:ended')?.({ reason: 'user_end' }));
+  fireEvent.click(voice);
+  await waitFor(() => expect(composer).toHaveAttribute('data-recording'));
+  expect(voice).toHaveAttribute('aria-pressed', 'false');
 });
 
 it('keeps voice closed while an Executor message is sending', async () => {
@@ -529,12 +548,11 @@ it('keeps voice closed while an Executor message is sending', async () => {
 
   composer.value = '';
   fireEvent.click(micButton(composer));
-  expect(screen.queryByRole('group', { name: 'Voice mode' })).toBeNull();
 
   finishPost();
   expect(await sending).toBe(true);
   fireEvent.click(micButton(composer));
-  expect(modeChoice('Talk live')).toBeVisible();
+  await waitFor(() => expect(composer).toHaveAttribute('data-recording'));
 });
 
 it('keeps a new user caption after an intervening agent reply', async () => {
@@ -592,7 +610,8 @@ it('starts Executor voice with a stable session target and shows interim speech 
   await options.reconnectToken!();
   const interim = { type: 'transcript', kind: 'partial', text: 'Adjust the button.', turn_id: 'turn-1' };
   act(() => fake.listeners.get('voice:transcript')!(interim));
-  expect(screen.getByText(interim.text)).toBeVisible();
+  const caption = composer.shadowRoot!.querySelector('[part="voice-caption"]');
+  expect(caption).toHaveTextContent(interim.text);
   act(() => {
     fake.listeners.get('voice:transcript')!({ ...interim, kind: 'final' });
     fake.listeners.get('voice:state')!(listening);
@@ -600,7 +619,7 @@ it('starts Executor voice with a stable session target and shows interim speech 
   });
   expect(fake.sendText).toHaveBeenCalledExactlyOnceWith('Adjust the button.');
   expect(delivered).toHaveBeenCalledExactlyOnceWith(receipt);
-  expect(screen.queryByText(interim.text)).toBeNull();
+  expect(caption).not.toHaveTextContent(interim.text);
   act(() => fake.listeners.get('voice:ended')!({ reason: 'user_end' }));
   expect(close).toHaveBeenCalledOnce();
   expect(composer.value).toBe('');
@@ -620,13 +639,13 @@ it.each([false, true])(
     );
     const composer = container.querySelector('aiur-composer') as ComposerElement;
     await act(async () => expect(composer.adapters.voice).toBeDefined());
-    chooseVoiceMode(composer, 'Talk live');
+    await switchToLive(composer);
 
     expect(await findByRole('alert')).toHaveTextContent(refreshed ? '(voice: starting)' : '(voice: api_401)');
     expect(probeVoice).toHaveBeenLastCalledWith(executorTarget, { reauthenticate: true });
     expect(fake.start).not.toHaveBeenCalled();
     if (refreshed) {
-      chooseVoiceMode(composer, 'Talk live');
+      await switchToLive(composer);
       await waitFor(() => expect(fake.start).toHaveBeenCalledOnce());
     }
   },
@@ -756,19 +775,19 @@ it('shows the dictation waveform and keeps the microphone as a mute control duri
   const composer = container.querySelector('aiur-composer') as ComposerElement;
   await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
   const mic = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
-  chooseVoiceMode(composer, 'Dictate');
+  fireEvent.click(micButton(composer));
   await waitFor(() => expect(composer.hasAttribute('data-recording')).toBe(true));
   const waveform = composer.shadowRoot!.querySelector<HTMLElement>('[part="waveform"]')!;
   fake.listeners.get('level')!(0.6);
   expect(waveform.hidden).toBe(false);
-  expect(waveform.querySelector('i')?.style.transform).not.toBe('scaleY(0.1)');
-  expect(mic.hidden).toBe(true);
+  expect(waveform.querySelector<HTMLElement>('i:last-child')?.style.transform).toBe('scaleY(0.60)');
+  expect(mic.hidden).toBe(false);
 
   fireEvent.click(composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="stop"]')!);
   act(() => fake.listeners.get('transcript')!({ kind: 'final', text: 'Start run' }));
   await waitFor(() => expect(composer.value).toBe('Start run'));
   composer.value = '';
-  chooseVoiceMode(composer, 'Talk live');
+  await switchToLive(composer);
   await waitFor(() => expect(composer.hasAttribute('data-live-call')).toBe(true));
   await waitFor(() => expect(mic.getAttribute('aria-label')).toBe('Mute microphone'));
   expect(mic.hidden).toBe(false);
@@ -778,7 +797,7 @@ it('shows the dictation waveform and keeps the microphone as a mute control duri
   mic.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, composed: true, button: 0 }));
   expect(fake.voiceMuted).toHaveBeenCalledWith(true);
   expect(mic.getAttribute('aria-label')).toBe('Unmute microphone');
-  expect(mic.style.opacity).toBe('0.58');
+  expect(composer).toHaveAttribute('data-mic-muted');
   fake.voiceLevel?.(0.8);
   expect(Array.from(waveform.querySelectorAll('i')).every((bar) => bar.style.transform === 'scaleY(0.10)')).toBe(true);
   fake.listeners.get('voice:transcript')!({ type: 'transcript', kind: 'final', text: 'Start run' });
@@ -800,7 +819,7 @@ it('shows the dictation waveform and keeps the microphone as a mute control duri
   expect(lines.map((line) => line.classList.contains('agent'))).toEqual([false, true]);
 });
 
-it.each(['Enter', 'Space'])('opens voice mode with idle microphone %s and mutes during a live call', async (code) => {
+it.each(['Enter', 'Space'])('starts dictation with idle microphone %s and mutes during a live call', async (code) => {
   fake.voiceMuted.mockClear();
   const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
   const composer = container.querySelector('aiur-composer') as ComposerElement;
@@ -815,8 +834,8 @@ it.each(['Enter', 'Space'])('opens voice mode with idle microphone %s and mutes 
   };
 
   activate();
-  expect(modeChoice('Dictate')).toHaveFocus();
-  fireEvent.click(modeChoice('Talk live'));
+  await waitFor(() => expect(composer).toHaveAttribute('data-recording'));
+  await switchToLive(composer);
   await waitFor(() => expect(composer.hasAttribute('data-live-call')).toBe(true));
   expect(fake.voiceMuted).not.toHaveBeenCalled();
 
@@ -851,19 +870,18 @@ it('restores unsent opening words when voice ends before text is available', asy
   expect(composer.value).toBe('Make it brighter and add stars');
 });
 
-it('dismisses the mic menu with Escape and restores focus without starting a session', async () => {
-  const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+it('cancels dictation with Escape without posting the transcript', async () => {
+  const postText = vi.fn();
+  const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={postText} />);
   const composer = container.querySelector('aiur-composer') as ComposerElement;
   await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
-  const mic = micButton(composer);
-  fireEvent.click(mic);
-  expect(mic).toHaveAttribute('aria-expanded', 'true');
-  fireEvent.keyDown(modeChoice('Dictate'), { key: 'Escape' });
-  expect(screen.queryByRole('group', { name: 'Voice mode' })).toBeNull();
-  expect(mic).toHaveAttribute('aria-expanded', 'false');
-  expect(composer.shadowRoot!.activeElement).toBe(mic);
-  expect(composer.hasAttribute('data-recording')).toBe(false);
-  expect(composer.hasAttribute('data-live-call')).toBe(false);
+  fireEvent.click(micButton(composer));
+  await waitFor(() => expect(composer).toHaveAttribute('data-recording'));
+  act(() => fake.listeners.get('transcript')!({ kind: 'partial', text: 'Unsaved words' }));
+  fireEvent.keyDown(composerButton(composer, 'cancel'), { key: 'Escape' });
+  await waitFor(() => expect(composer).not.toHaveAttribute('data-recording'));
+  expect(composer.value).toBe('');
+  expect(postText).not.toHaveBeenCalled();
 });
 
 it('does not send a pending dictation after the composer closes', async () => {
@@ -872,7 +890,7 @@ it('does not send a pending dictation after the composer closes', async () => {
   const composer = container.querySelector('aiur-composer') as ComposerElement;
   await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
   composer.value = 'Do this';
-  chooseVoiceMode(composer, 'Dictate');
+  fireEvent.click(micButton(composer));
   await waitFor(() => expect(fake.listeners.get('transcript')).toBeDefined());
   const sending = composer.send();
   unmount();
@@ -951,10 +969,9 @@ it.each([voiceTarget, executorTarget])('shows a blocked microphone for $kind and
   const { container, findByRole } = render(<AiurComposer jobId="draft" voiceTarget={target} postText={vi.fn()} />);
   const composer = container.querySelector('aiur-composer') as ComposerElement;
   await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
-  chooseVoiceMode(composer, 'Dictate');
+  fireEvent.click(micButton(composer));
   await waitFor(() => expect(fake.listeners.get('error')).toBeDefined());
   fake.listeners.get('error')!({ code: 'mic_denied', message: 'Microphone permission denied.' });
-  composer.shadowRoot!.querySelector<HTMLButtonElement>('.stop')!.click();
   expect((await findByRole('alert')).textContent).toMatch(/^Microphone blocked\..*\(dictation: mic_denied\)$/);
   await waitFor(() =>
     expect(reports(fetch)).toEqual([
@@ -978,7 +995,7 @@ it.each([
   await waitFor(() =>
     expect(composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: '' })).rejects.toThrow('unavailable'),
   );
-  chooseVoiceMode(composer, 'Talk live');
+  await switchToLive(composer);
   expect((await findByRole('alert')).textContent).toBe(`Voice unavailable. (voice: ${code})`);
   await waitFor(() =>
     expect(reports(fetch)).toEqual([

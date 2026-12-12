@@ -147,14 +147,6 @@
   min-width: 0;
 }
 
-.build-chat-voice-menu {
-  position: absolute;
-  z-index: 1;
-  inset-inline-end: 0;
-  inset-block-end: calc(100% + 8px);
-  width: min(100%, 208px);
-}
-
 .build-chat-voice .build-chat-row {
   flex: none;
   overflow-wrap: break-word;

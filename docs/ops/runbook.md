@@ -672,12 +672,11 @@ app as the QA creator, at 390×844. It seeds a QA-only New Game draft and a buil
 so the build takes no job slot and no daemon runs it), opens New Game chat and the build chat from the menu's builds
 sheet, and replaces the microphone with recorded speech (`packages/gm-cli/qa/voice-e2e/`, 4.84 s in all):
 
-1. New Game: dictates "Make the sky blue." and passes when the composer shows the clip's words. The words are cleared,
-   never sent; the runner uses a QA draft fixture instead of filing a real request.
-2. Edit chat: repeats the same dictation check in the seeded build chat. The words are cleared, never sent.
-3. Two-way: opens the microphone choices and selects "Talk live". It plays "Hello, can you hear me?" once the session
-   is listening and passes when the agent's audio streams back over the socket, the app plays it, and the creator's spoken
-   turn is stored in the build's chat. It hangs up as soon as the reply arrives.
+1. In New Game, tap Voice, dictate "Make the sky blue.", and tap Send. The complete phrase must reach the seeded QA
+   draft and the dictation socket must close cleanly.
+2. In edit chat, repeat those steps in the seeded QA build. These two fixture messages do not create work.
+3. Tap Voice, then Talk live. Play "Hello, can you hear me?" once the call is listening. Check that the app plays the
+   audio streamed back over the socket and that the spoken turn appears in the build chat. Tap Close voice to hang up.
 
 One run at a time per QA env dir: a second run waits up to 10 minutes, because each run replaces the voice build. It
 deletes the build and its chat, saves a still per step and `voice-e2e.json` (steps, socket tally, cost) in
@@ -690,14 +689,20 @@ a deploy that touches a path in `ops/voice-paths` (the list CI's voice host job 
 appends a `qa-voice-e2e failed` line to the attention file when it
 fails. Run `ops/bin/ogm-voice-host build` and `restart` before it when the voice host changed.
 
-`gm qa voice-e2e --target executor --browser webkit --sha <deployed sha>` checks the pinned Executor chat: it sends
-text and dictated speech and waits for each reply. In two-way voice it checks that the spoken turn lands in the
-Executor thread and that browser speech synthesis completes the matching journal reply. On a physical
-iPhone, listen for the reply in Safari and speak a second turn to verify that the microphone still works afterward.
+`gm qa voice-e2e --target executor --browser webkit --sha <deployed sha>` checks the pinned Executor chat. It sends
+text and waits for a reply, then uses Voice and Send to send dictated speech and see its reply in the journal. It
+starts a call with Voice and Talk live, delivers a spoken turn to the Executor thread, and verifies that browser
+speech synthesis completes the matching journal reply. It ends the call with Close voice.
 Run it only on an isolated QA instance because it writes real messages and uses voice credits. Sign in as that
 instance's owner and set `OGM_QA_SESSION_COOKIE_NAME` and `OGM_QA_SESSION_COOKIE` in its separate `qa.env`. The
 standard QA-role session is limited to build fixtures. The result and screenshots are saved as
 `executor-voice-e2e.json` and `executor-*.png`.
+
+On the physical iPhone, sign in to production in Safari, open the pinned chat, and send text. Tap Voice, dictate, and
+tap Send. Tap Voice again, then Talk live. Speak twice and confirm each reply appears once in the journal and plays
+aloud. Tap Talk live again to return to dictation, then tap Close voice. On the UI library page, use Point at something
+to select and comment on a component. Confirm the posted comment has the component, crop, route, viewport, and build
+SHA, and check that the bar clears the bottom safe area.
 
 ## Check the ticket chat round trip
 

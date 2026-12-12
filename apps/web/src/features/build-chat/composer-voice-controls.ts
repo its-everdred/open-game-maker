@@ -1,196 +1,150 @@
-import type { AiurComposer, ComposerErrorDetail } from '@aiur/conversation';
-import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, RefObject, SetStateAction } from 'react';
+import type { AiurComposer } from '@aiur/conversation';
+import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react';
 
-export type VoiceMenu = {
-  trigger: HTMLButtonElement;
-  dictate?: () => void;
-  converse: () => void;
-};
-
-export function handleComposerKey(event: ReactKeyboardEvent<HTMLElement>, menu: HTMLElement | null) {
+export function handleComposerKey(event: ReactKeyboardEvent<HTMLElement>) {
+  if (event.key !== 'Enter') return;
   const target = event.nativeEvent.composedPath()[0];
-  if (event.key === 'Enter') {
-    // The app's spatial navigation owns Enter at the window. Keep native buttons in this composer operable.
-    if (target instanceof HTMLButtonElement) event.stopPropagation();
-    // The gamepad dispatches its Enter on the shadow host, since document.activeElement is retargeted.
-    if (target instanceof HTMLElement && target.shadowRoot?.activeElement instanceof HTMLButtonElement) {
-      event.preventDefault();
-      event.stopPropagation();
-      target.shadowRoot.activeElement.click();
-    }
-  } else if (
-    target instanceof HTMLButtonElement &&
-    menu?.contains(target) &&
-    (event.key === 'ArrowDown' || event.key === 'ArrowUp')
-  ) {
+  // Keep native shadow buttons operable when the app handles Enter at the window.
+  if (target instanceof HTMLButtonElement) event.stopPropagation();
+  const active = target instanceof HTMLElement ? target.shadowRoot?.activeElement : null;
+  if (active instanceof HTMLButtonElement) {
     event.preventDefault();
     event.stopPropagation();
-    const options = menu.querySelectorAll<HTMLButtonElement>('button');
-    const next = event.key === 'ArrowDown' ? options.length - 1 : 0;
-    options[next]?.focus();
+    active.click();
   }
 }
 
-/** Connects the app's mic menu and live call to the pinned composer's native controls. */
+/** Adapts the pinned composer's controls to the app's shared voice layout. */
 export function bindComposerVoiceControls(
   element: AiurComposer,
   {
-    canChooseVoice,
     canDictate,
     microphoneMuted,
     setMuted,
     voiceBusy,
+    prepareVoice,
     endCall,
-    setVoiceMenu,
   }: {
-    canChooseVoice: boolean;
     canDictate: boolean;
     microphoneMuted: RefObject<boolean>;
     setMuted(muted: boolean, live: boolean): void;
     voiceBusy(): boolean;
-    endCall(): void;
-    setVoiceMenu: Dispatch<SetStateAction<VoiceMenu | null>>;
+    prepareVoice(): void;
+    endCall(): Promise<void> | undefined;
   },
 ) {
-  const microphone = element.shadowRoot?.querySelector<HTMLButtonElement>('[part="mic"]');
-  const stop = element.shadowRoot?.querySelector<HTMLButtonElement>('[part="stop"]');
-  const stopIcon = stop?.querySelector('svg');
-  const stopPath = stopIcon?.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
-  if (stopPath) stopIcon?.replaceChildren(stopPath);
+  const microphone = element.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
+  const close = element.shadowRoot!.querySelector<HTMLButtonElement>('[part="cancel"]')!;
+  const voice = element.shadowRoot!.querySelector<HTMLButtonElement>('[part="voice"]')!;
+  const send = element.shadowRoot!.querySelector<HTMLButtonElement>('[part="send"]')!;
+  const wave = element.shadowRoot!.querySelector<HTMLElement>('[part="waveform"]')!;
+  let caption = wave.parentElement!.querySelector<HTMLElement>('[part="voice-caption"]');
+  if (!caption) {
+    caption = element.ownerDocument.createElement('div');
+    caption.className = 'voice-caption';
+    caption.setAttribute('part', 'voice-caption');
+    caption.setAttribute('aria-live', 'polite');
+    const interim = element.ownerDocument.createElement('span');
+    interim.className = 'voice-caption-interim';
+    caption.append(element.ownerDocument.createElement('span'), interim);
+    wave.before(caption);
+  }
+  const [said, interim] = Array.from(caption.children);
+
+  close.setAttribute('aria-label', 'Close voice');
+  close.querySelector('path')?.setAttribute('d', 'M12 5v14M5 12h14');
+  const micIcon = microphone.querySelector('svg')!;
+  const defaultMicIcon =
+    '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>';
+  const mutedMicIcon =
+    '<path d="M15 10V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.9 2.3M5.5 11a6.5 6.5 0 0 0 10.4 5.2M18.5 11a6.4 6.4 0 0 1-.6 2.7M12 17.5V21M4 4l16 16"/>';
+  const voiceIcon = voice.querySelector('svg')!;
+  voiceIcon.innerHTML = '<path d="M4 12h1M8 8v8M12 5v14M16 8v8M20 12h-1"/>';
+
+  const recording = () => element.hasAttribute('data-recording');
   const isLive = () => element.hasAttribute('data-live-call');
-  const isVoiceActive = () => element.hasAttribute('data-recording') || isLive();
-  const syncControls = () => {
-    if (stop) {
-      const hide = !isVoiceActive();
-      if (stop.hidden !== hide) stop.hidden = hide;
-      stop.setAttribute('aria-label', isLive() ? 'End voice conversation' : 'Stop dictation');
-      stopPath?.setAttribute('d', isLive() ? 'M6 6l12 12M18 6L6 18' : 'M5 12.5l4.5 4.5L19 7.5');
+  const active = () => recording() || isLive();
+  const setCaption = (text = '', partial = '') => {
+    if (said.textContent !== text) said.textContent = text;
+    const trailingText = text && partial ? ` ${partial}` : partial;
+    if (interim.textContent !== trailingText) interim.textContent = trailingText;
+  };
+  const sync = () => {
+    const inVoice = active();
+    if (!inVoice) microphoneMuted.current = false;
+    const muted = microphoneMuted.current;
+    const micLabel = inVoice ? `${muted ? 'Unmute' : 'Mute'} microphone` : 'Voice';
+    const setAttribute = (target: Element, name: string, value: string) => {
+      if (target.getAttribute(name) !== value) target.setAttribute(name, value);
+    };
+    const micHidden = !inVoice && !canDictate;
+    if (microphone.hidden !== micHidden) microphone.hidden = micHidden;
+    if (close.hidden === inVoice) close.hidden = !inVoice;
+    if (wave.hidden === inVoice) wave.hidden = !inVoice;
+    setAttribute(microphone, 'aria-label', micLabel);
+    setAttribute(voice, 'aria-label', 'Talk live');
+    setAttribute(send, 'aria-label', 'Send');
+    if (inVoice) setAttribute(microphone, 'aria-pressed', String(muted));
+    else microphone.removeAttribute('aria-pressed');
+    if (micIcon.dataset.muted !== String(muted)) {
+      micIcon.innerHTML = muted ? mutedMicIcon : defaultMicIcon;
+      micIcon.dataset.muted = String(muted);
     }
-    if (!microphone) return;
-    const shouldHide = !isLive() && (isVoiceActive() || (!canDictate && !canChooseVoice));
-    if (microphone.hidden !== shouldHide) microphone.hidden = shouldHide;
-    if (isVoiceActive()) {
-      microphone.removeAttribute('aria-expanded');
-      microphone.setAttribute('aria-pressed', String(microphoneMuted.current));
-      microphone.setAttribute('aria-label', microphoneMuted.current ? 'Unmute microphone' : 'Mute microphone');
-      microphone.dataset.muted = String(microphoneMuted.current);
-      element.toggleAttribute('data-mic-muted', microphoneMuted.current);
-      microphone.style.opacity = microphoneMuted.current ? '0.58' : '1';
-    } else {
-      microphone.removeAttribute('aria-pressed');
-      microphone.setAttribute('aria-label', canChooseVoice ? 'Choose voice mode' : 'Dictate');
-      if (!canChooseVoice) microphone.removeAttribute('aria-expanded');
-      else if (!microphone.hasAttribute('aria-expanded')) microphone.setAttribute('aria-expanded', 'false');
-      delete microphone.dataset.muted;
-      element.removeAttribute('data-mic-muted');
-      microphone.style.opacity = '';
-      microphoneMuted.current = false;
-    }
+    element.toggleAttribute('data-mic-muted', muted);
+    if (!inVoice) setCaption();
   };
   const toggleMicrophone = () => {
-    if (!isVoiceActive()) return;
     microphoneMuted.current = !microphoneMuted.current;
     setMuted(microphoneMuted.current, isLive());
-    syncControls();
+    sync();
   };
-  let chooseDictation = false;
-  const startConversation = () => {
-    const adapter = element.adapters.voice;
-    if (!adapter || voiceBusy()) return;
-    const draft = element.value;
-    element.value = '';
-    let ended = false;
-    void adapter
-      .start({
-        initialText: draft.trim(),
-        onEnd: () => {
-          ended = true;
-        },
-      })
-      .then(() => {
-        if (!ended && element.isConnected) stop?.focus();
-      })
-      .catch((error: unknown) => {
-        // Once the socket runs the adapter owns restoration and delivery acknowledgement.
-        if (!ended && element.isConnected) element.value = draft;
-        element.dispatchEvent(
-          new CustomEvent<ComposerErrorDetail>('aiur-composer-error', {
-            bubbles: true,
-            composed: true,
-            detail: { action: 'voice', error },
-          }),
-        );
-      });
-  };
-  const microphonePress = (event: Event) => {
-    if (!microphone || !event.composedPath().includes(microphone)) return;
-    // In chooser mode the upstream mic must leave the click available to the browser.
-    if (!isVoiceActive()) {
-      const busy = voiceBusy();
-      if (busy) event.preventDefault();
-      if (busy || canChooseVoice) event.stopPropagation();
-      return;
-    }
-    if (event.type !== 'pointerdown' || (event as PointerEvent).button > 0) return;
+  const microphonePress = (event: PointerEvent) => {
+    if (!event.composedPath().includes(microphone) || event.button > 0) return;
+    if (!active() && !voiceBusy()) return;
     event.preventDefault();
     event.stopPropagation();
-    toggleMicrophone();
+    if (active()) toggleMicrophone();
   };
   const controlsClick = (event: MouseEvent) => {
     const path = event.composedPath();
-    if (stop && isLive() && path.includes(stop)) {
-      event.stopPropagation();
-      endCall();
-      if (element.value || element.attachments.length) element.focus();
-      else microphone?.focus();
-      return;
-    }
-    if (!microphone || !path.includes(microphone) || chooseDictation) return;
-    if (isVoiceActive()) {
-      if (event.detail !== 0) return;
+    if (path.includes(microphone)) {
+      if (!active() && !voiceBusy()) return;
       event.preventDefault();
       event.stopPropagation();
-      toggleMicrophone();
+      if (active() && event.detail === 0) toggleMicrophone();
       return;
     }
-    if (voiceBusy()) {
-      event.stopPropagation();
+    if (path.includes(voice) && recording()) {
+      prepareVoice();
       return;
     }
-    if (!canChooseVoice) return;
+    if (!isLive() || (!path.includes(close) && !path.includes(voice))) return;
     event.stopPropagation();
-    setVoiceMenu((current) =>
-      current
-        ? null
-        : {
-            trigger: microphone,
-            ...(canDictate
-              ? {
-                  dictate: () => {
-                    chooseDictation = true;
-                    microphone.click();
-                    chooseDictation = false;
-                  },
-                }
-              : {}),
-            converse: startConversation,
-          },
-    );
+    const resumeDictation = path.includes(voice);
+    void endCall()?.then(() => {
+      if (!element.isConnected) return;
+      if (resumeDictation) microphone.click();
+      else if (element.value || element.attachments.length) element.focus();
+      else microphone.focus();
+    });
   };
-  const stateObserver = new MutationObserver(syncControls);
-  stateObserver.observe(element, { attributes: true, attributeFilter: ['data-recording', 'data-live-call'] });
-  if (microphone) stateObserver.observe(microphone, { attributes: true, attributeFilter: ['hidden'] });
-  if (stop) stateObserver.observe(stop, { attributes: true, attributeFilter: ['hidden'] });
-  syncControls();
+  const observer = new MutationObserver(sync);
+  observer.observe(element, {
+    attributes: true,
+    attributeFilter: ['data-recording', 'data-voice-live', 'data-live-call'],
+  });
+  for (const control of [microphone, close, voice, wave, send]) {
+    observer.observe(control, { attributes: true, attributeFilter: ['hidden', 'aria-label'] });
+  }
+  sync();
   element.addEventListener('pointerdown', microphonePress, true);
-  element.addEventListener('touchstart', microphonePress, true);
   element.addEventListener('click', controlsClick, true);
   return {
-    sync: syncControls,
+    sync,
+    setCaption,
     dispose() {
-      stateObserver.disconnect();
+      observer.disconnect();
       element.removeEventListener('pointerdown', microphonePress, true);
-      element.removeEventListener('touchstart', microphonePress, true);
       element.removeEventListener('click', controlsClick, true);
     },
   };

@@ -16,6 +16,7 @@ export interface VoiceClientOptions {
   target: Record<string, unknown>;
   onLevel?: (level: number) => void;
   captureContext?: AudioContext;
+  playbackContext?: AudioContext;
   /** The host may play replies from a separate, authenticated conversation. */
   playAgentAudio?: boolean;
   /** An external reply player can temporarily hold outgoing audio to prevent feedback. */
@@ -43,7 +44,7 @@ type FrameListener = (frame: ServerFrame) => void;
 
 export class VoiceClient {
   private readonly listeners = new Map<ServerFrameType, Set<FrameListener>>();
-  private readonly player = new PcmPlayer();
+  private readonly player: PcmPlayer;
   private socket: WebSocket | undefined;
   private startPromise: Promise<void> | undefined;
   private capture: CaptureHandle | undefined;
@@ -59,6 +60,7 @@ export class VoiceClient {
 
   constructor(private readonly options: VoiceClientOptions) {
     this.preparedCapture = options.captureContext;
+    this.player = new PcmPlayer(undefined, options.playbackContext);
   }
 
   startFromGesture(): Promise<void> {

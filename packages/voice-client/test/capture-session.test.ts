@@ -86,9 +86,15 @@ describe('capture audio session', () => {
   it('keeps recording while the voice reply plays, so the conversation can go on', async () => {
     const capture = await startCapture(() => undefined);
 
-    await new PcmPlayer(() => new FakeContext() as unknown as AudioContext).unlock();
+    const prepared = new FakeContext();
+    const contextFactory = vi.fn(() => new FakeContext() as unknown as AudioContext);
+    const player = new PcmPlayer(contextFactory, prepared as unknown as AudioContext);
+    await player.unlock();
 
     expect(nav.audioSession.type).toBe('play-and-record');
+    expect(contextFactory).not.toHaveBeenCalled();
+    player.close();
+    expect(prepared.close).toHaveBeenCalledOnce();
     capture.stop();
   });
 

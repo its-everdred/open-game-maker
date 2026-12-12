@@ -440,16 +440,11 @@ for (const viewport of [
       try {
         system.configureVoice(provider.url);
         const composer = await openChat(page, system);
-        await composer.getByRole('button', { name: 'Choose voice mode' }).tap();
-        await page
-          .getByRole('group', { name: 'Voice mode' })
-          .getByRole('button', { name: 'Dictate', exact: true })
-          .tap();
+        await composer.getByRole('button', { name: 'Voice', exact: true }).tap();
         await expect(composer).toHaveAttribute('data-recording', '');
         // Hold past the 0.3 s (9,600 bytes of 16 kHz PCM16) below which a tap ends without a commit.
         await expect.poll(() => provider.stats().audioBytes, { timeout: 30_000 }).toBeGreaterThanOrEqual(9_600);
-        await composer.getByRole('button', { name: 'Stop dictation' }).tap();
-        await composer.getByRole('button', { name: 'Send' }).tap();
+        await composer.getByRole('button', { name: 'Send', exact: true }).tap();
         await expect.poll(() => system.chatTexts(), { timeout: 30_000 }).toEqual(['Make the lantern glow blue']);
         expect(provider.stats().commits).toBe(1);
       } finally {

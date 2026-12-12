@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 
 import { installAuthRoutes } from './fixtures/auth-routes';
 import { installGameApi } from './support/mock-game-api';
+import { installComposerVoiceErrorFixtures } from './support/voice-error-fixtures';
 
 const jobId = 'j_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f';
 const imageId = `sha256:${'a'.repeat(64)}`;
@@ -210,7 +211,7 @@ test('attaches files with the button and by pasting an image, then sends them wi
   const chips = aiurComposer.locator('.chip');
   await expect(chips).toHaveCount(1);
   await expect(chips.locator('span')).toHaveText(['door-notes.md']);
-  await expect(aiurComposer.getByRole('button', { name: 'Choose voice mode' })).toBeHidden();
+  await expect(aiurComposer.getByRole('button', { name: 'Voice', exact: true })).toBeVisible();
   await expect(aiurComposer.getByRole('button', { name: 'Send' })).toBeVisible();
 
   const textbox = aiurComposer.locator('textarea');
@@ -360,14 +361,10 @@ test('asking for a change with no build running starts an edit job and streams i
 test('names a blocked microphone and a refused voice token at 390x844', async ({ page }, testInfo) => {
   test.slow(); // Capture both error states on the high-DPI phone project.
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
-  });
   await installAuthRoutes(page, { signedIn: true });
   await installBuildRoutes(page);
   const reports: unknown[] = [];
-  await page.route('**/api/v1/voice/token', (route) => json(route, { error: 'forbidden' }, 403));
-  await page.route('**/api/v1/voice/dictation-token', (route) => json(route, { error: 'forbidden' }, 403));
+  await installComposerVoiceErrorFixtures(page);
   await page.route('**/api/v1/voice/client-error', async (route) => {
     reports.push(route.request().postDataJSON());
     await route.fulfill({ status: 204 });
@@ -377,16 +374,14 @@ test('names a blocked microphone and a refused voice token at 390x844', async ({
 
   const composer = page.locator('#chat-dock-slot aiur-composer');
   const alert = page.locator('.build-chat-panel [role="alert"]');
-  const voiceMode = page.getByRole('group', { name: 'Voice mode' });
-  await composer.getByRole('button', { name: 'Choose voice mode' }).click();
-  await voiceMode.getByRole('button', { name: 'Dictate', exact: true }).click();
-  await composer.getByRole('button', { name: 'Stop dictation' }).click();
+  const voice = composer.getByRole('button', { name: 'Voice', exact: true });
+  await voice.click();
   await expect(alert).toHaveText(/^Microphone blocked\..*Safari.*\(dictation: mic_denied\)$/);
   await page.screenshot({ path: testInfo.outputPath('mic-denied.png'), scale: 'css' });
   await expect.poll(() => reports).toContainEqual(expect.objectContaining({ action: 'dictation', code: 'mic_denied' }));
 
-  await composer.getByRole('button', { name: 'Choose voice mode' }).click();
-  await voiceMode.getByRole('button', { name: 'Talk live', exact: true }).click();
+  await voice.click();
+  await composer.getByRole('button', { name: 'Talk live', exact: true }).click();
   await expect(alert).toHaveText('Voice unavailable. (voice: api_403)');
   await page.screenshot({ path: testInfo.outputPath('token-403.png'), scale: 'css' });
   await expect.poll(() => reports).toContainEqual(expect.objectContaining({ action: 'voice', code: 'api_403' }));
@@ -535,13 +530,16 @@ test('build composer fits the shared controls through dictation and live voice',
   await page.route('**/api/v1/voice/token', (route) =>
     json(route, { token: 'voice-token', url: 'wss://voice.example.test/session' }),
   );
+  let dictationSockets = 0;
   await page.routeWebSocket('wss://dictation.example.test/**', (socket) => {
+    const first = dictationSockets++ === 0;
     socket.onMessage((message) => {
       const frame = JSON.parse(String(message)) as { type: string };
-      if (frame.type === 'audio')
+      if (frame.type === 'audio' && first)
         socket.send(JSON.stringify({ v: 1, type: 'transcript', kind: 'partial', text: 'Make the moonlight warmer' }));
       if (frame.type === 'commit') {
-        socket.send(JSON.stringify({ v: 1, type: 'transcript', kind: 'final', text: 'Make the moonlight warmer' }));
+        const text = first ? 'Make the moonlight warmer' : '';
+        socket.send(JSON.stringify({ v: 1, type: 'transcript', kind: 'final', text }));
         socket.send(JSON.stringify({ v: 1, type: 'ended' }));
       }
     });
@@ -568,11 +566,11 @@ test('build composer fits the shared controls through dictation and live voice',
   const card = composer.locator('[part="card"]');
   const attach = composer.locator('[part="attach"]');
   const mic = composer.locator('[part="mic"]');
-  const voiceMode = page.getByRole('group', { name: 'Voice mode' });
-  const endVoice = page.getByRole('button', { name: 'End voice conversation' });
+  const talkLive = composer.getByRole('button', { name: 'Talk live', exact: true });
+  const closeVoice = composer.getByRole('button', { name: 'Close voice', exact: true });
   const send = composer.locator('[part="send"]');
   const input = composer.locator('[part="input"]');
-  const stopDictation = composer.getByRole('button', { name: 'Stop dictation' });
+  const caption = composer.locator('[part="voice-caption"]');
   const waveform = composer.locator('[part="waveform"]');
   const bars = waveform.locator('i:visible');
   const waveHeightRange = () =>
@@ -582,6 +580,8 @@ test('build composer fits the shared controls through dictation and live voice',
     });
 
   await expect(mic).toBeVisible();
+  await expect(mic).toHaveAccessibleName('Voice');
+  await expect(talkLive).toBeHidden();
   await expect(send).toBeHidden();
   const idleMic = await mic.boundingBox();
   expect(idleMic).not.toBeNull();
@@ -592,36 +592,41 @@ test('build composer fits the shared controls through dictation and live voice',
   await expect(attach).toBeVisible();
 
   await mic.click();
-  await expect(mic).toHaveCSS('background-color', 'rgb(116, 200, 237)');
-  await voiceMode.getByRole('button', { name: 'Dictate', exact: true }).click();
   await expect(composer).toHaveAttribute('data-recording', '');
-  await expect(mic).toBeHidden();
-  await expect(send).toBeHidden();
-  await expect(input).toHaveValue('Make the moonlight warmer');
-  await expect(input).toHaveCSS('overflow-wrap', 'anywhere');
+  await expect(mic).toBeVisible();
+  await expect(mic).toHaveAccessibleName('Mute microphone');
+  await expect(talkLive).toBeVisible();
+  await expect(talkLive).toHaveAttribute('aria-pressed', 'false');
+  await expect(send).toBeVisible();
+  await expect(send).toHaveAccessibleName('Send');
+  await expect(caption).toHaveText('Make the moonlight warmer');
+  await expect(caption).toHaveCSS('overflow-wrap', 'anywhere');
   await expect(waveform).toBeVisible();
-  await expect(composer.getByRole('button', { name: 'Cancel dictation' })).toBeVisible();
-  await expect(stopDictation).toHaveCSS('background-color', 'rgb(116, 200, 237)');
-  await expect.poll(waveHeightRange, { timeout: 15_000 }).toBeGreaterThan(1);
-  const doneBox = await stopDictation.boundingBox();
-  const inputBox = await input.boundingBox();
-  const composerBox = await composer.boundingBox();
-  expect(doneBox!.x).toBeCloseTo(idleMic!.x);
-  expect(inputBox!.width).toBeGreaterThan(composerBox!.width * 0.9);
-  expect(inputBox!.y + inputBox!.height).toBeLessThanOrEqual(doneBox!.y);
-
-  await stopDictation.click();
-  await expect(input).toBeEditable();
-  await expect(mic).toBeHidden();
+  await expect(closeVoice).toBeVisible();
   await expect(send).toHaveCSS('background-color', 'rgb(116, 200, 237)');
-  expect((await send.boundingBox())!.x).toBeCloseTo(idleMic!.x);
+  await expect.poll(waveHeightRange, { timeout: 15_000 }).toBeGreaterThan(1);
+  const recordingSend = await send.boundingBox();
+  const recordingClose = await closeVoice.boundingBox();
+  const recordingLive = await talkLive.boundingBox();
+  const recordingMic = await mic.boundingBox();
+  const captionBox = await caption.boundingBox();
+  const composerBox = await composer.boundingBox();
+  expect(recordingClose!.x).toBeLessThan(recordingMic!.x);
+  expect(recordingMic!.x).toBeLessThan(recordingLive!.x);
+  expect(recordingLive!.x).toBeLessThan(recordingSend!.x);
+  expect(recordingSend!.x).toBeCloseTo(idleMic!.x);
+  expect(captionBox!.width).toBeGreaterThan(composerBox!.width * 0.9);
+  expect(captionBox!.y + captionBox!.height).toBeLessThanOrEqual(recordingSend!.y);
+
   await send.click();
   await expect.poll(() => posts).toEqual([{ text: 'Make the moonlight warmer' }]);
+  await expect(mic).toHaveAccessibleName('Voice');
   await mic.click();
-  await voiceMode.getByRole('button', { name: 'Talk live', exact: true }).click();
+  await expect.poll(() => dictationSockets).toBe(2);
+  await talkLive.click();
   await expect(composer).toHaveAttribute('data-live-call', '');
-  await expect(endVoice).toHaveCSS('background-color', 'rgb(247, 109, 103)');
-  expect((await endVoice.boundingBox())!.x).toBeCloseTo(idleMic!.x);
+  await expect(talkLive).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => Math.abs((await talkLive.boundingBox())!.x - idleMic!.x)).toBeLessThanOrEqual(1);
   await expect(waveform).toBeVisible();
   await expect(send).toBeHidden();
   await expect.poll(waveHeightRange, { timeout: 15_000 }).toBeGreaterThan(1);
@@ -664,6 +669,10 @@ test('build composer fits the shared controls through dictation and live voice',
   const agentBubbleBox = await agentBubble.boundingBox();
   expect(userBubbleBox!.x).toBeGreaterThan(agentBubbleBox!.x);
   expect(userBubbleBox!.y).toBeLessThan(agentBubbleBox!.y);
-  expect(userBubbleBox!.y + userBubbleBox!.height).toBeLessThan((await endVoice.boundingBox())!.y);
-  await endVoice.click({ timeout: 15_000 });
+  expect(userBubbleBox!.y + userBubbleBox!.height).toBeLessThan((await closeVoice.boundingBox())!.y);
+  await talkLive.click({ timeout: 15_000 });
+  await expect(composer).toHaveAttribute('data-recording', '');
+  await expect(talkLive).toHaveAttribute('aria-pressed', 'false');
+  await closeVoice.click();
+  await expect(mic).toHaveAccessibleName('Voice');
 });

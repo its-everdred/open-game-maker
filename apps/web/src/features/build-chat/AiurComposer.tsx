@@ -19,10 +19,10 @@ import {
 } from '@aiur/conversation';
 import { attachmentType, uploadChatAttachment, type UploadAttachment } from './attachments';
 import { bindComposerAttachments } from './composer-attachments';
-import { GlassChatMessage, GlassComposerChrome, GlassMenu, GlassMenuItem } from '../../components/glass';
+import { GlassChatMessage, GlassComposerChrome } from '../../components/glass';
 import { ApiError } from '../../lib/api/client';
 import { composerLayout } from './composer-layout';
-import { bindComposerVoiceControls, handleComposerKey, type VoiceMenu } from './composer-voice-controls';
+import { bindComposerVoiceControls, handleComposerKey } from './composer-voice-controls';
 import { codedError, describeComposerError, reportComposerError } from './composer-errors';
 import {
   connectDictation,
@@ -138,8 +138,6 @@ export function AiurComposer({
     sendDisabled,
   };
   const [error, setError] = useState('');
-  const [voiceMenu, setVoiceMenu] = useState<VoiceMenu | null>(null);
-  const menuRoot = useRef<HTMLDivElement | null>(null);
   const [voiceLive, setVoiceLive] = useState(false);
   /* A call that dropped and could not reconnect keeps its transcript on screen until the next call (#2285). */
   const [voiceDropped, setVoiceDropped] = useState(false);
@@ -198,26 +196,52 @@ export function AiurComposer({
       dictationFailed.current = false;
     };
     input?.addEventListener('input', edited);
-    const canChooseVoice = !draftOnly && Boolean(voiceTarget || voicePending);
+    const canTalkLive = !draftOnly && Boolean(voiceTarget || voicePending);
     const transcriptionTarget = dictationTarget ?? voiceTarget;
     const dictation =
       transcriptionTarget && Dictation.isSupported()
         ? new Dictation({ connection: () => connectDictation(transcriptionTarget) })
         : undefined;
-    setVoiceMenu(null);
-    const { sync: syncControls, dispose: disposeVoiceControls } = bindComposerVoiceControls(element, {
-      canChooseVoice,
+    let preparedAudio: { captureContext?: AudioContext; playbackContext?: AudioContext } = {};
+    let preparedTimer: number | undefined;
+    const discardPreparedAudio = () => {
+      window.clearTimeout(preparedTimer);
+      for (const context of Object.values(preparedAudio)) void context.close?.().catch(() => undefined);
+      preparedAudio = {};
+    };
+    const prepareContext = () => {
+      const context = new AudioContext();
+      void context.resume().catch(() => undefined);
+      return context;
+    };
+    const {
+      sync: syncControls,
+      setCaption,
+      dispose: disposeVoiceControls,
+    } = bindComposerVoiceControls(element, {
       canDictate: Boolean(dictation),
       microphoneMuted,
       voiceBusy: () =>
         sendInFlight.current || voiceStarting.current || Boolean(voiceRef.current) || Boolean(input?.readOnly),
-      endCall: () => void stopVoiceRef.current?.(),
+      endCall: () => stopVoiceRef.current?.(),
+      prepareVoice: () => {
+        if (!voiceTarget) return;
+        if (voiceTarget.kind === 'executor') unlockSpeech();
+        discardPreparedAudio();
+        try {
+          // Dictation finishes asynchronously. Resume audio before the activating tap returns on Safari.
+          preparedAudio.captureContext = prepareContext();
+          if (voiceTarget.kind !== 'executor') preparedAudio.playbackContext = prepareContext();
+          preparedTimer = window.setTimeout(discardPreparedAudio, 30_000);
+        } catch {
+          discardPreparedAudio();
+        }
+      },
       setMuted: (muted, live) => {
         if (live) voiceRef.current?.setMuted(muted);
         else (activeDictation.current ?? dictation)?.setMuted(muted);
         if (muted) drawComposerWave(element, 0);
       },
-      setVoiceMenu,
     });
     const send = element.shadowRoot?.querySelector('[part="send"]');
     const blockSend = (event: Event) => {
@@ -263,8 +287,9 @@ export function AiurComposer({
         ? {
             dictation: {
               start: async ({ onPartial, onLevel }) => {
-                dictationFailed.current = false;
                 activeDictation.current = dictation;
+                setError('');
+                setCaption();
                 let hadDictationText = false;
                 let resolveCancelled: () => void = () => {};
                 let cleanup: () => void = () => {};
@@ -278,15 +303,19 @@ export function AiurComposer({
                     if (value.kind !== 'final') {
                       hadDictationText = Boolean(value.text.trim());
                       onPartial(value.text);
+                      setCaption(value.settled, value.interim ?? value.text);
                       return;
                     }
                     cleanup();
                     resolve(value.text);
                   });
                   const offError = dictation.on('error', (value) => {
-                    dictationFailed.current = hadDictationText;
+                    dictationFailed.current ||= hadDictationText;
                     cleanup();
                     reject(codedError(value.code, value.message));
+                    // Stop without posting so an interrupted transcript can be reviewed.
+                    if (element.hasAttribute('data-recording'))
+                      element.shadowRoot?.querySelector<HTMLButtonElement>('[part="stop"]')?.click();
                   });
                   cleanup = () => {
                     offTranscript();
@@ -295,12 +324,7 @@ export function AiurComposer({
                     if (activeDictation.current === dictation) activeDictation.current = undefined;
                   };
                 });
-                offLevel = dictation.on('level', (level) => {
-                  if (microphoneMuted.current) {
-                    onLevel(0);
-                    drawComposerWave(element, 0);
-                  } else onLevel(level);
-                });
+                offLevel = dictation.on('level', (level) => onLevel(microphoneMuted.current ? 0 : level));
                 // The microphone or token can fail before the user releases the button.
                 void result.catch(() => {});
                 cancelDictation.current = () => {
@@ -320,7 +344,7 @@ export function AiurComposer({
             },
           }
         : {}),
-      ...(canChooseVoice
+      ...(canTalkLive
         ? {
             voice: {
               start: async ({ onEnd, initialText }) => {
@@ -353,7 +377,6 @@ export function AiurComposer({
                 if (!available.available)
                   throw codedError(available.code ?? 'voice_unavailable', 'Voice is unavailable');
                 setError('');
-                if (executor) unlockSpeech();
                 const target = executor ? { ...voiceTarget, session_id: crypto.randomUUID() } : voiceTarget;
                 const executorSession = executor
                   ? callbacks.current.openExecutorVoice?.(() => voiceRef.current?.recoverMicrophone())
@@ -370,7 +393,11 @@ export function AiurComposer({
                   }
                 };
                 let executorReady = false;
+                const audio = preparedAudio;
+                preparedAudio = {};
+                window.clearTimeout(preparedTimer);
                 const voice = new VoiceClient({
+                  ...audio,
                   url: available.url,
                   token: executor ? sessionToken : available.token,
                   target,
@@ -434,8 +461,9 @@ export function AiurComposer({
                 });
                 voice.on('transcript', (frame) => {
                   // The Executor journal displays delivered turns. Only show the interim words here.
-                  const preview = executor && frame.kind === 'final' ? { ...frame, text: '' } : frame;
-                  setVoiceTranscript((current) => reduceVoiceTranscript(current, preview));
+                  setCaption(undefined, frame.kind === 'partial' ? frame.text : '');
+                  const finalized = frame.kind === 'final' && !executor ? frame : { ...frame, text: '' };
+                  setVoiceTranscript((current) => reduceVoiceTranscript(current, finalized));
                 });
                 if (executor) {
                   voice.on('delivery', (frame) => {
@@ -615,6 +643,7 @@ export function AiurComposer({
     return () => {
       element.removeEventListener('aiur-composer-error', onError);
       disposeVoiceControls();
+      discardPreparedAudio();
       element.removeEventListener('click', blockSend, true);
       element.removeEventListener('keydown', draftKey, true);
       disposeAttachments?.();
@@ -647,36 +676,6 @@ export function AiurComposer({
     if (sendDisabled) button?.setAttribute('aria-disabled', 'true');
     else button?.removeAttribute('aria-disabled');
   }, [sendDisabled]);
-  useEffect(() => {
-    if (!voiceMenu) return;
-    const { trigger } = voiceMenu;
-    const composer = ref.current;
-    composer?.setAttribute('data-voice-menu', '');
-    trigger.setAttribute('aria-expanded', 'true');
-    menuRoot.current?.querySelector('button')?.focus();
-    const dismiss = (event: Event) => {
-      const path = event.composedPath();
-      if (!path.includes(trigger) && (!menuRoot.current || !path.includes(menuRoot.current))) setVoiceMenu(null);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      setVoiceMenu(null);
-      trigger.focus();
-    };
-    document.addEventListener('pointerdown', dismiss, true);
-    document.addEventListener('focusin', dismiss, true);
-    document.addEventListener('keydown', escape, true);
-    return () => {
-      composer?.removeAttribute('data-voice-menu');
-      if (trigger.hasAttribute('aria-expanded')) trigger.setAttribute('aria-expanded', 'false');
-      document.removeEventListener('pointerdown', dismiss, true);
-      document.removeEventListener('focusin', dismiss, true);
-      document.removeEventListener('keydown', escape, true);
-    };
-  }, [voiceMenu]);
-
   const captionsById = new Map<string, OrderedCaption>([
     ...voiceTranscript.captions.you.map((line) => [line.id, { ...line, speaker: 'you' }] as const),
     ...voiceTranscript.captions.builder.map((line) => [line.id, { ...line, speaker: 'agent' }] as const),
@@ -712,47 +711,12 @@ export function AiurComposer({
             ))}
           </section>
         )}
-        <GlassComposerChrome
-          className="build-chat-composer-chrome"
-          onKeyDown={(event) => handleComposerKey(event, menuRoot.current)}
-        >
+        <GlassComposerChrome className="build-chat-composer-chrome" onKeyDown={handleComposerKey}>
           {createElement('aiur-composer', {
             ref,
             placeholder,
             'data-send-disabled': sendDisabled ? '' : undefined,
           })}
-          {voiceMenu && (
-            <div ref={menuRoot} className="build-chat-voice-menu">
-              <GlassMenu label="Voice mode" className="ogm-composer-voice-options">
-                {voiceMenu.dictate && (
-                  <GlassMenuItem
-                    onClick={() => {
-                      setVoiceMenu(null);
-                      voiceMenu.dictate?.();
-                    }}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="9" y="3" width="6" height="11" rx="3" />
-                      <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
-                    </svg>
-                    Dictate
-                  </GlassMenuItem>
-                )}
-                <GlassMenuItem
-                  onClick={() => {
-                    setVoiceMenu(null);
-                    voiceMenu.trigger.focus();
-                    voiceMenu.converse();
-                  }}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M4 12h1M8 8v8M12 5v14M16 8v8M20 12h-1" />
-                  </svg>
-                  Talk live
-                </GlassMenuItem>
-              </GlassMenu>
-            </div>
-          )}
         </GlassComposerChrome>
         {readAloud && <ReadAloudToggle />}
         {error && <p role="alert">{error}</p>}

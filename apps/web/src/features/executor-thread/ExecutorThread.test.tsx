@@ -179,8 +179,9 @@ describe('executor thread', () => {
       render(<ExecutorThread creatorId={OWNER} title="Executor" context={{}} commands={[]} onOpenCommand={vi.fn()} />);
       await waitFor(() => expect(calls.some((call) => call.url.endsWith('/voice/token'))).toBe(true));
       const composer = document.querySelector('aiur-composer') as ComposerElement;
-      fireEvent.click(composer.shadowRoot!.querySelector('[part="mic"]')!);
-      fireEvent.click(screen.getByRole('button', { name: 'Talk live' }));
+      await act(async () => {
+        await composer.adapters.voice!.start({ initialText: '', onEnd: vi.fn() });
+      });
       await waitFor(() => expect(composer).toHaveAttribute('data-live-call'));
 
       pages = [

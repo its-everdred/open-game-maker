@@ -21,6 +21,7 @@ import { disableBackdropFilter } from './qa-play-frame-rate.js';
 type Browser = Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launch']>>;
 type StepName = 'executor-text' | 'executor-dictation' | 'executor-two-way';
 type SpeechProbeWindow = Window & { __ogmSpokenReplies: string[] };
+const MESSAGE_PATH = '/api/v1/me/executor/thread/messages';
 
 function observeSpokenReplies() {
   const completed: string[] = [];
@@ -105,30 +106,38 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
     await step('executor-text', async () => {
       const marker = `QA-${config.stamp}-text`;
       await dialog.getByRole('textbox').fill(`This is a QA chat check. Please reply with ${marker}.`);
-      const response = page.waitForResponse(
-        (item) => item.url().includes('/me/executor/thread/messages') && item.request().method() === 'POST',
-      );
-      await dialog.getByRole('button', { name: 'Send' }).click();
-      if (!(await response).ok()) throw new Error('Executor text send failed');
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (item) => new URL(item.url()).pathname === MESSAGE_PATH && item.request().method() === 'POST',
+        ),
+        dialog.getByRole('button', { name: 'Send', exact: true }).tap(),
+      ]);
+      if (!response.ok()) throw new Error('Executor text send failed');
       await awaitReply(marker);
       return 'Text sent and reply shown';
     });
     await step('executor-dictation', async () => {
       const before = dictationSockets.length;
       const marker = `QA-${config.stamp}-dictation`;
-      const text = await dictateOn(page, dialog, 'executor-dictation', wait, () => {
-        cost.audioSentSeconds += CLIP_SECONDS.dictate;
+      const prefix = `This is a QA dictation check. The dictated phrase is sample text. Please reply with ${marker}.`;
+      const textbox = dialog.getByRole('textbox');
+      await textbox.fill(prefix);
+      await textbox.evaluate((element) => {
+        const input = element as HTMLTextAreaElement;
+        input.setSelectionRange(input.value.length, input.value.length);
       });
-      if (!dictationAttemptHealth(dictationSockets.slice(before)))
-        throw new Error('Dictation socket did not settle cleanly');
-      await dialog
-        .getByRole('textbox')
-        .fill(`QA dictation test. Please reply with ${marker}. Sample transcription: ${text}`);
-      const response = page.waitForResponse(
-        (item) => item.url().includes('/me/executor/thread/messages') && item.request().method() === 'POST',
+      const text = await dictateOn(
+        page,
+        dialog,
+        MESSAGE_PATH,
+        wait,
+        () => {
+          cost.audioSentSeconds += CLIP_SECONDS.dictate;
+        },
+        prefix,
       );
-      await dialog.getByRole('button', { name: 'Send' }).click();
-      if (!(await response).ok()) throw new Error('Dictated message send failed');
+      if (!(await until(() => dictationAttemptHealth(dictationSockets.slice(before)))))
+        throw new Error('Dictation socket did not settle cleanly');
       await awaitReply(marker);
       return text;
     });
