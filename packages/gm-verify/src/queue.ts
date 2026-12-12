@@ -23,6 +23,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { SCENARIO_NAME, viewIdSchema } from '@ogm/contracts';
 import { z } from 'zod';
 
+import { browserCaptureTierSchema } from './browser-tier.js';
 import { tierBudgetOverridesSchema } from './budgets.js';
 import { FFMPEG_TIMEOUT_MS, MAX_CAPTURE_FRAMES } from './capture.js';
 import { inputScriptSchema } from './inputs.js';
@@ -36,7 +37,7 @@ import {
   writeReport,
   type VerifyReport,
 } from './report.js';
-import { browserCaptureTierSchema, RUN_TIMEOUT_MS, type RunVerifyOptions } from './run.js';
+import { RUN_TIMEOUT_MS, type RunVerifyOptions } from './run.js';
 import { SLOT_WAIT_MS } from './semaphore.js';
 import { serveStatic } from './server.js';
 import { runBoot, type BootViewport } from './boot.js';

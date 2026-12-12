@@ -292,11 +292,15 @@ export function installMiniRealm(
     (root &&
       ((root.protocol !== 'http:' && root.protocol !== 'https:') ||
         root.origin !== pageOrigin ||
+        root.username ||
+        root.password ||
         !root.pathname.endsWith('/') ||
         root.search ||
         root.hash))
   ) {
-    throw new TypeError('mini subset: the bundle URL must be a same-origin HTTP(S) directory');
+    throw new TypeError(
+      'mini subset: the bundle URL must be a same-origin HTTP(S) directory with no credentials, query, or fragment',
+    );
   }
 
   const imageRequest: RequestInit = opaqueOrigin

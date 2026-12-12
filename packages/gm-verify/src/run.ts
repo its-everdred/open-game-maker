@@ -2,9 +2,10 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { assetManifestSchema, cachePlanSchema, tierSchema, type ViewId } from '@ogm/contracts';
+import { assetManifestSchema, cachePlanSchema, type ViewId } from '@ogm/contracts';
 import type { Browser, Request } from 'playwright';
 
+import { requireBrowserCaptureTier, type BrowserCaptureTier } from './browser-tier.js';
 import { measureBudgets, type Measured, type TierBudgetOverrides } from './budgets.js';
 import { hostFrameUrl, launch, openGame, type AppFrame, type OpenedGame } from './browser.js';
 import { pageExceededMemory } from './browser-scope.js';
@@ -37,8 +38,7 @@ import { acquireSlot, type SemaphoreOptions } from './semaphore.js';
 import { serveStatic } from './server.js';
 
 export const RUN_TIMEOUT_MS = 10 * 60_000;
-export const browserCaptureTierSchema = tierSchema.exclude(['mini']);
-type BrowserCaptureTier = (typeof browserCaptureTierSchema.options)[number];
+export { browserCaptureTierSchema } from './browser-tier.js';
 
 export type RunVerifyOptions = ActivityContext & {
   url: string;
@@ -173,9 +173,7 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
   let slot: Awaited<ReturnType<typeof acquireSlot>> | undefined;
   let timer: NodeJS.Timeout | undefined;
   try {
-    if (!browserCaptureTierSchema.safeParse(options.tier).success) {
-      throw new TypeError('browser capture tier must be desktop, mobile, or low');
-    }
+    requireBrowserCaptureTier(options.tier);
     slot = await acquireSlot(options.slots);
     timer = setTimeout(() => {
       timedOut = true;

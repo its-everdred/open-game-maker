@@ -148,6 +148,13 @@ it('keeps browser controller polling on the host', () => {
   expect(navigator.getGamepads()).toEqual([]);
 });
 
+it.each(['https://reader@game.test/bundle/', 'https://:password@game.test/bundle/'])(
+  'rejects a bundle URL with credentials before installing the realm (%s)',
+  (bundleUrl) => {
+    expect(() => setupRealm('https://game.test', bundleUrl)).toThrow(/bundle URL.*credentials/);
+  },
+);
+
 it('reads PNGs in opaque game frames from the document origin with anonymous CORS', async () => {
   const { realm, bitmap, fetch } = setupRealm('null', 'https://game.test/bundle/');
 
