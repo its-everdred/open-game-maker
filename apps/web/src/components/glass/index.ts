@@ -37,17 +37,25 @@ export { MapPreview } from './catalogue/MapPreview';
 export { ModelPreview } from './catalogue/ModelPreview';
 export { SheetPreview } from './catalogue/SheetPreview';
 export { GlassAssetFlag } from './GlassAssetFlag';
-export {
-  GlassEditorChip,
-  GlassEditorPanel,
-  GlassEditorRail,
-  GlassEditorSearch,
-  GlassEditorThumbnail,
-} from './GlassEditor';
-export {
-  GlassEditorChangeCount,
-  GlassEditorControl,
-  GlassEditorControlGroup,
-  GlassSwatches,
-} from './GlassEditorControls';
+export { GlassEditorChip, GlassEditorSearch, GlassEditorThumbnail } from './GlassEditorAssets';
 export { GlassEditorTile } from './GlassEditorTile';
+export { GlassChatStep, GlassEmptyState } from './GlassFeedback';
+export {
+  GlassAdjustTile,
+  GlassDrillTally,
+  GlassFontPreview,
+  GlassFontTile,
+  GlassStepDots,
+  GlassSummaryRow,
+  GlassWantButtons,
+} from './GlassNewGame';
+export {
+  GlassDevAction,
+  GlassDevControl,
+  GlassDevControlGroup,
+  GlassDevPanel,
+  GlassDevPanelActions,
+  GlassDevSwatches,
+  GlassEditorPick,
+  GlassEditorPicks,
+} from './GlassDevPanel';

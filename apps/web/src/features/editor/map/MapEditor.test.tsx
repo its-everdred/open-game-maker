@@ -101,7 +101,7 @@ it('builds the map maker chrome from the UI library', async () => {
   for (const name of ['Redo', 'Select and move', 'Paint', 'Erase', 'Layers']) {
     expect(screen.getByRole('button', { name })).toHaveClass('ogm-glass-orb');
   }
-  expect(undo.parentElement).toHaveClass('ogm-editor-panel-footer');
+  expect(undo.parentElement).toHaveClass('ogm-dev-panel-actions');
   expect(screen.getByRole('toolbar', { name: 'Tools' })).toHaveClass('ogm-glass-pane');
   expect(container.querySelector('.map-tray')).toHaveClass('ogm-glass-pane');
   expect(screen.getByRole('button', { name: 'Select and move' })).toHaveAttribute('aria-pressed', 'true');
@@ -117,7 +117,7 @@ it('builds the map maker chrome from the UI library', async () => {
   expect(screen.getByRole('button', { name: 'Floor' })).toHaveAttribute('aria-pressed', 'false');
 });
 
-it('fits the map to the left of a side tray offset from the safe edge', async () => {
+it('fits the map beside a landscape tray wider than half of the map surface', async () => {
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -125,11 +125,12 @@ it('fits the map to the left of a side tray offset from the safe edge', async ()
       observe(element: HTMLElement) {
         if (!element.classList.contains('map-tray')) return;
         Object.defineProperties(element, {
-          offsetLeft: { value: 324 },
+          offsetLeft: { value: 244 },
           offsetWidth: { value: 340 },
           offsetHeight: { value: 360 },
         });
-        Object.defineProperty(element.parentElement, 'offsetWidth', { value: 740 });
+        Object.defineProperty(element.parentElement, 'offsetWidth', { value: 660 });
+        element.style.setProperty('--ogm-dev-panel-layout', 'side');
         this.measure();
       }
       disconnect() {}
@@ -194,6 +195,10 @@ it('creates a named map from the editor and reopens it from the real scene strip
   const input = within(dialog).getByRole('textbox', { name: 'Scene name' });
   fireEvent.change(input, { target: { value: '  ' } });
   expect(save).toBeDisabled();
+  fireEvent.change(input, { target: { value: 'Cellar!' } });
+  fireEvent.click(save);
+  expect(await screen.findByRole('alert')).toHaveTextContent('already uses that name');
+  expect(saveEditorScene).not.toHaveBeenCalled();
   fireEvent.change(input, { target: { value: 'Hall of Statues' } });
   fireEvent.click(save);
   expect(await screen.findByRole('alert')).toHaveTextContent('already uses that name');
@@ -209,7 +214,9 @@ it('creates a named map from the editor and reopens it from the real scene strip
   });
   editor.unmount();
 
-  getEditorScenes.mockResolvedValue({ scenes: [{ id: 'hall-of-lanterns', rev: 1, author: 'kevin' }] });
+  const name = 'Hall of Lanterns';
+  getEditorScenes.mockResolvedValue({ scenes: [{ id: 'hall-of-lanterns', name, rev: 1, author: 'kevin' }] });
+  getEditorScene.mockResolvedValue({ ...opened, name, doc: { ...opened.doc, scene: 'hall-of-lanterns' } });
   function ReopenedScene() {
     const [params] = useSearchParams();
     const scene = params.get('scene');
@@ -221,9 +228,11 @@ it('creates a named map from the editor and reopens it from the real scene strip
       <ReopenedScene />
     </MemoryRouter>,
   );
-  fireEvent.click(await screen.findByRole('button', { name: 'Hall of lanterns, changed by you, revision 1' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Hall of Lanterns, changed by you, revision 1' }));
   expect(await screen.findByRole('region', { name: 'Map' })).toBeVisible();
   expect(getEditorScene).toHaveBeenLastCalledWith('map-save', 'hall-of-lanterns');
+  fireEvent.click(screen.getByRole('button', { name: 'Save map' }));
+  expect(screen.getByRole('textbox', { name: 'Scene name' })).toHaveValue(name);
 });
 
 it('rebases edits and undo onto the merged revision returned while painting', async () => {

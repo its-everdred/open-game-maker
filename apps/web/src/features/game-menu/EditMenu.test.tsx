@@ -119,7 +119,7 @@ describe('edit menu (#1326)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Publish and access' }));
     expect(screen.getByRole('heading', { name: 'Versions' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Leave game' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Games, leave game' }));
     fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     expect(onLeave).toHaveBeenCalledOnce();
     expect(onPlay).toHaveBeenCalledOnce();
@@ -134,10 +134,11 @@ describe('edit menu (#1326)', () => {
       title: 'Torch tone',
       question: 'Warmer torch or cooler dusk?',
       ticket: '42',
-      options: [{}],
+      options: [{ media: { kind: 'video', url: '/torch.mp4', poster: '/torch.webp' } }],
     } as unknown as CreatorCommand;
     renderMenu({
       editorLayout: true,
+      game: { id: 'g1', ownerId: 'u1', coverUrl: '/dusk-helm.webp' },
       decisions: [decision],
       inbox: {
         workers: [
@@ -150,10 +151,24 @@ describe('edit menu (#1326)', () => {
             etaSeconds: null,
             last: 'Placing trees',
           },
+          { ticket: 'g1:45', title: 'Warmer torches', state: 'in-progress', percent: 30, etaSeconds: null },
+          { ticket: 'g1:46', title: 'Fourth worker', state: 'in-progress', percent: 15, etaSeconds: null },
           { ticket: 'g1:44', title: 'Queued branch', state: 'todo', percent: null, etaSeconds: null },
           { ticket: 'g2:55', title: 'Another game', state: 'in-progress', percent: null, etaSeconds: null },
         ],
-        reviews: [review],
+        reviews: [
+          review,
+          {
+            kind: 'round',
+            gameId: 'g1',
+            round: {
+              id: 'r43',
+              ticket: '43',
+              question: 'Forest road?',
+              media: [{ kind: 'still', url: '/forest.webp' }],
+            },
+          },
+        ],
         commands: [],
         targets: [],
         error: false,
@@ -161,13 +176,23 @@ describe('edit menu (#1326)', () => {
       },
     });
     const work = within(screen.getByRole('region', { name: 'Work' }));
-    expect(work.getByRole('heading')).toHaveTextContent('Work 2');
-    expect(work.getByText('Warmer torch or cooler dusk?')).toBeVisible();
-    expect(work.getByText('Placing trees')).toBeVisible();
+    expect(work.getByRole('heading')).toHaveTextContent('Work 4');
+    expect(work.queryByText('Warmer torch or cooler dusk?')).not.toBeInTheDocument();
+    expect(work.queryByText('Placing trees')).not.toBeInTheDocument();
+    expect(work.getByText('Warmer torches')).toBeVisible();
     expect(work.getByRole('progressbar', { name: 'Dusk and torch progress' })).toHaveAttribute('aria-valuenow', '80');
+    const workRegion = work.getByRole('heading').closest('section')!;
+    expect([...workRegion.querySelectorAll('img')].map((image) => image.getAttribute('src'))).toEqual([
+      '/torch.webp',
+      '/forest.webp',
+      '/dusk-helm.webp',
+    ]);
+    expect(work.queryByText('Fourth worker')).not.toBeInTheDocument();
     expect(work.queryByText('Queued branch')).not.toBeInTheDocument();
     expect(work.queryByText('Another game')).not.toBeInTheDocument();
-    fireEvent.click(work.getByRole('button', { name: 'Open Dusk and torch, Waiting on you' }));
+    const torch = work.getByRole('button', { name: 'Open Dusk and torch, Waiting on you' });
+    expect(torch).toHaveAccessibleDescription('Warmer torch or cooler dusk?');
+    fireEvent.click(torch);
     const conversation = screen.getByRole('dialog', { name: 'Dusk and torch' });
     expect(conversation).toBeVisible();
     fireEvent.click(within(conversation).getByRole('button', { name: 'Close conversation' }));

@@ -161,12 +161,13 @@ for (const viewport of viewports) {
     await menu.click();
     const dialog = page.getByRole('dialog', { name: 'Menu' });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Tasks, 1 open' })).toBeVisible();
+    const reviewEntry = dialog.getByRole('button', { name: '1 needs review, open Tasks' });
+    await expect(reviewEntry).toBeVisible();
     await expect(dialog.getByRole('link', { name: /^Minerals .*Gas / })).toHaveAttribute('href', '/settings/energy');
     await page.waitForTimeout(800);
     await page.screenshot({ path: testInfo.outputPath(`edit-menu-${viewport.name}.png`), timeout: 400_000 });
 
-    await dialog.getByRole('button', { name: 'Tasks, 1 open' }).click();
+    await reviewEntry.click();
     const reviews = page.getByRole('dialog', { name: 'Tasks' });
     await expect(reviews).toContainText('Liquid orbs, round 4');
     await reviews.getByRole('button', { name: 'Back' }).click();

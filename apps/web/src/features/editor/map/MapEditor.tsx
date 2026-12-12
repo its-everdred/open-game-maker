@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorLibrary, SceneDoc } from '@ogm/contracts/browser';
 
 import { Icon } from '../../../components/Icon';
-import { GlassButton, GlassEditorPanel, GlassMenuItem, GlassOrb, GlassPane } from '../../../components/glass';
+import { GlassButton, GlassDevPanel, GlassMenuItem, GlassOrb, GlassPane } from '../../../components/glass';
 import { getEditorScene, saveEditorScene, type EditorScene } from '../api';
 import { editorSfx } from '../sfx';
 import {
@@ -30,7 +30,7 @@ import { rebaseMapDraft, rebaseMapHistory } from './rebase';
 import './map-editor.css';
 
 type Tool = 'select' | 'paint' | 'erase';
-type Draft = { rev: number; saved: SceneDoc; history: History; sprites: Sprites };
+type Draft = { rev: number; name?: string; saved: SceneDoc; history: History; sprites: Sprites };
 
 /**
  * Unsaved work per scene, kept while the page lives: Play leaves edit mode and unmounts the editor, and coming back
@@ -42,6 +42,7 @@ type MapEditorProps = {
   gameId: string;
   scene: string;
   catalogue?: EditorLibrary;
+  suspendDialogs?: boolean;
   /** Whether a scene document opened, so the page can keep the game's own overlays out of the way. */
   onOpen?(open: boolean): void;
   onSaved?(scene: string): void;
@@ -53,7 +54,7 @@ export function MapEditor(props: MapEditorProps) {
   return <MapEditorScene key={`${props.gameId}/${props.scene}`} {...props} />;
 }
 
-function MapEditorScene({ gameId, scene, catalogue, onOpen, onSaved, onScenes }: MapEditorProps) {
+function MapEditorScene({ gameId, scene, catalogue, suspendDialogs, onOpen, onSaved, onScenes }: MapEditorProps) {
   const key = `${gameId}/${scene}`;
   const [draft, setDraftState] = useState<Draft | undefined>(() => drafts.get(key));
   const [failed, setFailed] = useState(false);
@@ -71,10 +72,16 @@ function MapEditorScene({ gameId, scene, catalogue, onOpen, onSaved, onScenes }:
         const held = drafts.get(key);
         /* Unsaved edits stay; otherwise the head (perhaps an agent's newer revision) is what opens. */
         if (held && held.history.present !== held.saved) {
-          setDraft({ ...held, sprites: opened.sprites });
+          setDraft({ ...held, name: opened.name, sprites: opened.sprites });
           return;
         }
-        setDraft({ rev: opened.rev, saved: opened.doc, history: historyOf(opened.doc), sprites: opened.sprites });
+        setDraft({
+          rev: opened.rev,
+          name: opened.name,
+          saved: opened.doc,
+          history: historyOf(opened.doc),
+          sprites: opened.sprites,
+        });
       })
       .catch(() => current && !kept && setFailed(true));
     return () => {
@@ -92,7 +99,7 @@ function MapEditorScene({ gameId, scene, catalogue, onOpen, onSaved, onScenes }:
 
   /* A scenario chip names no scene document: nothing opens, and the game stays in view. */
   if (!draft || !pack || failed) return null;
-  return <MapEditorReady {...{ gameId, scene, draft, pack, setDraft, catalogue, onSaved, onScenes }} />;
+  return <MapEditorReady {...{ gameId, scene, draft, pack, setDraft, catalogue, suspendDialogs, onSaved, onScenes }} />;
 }
 
 function MapEditorReady({
@@ -102,6 +109,7 @@ function MapEditorReady({
   pack,
   setDraft,
   catalogue,
+  suspendDialogs,
   onSaved,
   onScenes,
 }: {
@@ -111,6 +119,7 @@ function MapEditorReady({
   pack: NonNullable<ReturnType<typeof packFor>>;
   setDraft(next: Draft): void;
   catalogue?: EditorLibrary;
+  suspendDialogs?: boolean;
   onSaved?(scene: string): void;
   onScenes?(): void;
 }) {
@@ -122,6 +131,9 @@ function MapEditorReady({
   const [layersOpen, setLayersOpen] = useState(false);
   const [hover, setHover] = useState<Cell>();
   const [saveOpen, setSaveOpen] = useState(false);
+  useEffect(() => {
+    if (suspendDialogs) setSaveOpen(false);
+  }, [suspendDialogs]);
   const [saving, setSaving] = useState(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -141,17 +153,24 @@ function MapEditorReady({
     const element = tray.current;
     if (!element) return;
     if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
+    const measure = () => {
       const surface = element.parentElement;
       if (!surface) return;
-      const beside = element.offsetWidth <= surface.offsetWidth / 2 && element.offsetHeight > 50;
+      const beside = getComputedStyle(element).getPropertyValue('--ogm-dev-panel-layout').trim() === 'side';
       const bottom = beside ? 0 : element.offsetHeight;
       const right = beside ? surface.offsetWidth - element.offsetLeft : 0;
       setTrayInset((current) => (current.bottom === bottom && current.right === right ? current : { bottom, right }));
-    });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
     if (element.parentElement) observer.observe(element.parentElement);
-    return () => observer.disconnect();
+    // A breakpoint or safe area can move the drawer without changing either observed box's size.
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, []);
 
   const library = useMemo(() => mapAssetLibrary(draft.sprites, pack, catalogue), [draft.sprites, pack, catalogue]);
@@ -380,7 +399,7 @@ function MapEditorReady({
         </GlassOrb>
       </GlassPane>
 
-      <GlassEditorPanel
+      <GlassDevPanel
         ref={tray}
         title="Map"
         layout="map"
@@ -438,8 +457,10 @@ function MapEditorReady({
         ) : (
           <MapPicks library={library} thumbnail={thumbnail} armed={armed} onPick={pickAsset} />
         )}
-      </GlassEditorPanel>
-      {saveOpen && <MapSaveDialog scene={scene} dirty={dirty} onClose={() => setSaveOpen(false)} onSave={save} />}
+      </GlassDevPanel>
+      {saveOpen && !suspendDialogs && (
+        <MapSaveDialog scene={scene} name={draft.name} dirty={dirty} onClose={() => setSaveOpen(false)} onSave={save} />
+      )}
     </div>
   );
 }

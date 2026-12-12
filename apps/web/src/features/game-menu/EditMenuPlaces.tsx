@@ -30,17 +30,17 @@ export function EditMenuOrbs({
     <div className="ogm-edit-menu-orbs">
       {play ? (
         <GlassOrb tone="go" size="lg" aria-label={play.label} disabled={play.disabled} onClick={() => select(play)}>
-          <Icon name="play" />
+          <Icon name="playFilled" />
         </GlassOrb>
       ) : null}
       {ask ? (
         <GlassOrb size="lg" aria-label={ask.label} disabled={ask.disabled} onClick={() => select(ask)}>
-          <Icon name="chat" />
+          <Icon name="chatBubble" />
         </GlassOrb>
       ) : null}
       {onVersions ? (
         <GlassOrb size="lg" aria-label="Publish and access" onClick={onVersions}>
-          <Icon name="publish" />
+          <Icon name="publishArrow" />
         </GlassOrb>
       ) : null}
       {onBug ? (
@@ -78,27 +78,27 @@ export function EditMenuPlaces({
       ) : null}
       {onVersions ? (
         <GlassMenuItem className="ogm-edit-menu-place" onClick={onVersions}>
-          <Icon name="versions" /> Versions
+          <Icon name="versionLayers" /> Versions
         </GlassMenuItem>
       ) : null}
       {onSettings ? (
         <GlassMenuItem className="ogm-edit-menu-place" onClick={onSettings}>
-          <Icon name="settings" /> Settings
+          <Icon name="settingsGear" /> Settings
         </GlassMenuItem>
       ) : (
         <Link className={PLACE_LINK} to="/settings" onClick={onClose}>
-          <Icon name="settings" /> Settings
+          <Icon name="settingsGear" /> Settings
         </Link>
       )}
       {admin ? (
         <Link className={PLACE_LINK} to="/admin" onClick={onClose}>
-          <Icon name="admin" /> Admin
+          <Icon name="adminShield" /> Admin
         </Link>
       ) : null}
       {leave ? (
         <GlassMenuItem
           className="ogm-edit-menu-place"
-          aria-label="Leave game"
+          aria-label="Games, leave game"
           disabled={leave.disabled}
           onClick={leave.onSelect}
         >

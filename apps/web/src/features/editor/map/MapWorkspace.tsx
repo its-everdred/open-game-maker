@@ -1,7 +1,7 @@
 import { useCallback, useState, type ComponentProps } from 'react';
 import type { EditorLibrary } from '@ogm/contracts/browser';
 
-import { GlassButton, GlassEditorPanel } from '../../../components/glass';
+import { GlassButton, GlassDevPanel } from '../../../components/glass';
 import { EMPTY_LIBRARY, libraryThumbUrl, useEditorLibrary } from '../library/use-editor-library';
 import { MapEditor } from './MapEditor';
 import { MapPicks } from './MapPicks';
@@ -27,7 +27,7 @@ function MapLibraryPanel({ gameId, library, loading }: { gameId: string; library
   const [armed, setArmed] = useState<string>();
   const thumbnail = useCallback((id: string) => libraryThumbUrl(gameId, id), [gameId]);
   return (
-    <GlassEditorPanel
+    <GlassDevPanel
       layout="map"
       title="Map"
       className="map-library-panel"
@@ -43,6 +43,6 @@ function MapLibraryPanel({ gameId, library, loading }: { gameId: string; library
       }
     >
       <MapPicks library={library} thumbnail={thumbnail} loading={loading} armed={armed} onPick={setArmed} />
-    </GlassEditorPanel>
+    </GlassDevPanel>
   );
 }

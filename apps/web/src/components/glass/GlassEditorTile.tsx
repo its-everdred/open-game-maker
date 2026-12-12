@@ -16,6 +16,7 @@ export function GlassEditorTile({ label, thumbnail, count, variant, className, .
     <GlassButton
       {...props}
       className={['ogm-editor-tile', variant && `ogm-editor-tile-${variant}`, className].filter(Boolean).join(' ')}
+      tone={variant === 'class' ? 'ghost' : undefined}
       shape="card"
       size="sm"
       aria-label={props['aria-label'] ?? (placed === undefined ? label : `${label}, ${placed} placed`)}

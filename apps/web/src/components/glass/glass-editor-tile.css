@@ -61,13 +61,7 @@
 .ogm-editor-palette-strip .ogm-editor-tile-count {
   position: static;
 }
-.ogm-glass-button.ogm-editor-palette-action {
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 14px;
-  font: 700 calc(14px * var(--ogm-text-scale, 1)) var(--ogm-font-body);
-}
-.ogm-editor-palette-strip .ogm-editor-palette-action {
+.ogm-glass-pane.ogm-editor-palette-strip .ogm-glass-button.ogm-editor-palette-action {
   min-height: 40px;
   padding: 0 12px;
 }

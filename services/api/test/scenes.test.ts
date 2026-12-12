@@ -204,7 +204,8 @@ describe('shared scene store', () => {
     const url = `${scenesUrl}/hall-of-statues`;
     const doc = { ...cave(), scene: 'hall-of-statues' };
     const owner = asUser(ids.creator);
-    const request = json({ doc, baseRev: 0, createOnly: true, label: 'Hall of Statues' }, owner);
+    const name = 'Hall of Statues!';
+    const request = json({ doc, baseRev: 0, createOnly: true, label: name }, owner);
 
     expect((await app.request(`${url}/revisions`, json({ doc, baseRev: 0 }, owner))).status).toBe(404);
     expect(
@@ -226,11 +227,12 @@ describe('shared scene store', () => {
 
     const listed = await app.request(scenesUrl, { headers: owner });
     expect(await listed.json()).toMatchObject({
-      scenes: expect.arrayContaining([expect.objectContaining({ id: doc.scene, rev: 1, author: 'kevin' })]),
+      scenes: expect.arrayContaining([expect.objectContaining({ id: doc.scene, rev: 1, name, author: 'kevin' })]),
     });
     const opened = await app.request(url, { headers: owner });
     expect(await opened.json()).toMatchObject({
       rev: 1,
+      name,
       doc: { scene: doc.scene, layers: { decor: { tiles: { '1,1': { asset: CHEST, lockedBy: 'creator' } } } } },
     });
   });

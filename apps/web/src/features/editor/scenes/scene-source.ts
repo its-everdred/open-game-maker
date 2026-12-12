@@ -37,7 +37,13 @@ export async function loadScenes(gameId: string, source: string | null): Promise
   if (source === 'fixture') return (FIXTURES[gameId] ?? []).map((scene) => ({ ...scene, title: sceneTitle(scene.id) }));
   try {
     const { scenes } = await getEditorScenes(gameId);
-    return scenes.map(({ id, rev, author, ticket }) => ({ id, title: sceneTitle(id), rev, author, ticket }));
+    return scenes.map(({ id, name, rev, author, ticket }) => ({
+      id,
+      title: name ?? sceneTitle(id),
+      rev,
+      author,
+      ticket,
+    }));
   } catch {
     /* A game with no checkout to read has no scenes to list; the strip stays out of the way. */
     return [];

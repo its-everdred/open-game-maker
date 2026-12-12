@@ -117,9 +117,10 @@ it('marks the externally owned Map and Chat views as selected and closes a panel
 it.each([false, true])(
   'keeps the declared Arena actions operable in the sheet or short landscape tray (%s)',
   (landscape) => {
+    let shortLandscape = landscape;
     vi.stubGlobal(
       'matchMedia',
-      vi.fn(() => ({ matches: landscape })),
+      vi.fn(() => ({ matches: shortLandscape })),
     );
     const enemyAi: ControlDecl = {
       id: 'enemy.ai',
@@ -130,7 +131,7 @@ it.each([false, true])(
       default: true,
     };
     const config = props();
-    render(
+    const host = () => (
       <DevPanelHost
         {...config}
         controls={[enemyAi]}
@@ -146,12 +147,14 @@ it.each([false, true])(
         ]}
         palette={[{ prefab: 'cave-goblin', label: 'Cave', category: 'enemies', thumbnail: '/cave-goblin.png' }]}
         panelState={{ arena: { visible: true, values: { 'spawn.cave-goblin': 2, 'enemy.clear': 2 } } }}
-      />,
+      />
     );
+    const { rerender } = render(host());
     fireEvent.click(screen.getByRole('button', { name: 'Arena' }));
     const region = screen.getByRole('region', { name: 'Arena' });
     const arena = screen.getByRole('group', { name: 'Arena actions' });
     expect(region.contains(arena)).toBe(!landscape);
+    expect(Boolean(within(region).queryByRole('button', { name: 'Collapse panel' }))).toBe(!landscape);
     const spawn = within(arena).getByRole('button', { name: 'Spawn Cave, 2 placed' });
     expect(spawn.querySelector('img')).toHaveAttribute('src', '/cave-goblin.png');
     fireEvent.click(spawn);
@@ -164,6 +167,14 @@ it.each([false, true])(
       targets: 'global',
       value: false,
     });
+    if (!landscape) {
+      fireEvent.click(within(region).getByRole('button', { name: 'Collapse panel' }));
+      expect(within(region).queryByRole('button', { name: 'Save as default' })).not.toBeInTheDocument();
+      shortLandscape = true;
+      rerender(host());
+      expect(within(region).getByRole('button', { name: 'Save as default' })).toBeVisible();
+      expect(within(region).queryByRole('button', { name: 'Collapse panel' })).not.toBeInTheDocument();
+    }
   },
 );
 

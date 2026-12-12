@@ -8,13 +8,13 @@ import { ReviewInbox } from '../worker-builds/ReviewInbox';
 import type { WorkerBuild } from '../worker-builds/BuildTracker';
 import { commandSource, type ReviewCommand, type ReviewTarget } from '../worker-builds/review-command';
 import type { WorkerReview } from '../worker-builds/useWorkerReviews';
-import { decisionSub, firstQuestion, reviewCards, type ReviewCard } from './model';
+import { commandImage, decisionSub, firstQuestion, reviewCards, reviewStill, type ReviewCard } from './model';
 import { reviewAge } from './review-age';
 import { cardGame, reviewCardAge, reviewCardLabel } from './review-card';
 import { useReviewDismissal } from './useReviewDismissal';
 import { ReviewThumbnail } from './ReviewThumbnail';
 import { groupReviews } from './groupReviews';
-import { NeedsYouEntry, type ReviewPreview } from './NeedsYouEntry';
+import { NeedsYouEntry } from './NeedsYouEntry';
 import './game-menu.css';
 
 function WaitAge({ age }: { age: string | undefined }) {
@@ -188,7 +188,7 @@ export function NeedsYou({
       );
     }
   };
-  const openCard = (card: ReviewCard, opener?: HTMLButtonElement, fromPreview = false) => {
+  const openCard = (card: ReviewCard, opener?: HTMLButtonElement) => {
     const reviewCommand = 'command' in card ? card.command : undefined;
     const direct =
       reviewCommand && !('source' in reviewCommand)
@@ -209,7 +209,6 @@ export function NeedsYou({
     );
     if (eligible && !hasMedia) onDecision(eligible);
     else {
-      if (fromPreview) setOpen(true);
       selectedOpener.current = opener ?? null;
       setSelected(card);
     }
@@ -263,35 +262,26 @@ export function NeedsYou({
       }
     },
   });
-  const [featured] = cards;
-  const [decision] = visibleDecisions;
-  const [session] = visibleSessions;
-  let preview: ReviewPreview | undefined;
-  if (inline && featured) {
-    preview = {
-      title: featured.title,
-      subtitle: featured.sub,
-      media: <ReviewThumbnail card={featured} cover={gameCovers.get(cardGame(featured))} />,
-      onClick: (event) => openCard(featured, event.currentTarget, true),
-    };
-  } else if (inline && decision) {
-    preview = {
-      title: firstQuestion(decision.question, decision.title),
-      subtitle: decisionSub(decision),
-      media: <Icon name="chat" />,
-      onClick: () => onDecision(decision),
-    };
-  } else if (inline && session) {
-    preview = {
-      title: 'Quick voice chat',
-      subtitle: `${session.count} questions`,
-      media: <Icon name="mic" />,
-      onClick: () => onQuestions(session),
-    };
-  }
+  const thumbnails = inline
+    ? [
+        ...cards.map(
+          (card) => ('review' in card ? reviewStill(card.review) : card.image) ?? gameCovers.get(cardGame(card)),
+        ),
+        ...visibleDecisions.map((command) => commandImage(command) ?? gameCovers.get(commandSource(command))),
+        ...visibleSessions.map((session) => gameCovers.get(session.game_id)),
+      ]
+        .filter((url): url is string => Boolean(url))
+        .slice(0, 3)
+    : [];
   return (
     <section className="game-menu-sec studio-needs-you" aria-label="Tasks">
-      <NeedsYouEntry entryRef={entry} count={count} inline={inline} preview={preview} onOpen={() => setOpen(true)} />
+      <NeedsYouEntry
+        entryRef={entry}
+        count={count}
+        inline={inline}
+        thumbnails={thumbnails}
+        onOpen={() => setOpen(true)}
+      />
       {open &&
         createPortal(
           <div

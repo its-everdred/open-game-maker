@@ -22,24 +22,23 @@ export function GlassMenuItem({ className, type = 'button', onClick, ...props }:
 
 export function GlassReviewRow({
   title,
-  subtitle,
   media,
   actionLabel = 'Review',
   className,
   ...props
 }: Omit<ComponentPropsWithRef<'button'>, 'children' | 'title'> & {
   title: string;
-  subtitle?: string;
   media?: ReactNode;
   actionLabel?: string;
 }) {
   return (
     <GlassMenuItem {...props} className={classes('ogm-edit-menu-review', className)}>
-      {media ? <span className="ogm-edit-menu-review-media">{media}</span> : null}
-      <span className="ogm-edit-menu-review-copy">
-        <span>{title}</span>
-        {subtitle ? <span>{subtitle}</span> : null}
-      </span>
+      {media ? (
+        <span className="ogm-edit-menu-review-media" aria-hidden="true">
+          {media}
+        </span>
+      ) : null}
+      <span className="ogm-edit-menu-review-copy">{title}</span>
       <span className="ogm-glass-button ogm-tone-warn ogm-size-sm">{actionLabel}</span>
     </GlassMenuItem>
   );
@@ -115,6 +114,8 @@ export function GlassActivityBanner({
 type ActivityRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'> & {
   title: string;
   detail?: string;
+  compact?: boolean;
+  thumbnail?: string;
   progress: number | null;
   state: 'work' | 'you' | 'done' | 'fail' | 'wait' | 'soon';
   status: string;
@@ -123,6 +124,8 @@ type ActivityRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'> & {
 export function GlassActivityRow({
   title,
   detail,
+  compact = false,
+  thumbnail,
   progress,
   state,
   status,
@@ -132,7 +135,16 @@ export function GlassActivityRow({
   ...props
 }: ActivityRowProps) {
   return (
-    <GlassRow {...props} className={classes(onSelect ? 'ogm-activity-actionable' : undefined, className)}>
+    <GlassRow
+      {...props}
+      data-state={state}
+      className={classes(
+        onSelect ? 'ogm-activity-actionable' : undefined,
+        compact ? 'ogm-activity-compact' : undefined,
+        className,
+      )}
+    >
+      {compact && thumbnail ? <img className="ogm-activity-still" src={thumbnail} alt="" /> : null}
       <div className="ogm-activity-content" data-state={state}>
         <div className="ogm-activity-heading">
           <span>{title}</span>
@@ -149,10 +161,12 @@ export function GlassActivityRow({
             tone={state === 'you' ? 'you' : state === 'done' ? 'done' : 'work'}
           />
         ) : null}
-        <div className="ogm-activity-detail">
-          <GlassStatus tone={state}>{status}</GlassStatus>
-          {detail ? <span>{detail}</span> : null}
-        </div>
+        {!compact && (
+          <div className="ogm-activity-detail">
+            <GlassStatus tone={state}>{status}</GlassStatus>
+            {detail ? <span>{detail}</span> : null}
+          </div>
+        )}
       </div>
       {children}
       {onSelect ? (
@@ -160,6 +174,7 @@ export function GlassActivityRow({
           tone="ghost"
           className="ogm-activity-action"
           aria-label={`Open ${title}, ${status}`}
+          aria-description={compact ? detail : undefined}
           onClick={onSelect}
         />
       ) : null}

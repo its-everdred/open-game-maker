@@ -1,6 +1,6 @@
 import type { EditorCommand, GameManifest, PlacementResult } from '@ogm/contracts/browser';
 
-import { GlassEditorControl, GlassEditorControlGroup, GlassSwatches } from '../../components/glass/GlassEditorControls';
+import { GlassDevControl, GlassDevControlGroup, GlassDevSwatches } from '../../components/glass/GlassDevPanel';
 import { GlassEditorTile } from '../../components/glass/GlassEditorTile';
 import { ControlWidget, type ControlContext } from './Inspector';
 import type { InstanceCountChange } from './instanceCount';
@@ -26,7 +26,7 @@ export function DevPanelControls({ contexts, layout, ...actions }: Props) {
     const heroClass = layout === 'arena' && groupContexts.find(({ control }) => control.label === 'Class');
     const weapon = heroClass && groupContexts.find(({ control }) => control.label === 'Weapon');
     return (
-      <GlassEditorControlGroup label={group} key={group}>
+      <GlassDevControlGroup label={group} key={group} showChevron={layout !== 'arena'}>
         {heroClass && (
           <div className="dev-arena-hero">
             <DevPanelControl context={heroClass} {...actions} compact="class" />
@@ -38,7 +38,7 @@ export function DevPanelControls({ contexts, layout, ...actions }: Props) {
           .map((context) => (
             <DevPanelControl context={context} key={context.control.id} {...actions} showReset={layout !== 'arena'} />
           ))}
-      </GlassEditorControlGroup>
+      </GlassDevControlGroup>
     );
   });
 }
@@ -56,6 +56,9 @@ export function DevPanelControl({
   const { control, value } = context;
   const widget = control.widget;
   const changed = changedIds.has(control.id);
+  const reset =
+    showReset && changed ? { label: `Reset ${control.label}`, onReset: () => onReset(control.id) } : undefined;
+  const sliderState = widget.kind === 'slider' ? { changed, reset } : undefined;
   const set = (value: string) => onCommand({ op: 'set', control: control.id, targets: context.targets, value });
   const artwork = palette?.filter(
     ({ prefab }) => widget.kind === 'choice' && widget.options.some((option) => option.value === prefab),
@@ -82,28 +85,24 @@ export function DevPanelControl({
       context={context}
       onCommand={onCommand}
       onInstanceCount={onInstanceCount}
-      editorStyle={changed ? 'changed' : 'saved'}
+      sliderState={sliderState}
+      choiceDensity="compact"
     />
   );
   if (compact) return <div className="dev-arena-choice">{controlWidget}</div>;
 
   return (
-    <GlassEditorControl
-      label={control.label}
-      changed={changed}
-      value={widget.kind === 'slider' && typeof value === 'number' ? `${value}${widget.unit ?? ''}` : undefined}
-      reset={showReset && changed ? { label: `Reset ${control.label}`, onClick: () => onReset(control.id) } : undefined}
-    >
+    <GlassDevControl label={control.label} changed={changed} reset={sliderState ? undefined : reset}>
       {widget.kind === 'color' && widget.palette?.length ? (
-        <GlassSwatches
+        <GlassDevSwatches
           label={control.label}
           options={widget.palette.map((color) => ({ value: color, label: `${control.label}: ${color}`, color }))}
-          value={typeof value === 'string' ? value : ''}
+          value={typeof value === 'string' ? value : undefined}
           onValueChange={set}
         />
       ) : (
         controlWidget
       )}
-    </GlassEditorControl>
+    </GlassDevControl>
   );
 }

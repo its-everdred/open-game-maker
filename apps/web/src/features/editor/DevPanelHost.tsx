@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ControlDecl, DesignDoc, EditorCommand, GameManifest } from '@ogm/contracts/browser';
-import { GlassButton } from '../../components/glass';
-import { GlassEditorRail } from '../../components/glass/GlassEditor';
-import { GlassEditorControlGroup } from '../../components/glass/GlassEditorControls';
+import {
+  GlassDevAction,
+  GlassDevControlGroup,
+  GlassEditorPick,
+  GlassEditorPicks,
+} from '../../components/glass/GlassDevPanel';
 import { ArenaPalette, isPaletteAction, useArenaLandscape } from './ArenaPalette';
 import { Hd2dDetails, type LightingPanelOptions } from './hd2d/Hd2dPanel';
 import { useHd2dDraft } from './hd2d/useHd2dDraft';
 import { changedVisuals } from './hd2d/visuals-controls';
 import { VisualsControls } from './hd2d/VisualsControls';
 import { DevPanel } from './DevPanel';
-import { DevPanelIcon } from './DevPanelIcon';
 import { DevPanelControl, DevPanelControls } from './DevPanelControls';
 import { SplitCompare } from './SplitCompare';
 import { usePanelCompare } from './usePanelCompare';
@@ -248,15 +250,13 @@ export function DevPanelHost({
   );
   return (
     <div className="dev-panel-host">
-      <GlassEditorRail
-        className="dev-panel-picks"
-        picks={[
-          ...available.map(({ id }) => ({
-            id,
-            label: labels[id],
-            icon: <DevPanelIcon id={id} />,
-            active: id === 'map' ? navigation.mapOpen : id === panel?.id,
-            onPick: () => {
+      <GlassEditorPicks className="dev-panel-picks">
+        {available.map(({ id }) => (
+          <GlassEditorPick
+            key={id}
+            id={id}
+            selected={id === 'map' ? navigation.mapOpen : id === panel?.id}
+            onClick={() => {
               navigation.closeChat();
               if (id === 'map') {
                 setSelected(undefined);
@@ -265,28 +265,27 @@ export function DevPanelHost({
                 navigation.closeMap();
                 setSelected(id === panel?.id ? undefined : id);
               }
-            },
-          })),
-          {
-            id: 'chat',
-            label: 'Chat',
-            icon: <DevPanelIcon id="chat" />,
-            active: navigation.chatOpen,
-            onPick: () => {
-              setSelected(undefined);
-              navigation.closeMap();
-              navigation.chat();
-            },
-          },
-        ]}
-      />
+            }}
+          />
+        ))}
+        <GlassEditorPick
+          id="chat"
+          selected={navigation.chatOpen}
+          onClick={() => {
+            setSelected(undefined);
+            navigation.closeMap();
+            navigation.chat();
+          }}
+        />
+      </GlassEditorPicks>
       {details}
       {panel && (
         <DevPanel
           key={panel.id}
-          panelRef={panelRef}
+          ref={panelRef}
           title={labels[panel.id]}
           layout={panel.id === 'arena' || panel.id === 'visuals' ? panel.id : undefined}
+          showCollapse={panel.id !== 'visuals' && !(panel.id === 'arena' && arenaLandscape)}
           changed={changed.length + visualChanges}
           saving={busy}
           saveDisabled={saveDisabled || (!!visualChanges && !lighting?.onSave)}
@@ -316,13 +315,15 @@ export function DevPanelHost({
             />
           </fieldset>
           {[...actionGroups].map(([group, actions]) => (
-            <GlassEditorControlGroup label={group} key={group}>
-              {actions.map((action) => (
-                <GlassButton size="sm" key={action.id} disabled={readOnly} onClick={() => onAction(action.id)}>
-                  {action.label}
-                </GlassButton>
-              ))}
-            </GlassEditorControlGroup>
+            <GlassDevControlGroup label={group} key={group} showChevron={panel.id !== 'arena'}>
+              <div className="dev-panel-action-row">
+                {actions.map((action) => (
+                  <GlassDevAction key={action.id} disabled={readOnly} onClick={() => onAction(action.id)}>
+                    {action.label}
+                  </GlassDevAction>
+                ))}
+              </div>
+            </GlassDevControlGroup>
           ))}
         </DevPanel>
       )}

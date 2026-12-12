@@ -39,7 +39,7 @@
 }
 
 /* Older games still have the workspace's floating Chat control beside the sheet. */
-.edit-workspace:has(> .edit-workspace-chat-bubble) .ogm-editor-panel-map {
+.edit-workspace:has(> .edit-workspace-chat-bubble) .ogm-dev-panel-map {
   --map-chat-space: calc(var(--safe-r, 0px) + var(--edit-bubble-gap) + 60px);
   right: var(--map-chat-space);
   max-width: calc(100% - var(--map-chat-space));
@@ -93,10 +93,10 @@
 }
 
 @media (max-width: 600px) and (orientation: portrait) {
-  .ogm-glass-pane.ogm-editor-panel-map:is(.map-tray, .map-library-panel) {
+  .ogm-glass-pane.ogm-dev-panel-map:is(.map-tray, .map-library-panel) {
     max-height: 51.42dvh;
   }
-  .ogm-glass-pane.ogm-editor-panel-map[data-expanded='true']:is(.map-tray, .map-library-panel) {
+  .ogm-glass-pane.ogm-dev-panel-map[data-expanded='true']:is(.map-tray, .map-library-panel) {
     height: 51.42dvh;
   }
 }

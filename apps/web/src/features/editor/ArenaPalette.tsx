@@ -1,7 +1,8 @@
 import { useSyncExternalStore, type ReactNode } from 'react';
 import type { EditorAction, GameManifest } from '@ogm/contracts/browser';
 
-import { GlassButton, GlassPane } from '../../components/glass';
+import { GlassPane } from '../../components/glass';
+import { GlassDevAction } from '../../components/glass/GlassDevPanel';
 import { GlassEditorTile } from '../../components/glass/GlassEditorTile';
 
 /** Spawn and clear stay game-owned operations. Their IDs are passed unchanged to the running game. */
@@ -60,11 +61,10 @@ export function ArenaPalette({
     const count = values?.[action.id];
     const placed = typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? count : undefined;
     return (
-      <GlassButton
+      <GlassDevAction
         key={action.id}
         className="ogm-editor-palette-action"
         tone="danger"
-        size="sm"
         aria-label={action.label}
         disabled={disabled}
         onClick={() => onAction(action.id)}
@@ -82,7 +82,7 @@ export function ArenaPalette({
           <path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
         </svg>
         {placed === undefined ? action.label : side ? placed : `Clear ${placed}`}
-      </GlassButton>
+      </GlassDevAction>
     );
   });
 

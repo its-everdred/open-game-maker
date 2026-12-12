@@ -14,13 +14,14 @@ Canvas: https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM. Each link opens that 
 | Home / game selection | [Home](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Home) | existing | `/all` GamesScreen | #1419, #1405 (Coming soon card) |
 | Home, card tilts toward the thumb | [HomeTilt](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-HomeTilt) | existing | `/all` Tile, `tilt.ts` | #2160, #2161 |
 | Game sheet | [GameSheet](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-GameSheet) | existing | GameDetail | #1419 |
-| New Game steps | [NewGame](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-NewGame) | existing | `/new` NewGameScreen | #1419, #1424 |
+| New Game steps | [NewGame](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-NewGame) | existing | `/new` NewGameScreen, shared New Game controls in `/admin/ui#new-game` | #1419, #1424, #2537 |
 | New Game interview | [NewGameChat](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-NewGameChat) | Monday | scope-chat | #1424, #1412, #1413 |
 | Play view + touch controls | [PlayView](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PlayView) | existing | `/g/:id` GameScreen, PlatformHud | #1420, #1394 |
 | Play view, floating stick under the thumb | [PlayStick](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PlayStick) | existing | host overlay (`packages/host/src/overlay.ts`) | #1542 |
 | Pause menu (play) | [PauseMenu](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PauseMenu) | existing | PlatformHud, game-menu/family | #1420, #2155 |
 | Game credits (pause menu; app Settings has no Credits row) | [PauseCredits](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PauseCredits) | existing | PlatformHud credits page, CreditsList | #2160 |
 | Editor | [Editor](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Editor) | existing | `/g/:id?mode=edit` EditWorkspace, features/editor | #1420 (chrome), #1449 |
+| Editor asset picker | [CatEditorAnim](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-CatEditorAnim), [CatEditorMusic](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-CatEditorMusic) | existing | `EditorPicker`; catalogue add returns to the same editor slot | #1525 |
 | Menu and reviews (phone and tablet, approved) | `prototypes/menus-reviews-1789/` | Monday extension | StudioMenu, NeedsYou | #1789 |
 | Reviews list: one card per round, wait pill, dismiss + undo (awaiting review) | [ReviewsList](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-ReviewsList), [ReviewsListSwipe](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-ReviewsListSwipe), [ReviewsListUndo](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-ReviewsListUndo), [ReviewsListDesktop](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-ReviewsListDesktop) | existing restyle | NeedsYou, review/model `reviewCards` | #1914 |
 | Tasks (Reviews renamed): menu, list, admin-only Executor chat folded to one bar, chat open | [TasksGames](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-TasksGames), [TasksMenu](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-TasksMenu), [Tasks](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Tasks), [TasksChat](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-TasksChat), [TasksPlayer](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-TasksPlayer), [TasksLandscape](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-TasksLandscape), [TasksKit](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-TasksKit) | Reviews restyle + new chat | StudioMenu, NeedsYou | #2191 |
@@ -29,8 +30,8 @@ Canvas: https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM. Each link opens that 
 | Two-way voice | [VoiceLive](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-VoiceLive) | Monday | build-chat/voice | #1413, #1425 |
 | Report a bug | [BugReport](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-BugReport) | Monday | BugComposer, bug-report | #1334, #1450, #1408 |
 | Review question | [Review](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Review) | existing | `/game/:id/review/:cmd`, commands-inbox | #1426, #1415 |
-| Activity list | [Activity](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Activity) | Monday | worker-builds BuildTracker | #1451 |
-| Ticket conversation | [TicketChat](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-TicketChat) | Monday | TicketConversation | #1451, #1417 |
+| Activity list | [Activity](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Activity) | Monday | worker-builds BuildTracker, `GlassEmptyState` | #1451, #2537 |
+| Ticket conversation | [TicketChat](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-TicketChat) | Monday | TicketConversation, `GlassChatStep` | #1451, #1417, #2537 |
 | Workflow progress: one request's stages, review gates and parallel lanes (pass 2, awaiting review) | [WorkflowProgress](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-WorkflowProgress) | future | none (aiur workflow state; worker-builds BuildTracker shows one bar) | #1663; with #2159 |
 | Visual updates with capture time (pass 2, awaiting review) | [VisualUpdates](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-VisualUpdates) | future | none | #1663 |
 | Chat with an embedded review (pass 2, awaiting review) | [ChatReviews](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-ChatReviews) | future | TicketConversation, review sheet | #1663; #1426 |
@@ -81,7 +82,7 @@ Canvas page **Developer console**. All of it is **Monday design, post-Monday bui
 | Arena, Dusk Helm, phone portrait | [Arena](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Arena) | Monday design, post-Monday build | OG #1102, core #1472 |
 | Arena, phone landscape | [ArenaLandscape](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-ArenaLandscape) | Monday design, post-Monday build | OG #1102 |
 | Visuals with before/after compare | [Visuals](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Visuals) | Monday design, post-Monday build | core #1472 |
-| Dev panel kit, picks per game | [DevPanelKit](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-DevPanelKit) | Monday design, post-Monday build | core #1472, #1449 |
+| Dev panel kit, picks per game | [DevPanelKit](https://claude.ai/artifact/2ekq1AipAUJgJveNDJxRRr#artboard-DevPanelKit) | Shared controls at `/admin/ui#editor` | #2537, editor panel layout #2526 |
 | Choice: picks as bottom tabs | [PicksTabs](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PicksTabs) | choice | core #1472 |
 | Choice: panel as side drawer | [PanelDrawer](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PanelDrawer) | choice | core #1472 |
 
@@ -93,16 +94,16 @@ Canvas page **Developer console**. All of it is **Monday design, post-Monday bui
 
 **Dusk Helm Arena.** Hero in the centre at the isometric camera. Spawn palette (goblin, skeleton, cave goblin, boss; real SmallScaleInt sprites from the game's packs) with a placed-count badge, count (1/3/5) and placement (near hero / ring), Clear all, enemy AI on/off, class swap (knight, archer, wizard) and weapon, combat sliders (damage, knockback, hit-stop, attack speed, aggression), quick look (HD-2D preset; pixel filter and 2D/3D mix in Visuals).
 
-### Edit panels, 2026-12-11 canvas
+### Edit panels, 2026-12-12 canvas
 
-Preview the Edit page's rail, panel and menu rows at `/admin/ui#editor`. [Full UX canvas](https://claude.ai/artifact/2ekq1AipAUJgJveNDJxRRr)
+Preview the Edit page's rail, panel and menu rows at `/admin/ui#editor`. [Approved wave 3 export](https://github.com/its-everdred/open-game-maker/tree/b87c84eddf874020b8f67b9c04ba2d62c5fd9907/docs/design/ux-canvas)
 
 | Artboard | Screen |
 |---|---|
 | EditorPicks | Map opens a bottom sheet or right drawer with asset search, Type/Set/Tags filters, thumbnails, Undo and Save map. The scene picker reopens saved maps by name. |
 | Visuals | Compare the saved and current picture with the split handle. Lighting and finish controls preview live. Revert restores the saved values and Save as default writes the new ones. Open More › Detailed lighting for focus, weather and advanced controls. |
 | Arena, ArenaLandscape | Arena shows the controls and spawn options the game declares. Landscape places the spawn palette over the game beside the control drawer. |
-| EditMenu | Needs you opens Tasks and outstanding reviews. Work shows live game activity. The destination grid opens Activity, Versions, Settings, Admin, Games and Resources according to the signed-in user's access. |
+| EditMenu | Needs you groups outstanding reviews in one row that opens Tasks. Work shows up to three active jobs with their status and opens the full Activity list. The destination grid opens Activity, Versions, Settings, Admin, Games and Resources according to the signed-in user's access. |
 | CatEditorAnim, CatEditorMusic | The existing editor asset picker provides the compact animation and music previews. It uses the selected game slot and its allowlisted assets. |
 
 ## Chat pane: Reviews tab (Kevin 2026-11-27)

@@ -56,7 +56,7 @@ type EditMenuProps = {
   onBug?(): void;
   onActivity?(): void;
   /** The game's list entry, for the tool tiles. */
-  game?: ToolGame;
+  game?: ToolGame & { coverUrl?: string | null };
   sound?: { volume: number; muted: boolean; onVolume(volume: number): void; onMute(muted: boolean): void };
   utility?: ReactElement;
   sheet?: ReactElement | null;
@@ -304,6 +304,8 @@ export function EditMenu({
                   workers={inbox.workers}
                   jobs={jobs}
                   requests={[...decisions, ...inbox.commands]}
+                  reviews={inbox.reviews}
+                  cover={game?.coverUrl}
                   onActivity={() => setView('activity')}
                 />
               ) : null}

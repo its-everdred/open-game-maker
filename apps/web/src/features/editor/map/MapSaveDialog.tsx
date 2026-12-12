@@ -7,31 +7,33 @@ import { pushToast } from '../../../lib/notify/slice';
 
 export function MapSaveDialog({
   scene,
+  name: savedName,
   dirty,
   onClose,
   onSave,
 }: {
   scene: string;
+  name?: string;
   dirty: boolean;
   onClose(): void;
   onSave(id: string, name: string): Promise<void>;
 }) {
   const id = useId();
-  const initialName = scene.replaceAll('-', ' ');
+  const initialName = savedName ?? scene.replaceAll('-', ' ');
   const [name, setName] = useState(initialName);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
-  const sceneId =
-    name === initialName
-      ? scene
-      : name
-          .trim()
-          .toLowerCase()
-          .normalize('NFKD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .replace(/[^a-z0-9_]+/g, '-')
-          .replace(/^-+|-+$/g, '');
+  const trimmedName = name.trim();
+  const copy = trimmedName !== initialName;
+  const sceneId = !copy
+    ? scene
+    : trimmedName
+        .toLowerCase()
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9_]+/g, '-')
+        .replace(/^-+|-+$/g, '');
   const valid = SceneIdSchema.safeParse(sceneId).success;
 
   return (
@@ -39,17 +41,21 @@ export function MapSaveDialog({
       <form
         onSubmit={async (event) => {
           event.preventDefault();
-          if (!valid || pending.current || (!dirty && scene === sceneId)) return;
-          if (scene === sceneId) {
+          if (!valid || pending.current || (!dirty && !copy)) return;
+          if (!copy) {
             onClose();
-            void onSave(sceneId, name.trim()).catch(() => pushToast('Map could not be saved. Try again.'));
+            void onSave(sceneId, trimmedName).catch(() => pushToast('Map could not be saved. Try again.'));
+            return;
+          }
+          if (scene === sceneId) {
+            setError('A scene already uses that name. Choose another name.');
             return;
           }
           pending.current = true;
           setSaving(true);
           setError(undefined);
           try {
-            await onSave(sceneId, name.trim());
+            await onSave(sceneId, trimmedName);
             onClose();
           } catch (cause) {
             setError(
@@ -69,7 +75,7 @@ export function MapSaveDialog({
             value={name}
             maxLength={64}
             disabled={saving}
-            aria-invalid={name.trim().length > 0 && !valid}
+            aria-invalid={trimmedName.length > 0 && (!valid || error !== undefined)}
             onChange={(event) => {
               setName(event.target.value);
               setError(undefined);
@@ -81,7 +87,7 @@ export function MapSaveDialog({
           <GlassButton tone="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </GlassButton>
-          <GlassButton tone="go" type="submit" disabled={!valid || saving || (!dirty && scene === sceneId)}>
+          <GlassButton tone="go" type="submit" disabled={!valid || saving || (!dirty && !copy)}>
             Save
           </GlassButton>
         </div>

@@ -1,9 +1,5 @@
 import { GlassSegmented, GlassSlider, GlassSwitch } from '../../../components/glass';
-import {
-  GlassEditorControl,
-  GlassEditorControlGroup,
-  GlassSwatches,
-} from '../../../components/glass/GlassEditorControls';
+import { GlassDevControl, GlassDevControlGroup, GlassDevSwatches } from '../../../components/glass/GlassDevPanel';
 import type { useHd2dDraft } from './useHd2dDraft';
 import {
   changedVisuals,
@@ -28,8 +24,8 @@ export function VisualsControls({
 
   return (
     <>
-      <GlassEditorControlGroup label="Lighting">
-        <GlassEditorControl label="HD-2D" changed={changed.preset}>
+      <GlassDevControlGroup label="Lighting" showChevron={false}>
+        <GlassDevControl label="HD-2D" changed={changed.preset}>
           <GlassSegmented
             density="compact"
             label="HD-2D preset"
@@ -37,28 +33,29 @@ export function VisualsControls({
             value={hd2dPreset(draft)}
             onValueChange={(value) => push(setHd2dPreset(draft, value))}
           />
-        </GlassEditorControl>
-        <GlassEditorControl label="God rays" changed={changed.rays} value={Number(intensity.toFixed(2))}>
+        </GlassDevControl>
+        <GlassDevControl label="God rays" changed={changed.rays}>
           <GlassSlider
             aria-label="God rays"
             min={0}
             max={1}
             step={0.01}
             value={intensity}
-            fillTone={changed.rays ? 'create' : 'go'}
+            changed={changed.rays}
+            displayValue={String(Number(intensity.toFixed(2)))}
             onChange={(event) => push(setGodRays(draft, event.currentTarget.valueAsNumber))}
           />
-        </GlassEditorControl>
-        <GlassEditorControl label="Cloud shadows" changed={changed.clouds}>
+        </GlassDevControl>
+        <GlassDevControl label="Cloud shadows" changed={changed.clouds}>
           <GlassSwitch
             aria-label="Cloud shadows"
             checked={draft.lighting.clouds !== undefined}
             onCheckedChange={toggleClouds}
           />
-        </GlassEditorControl>
-      </GlassEditorControlGroup>
-      <GlassEditorControlGroup label="Finish">
-        <GlassEditorControl label="Pixel finish" changed={changed.pixel}>
+        </GlassDevControl>
+      </GlassDevControlGroup>
+      <GlassDevControlGroup label="Finish" showChevron={false}>
+        <GlassDevControl label="Pixel finish" changed={changed.pixel}>
           <GlassSegmented
             density="compact"
             label="Pixel finish"
@@ -66,16 +63,16 @@ export function VisualsControls({
             value={pixelFinish(draft)}
             onValueChange={(value) => push(setPixelFinish(draft, value))}
           />
-        </GlassEditorControl>
-        <GlassEditorControl label="Tint" changed={changed.tint}>
-          <GlassSwatches
+        </GlassDevControl>
+        <GlassDevControl label="Tint" changed={changed.tint}>
+          <GlassDevSwatches
             label="Colour grade"
             options={TINTS}
             value={draft.lighting.ambient.color.toLowerCase()}
             onValueChange={(value) => push(setTint(draft, value))}
           />
-        </GlassEditorControl>
-      </GlassEditorControlGroup>
+        </GlassDevControl>
+      </GlassDevControlGroup>
     </>
   );
 }

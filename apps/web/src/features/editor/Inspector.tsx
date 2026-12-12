@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 
 import type { ControlDecl, DesignDoc, EditorCommand, Entity, PlacementResult } from '@ogm/contracts/browser';
 
@@ -121,13 +121,15 @@ export function ControlWidget({
   onCommand,
   onInstanceCount,
   onPickAsset,
-  editorStyle,
+  sliderState,
+  choiceDensity,
 }: {
   context: ControlContext;
   onCommand(command: EditorCommand): void;
   onInstanceCount?(change: InstanceCountChange): Promise<PlacementResult>;
   onPickAsset?(context: ControlContext): void;
-  editorStyle?: 'changed' | 'saved';
+  sliderState?: Pick<ComponentProps<typeof GlassSlider>, 'changed' | 'reset'>;
+  choiceDensity?: ComponentProps<typeof GlassSegmented>['density'];
 }) {
   const { control, targets } = context;
   const [instanceError, setInstanceError] = useState<string>();
@@ -151,11 +153,16 @@ export function ControlWidget({
       return (
         <GlassSlider
           aria-label={control.label}
-          fillTone={editorStyle && (editorStyle === 'changed' ? 'create' : 'go')}
           min={control.widget.min}
           max={control.widget.max}
           step={control.widget.step}
           value={value}
+          displayValue={
+            sliderState && typeof context.value === 'number'
+              ? `${context.value}${control.widget.unit ?? ''}`
+              : undefined
+          }
+          {...sliderState}
           onChange={(event) => set(event.currentTarget.valueAsNumber)}
         />
       );
@@ -208,7 +215,7 @@ export function ControlWidget({
         return (
           <GlassSegmented
             label={control.label}
-            density={editorStyle ? 'compact' : undefined}
+            density={choiceDensity}
             value={typeof context.value === 'string' ? context.value : ''}
             options={control.widget.options}
             onValueChange={set}

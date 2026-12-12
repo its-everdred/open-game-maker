@@ -111,7 +111,13 @@ export default new Hono<ApiBindings>()
     }
     const last = store.log.at(-1);
     c.header('Cache-Control', 'private, no-store');
-    return c.json({ rev: store.head.rev, doc: store.head.doc, author: last?.author ?? null, sprites });
+    return c.json({
+      rev: store.head.rev,
+      doc: store.head.doc,
+      name: store.log[0]?.name,
+      author: last?.author ?? null,
+      sprites,
+    });
   })
   .post('/games/:gameId/editor/scenes/:scene/revisions', async (c) => {
     const game = authorizedGame(c, 'game.edit');

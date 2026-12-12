@@ -8,7 +8,8 @@ import { openConversation } from '../build-chat/conversation';
 import type { WorkerBuild } from '../worker-builds/BuildTracker';
 import { commandSource, type ReviewCommand } from '../worker-builds/review-command';
 import { TicketConversation } from '../worker-builds/TicketConversation';
-import { firstQuestion, workRows } from './model';
+import type { WorkerReview } from '../worker-builds/useWorkerReviews';
+import { commandImage, firstQuestion, reviewStill, workRows } from './model';
 
 export function EditMenuWork({
   gameId,
@@ -16,6 +17,8 @@ export function EditMenuWork({
   workers,
   jobs,
   requests,
+  reviews,
+  cover,
   onActivity,
 }: {
   gameId: string;
@@ -23,14 +26,22 @@ export function EditMenuWork({
   workers: readonly WorkerBuild[];
   jobs: readonly MemberJob[];
   requests: readonly ReviewCommand[];
+  reviews: readonly WorkerReview[];
+  cover?: string | null;
   onActivity(): void;
 }) {
   const [ticket, setTicket] = useState<{ gameId: string; ticket: string; title: string }>();
-  const questions = new Map<string, string>();
+  const questions = new Map<string, ReviewCommand>();
   for (const request of requests) {
     if (request.ticket && commandSource(request) === gameId) {
-      questions.set(request.ticket, firstQuestion(request.question, request.title));
+      questions.set(request.ticket, request);
     }
+  }
+  const captures = new Map<string, string>();
+  for (const review of reviews) {
+    if (review.gameId !== gameId || review.kind === 'standalone-preview') continue;
+    const still = reviewStill(review);
+    if (still && !captures.has(review.round.ticket)) captures.set(review.round.ticket, still);
   }
   const builds = new Map(workers.map((worker) => [worker.ticket, worker]));
   const jobsById = new Map(jobs.map((job) => [job.id, job]));
@@ -52,15 +63,20 @@ export function EditMenuWork({
               All
             </GlassButton>
           </h3>
-          {rows.slice(0, 2).map((row) => {
+          {rows.slice(0, 3).map((row) => {
+            const request = row.ticket ? questions.get(row.ticket) : undefined;
             const detail =
-              (row.state === 'wait' && row.ticket ? questions.get(row.ticket) : undefined) ??
+              (request ? firstQuestion(request.question, request.title) : undefined) ??
               builds.get(row.key)?.last ??
               (row.jobId ? jobsById.get(row.jobId)?.stageText : undefined);
+            const thumbnail =
+              (request && commandImage(request)) ?? (row.ticket && captures.get(row.ticket)) ?? cover ?? undefined;
             return (
               <GlassActivityRow
                 key={row.key}
+                compact
                 title={row.title}
+                thumbnail={thumbnail}
                 detail={detail}
                 progress={row.percent}
                 state={row.state === 'wait' ? 'you' : 'work'}

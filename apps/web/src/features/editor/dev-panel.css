@@ -25,13 +25,14 @@
 .dev-panel-fields:empty {
   display: none;
 }
-.ogm-editor-panel-visuals .dev-panel-fields {
+.ogm-dev-panel-visuals .dev-panel-fields {
   gap: 8px;
 }
 
-.dev-panel-compare {
-  flex: none;
-  width: 150px;
+.dev-panel-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .dev-arena-quick {
@@ -89,7 +90,24 @@
     --editor-picks-top: calc(var(--safe-t, 0px) + 66px);
   }
 
-  .dev-panel-host .ogm-glass-pane.ogm-editor-panel-visuals[data-expanded='true'] {
+  body:has(.editor-panel-portal:not([hidden]) .ogm-dev-panel-arena) .app-chrome .studio-menu-control {
+    top: calc(var(--safe-t, 0px) + 8px);
+    right: calc(var(--safe-r, 0px) + 10px);
+    width: var(--ogm-orb-sm);
+    height: var(--ogm-orb-sm);
+  }
+
+  body:has(.editor-panel-portal:not([hidden]) .ogm-dev-panel-arena) .app-chrome .studio-menu-button {
+    width: 100%;
+    height: 100%;
+  }
+
+  .ogm-dev-panel-arena > .ogm-dev-panel-header {
+    min-height: calc(var(--safe-t, 0px) + var(--ogm-orb-sm) + 12px);
+    padding-inline-end: calc(var(--ogm-orb-sm) + 18px);
+  }
+
+  .dev-panel-host .ogm-glass-pane.ogm-dev-panel-visuals[data-expanded='true'] {
     top: calc(var(--safe-t, 0px) + 70px);
     height: auto;
   }
