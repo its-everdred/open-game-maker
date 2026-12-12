@@ -37,6 +37,7 @@ export function CatalogueDetailScreen({
   const assetId = assetIdOverride ?? routeAssetId;
   const [search] = useSearchParams();
   const rigId = search.get('rig') ?? '';
+  const camera = search.get('camera');
   const navigate = useNavigate();
   const location = useLocation();
   const [compareAsset, setCompareAsset] = useState<string>();
@@ -174,6 +175,7 @@ export function CatalogueDetailScreen({
     player = (
       <ModelPreview
         source={source}
+        camera={camera === 'iso' || camera === 'topdown' || camera === 'follow' ? camera : undefined}
         title={item.title}
         license={license}
         resources={resources}

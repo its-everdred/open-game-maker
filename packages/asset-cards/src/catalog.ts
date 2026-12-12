@@ -1,3 +1,13 @@
+import {
+  browserCountOrder,
+  browserMatches,
+  browserViews,
+  catalogBrowserPath,
+  isBrowserAudio,
+  type BrowserCategory,
+  type BrowserNode,
+  type BrowserQuery,
+} from './catalog-browser.js';
 import { cooperativeSort } from './cooperative-sort.js';
 import { prepareCatalogRanks } from './catalog-rank.js';
 import { matchesCatalogRights, type CatalogRightsFilter } from './catalog-rights.js';
@@ -65,6 +75,7 @@ export type CatalogAsset = {
   rights: Omit<Rights, 'uses'> & { uses: string[]; attribution: string | null };
   aiGenerated: boolean;
   style: string | null;
+  povFit?: string[];
   /** The card's narrower type (character, prop, building; ui, loop for audio), when it has one. */
   type?: string;
   tags: string[];
@@ -393,6 +404,7 @@ export function toCatalogAsset(
     rights: { ...card.resolved.rights, attribution: (card.rights ?? collection?.rights)?.attribution ?? null },
     aiGenerated: card.generation?.method === 'ai',
     style: card.resolved.style_family ?? null,
+    ...(card.resolved.pov_fit?.length ? { povFit: card.resolved.pov_fit } : {}),
     ...(catalogType(card.kind, card.subkind) ? { type: catalogType(card.kind, card.subkind) } : {}),
     tags: [
       ...new Set([
@@ -463,6 +475,7 @@ export function toCatalogAsset(
 }
 
 export type CatalogQuery = {
+  browse?: BrowserQuery;
   /** Restrict results before paging, for a game's allowlist. */
   allowedIds?: string[];
   allowedPacks?: string[];
@@ -546,7 +559,10 @@ export function searchTokens(text: string): string[] {
 function catalogType(kind: string | undefined, subkind: string | undefined): string | undefined {
   if (!subkind) return;
   const [top, ...rest] = subkind.toLowerCase().split('/');
-  if (kind === 'audio') return top === 'music' || top === 'sfx' ? rest[0] || undefined : undefined;
+  if (kind === 'audio') {
+    if (top === 'ambience') return 'ambience';
+    return top === 'music' || top === 'sfx' ? rest[0] || undefined : undefined;
+  }
   return top || undefined;
 }
 
@@ -688,6 +704,11 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
     if (inScope && !inScope(asset.id)) return false;
     if (allowedIds && !allowedIds.has(asset.id) && !allowedPacks.has(asset.pack.id)) return false;
     if (searchableStatus.get(asset) === false) return false;
+    if (
+      query.browse &&
+      (asset.cardType === 'collection' || !browserMatches(asset, query.browse, generatedSets.get(asset)))
+    )
+      return false;
     if (kinds && !kinds.some((kind) => kindMatches(kind, asset.kind) || hasKind(collectionKinds.get(asset), kind)))
       return false;
     if (kinds && asset.cardType === 'collection') {
@@ -736,26 +757,48 @@ export function searchCatalogPage(
   cursor?: string,
   includeFacets = true,
 ) {
-  const ordinary = searchCatalog(index, query, includeFacets);
+  const ordinary = searchCatalog(index, query, includeFacets || (!!query.browse && !!query.words));
+  const browse = query.browse;
+  const categories = new Map<string, BrowserCategory & { packIds: Set<string> }>();
+  const views = new Set<string>();
+  let trail: BrowserNode[] = [];
+  const sample = (category: BrowserCategory, asset: CatalogAsset) => {
+    const limit = isBrowserAudio(asset) ? 1 : 4;
+    if (
+      category.samples.length < limit &&
+      (asset.previews.thumb ||
+        asset.previews.specimen ||
+        asset.previews.diorama ||
+        asset.previews.sheet ||
+        isBrowserAudio(asset))
+    )
+      category.samples.push(asset);
+  };
+  const describe = (asset: CatalogAsset, amount: number, samples: readonly CatalogAsset[] = [asset]) => {
+    if (!browse || amount === 0) return;
+    const path = catalogBrowserPath(asset, generatedSets.get(asset));
+    const next = path[browse.path.length];
+    trail = path.slice(0, browse.path.length);
+    if (path[1]?.id === 'pixel' && browse.path.length >= 2) for (const view of browserViews(asset)) views.add(view);
+    if (!next) return;
+    let category = categories.get(next.id);
+    if (!category)
+      categories.set(next.id, (category = { ...next, count: 0, samples: [], packs: 0, packIds: new Set() }));
+    category.count += amount;
+    category.packIds.add(asset.pack.id);
+    for (const candidate of samples) sample(category, candidate);
+  };
+  // Category representatives and counts use the bounded list projection rather than client-side catalogue scans.
+  if (browse && includeFacets) for (const asset of ordinary) describe(asset, 1);
   const words = (query.words ?? '').split(/\s+/).filter(Boolean);
   const normalized = searchTokens(query.words ?? '');
   const ranks = new Map<CatalogAsset, CatalogRank>();
-  for (const asset of ordinary) {
-    ranks.set(asset, catalogRank(asset, rankDocuments.get(asset), words, normalized, searchTokens));
-  }
-  ordinary.sort((a, b) => compareCatalogRank(ranks.get(a)!, ranks.get(b)!) || compareIds(a.id, b.id));
-  if (normalized.length > 0) {
-    // Equal ranks alternate between packs, so a broad word's first page shows every pack that has it (#1665).
-    // Browsing without words keeps its pack-grouped order.
-    const same = (a: CatalogAsset, b: CatalogAsset) => compareCatalogRank(ranks.get(a)!, ranks.get(b)!) === 0;
-    const spread = spreadTies(ordinary, same, (asset) => asset.pack.id);
-    for (let at = 0; at < spread.length; at += 1) ordinary[at] = spread[at]!;
-  }
+  const sort = browse?.sort;
   const scope = catalogCursorScope(query, index.generation);
   const position = cursor ? decodeCatalogCursor(cursor) : { ordinary: 0, atlas: -1, scope };
   if (!position) throw new RangeError('invalid catalogue cursor');
   if (position.scope !== scope) throw new CatalogCursorExpired();
-  const ranked = normalized.length > 0;
+  const ranked = normalized.length > 0 || !!sort;
   const facets: Record<string, Record<string, number>> = {
     kind: Object.fromEntries(CATALOG_KINDS.map((value) => [value, 0])),
     pack: Object.create(null) as Record<string, number>,
@@ -809,13 +852,23 @@ export function searchCatalogPage(
   ) {
     const packInfo = { id: pack.id, vendor: pack.vendor, title: pack.title, storeUrl: pack.storeUrl };
     const exemplar = toCatalogAsset(collection, 'sprite', packInfo, collection);
+    // The collection omits the item subkind assigned to each Atlas row.
+    if (browse) exemplar.type = 'item';
     if (
       (!styles || styles.includes(exemplar.style ?? NO_STYLE)) &&
       (!query.license || exemplar.license === query.license) &&
       matchesCatalogRights(exemplar, query.rightsFilter) &&
       inGameLock(query, pack.id, exemplar.style) &&
-      query.aiGenerated !== false
+      query.aiGenerated !== false &&
+      (!browse || browserMatches(exemplar, browse))
     ) {
+      const atlasCategories =
+        includeFacets &&
+        browse?.mode === 'categories' &&
+        (categories.size > 0 || browse.path.length < catalogBrowserPath(exemplar).length);
+      // Navigation only needs a few representatives. Alphabetical ordering applies to asset result pages.
+      const atlasSort = atlasCategories || browse?.mode === 'facets' ? undefined : sort;
+      const atlasRanked = normalized.length > 0 || !!atlasSort;
       const result = searchAtlasPage(
         index.atlas.root,
         index.atlas.cards,
@@ -824,8 +877,8 @@ export function searchCatalogPage(
           kind: 'sprite',
           use: query.use as import('@ogm/contracts').Use | undefined,
         },
-        ranked ? Math.max(0, position.atlas) : position.atlas,
-        limit + 1,
+        atlasRanked ? Math.max(0, position.atlas) : position.atlas,
+        browse?.mode === 'facets' ? 0 : atlasCategories ? 4 : limit + 1,
         !query.use,
         includeFacets,
         query.allowedPacks?.includes(pack.id)
@@ -834,6 +887,7 @@ export function searchCatalogPage(
             ? []
             : query.allowedIds?.map(atlasRow).filter((row): row is number => row !== undefined),
         query.excludedIds?.map(atlasRow).filter((row): row is number => row !== undefined),
+        atlasSort,
       );
       if (includeFacets) count(exemplar, result.total);
       atlasTotal = result.total;
@@ -843,7 +897,37 @@ export function searchCatalogPage(
         atlas.push(asset);
         ranks.set(asset, catalogRank(asset, prepareSearchRank(card, NO_RIGS), words, normalized, searchTokens));
       }
+      if (includeFacets) describe(exemplar, result.total, atlas);
     }
+  }
+  const browser = browse
+    ? {
+        trail,
+        views: [...views],
+        categories: [...categories.values()]
+          .map(({ packIds, ...category }) => ({ ...category, packs: packIds.size }))
+          .sort(browserCountOrder),
+      }
+    : undefined;
+  // Navigation requests only need counts and small representative tiles.
+  if (browse?.mode === 'facets' || (browse?.mode === 'categories' && categories.size > 0))
+    return { assets: [], facets, browser, nextCursor: null, matches: facets.pack! };
+
+  if (!sort)
+    for (const asset of ordinary) {
+      ranks.set(asset, catalogRank(asset, rankDocuments.get(asset), words, normalized, searchTokens));
+    }
+  const collate = sort ? new Intl.Collator('en', { sensitivity: 'base' }).compare : undefined;
+  const alphabetical = (a: CatalogAsset, b: CatalogAsset) => (sort === 'za' ? -1 : 1) * collate!(a.title, b.title);
+  ordinary.sort(
+    (a, b) => (sort ? alphabetical(a, b) : compareCatalogRank(ranks.get(a)!, ranks.get(b)!)) || compareIds(a.id, b.id),
+  );
+  if (normalized.length > 0 && !sort) {
+    // Equal ranks alternate between packs, so a broad word's first page shows every pack that has it (#1665).
+    // Browsing without words keeps its pack-grouped order.
+    const same = (a: CatalogAsset, b: CatalogAsset) => compareCatalogRank(ranks.get(a)!, ranks.get(b)!) === 0;
+    const spread = spreadTies(ordinary, same, (asset) => asset.pack.id);
+    for (let at = 0; at < spread.length; at += 1) ordinary[at] = spread[at]!;
   }
   // One list: the head of each source competes on the same rank; ties keep indexed cards first.
   const assets: CatalogAsset[] = [];
@@ -852,7 +936,11 @@ export function searchCatalogPage(
   while (assets.length < limit && (next.ordinary < ordinary.length || atlasPosition < atlas.length)) {
     const head = ordinary[next.ordinary];
     const candidate = atlas[atlasPosition];
-    if (candidate && (!head || compareCatalogRank(ranks.get(candidate)!, ranks.get(head)!) < 0)) {
+    if (
+      candidate &&
+      (!head ||
+        (sort ? alphabetical(candidate, head) : compareCatalogRank(ranks.get(candidate)!, ranks.get(head)!)) < 0)
+    ) {
       assets.push(candidate);
       atlasPosition++;
       next.atlas = ranked ? Math.max(0, next.atlas) + 1 : atlasRow(candidate.id)!;
@@ -866,5 +954,11 @@ export function searchCatalogPage(
   const matches: Record<string, number> = Object.create(null) as Record<string, number>;
   for (const asset of ordinary) matches[asset.pack.id] = (matches[asset.pack.id] ?? 0) + 1;
   if (atlasTotal > 0 && pack) matches[pack.id] = (matches[pack.id] ?? 0) + atlasTotal;
-  return { assets, facets, nextCursor: hasMore ? encodeCatalogCursor(next, scope) : null, matches };
+  return {
+    assets,
+    facets,
+    nextCursor: hasMore ? encodeCatalogCursor(next, scope) : null,
+    matches,
+    ...(browser ? { browser } : {}),
+  };
 }

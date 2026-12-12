@@ -466,3 +466,37 @@ it('requests pixel-safe tiles for UI art as well as sprites', async () => {
     rmSync(f.root, { recursive: true, force: true });
   }
 }, 30_000);
+
+it('authenticates browser samples and scopes counts and tiles to the requested game selection', async () => {
+  const f = await fixture();
+  try {
+    const post = (body: unknown, headers: Record<string, string> = f.headers) =>
+      f.app.request('/api/catalog/browser', {
+        method: 'POST',
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    expect((await post({ path: [] }, {})).status).toBe(401);
+    const allowed = { ids: [f.card.id], packs: [], excluded: [] };
+    const top = await post({ path: [], allowed });
+    expect(top.status).toBe(200);
+    const first = await top.json();
+    expect(first.categories).toEqual([
+      expect.objectContaining({
+        id: 'visual',
+        count: 1,
+        samples: [expect.objectContaining({ id: f.card.id })],
+      }),
+    ]);
+    const sample = first.categories[0].samples[0];
+    expect(sample.previews.thumb).toMatch(/^\/api\/catalog\/assets\/.+\/media\/tile$/);
+    expect(sample).not.toHaveProperty('sourceResources');
+    expect((await f.app.request(sample.previews.thumb)).status).toBe(401);
+    const leaf = await post({ path: ['visual'], allowed, results: true });
+    expect((await leaf.json()).assets.map((asset: { id: string }) => asset.id)).toEqual([f.card.id]);
+    const excluded = await post({ path: [], allowed: { ...allowed, excluded: [f.card.id] } });
+    expect((await excluded.json()).categories).toEqual([]);
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+});

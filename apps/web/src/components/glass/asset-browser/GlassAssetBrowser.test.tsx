@@ -1,0 +1,158 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { GlassDialog } from '../GlassDialog';
+import { GlassAssetBrowser } from './GlassAssetBrowser';
+import type { AssetBrowserItem } from './types';
+
+const assets = [{ id: 'assets', label: 'Assets', onClick: () => undefined }];
+
+describe('shared Glass asset browser', () => {
+  it('renders the scene thumbnail before the four-piece fallback and opens a category', () => {
+    const open = vi.fn();
+    const images = Array.from({ length: 4 }, (_, index) => ({ src: `/sprite-${index}.png` }));
+    const { rerender } = render(
+      <GlassAssetBrowser
+        breadcrumbs={assets}
+        categories={[{ id: 'visual', label: 'Visual', count: 6, images, onClick: open }]}
+        selected={[]}
+        onToggle={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    );
+    const category = screen.getByRole('button', { name: 'Visual, 6 assets' });
+    expect(category.querySelectorAll('img')).toHaveLength(4);
+    fireEvent.click(category);
+    expect(open).toHaveBeenCalledOnce();
+    rerender(
+      <GlassAssetBrowser
+        breadcrumbs={assets}
+        categories={[{ id: 'visual', label: 'Visual', count: 6, images, thumb: { src: '/scene.png' }, onClick: open }]}
+        selected={[]}
+        onToggle={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    );
+    expect(category.querySelectorAll('img')).toHaveLength(1);
+    expect(category.querySelector('img')).toHaveAttribute('src', '/scene.png');
+  });
+
+  it('shows the three game states and passes the exact selected assets to the icon actions', () => {
+    const knight: AssetBrowserItem = { id: 'knight', name: 'Knight', state: 'allowed', license: 'In-game' };
+    const rogue: AssetBrowserItem = { id: 'rogue', name: 'Rogue', state: 'unallowed' };
+    const scopeChanged = vi.fn();
+    const attach = vi.fn();
+    const allow = vi.fn();
+    const dislike = vi.fn();
+    function Browser() {
+      const [selected, setSelected] = useState<readonly AssetBrowserItem[]>([]);
+      return (
+        <GlassAssetBrowser
+          game={{ name: 'Dusk Helm' }}
+          onScopeChange={scopeChanged}
+          breadcrumbs={assets}
+          groups={[{ id: 'pack', items: [knight, rogue] }]}
+          selected={selected}
+          onToggle={(item) => setSelected([item])}
+          onClear={() => setSelected([])}
+          onAttach={attach}
+          onAllow={allow}
+          onDislike={dislike}
+        />
+      );
+    }
+    render(<Browser />);
+    expect(screen.getByRole('button', { name: 'Allowed', pressed: true })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'All assets' }));
+    expect(scopeChanged).toHaveBeenCalledWith('all');
+    expect(screen.queryByText('In-game')).not.toBeInTheDocument();
+    const tile = screen.getByRole('button', { name: 'Knight, Allowed' });
+    expect(tile.querySelector('.is-allowed')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Rogue, Not yet allowed' })).toHaveAttribute(
+      'data-asset-state',
+      'unallowed',
+    );
+    fireEvent.click(tile);
+    expect(tile).toHaveAttribute('aria-pressed', 'true');
+    expect(tile.querySelector('.is-selected')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Dislike the selection' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Allow the selection' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Attach to chat' }));
+    expect(dislike).toHaveBeenCalledWith([knight]);
+    expect(allow).toHaveBeenCalledWith([knight]);
+    expect(attach).toHaveBeenCalledWith([knight]);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear the selection' }));
+    expect(tile).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('opens the recorded dislike in the inner drawer, traps focus and lets the user allow it', () => {
+    const item: AssetBrowserItem = {
+      id: 'wizard',
+      name: 'Wizard',
+      state: 'disliked',
+      dislike: { at: '2026-12-11T20:00:00Z', note: 'Skip this Wizard', source: 'Wizard review card' },
+    };
+    const onAllow = vi.fn();
+    const onToggle = vi.fn();
+    const closeOuter = vi.fn();
+    render(
+      <GlassDialog title="Add assets" onClose={closeOuter}>
+        <GlassAssetBrowser
+          game={{ name: 'Dusk Helm' }}
+          scope="all"
+          surface="drawer"
+          breadcrumbs={assets}
+          groups={[{ id: 'pack', items: [item] }]}
+          selected={[]}
+          onToggle={onToggle}
+          onClear={vi.fn()}
+          onAllow={onAllow}
+        />
+      </GlassDialog>,
+    );
+    const wizard = screen.getByRole('button', { name: 'Wizard, Disliked' });
+    fireEvent.click(wizard);
+    const sheet = screen.getByRole('dialog', { name: 'Wizard' });
+    expect(within(sheet).getByText('Skip this Wizard')).toBeVisible();
+    expect(within(sheet).getByText('Wizard review card')).toBeVisible();
+    expect(sheet.querySelector('time')).toHaveAttribute('datetime', item.dislike!.at);
+    expect(within(sheet).getByRole('button', { name: 'Keep hidden' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true });
+    expect(within(sheet).getByRole('button', { name: 'Allow' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(closeOuter).not.toHaveBeenCalled();
+    expect(sheet).not.toBeInTheDocument();
+    fireEvent.click(wizard);
+    fireEvent.click(screen.getByRole('button', { name: 'Allow' }));
+    expect(onAllow).toHaveBeenCalledWith([item]);
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it('shows album art and replaces the baseline with waveform metadata from intake', async () => {
+    const load = vi.fn().mockResolvedValue({ peaks: [0.2, 0.7, 0.5] });
+    const track: AssetBrowserItem = {
+      id: 'rain',
+      name: 'Rain',
+      pack: 'Nature',
+      image: '/album.png',
+      audio: { src: '/rain.wav', duration: 65, waveformUrl: '/rain-peaks.json' },
+    };
+    const { container } = render(
+      <GlassAssetBrowser
+        breadcrumbs={assets}
+        tracks={[track]}
+        selected={[]}
+        onToggle={vi.fn()}
+        onClear={vi.fn()}
+        loadWaveform={load}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Play Rain' }).querySelector('img')).toHaveAttribute('src', '/album.png');
+    expect(screen.getByText('1:05')).toBeVisible();
+    expect(container.querySelector('.catalogue-waveform-base')).toHaveAttribute('d', 'M0 25H100');
+    await waitFor(() =>
+      expect(container.querySelector('.catalogue-waveform-base')).not.toHaveAttribute('d', 'M0 25H100'),
+    );
+    expect(load).toHaveBeenCalledWith('/rain-peaks.json', expect.anything());
+  });
+});
