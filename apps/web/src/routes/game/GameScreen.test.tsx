@@ -56,6 +56,7 @@ const editorApi = vi.hoisted(() => ({
   getFallbackPalette: vi.fn(),
   getEditorPreviews: vi.fn(),
   getEditorScene: vi.fn(),
+  getEditorScenes: vi.fn(),
   getEditorStage: vi.fn(),
   getPreviewDesign: vi.fn(),
   getScenerySource: vi.fn(),
@@ -355,6 +356,7 @@ beforeEach(() => {
   editorApi.requestDraftGrant.mockResolvedValue({ grant: 'test-grant' });
   editorApi.getFallbackPalette.mockResolvedValue({ mode: 'request', palette: { categories: [], items: [] } });
   editorApi.getEditorPreviews.mockResolvedValue({ previews: [] });
+  editorApi.getEditorScenes.mockResolvedValue({ scenes: [] });
   editorApi.getEditorStage.mockResolvedValue({ stage: null });
   editorApi.getScenerySource.mockRejectedValue(new Error('unavailable'));
   editorApi.getPreviewDesign.mockResolvedValue({ rev: 0, doc: { schemaVersion: 1, globals: {}, entities: {} } });
@@ -1062,6 +1064,109 @@ describe('GameScreen', () => {
     expect(container.querySelector('.game-screen.is-editing')).toBeVisible();
     expect(host.controller.dispose).not.toHaveBeenCalled();
   });
+  it('waits for an instance count addition to validate and save before Play', async () => {
+    const id = 'e_01BX5ZZKBKACTAV9WEVGEMMVRZ';
+    editorApi.getDesignSnapshot.mockResolvedValue({
+      rev: 4,
+      buildId: 'build',
+      doc: {
+        schemaVersion: 1,
+        globals: { 'scenery.backdrop': { assetId: 'backdrop' } },
+        entities: { [id]: { id, prefab: 'scenery:goblin', level: 'main', origin: 'build', props: {} } },
+      },
+    });
+    let validate!: () => void;
+    host.controller.validatePlacement.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          validate = () => resolve({ ok: true });
+        }),
+    );
+    renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    act(() =>
+      host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
+        bridgeState: 'ready',
+        dropped: 0,
+        manifest: {
+          id: 'cellar',
+          title: 'Goblin Cellar',
+          inputs: { actions: {} },
+          presentation: { orientation: 'any', minLogical: { w: 320, h: 180 }, fit: 'responsive' },
+          view: 'main',
+          dimension: '2d',
+          capabilities: ['live-edit'],
+          palette: { categories: [], items: [] },
+          tools: ['select'],
+          gizmos: {},
+          controls: [
+            {
+              id: 'goblin.count',
+              label: 'Count',
+              scope: 'prefab',
+              path: '/props/goblin.count',
+              default: 1,
+              widget: { kind: 'count', min: 1, max: 3, semantics: 'instances' },
+            },
+          ],
+        },
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'goblin' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Increase Count' }));
+    expect(host.controller.validatePlacement).toHaveBeenCalledWith('scenery:goblin', expect.anything(), 3_000);
+
+    const mode = within(screen.getByRole('group', { name: 'Mode' }));
+    await act(async () => fireEvent.click(mode.getByRole('button', { name: 'Play' })));
+    expect(host.controller.switchLiveMode).not.toHaveBeenCalledWith('play');
+
+    await act(async () => validate());
+    await waitFor(() => expect(host.controller.switchLiveMode).toHaveBeenCalledWith('play'));
+    expect(editorApi.postTransaction).toHaveBeenCalledOnce();
+    expect(editorApi.postTransaction.mock.invocationCallOrder[0]).toBeLessThan(
+      host.controller.switchLiveMode.mock.invocationCallOrder.at(-1)!,
+    );
+  });
+  it('suspends portaled editor actions while Play awaits acknowledgement', async () => {
+    let acknowledgePlay!: () => void;
+    host.controller.switchLiveMode.mockImplementation(async (mode: string) => {
+      if (mode === 'edit') return;
+      return new Promise<void>((resolve) => {
+        acknowledgePlay = resolve;
+      });
+    });
+    renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    act(() =>
+      host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
+        bridgeState: 'ready',
+        dropped: 0,
+        manifest: {
+          id: 'cellar',
+          title: 'Goblin Cellar',
+          inputs: { actions: {} },
+          presentation: { orientation: 'any', minLogical: { w: 320, h: 180 }, fit: 'responsive' },
+          view: 'main',
+          dimension: '2d',
+          capabilities: ['live-edit'],
+          palette: { categories: [], items: [] },
+          tools: ['select'],
+          gizmos: {},
+          editorPanels: [{ id: 'arena', controls: [], actions: [{ id: 'enemy.clear', label: 'Clear all' }] }],
+        },
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Arena' }));
+    expect(screen.getByRole('button', { name: 'Clear all' })).toBeVisible();
+
+    const mode = within(screen.getByRole('group', { name: 'Mode' }));
+    fireEvent.click(mode.getByRole('button', { name: 'Play' }));
+    await waitFor(() => expect(host.controller.switchLiveMode).toHaveBeenCalledWith('play'));
+    expect(screen.queryByRole('button', { name: 'Clear all' })).toBeNull();
+
+    await act(async () => acknowledgePlay());
+    expect(mode.getByRole('button', { name: 'Play' })).toHaveAttribute('aria-pressed', 'true');
+  });
   it.each([true, false])('waits for the game when browser history requests Play (accepted: %s)', async (accepted) => {
     let replyToPlay!: () => void;
     host.controller.switchLiveMode.mockImplementation(async (mode: string) => {
@@ -1092,6 +1197,31 @@ describe('GameScreen', () => {
     expect(host.mountGameFrame).toHaveBeenCalledTimes(1);
     expect(host.controller.dispose).not.toHaveBeenCalled();
   });
+  it('honours Forward to Edit while the Play acknowledgement is pending', async () => {
+    let acknowledgePlay!: () => void;
+    host.controller.switchLiveMode.mockImplementation(async (mode: string) => {
+      if (mode === 'edit') return;
+      return new Promise<void>((resolve) => {
+        acknowledgePlay = resolve;
+      });
+    });
+    const { container, router } = renderGameHistory(['/g/game?mode=play', '/g/game?mode=edit']);
+    await readyPlayFrame(undefined, false, [], false, ['live-edit']);
+    await waitFor(() => expect(editorApi.openTransactionStream).toHaveBeenCalledWith('game', 'main', 4));
+
+    await act(async () => router.navigate(-1));
+    await waitFor(() => expect(host.controller.switchLiveMode).toHaveBeenCalledWith('play'));
+    await act(async () => router.navigate(1));
+    await act(async () => acknowledgePlay());
+
+    expect(router.state.location.search).toBe('?mode=edit');
+    await waitFor(() =>
+      expect(host.controller.switchLiveMode.mock.calls.map(([mode]) => mode)).toEqual(['edit', 'play', 'edit']),
+    );
+    expect(container.querySelector('.game-screen.is-editing')).toBeVisible();
+    expect(host.mountGameFrame).toHaveBeenCalledTimes(1);
+    expect(host.controller.dispose).not.toHaveBeenCalled();
+  });
   it('handles a refused Play after history interrupts the first Edit acknowledgement', async () => {
     let acknowledgeEdit!: () => void;
     host.controller.switchLiveMode.mockImplementation((mode: string) => {
@@ -1114,41 +1244,56 @@ describe('GameScreen', () => {
     expect(container.querySelector('.game-screen.is-editing')).toBeVisible();
     expect(host.mountGameFrame).toHaveBeenCalledTimes(1);
   });
-  it('flushes the open scene before Play when browser history removes its query parameter', async () => {
-    const scene: SceneDoc = {
-      schemaVersion: 1,
-      game: 'game',
-      scene: 'room',
-      packAdapter: 'test',
-      layers: {},
-      objects: {},
-      hd2d: {},
-    };
-    let finishSave!: () => void;
-    const flush = vi.fn(
-      () =>
-        new Promise<SceneDoc>((resolve) => {
-          finishSave = () => resolve(scene);
-        }),
-    );
-    useRealMap.flush = flush;
-    const { container, router } = renderGameHistory(['/g/game?mode=play', '/g/game?mode=edit&scene=room']);
-    await readyPlayFrame(undefined, false, [], false, ['live-edit']);
-    await screen.findByRole('textbox', { name: 'Map draft' });
+  it.each(['browser Back', 'choosing another scene'])(
+    'sends the saved scene before leaving it via %s',
+    async (action) => {
+      const scene: SceneDoc = {
+        schemaVersion: 1,
+        game: 'game',
+        scene: 'room',
+        packAdapter: 'test',
+        layers: {},
+        objects: {},
+        hd2d: {},
+      };
+      let finishSave!: () => void;
+      const flush = vi.fn(
+        () =>
+          new Promise<SceneDoc>((resolve) => {
+            finishSave = () => resolve(scene);
+          }),
+      );
+      useRealMap.flush = flush;
+      if (action === 'choosing another scene') {
+        editorApi.getEditorScenes.mockResolvedValue({ scenes: [{ id: 'cave', rev: 1, author: 'kevin' }] });
+      }
+      const { container, router } = renderGameHistory(['/g/game?mode=play', '/g/game?mode=edit&scene=room']);
+      await readyPlayFrame(undefined, false, [], false, ['live-edit']);
+      await screen.findByRole('textbox', { name: 'Map draft' });
 
-    await act(async () => router.navigate(-1));
+      if (action === 'browser Back') await act(async () => router.navigate(-1));
+      else {
+        fireEvent.click(await screen.findByRole('button', { name: 'Scenes' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Cave, changed by you, revision 1' }));
+      }
 
-    await waitFor(() => expect(flush).toHaveBeenCalledOnce());
-    expect(screen.getByRole('textbox', { name: 'Map draft' })).toBeInTheDocument();
-    expect(host.controller.switchLiveMode).not.toHaveBeenCalledWith('play');
+      await waitFor(() => expect(flush).toHaveBeenCalledOnce());
+      expect(screen.getByRole('textbox', { name: 'Map draft' })).toBeInTheDocument();
+      expect(host.controller.switchLiveMode).not.toHaveBeenCalledWith('play');
 
-    await act(async () => finishSave());
+      await act(async () => finishSave());
 
-    expect(host.controller.applyScene).toHaveBeenCalledWith(scene);
-    expect(host.controller.switchLiveMode).toHaveBeenCalledWith('play');
-    expect(container.querySelector('.game-screen.is-playing')).toBeVisible();
-    expect(host.mountGameFrame).toHaveBeenCalledTimes(1);
-  });
+      expect(host.controller.applyScene).toHaveBeenCalledWith(scene);
+      if (action === 'browser Back') {
+        expect(host.controller.switchLiveMode).toHaveBeenCalledWith('play');
+        expect(container.querySelector('.game-screen.is-playing')).toBeVisible();
+      } else {
+        expect(new URLSearchParams(router.state.location.search).get('scene')).toBe('cave');
+        expect(host.controller.switchLiveMode).not.toHaveBeenCalledWith('play');
+      }
+      expect(host.mountGameFrame).toHaveBeenCalledTimes(1);
+    },
+  );
   it('waits for the edit acknowledgement before opening a linked scene', async () => {
     useRealMap.enabled = true;
     let finish!: () => void;

@@ -155,6 +155,40 @@ it('waits for an asynchronous scene edit before acknowledging it or resuming pla
   runtime.dispose();
 });
 
+it.each(['mode', 'scene'])('discards queued live edits when disposed during an asynchronous %s hook', async (hook) => {
+  const { module: game, metrics } = createCounterGame();
+  game.manifest = { ...game.manifest, capabilities: ['live-edit'] };
+  let finish!: () => void;
+  const hookPending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const setMode = vi.fn((mode: 'play' | 'edit') => (hook === 'mode' && mode === 'edit' ? hookPending : undefined));
+  const applyScene = vi.fn(() => (hook === 'scene' ? hookPending : undefined));
+  const mount = game.mount;
+  game.mount = async (...args) => ({ ...(await mount(...args)), liveEdit: { setMode, applyScene } });
+  const pending = boot(game, { hostOrigin: 'https://app.test', headless: true });
+  await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
+  bridge.onMessage!(
+    message('hello', 'hello', { protocol: 1, capabilities: [], mode: 'play', build: 'draft', playerIndex: 0 }),
+  );
+  const runtime = await pending;
+  bridge.onMessage!(message('edit', 'mode:edit'));
+  bridge.onMessage!(message('scene', 'scene.apply', { doc: scene }));
+  bridge.onMessage!(message('play', 'mode:play'));
+  bridge.onMessage!(message('dispose', 'lifecycle.dispose'));
+  expect(metrics.disposed).toBe(1);
+  const modeAtDisposal = runtime.mode;
+  bridge.send.mockClear();
+
+  finish();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(runtime.mode).toBe(modeAtDisposal);
+  expect(setMode.mock.calls).toEqual([['edit']]);
+  expect(applyScene).toHaveBeenCalledTimes(hook === 'scene' ? 1 : 0);
+  expect(bridge.send).not.toHaveBeenCalled();
+});
+
 it('discards local gameplay input received while an asynchronous switch to play is pending', async () => {
   const game = createCounterGame().module;
   game.manifest = { ...game.manifest, capabilities: ['live-edit'] };

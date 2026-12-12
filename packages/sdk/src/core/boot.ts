@@ -118,6 +118,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   let livePending: Promise<void> | undefined;
   const enqueueLive = (task: () => void | Promise<void>) => {
     const start = () => {
+      if (!runtimeState.current) return;
       try {
         return task();
       } catch {
@@ -262,6 +263,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     runtime.setLocalPlayerIndex(hello.payload.playerIndex);
     runtimeState.current = runtime;
     runtime.addCleanup(() => {
+      runtimeState.current = undefined;
       cancelPausePreparation?.();
       if (networkResumeTimer !== undefined) clearTimeout(networkResumeTimer);
     });
@@ -537,6 +539,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
               active.clock.setEditHeld(true);
             }
             const success = () => {
+              if (runtimeState.current !== active) return;
               if (mode === 'play') active.discardPendingInput();
               editHeld = mode === 'edit';
               active.clock.setEditHeld(editHeld);
@@ -544,6 +547,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
               send('mode.changed', { mode, ok: true }, envelope.id);
             };
             const failure = () => {
+              if (runtimeState.current !== active) return;
               active.clock.setEditHeld(wasHeld);
               send('mode.changed', { mode, ok: false, error: 'mode change failed' }, envelope.id);
             };
@@ -569,8 +573,13 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
               send('scene.applied', { ok: false, error: 'scene edit is unavailable or invalid' }, envelope.id);
               return;
             }
-            const success = () => send('scene.applied', { ok: true }, envelope.id);
-            const failure = () => send('scene.applied', { ok: false, error: 'scene edit failed' }, envelope.id);
+            const success = () => {
+              if (runtimeState.current === active) send('scene.applied', { ok: true }, envelope.id);
+            };
+            const failure = () => {
+              if (runtimeState.current === active)
+                send('scene.applied', { ok: false, error: 'scene edit failed' }, envelope.id);
+            };
             try {
               const pending = active.instance.liveEdit.applyScene(scene.data);
               if (pending) return Promise.resolve(pending).then(success, failure);

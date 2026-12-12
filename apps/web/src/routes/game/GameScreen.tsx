@@ -357,11 +357,15 @@ export function GameScreen({
     const flush = sceneFlush.current;
     if (modeChanging.current) return false;
     if (!flush) return true;
+    const frame = frameRef.current;
     modeChanging.current = true;
     setModePending(true);
     try {
       const saved = await flush().catch(() => undefined);
-      if (saved) return true;
+      if (saved) {
+        if (frameRef.current === frame) frame?.applyScene?.(saved);
+        return true;
+      }
       pushToast('Could not save your changes');
       return false;
     } finally {
@@ -1167,7 +1171,7 @@ export function GameScreen({
     };
   }, [frameController, liveEdit, liveEditReady, mode, routeMode, runScope, setMode]);
   const requestMode = useCallback(
-    async (nextMode: 'play' | 'edit') => {
+    async (nextMode: 'play' | 'edit', fromHistory = false) => {
       if (room.snapshot?.role === 'peer') return;
       if (nextMode === 'edit' && !canEdit) return;
       if (mode === nextMode) return;
@@ -1211,6 +1215,11 @@ export function GameScreen({
         }
         if (!screenMounted.current || frameRef.current !== frameController || latestRunScope.current !== runScope)
           return;
+        if (fromHistory) {
+          // Release the acknowledged hold and let the latest URL decide whether to enter Edit again.
+          setLiveFrameMode(undefined);
+          return;
+        }
         if (nextMode === 'play') setLiveFrameMode({ frame: frameController, scope: runScope, mode: 'play' });
       }
       if (room.snapshot?.role === 'host') {
@@ -1235,7 +1244,7 @@ export function GameScreen({
     if (!liveEditReady || mode !== 'edit' || routeMode !== 'play' || modePending || modeChanging.current) return;
     if (historyPlay.current === searchParams) return;
     historyPlay.current = searchParams;
-    void requestMode('play');
+    void requestMode('play', true);
   }, [liveEditReady, mode, routeMode, modePending, requestMode, searchParams]);
   const leaveRoom = useCallback(async () => {
     try {
@@ -1893,7 +1902,7 @@ export function GameScreen({
         manifest={editorManifest}
         editorSearch={searchParams.toString()}
         onCatalogueNavigate={(path) => navigate(path)}
-        suspendEditorPortals={!isGameRoute}
+        suspendEditorPortals={!isGameRoute || modePending}
         requestedAssetSlot={
           searchParams.has('assetPicker')
             ? {
@@ -2034,7 +2043,9 @@ export function GameScreen({
             );
             return Promise.resolve({ ok: true });
           }
-          return changeInstanceCount(change, frameState.manifest!, frameRef.current!, sessionStore);
+          const work = changeInstanceCount(change, frameState.manifest!, frameRef.current!, sessionStore);
+          sessionStore.getState().trackGesture?.(work);
+          return work;
         }}
         onCanvasChange={setCanvasOptions}
       />

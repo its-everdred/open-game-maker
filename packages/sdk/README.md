@@ -177,8 +177,8 @@ The bridge uses the normal versioned envelope and correlates each acknowledgemen
   live-edit game accepts a scene envelope up to 16,777,216 JSON characters; other bridge messages retain their usual cap.
 
 Both hooks may return a promise. The SDK processes mode and scene requests in order and acknowledges each only after its
-hook completes; a rejected hook produces an acknowledgement with `ok: false`. The host coalesces successive scene
-snapshots and waits for the latest acknowledgement before resuming play.
+hook completes; a rejected hook produces an acknowledgement with `ok: false`. The host coalesces successive snapshots
+of each scene and waits for their latest acknowledgements before resuming play.
 
 On edit, the SDK holds its fixed-step clock, discards pending input and keeps rendering. It does not open the pause menu
 or call the game's lifecycle `pause` hook. Use `setMode` to stop any game-owned simulation that does not use the SDK

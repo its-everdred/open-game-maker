@@ -30,7 +30,7 @@ export type EditorSessionState = {
   error?: string;
   /** Wait until all queued changes settle; false means the editor still has unsaved work. */
   flush(timeoutMs?: number): Promise<boolean>;
-  trackGesture?(work: Promise<void>): void;
+  trackGesture?(work: Promise<unknown>): void;
   submit(intent: EditorIntent): Promise<void>;
   commitStroke(intents: readonly EditorIntent[], label: string): Promise<void>;
   resetInstances(input: Omit<InstanceResetRequest, 'baseRev' | 'leaseToken' | 'sessionId'>): Promise<void>;
@@ -76,7 +76,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
   let pending: EditorIntent | undefined;
   let writeQueue = Promise.resolve();
   let queueGeneration = 0;
-  const gestures = new Set<Promise<void>>();
+  const gestures = new Set<Promise<unknown>>();
   let readOnlyRefreshed = false;
   let retryLeaseRefresh: (() => Promise<void>) | undefined;
   let reviewRequired = false;
@@ -343,7 +343,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
           await persist(replayChecked(entry, get().doc), { kind: 'redo', entry });
         } catch (error) {
           if (selectsCatalogueAsset(entry.commands, entry.patches, entry.beforeDoc, entry.doc)) {
-            fenceAsset('Could not save this asset. Reload and try again.');
+            fenceAsset();
             return;
           }
           set({ saved: 'not-saved', error: error instanceof Error ? error.message : 'Could not redo.' });
@@ -419,10 +419,12 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
   }
 
   async function queueIntent(intent: EditorIntent): Promise<void> {
-    if (retained || waiting.length || reviewRequired || store.getState().readOnly) {
+    const { readOnly } = store.getState();
+    if (readOnly && !options.liveEdit) return;
+    if (retained || waiting.length || reviewRequired || readOnly) {
       waiting.push(intent);
       if (reviewRequired) reviewNoticeSeen = false;
-      if (!reviewRequired && !store.getState().readOnly) await drainRetained();
+      if (!reviewRequired && !readOnly) await drainRetained();
       else previewWaiting();
       return;
     }
@@ -431,7 +433,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
       current = intent.beforeDoc === store.getState().doc ? intent : replayChecked(intent, store.getState().doc);
     } catch {
       if (selectsCatalogueAsset(intent.commands, intent.patches, intent.beforeDoc, intent.doc)) {
-        fenceAsset('Could not save this asset. Reload and try again.');
+        fenceAsset();
         return;
       }
       const { doc, headRev } = store.getState();
@@ -560,7 +562,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         } catch (error) {
           if (!isActive() || store.getState().readOnly) return;
           if (selectsAsset) {
-            fenceAsset('Could not save this asset. Reload and try again.');
+            fenceAsset();
             return;
           }
           pending = undefined;
@@ -573,7 +575,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         }
         if (!isActive() || store.getState().readOnly) return;
         if (selectsAsset && snapshot.rev < Math.max(result.headRev, store.getState().headRev)) {
-          fenceAsset('Could not save this asset. Reload and try again.');
+          fenceAsset();
           return;
         }
         const recoveredAsset = selectsAsset
@@ -650,7 +652,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
           intent = replayChecked(initialIntent, snapshot.doc);
         } catch {
           if (selectsAsset) {
-            fenceAsset('Could not save this asset. Reload and try again.');
+            fenceAsset();
             return;
           }
           if (!options.liveEdit) throw new Error('Could not replay the edit on the current design');
@@ -677,7 +679,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         continue;
       }
       if (result.kind === 'conflict' && selectsAsset) {
-        fenceAsset('Could not save this asset. Reload and try again.');
+        fenceAsset();
         return;
       }
       if (result.kind === 'lease-lost') {
@@ -732,11 +734,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         // A disconnected POST may still finish server-side. Other failures also leave the optimistic selection unsaved.
         const uncertain =
           result.kind === 'retryable' || (result.kind === 'failure' && (result.status === 408 || result.status >= 500));
-        fenceAsset(
-          uncertain
-            ? 'Could not confirm this asset was saved. Reload and try again.'
-            : 'Could not save this asset. Reload and try again.',
-        );
+        fenceAsset(uncertain ? 'Could not confirm this asset was saved.' : undefined);
         return;
       }
       if (result.kind === 'retryable') uncertain = true;
@@ -780,11 +778,13 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
     }
   }
 
-  function fenceAsset(message: string): void {
+  function fenceAsset(reason = 'Could not save this asset.'): void {
     pending = undefined;
     history = [];
     redoHistory = [];
     queueGeneration += 1;
+    reviewRequired ||= options.liveEdit === true;
+    const message = `${reason} ${options.liveEdit ? 'Try Play again to refresh the design.' : 'Reload and try again.'}`;
     store.setState({ saved: 'not-saved', readOnly: true, canUndo: false, canRedo: false, error: message });
     pushToast(message);
   }

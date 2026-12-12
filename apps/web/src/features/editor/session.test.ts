@@ -528,6 +528,25 @@ describe('editor session', () => {
     expect(applyDesign).toHaveBeenLastCalledWith(authoritative.doc, [], 5);
   });
 
+  it('refreshes a fenced asset conflict before resuming Play', async () => {
+    const authoritative = snapshot(5, 3);
+    const { store, getSnapshot, postTransaction, applyDesign } = setup(
+      [{ ok: false, kind: 'conflict', headRev: authoritative.rev }],
+      authoritative,
+    );
+    getSnapshot.mockRejectedValueOnce(new Error('offline'));
+
+    await store.getState().submit(assetChoice(store.getState().doc));
+    expect(store.getState()).toMatchObject({ saved: 'not-saved', readOnly: true });
+    await expect(store.getState().flush()).resolves.toBe(false);
+    await expect(store.getState().flush()).resolves.toBe(true);
+
+    expect(getSnapshot).toHaveBeenCalledTimes(2);
+    expect(postTransaction).toHaveBeenCalledOnce();
+    expect(store.getState()).toMatchObject({ saved: 'read-only', readOnly: true, doc: authoritative.doc });
+    expect(applyDesign).toHaveBeenLastCalledWith(authoritative.doc, [], authoritative.rev);
+  });
+
   it('allows play after a lost lease only when the authoritative design was refreshed', async () => {
     const { store } = setup([]);
     await store.getState().loseLease();
@@ -676,6 +695,28 @@ describe('editor session', () => {
     await expect(store.getState().flush()).resolves.toBe(false);
     await expect(store.getState().flush()).resolves.toBe(true);
     expect(store.getState().doc.entities[entityId]?.props['enemy.speed']).toBe(9);
+  });
+
+  it('keeps the authoritative design after lease loss with queued legacy edits', async () => {
+    const authoritative = snapshot(6, 9);
+    const { store, postTransaction, applyDesign } = setupSession([], authoritative);
+    let finishSave!: (result: TransactionPostResult) => void;
+    postTransaction.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishSave = resolve;
+      }),
+    );
+
+    const saving = store.getState().submit(intent());
+    await vi.waitFor(() => expect(postTransaction).toHaveBeenCalledOnce());
+    const queued = store.getState().submit(intent(store.getState().doc, 5));
+    await store.getState().loseLease();
+    finishSave({ ok: true, rev: 5 });
+    await Promise.all([saving, queued]);
+
+    expect(postTransaction).toHaveBeenCalledOnce();
+    expect(store.getState()).toMatchObject({ saved: 'read-only', readOnly: true, doc: authoritative.doc });
+    expect(applyDesign).toHaveBeenLastCalledWith(authoritative.doc, [], authoritative.rev);
   });
 
   it('keeps a network failure retryable and resends the unchanged intent', async () => {

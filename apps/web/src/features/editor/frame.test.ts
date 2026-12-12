@@ -546,7 +546,11 @@ describe('game frame adapter', () => {
     controller.dispose();
   });
 
-  it('coalesces scene updates while one is in flight and applies the latest before play', async () => {
+  it.each([
+    ['coalesces updates to the same scene', 'room', [1, 3], false],
+    ['preserves updates to different scenes', 'other-room', [1, 2, 3], false],
+    ['delivers other pending scenes after a rejected snapshot', 'other-room', [1, 2, 3], true],
+  ] as const)('%s before Play', async (_label, lastScene, expectedWidths, rejectFirst) => {
     let finish!: () => void;
     const blocked = new Promise<void>((resolve) => {
       finish = resolve;
@@ -561,7 +565,10 @@ describe('game frame adapter', () => {
       changeLiveMode: vi.fn(async () => undefined),
       applyScene: vi
         .fn()
-        .mockImplementationOnce(() => blocked)
+        .mockImplementationOnce(async () => {
+          await blocked;
+          if (rejectFirst) throw new Error('scene refused');
+        })
         .mockResolvedValue(undefined),
     };
     let options: GameFrameOptions | undefined;
@@ -589,15 +596,23 @@ describe('game frame adapter', () => {
       objects: {},
       hd2d: {},
     } as const;
-    controller.applyScene!({ ...doc, scene: 'first' });
+    controller.applyScene!({ ...doc, bounds: { width: 1, height: 1 } });
     await vi.waitFor(() => expect(frame.applyScene).toHaveBeenCalledTimes(1));
-    controller.applyScene!({ ...doc, scene: 'second' });
-    controller.applyScene!({ ...doc, scene: 'latest' });
+    controller.applyScene!({ ...doc, bounds: { width: 2, height: 1 } });
+    controller.applyScene!({ ...doc, scene: lastScene, bounds: { width: 3, height: 1 } });
+    if (rejectFirst) {
+      finish();
+      await vi.waitFor(() => expect(frame.applyScene).toHaveBeenCalledTimes(3));
+    }
     const play = controller.switchLiveMode!('play');
     finish();
     await play;
-    expect(frame.applyScene.mock.calls.map(([scene]) => scene.scene)).toEqual(['first', 'latest']);
+    expect(frame.applyScene.mock.calls.map(([scene]) => scene.bounds.width)).toEqual(expectedWidths);
+    expect(frame.applyScene).toHaveBeenLastCalledWith({ ...doc, scene: lastScene, bounds: { width: 3, height: 1 } });
     expect(frame.changeLiveMode).toHaveBeenLastCalledWith('play');
+    expect(frame.applyScene.mock.invocationCallOrder.at(-1)!).toBeLessThan(
+      frame.changeLiveMode.mock.invocationCallOrder.at(-1)!,
+    );
     controller.dispose();
   });
 

@@ -233,9 +233,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   let modeTransition = Promise.resolve();
   let transitionSequence = 0;
   let transitionPending = false;
-  let lastScene: SceneDoc | undefined;
-  let sceneFailed = false;
-  let pendingScene: SceneDoc | undefined;
+  const pendingScenes = new Map<string, { doc: SceneDoc }>();
   let sceneWorkerScheduled = false;
   let nextSceneSendAt = 0;
   let unconfirmedDesign: LiveDesign | undefined;
@@ -273,23 +271,24 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     unconfirmedDesign = undefined;
   };
   const drainScenes = async () => {
-    while (pendingScene) {
-      const doc = pendingScene;
-      pendingScene = undefined;
+    let rejection: { error: unknown } | undefined;
+    for (const [scene, pending] of pendingScenes) {
+      if (!liveEditing || !liveAllowed() || !frame.applyScene) throw new Error('live edit mode is unavailable');
+      const delay = nextSceneSendAt - Date.now();
+      if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay));
+      if (disposed || !liveAllowed()) throw new Error('edit access was revoked');
+      if (pendingScenes.get(scene) !== pending) continue;
+      nextSceneSendAt = Date.now() + 200;
       try {
-        if (!liveEditing || !liveAllowed() || !frame.applyScene) throw new Error('live edit mode is unavailable');
-        const delay = nextSceneSendAt - Date.now();
-        if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay));
-        if (disposed || !liveAllowed()) throw new Error('edit access was revoked');
-        nextSceneSendAt = Date.now() + 200;
-        await frame.applyScene(doc);
-        sceneFailed = false;
+        await frame.applyScene(pending.doc);
+        if (pendingScenes.get(scene) === pending) pendingScenes.delete(scene);
       } catch (error) {
-        sceneFailed = true;
-        pendingScene = lastScene;
-        throw error;
+        // A transport failure can leave every later hook waiting behind this one.
+        if (error instanceof BridgeError && (error.code === 'timeout' || error.code === 'closed')) throw error;
+        rejection ??= { error };
       }
     }
+    if (rejection && pendingScenes.size) throw rejection.error;
   };
   const switchLiveMode = (mode: 'play' | 'edit'): Promise<void> => {
     if (
@@ -306,7 +305,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     modeTransition = enqueueLive(async () => {
       if (mode === 'play' && liveAllowed()) {
         try {
-          if ((pendingScene || sceneFailed) && lastScene) await drainScenes();
+          await drainScenes();
           if (unconfirmedDesign && liveAllowed()) await confirmDesign(unconfirmedDesign);
         } catch (error) {
           // The game may be waiting for an edit hook that will never settle.
@@ -794,8 +793,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     switchLiveMode,
     applyScene: (doc) => {
       if (!liveAllowed() || !current.manifest?.capabilities.includes('live-edit') || !frame.applyScene) return;
-      lastScene = doc;
-      pendingScene = doc;
+      // Coalesce updates to this scene and retain the order of the remaining snapshots.
+      pendingScenes.delete(doc.scene);
+      pendingScenes.set(doc.scene, { doc });
       if (sceneWorkerScheduled) return;
       sceneWorkerScheduled = true;
       void enqueueLive(drainScenes)
