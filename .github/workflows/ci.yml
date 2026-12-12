@@ -31,6 +31,7 @@ jobs:
     outputs:
       browser: ${{ steps.detect.outputs.browser }}
       voice_host: ${{ steps.detect.outputs.voice_host }}
+      handheld: ${{ steps.detect.outputs.handheld }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -82,6 +83,14 @@ jobs:
             echo "voice_host=false" >> "$GITHUB_OUTPUT"
           else
             echo "voice_host=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [[ "$EVENT_NAME" != "pull_request" || "$diff_available" != "true" ]]; then
+            echo "handheld=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$base...$head" -- packages/handheld-runtime .github/workflows/ci.yml; then
+            echo "handheld=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "handheld=true" >> "$GITHUB_OUTPUT"
           fi
 
   pr_body:
@@ -263,9 +272,84 @@ jobs:
         working-directory: services/voice-host
         run: mise exec -- mix test
 
+  handheld_runtime:
+    name: handheld runtime (x86 + armhf)
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      HANDHELD_CHANGED: ${{ needs.changes.outputs.handheld }}
+    steps:
+      - name: Handheld paths changed?
+        run: |
+          case "$HANDHELD_CHANGED" in
+            true) echo "building and testing ogmrt on x86 and armhf" ;;
+            false) echo "handheld runtime not run: no changes to packages/handheld-runtime or ci.yml" ;;
+            *) echo "handheld runtime could not determine changed paths" >&2; exit 1 ;;
+          esac
+      - if: env.HANDHELD_CHANGED == 'true'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # HX-38 builds the base commit for its Callgrind comparison.
+          persist-credentials: false
+      - if: env.HANDHELD_CHANGED == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ogm
+          key: miyoo-toolchain-v0.0.3-e158b6eb
+      - name: Install qemu and Valgrind
+        if: env.HANDHELD_CHANGED == 'true'
+        run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends qemu-user-static valgrind
+      - name: Build and test on x86
+        if: env.HANDHELD_CHANGED == 'true'
+        working-directory: packages/handheld-runtime
+        run: cmake --workflow --preset x86
+      - name: Build for Miyoo and test under qemu
+        if: env.HANDHELD_CHANGED == 'true'
+        run: packages/handheld-runtime/scripts/test-arm.sh
+      - if: env.HANDHELD_CHANGED == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test the performance gate
+        if: env.HANDHELD_CHANGED == 'true'
+        working-directory: packages/handheld-runtime
+        run: node --test scripts/perf-gate.test.mjs
+      - name: Build the base runtime for Callgrind
+        id: handheld_base
+        if: env.HANDHELD_CHANGED == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            echo "Ir delta skipped: event has no base commit"
+            exit 0
+          fi
+          git cat-file -e "$BASE_SHA^{commit}"
+          if ! git cat-file -e "$BASE_SHA:packages/handheld-runtime/CMakeLists.txt" 2>/dev/null; then
+            echo "Ir delta skipped: base has no handheld runtime"
+            exit 0
+          fi
+          git worktree add --detach "$RUNNER_TEMP/handheld-runtime-base" "$BASE_SHA"
+          cd "$RUNNER_TEMP/handheld-runtime-base/packages/handheld-runtime"
+          cmake --preset x86-release
+          cmake --build --preset x86-release --parallel "$(nproc)" --target ogmrt
+          echo "bin=$PWD/build/x86/ogmrt" >> "$GITHUB_OUTPUT"
+      - name: Check handheld performance budgets
+        if: env.HANDHELD_CHANGED == 'true'
+        working-directory: packages/handheld-runtime
+        env:
+          BASE_BIN: ${{ steps.handheld_base.outputs.bin }}
+        run: |
+          base_args=()
+          if [[ -n "$BASE_BIN" ]]; then
+            base_args=(--base-bin "$BASE_BIN")
+          fi
+          node scripts/perf-gate.mjs "${base_args[@]}" --json "$RUNNER_TEMP/perf.json"
+
   required:
     name: required
-    needs: [changes, pr_body, workspace, browser, ops, voice_host]
+    needs: [changes, pr_body, workspace, browser, ops, voice_host, handheld_runtime]
     if: always()
     runs-on: ubuntu-24.04
     steps:
@@ -277,10 +361,11 @@ jobs:
           BROWSER_RESULT: ${{ needs.browser.result }}
           OPS_RESULT: ${{ needs.ops.result }}
           VOICE_HOST_RESULT: ${{ needs.voice_host.result }}
+          HANDHELD_RESULT: ${{ needs.handheld_runtime.result }}
         run: |
-          if [[ "$CHANGES_RESULT" == "success" && "$PR_BODY_RESULT" == "success" && "$WORKSPACE_RESULT" == "success" && "$BROWSER_RESULT" == "success" && "$OPS_RESULT" == "success" && "$VOICE_HOST_RESULT" == "success" ]]; then
+          if [[ "$CHANGES_RESULT" == "success" && "$PR_BODY_RESULT" == "success" && "$WORKSPACE_RESULT" == "success" && "$BROWSER_RESULT" == "success" && "$OPS_RESULT" == "success" && "$VOICE_HOST_RESULT" == "success" && "$HANDHELD_RESULT" == "success" ]]; then
             exit 0
           fi
 
-          echo "required check failed: changes=$CHANGES_RESULT pr-body=$PR_BODY_RESULT workspace=$WORKSPACE_RESULT browser=$BROWSER_RESULT ops=$OPS_RESULT voice-host=$VOICE_HOST_RESULT" >&2
+          echo "required check failed: changes=$CHANGES_RESULT pr-body=$PR_BODY_RESULT workspace=$WORKSPACE_RESULT browser=$BROWSER_RESULT ops=$OPS_RESULT voice-host=$VOICE_HOST_RESULT handheld=$HANDHELD_RESULT" >&2
           exit 1

@@ -1,0 +1,6 @@
+{
+  "label": "OGM Bring-up",
+  "icon": "icon.png",
+  "launch": "launch.sh",
+  "description": "Check the Flip's display, buttons, sound, and speed"
+}

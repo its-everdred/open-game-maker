@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true
+  },
+  "include": ["js/bringup/**/*.ts", "test/**/*.test.ts"],
+  "exclude": ["js/bringup/bench/blobs-*.ts"]
+}
