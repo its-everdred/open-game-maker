@@ -106,6 +106,26 @@ it('checks live-session expiry without requiring that account to have the QA rol
   expect(context.newPage).not.toHaveBeenCalled();
 });
 
+it('reports an expired supplied session even when no role option was requested', async () => {
+  vi.useFakeTimers();
+  const cookie = setup({ status: 401 });
+  let pending = checkReviewPlay(url, undefined, 'session=redacted');
+  await vi.advanceTimersByTimeAsync(61_000);
+  expect(await pending).toMatchObject({
+    verdict: 'fail',
+    failure: 'session_expired',
+  });
+  expect(cookie.context.newPage).not.toHaveBeenCalled();
+  const state = setup({ status: 401 });
+  pending = checkReviewPlay(url, 'expired.json');
+  await vi.advanceTimersByTimeAsync(61_000);
+  expect(await pending).toMatchObject({
+    verdict: 'fail',
+    failure: 'session_expired',
+  });
+  expect(state.context.newPage).not.toHaveBeenCalled();
+});
+
 it('accepts an already-authorized live session without claiming it is a QA account', async () => {
   vi.useFakeTimers();
   setup({ role: 'none' });
@@ -279,6 +299,58 @@ it('reports a stale pinned live generation separately from a missing frame', asy
   access.dispose();
 });
 
+it('reports a denied target artifact grant as unavailable before blaming the missing frame', async () => {
+  vi.useFakeTimers();
+  const { page, tap } = setup({ frame: false });
+  tap.mockImplementation(async () => {
+    page.emit('response', {
+      url: () => `${origin}/api/v1/artifacts/grant`,
+      request: () => ({ method: () => 'POST', postDataJSON: () => ({ gameId: 'game', buildId: 'b1' }) }),
+      status: () => 404,
+    });
+  });
+  const pending = checkReviewPlay(url, 'qa.json', undefined, { requireQa: true });
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect(await pending).toMatchObject({ verdict: 'fail', failure: 'game_unavailable' });
+});
+
+it('only attributes artifact-grant denials for the selected game and build', async () => {
+  const page = new EventEmitter();
+  const access = watchReviewAccess(page as unknown as Page, `${origin}/play/restorebound?build=b1`, true);
+  const response = (path: string, status: number, body: unknown, gameId?: string, buildId?: string) => ({
+    url: () => `${origin}/api/v1/${path}`,
+    request: () => ({ method: () => (gameId ? 'POST' : 'GET'), postDataJSON: () => ({ gameId, buildId }) }),
+    status: () => status,
+    json: async () => body,
+  });
+  page.emit('response', response('games/resolve/restorebound', 200, { game: { id: 'g-actual' } }));
+  page.emit('response', response('artifacts/grant', 404, {}, 'other', 'b1'));
+  page.emit('response', response('artifacts/grant', 404, {}, 'g-actual', 'other'));
+  expect(await access.failure()).toBeUndefined();
+  page.emit('response', response('artifacts/grant', 404, {}, 'g-actual', 'b1'));
+  expect((await access.failure())?.failure).toBe('game_unavailable');
+  access.dispose();
+});
+
+it.each([
+  [401, 'session_expired'],
+  [403, 'access_denied'],
+] as const)(
+  'classifies a matching artifact-grant HTTP %i without hiding it as a boot failure',
+  async (status, expected) => {
+    const page = new EventEmitter();
+    const access = watchReviewAccess(page as unknown as Page, url, true);
+    page.emit('response', {
+      url: () => `${origin}/api/v1/artifacts/grant`,
+      request: () => ({ method: () => 'POST', postDataJSON: () => ({ gameId: 'game', buildId: 'b1' }) }),
+      status: () => status,
+      json: async () => ({ error: 'forbidden' }),
+    });
+    expect((await access.failure())?.failure).toBe(expected);
+    access.dispose();
+  },
+);
+
 it('reports the coming-soon denial on a slug play link before any game frame loads', async () => {
   vi.useFakeTimers();
   setup({ denial: 'coming_soon', denialGame: 'resolve/restorebound', frame: false });
@@ -301,6 +373,18 @@ it('does not mistake the optional published-build probe for a missing game', asy
   const pending = checkReviewPlay(url, 'qa.json');
   await vi.advanceTimersByTimeAsync(31_000);
   expect(await pending).toMatchObject({ verdict: 'fail', failure: 'frame_missing' });
+});
+
+it('reports a missing game named published rather than ignoring its resolve response', async () => {
+  const page = new EventEmitter();
+  const access = watchReviewAccess(page as unknown as Page, `${origin}/play/published?build=b1`, true);
+  page.emit('response', {
+    url: () => `${origin}/api/v1/games/resolve/published`,
+    request: () => ({ method: () => 'GET' }),
+    status: () => 404,
+  });
+  expect((await access.failure())?.failure).toBe('game_unavailable');
+  access.dispose();
 });
 
 it('does not attribute a denial for another game to the review target', async () => {

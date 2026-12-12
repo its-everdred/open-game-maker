@@ -180,7 +180,8 @@ export async function checkReviewPlay(
   const started = Date.now();
   let browser: Browser | undefined;
   try {
-    const requireSession = options?.requireQa === true || options?.requireSession === true;
+    const requireSession =
+      options?.requireQa === true || options?.requireSession === true || Boolean(storageState || cookieHeader);
     if (requireSession && !storageState && !cookieHeader) throw new ReviewPlayError('session_missing');
     browser = await launchWebkit();
     let context;

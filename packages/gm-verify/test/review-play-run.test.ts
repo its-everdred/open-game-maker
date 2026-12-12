@@ -38,6 +38,13 @@ it('taps the slice Play button before observing the exact scenario for 60 second
   });
   const tap = vi.fn(async () => {});
   const context = {
+    request: {
+      get: vi.fn(async () => ({
+        status: () => 200,
+        ok: () => true,
+        json: async () => ({ user: { id: 'viewer' } }),
+      })),
+    },
     addInitScript: vi.fn(),
     addCookies: vi.fn(),
     newPage: vi.fn(async () => page),

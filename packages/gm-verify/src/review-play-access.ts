@@ -55,7 +55,7 @@ export async function requireReviewSession(context: BrowserContext, url: string,
   return body.user.id;
 }
 
-/** Observe only the selected game's read requests; other game or telemetry denials are not boot evidence. */
+/** Observe the selected game's reads and artifact grant; unrelated game or telemetry denials are not boot evidence. */
 export function watchReviewAccess(page: Page, url: string, hasSession: boolean) {
   const target = new URL(url);
   const parts = target.pathname.split('/').filter(Boolean);
@@ -65,9 +65,23 @@ export function watchReviewAccess(page: Page, url: string, hasSession: boolean) 
   const failures: { ref: string; failure: ReviewPlayFailure }[] = [];
   const onResponse = (response: Response) => {
     const request = new URL(response.url());
-    if (request.origin !== target.origin || !ref || response.request().method() !== 'GET') return;
+    if (request.origin !== target.origin || !ref) return;
+    const source = response.request();
     const path = request.pathname.split('/').filter(Boolean);
-    if (path[0] !== 'api' || path[1] !== 'v1' || path[2] !== 'games') return;
+    const grant = source.method() === 'POST' && request.pathname === '/api/v1/artifacts/grant';
+    let grantRef: string | undefined;
+    if (grant) {
+      try {
+        const body: unknown = source.postDataJSON();
+        if (!body || typeof body !== 'object' || !('gameId' in body) || !('buildId' in body)) return;
+        if (typeof body.gameId !== 'string' || typeof body.buildId !== 'string') return;
+        const build = target.searchParams.get('build')?.trim();
+        if (build && body.buildId !== build) return;
+        grantRef = encodeURIComponent(body.gameId);
+      } catch {
+        return;
+      }
+    } else if (source.method() !== 'GET' || path[0] !== 'api' || path[1] !== 'v1' || path[2] !== 'games') return;
     const resolve =
       (path[3] === 'resolve' && path[4] === ref && path.length === 5) ||
       (parts[0] === 'live' &&
@@ -90,10 +104,10 @@ export function watchReviewAccess(page: Page, url: string, hasSession: boolean) 
           .catch(() => {}),
       );
     }
-    if (!resolve && !game) return;
-    const failureRef = resolve ? ref : path[3]!;
+    if (!resolve && !game && !grantRef) return;
+    const failureRef = grantRef ?? (resolve ? ref : path[3]!);
     // The app probes this optional endpoint and deliberately continues when a legacy build has none.
-    if (response.status() === 404 && path[4] === 'published') return;
+    if (response.status() === 404 && !resolve && path.length === 5 && path[4] === 'published') return;
     if (response.status() === 404) {
       failures.push({ ref: failureRef, failure: 'game_unavailable' });
       return;
