@@ -20,7 +20,7 @@ export function InstallGuide({ result, isGbaRom = false }: { result: ExportRespo
             <div className="handheld-export-filename">{result.fileName}</div>
             <div className="ogm-list-detail handheld-export-file-detail">
               {formatExportBytes(result.sizeBytes)}
-              {result.includesPairing && (
+              {result.includesPairing && !isGbaRom && (
                 <GlassTag>
                   <HandheldGlyph name="link" size={13} /> Pairs to you
                 </GlassTag>
@@ -29,6 +29,7 @@ export function InstallGuide({ result, isGbaRom = false }: { result: ExportRespo
           </div>
         </GlassRow>
       </GlassRowList>
+      {isGbaRom && <p className="ogm-list-detail">Skip replacing existing .sav or .srm files.</p>}
       <GlassPictureSteps
         className="handheld-export-guide"
         aria-label="Installation steps"

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { PROFILES } from '@ogm/contracts/browser';
+import { PROFILES, type PortableCapability } from '@ogm/contracts/browser';
 import type {
   ExportBlocker,
   ExportCompat,
@@ -40,9 +40,9 @@ type Failure = { message: string; retry: 'check' | 'download' | undefined; askAg
 type Stage =
   | { step: 'device' | 'checking' }
   | { step: 'check'; choice: Choice }
-  | { step: 'preparing' }
+  | { step: 'preparing'; choice: Choice }
   | { step: 'error'; failure: Failure; choice?: Choice }
-  | { step: 'done'; result: ExportResponse };
+  | { step: 'done'; result: ExportResponse; choice: Choice };
 
 function originalFirmware(compat: ExportCompat) {
   try {
@@ -107,6 +107,7 @@ export function ExportSheet({
   buildId,
   isOwner,
   requires3d,
+  deckRequirements,
   isGbaRom,
   onBack,
   onResume,
@@ -117,6 +118,7 @@ export function ExportSheet({
   buildId: string;
   isOwner: boolean;
   requires3d: boolean;
+  deckRequirements?: readonly PortableCapability[];
   isGbaRom: boolean;
   onBack(): void;
   onResume?(): void;
@@ -139,13 +141,14 @@ export function ExportSheet({
     (downloadRef.current ?? primaryRef.current ?? backRef.current)?.focus();
   }, [stage.step]);
 
-  const backToDevices = () => {
+  function back() {
+    if (stage.step === 'device') return onBack();
     pending.current?.abort();
     pending.current = null;
     setFirmwareOpen(false);
-    setStage({ step: 'device' });
-  };
-  const back = stage.step === 'device' ? onBack : backToDevices;
+    const choice = stage.step !== 'check' && 'choice' in stage ? stage.choice : undefined;
+    setStage(choice ? { step: 'check', choice } : { step: 'device' });
+  }
 
   const changedBuild = () =>
     setStage({ step: 'error', failure: { message: 'The published game changed. Reopen the game.', retry: undefined } });
@@ -174,7 +177,7 @@ export function ExportSheet({
     if (pending.current || !choice.firmware) return;
     const request = new AbortController();
     pending.current = request;
-    setStage({ step: 'preparing' });
+    setStage({ step: 'preparing', choice });
     try {
       const result = await createExport(
         gameId,
@@ -192,7 +195,7 @@ export function ExportSheet({
       }
       if (result.buildId !== buildId) return changedBuild();
       startDownload(result);
-      setStage({ step: 'done', result });
+      setStage({ step: 'done', result, choice });
     } catch (error) {
       if (request.signal.aborted) return;
       if (error instanceof ExportError && error.status === 409 && error.blockers.length > 0) {
@@ -222,11 +225,11 @@ export function ExportSheet({
     const { compat, mode, firmware, postBlockers } = choice;
     const kind = compat.checks.find((item) => item.key === 'kind');
     const requiredCapability = /^requires (\S+)$/iu.exec(kind?.reason ?? '')?.[1]?.toLowerCase();
+    const deckSupportsRequirements = deckRequirements
+      ? deckRequirements.every((capability) => PROFILES.deck.capabilities.includes(capability))
+      : !requiredCapability || PROFILES.deck.capabilities.some((capability) => capability === requiredCapability);
     const suggestDeck =
-      kind?.ok === false &&
-      (requiredCapability
-        ? PROFILES.deck.capabilities.some((capability) => capability === requiredCapability)
-        : requires3d);
+      kind?.ok === false && (requires3d || requiredCapability !== undefined) && deckSupportsRequirements;
     const rights = compat.checks.find((item) => item.key === 'rights');
     const size = compat.checks.find((item) => item.key === 'size');
     const blockers = postBlockers[mode] ?? rights?.modes[mode].blockers;
@@ -338,7 +341,7 @@ export function ExportSheet({
                   Ask the agent
                 </GlassButton>
               ) : null}
-              <GlassButton ref={primaryRef} block onClick={backToDevices}>
+              <GlassButton ref={primaryRef} block onClick={back}>
                 Pick another device
               </GlassButton>
             </>

@@ -1608,6 +1608,9 @@ export function GameScreen({
             }
             ownsGame={ownsGame}
             requires3d={frameState.manifest.dimension === '3d' || frameState.manifest.wasmRuntime?.webgl2 === true}
+            deckRequirements={
+              frameState.manifest.portable?.entries?.deck?.requires ?? frameState.manifest.portable?.requires
+            }
             isGbaRom={frameState.manifest.portable?.kind === 'rom'}
             onAskAgent={() => {
               closeMenu();

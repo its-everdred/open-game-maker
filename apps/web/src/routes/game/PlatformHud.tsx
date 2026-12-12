@@ -4,6 +4,7 @@ import type {
   CreditsDocument,
   GameManifest,
   PlayerSettings,
+  PortableCapability,
   SaveData,
   SaveListQuery,
   SaveSlot,
@@ -81,6 +82,7 @@ type PlatformHudProps = {
   exportBuildId?: string;
   ownsGame?: boolean;
   requires3d?: boolean;
+  deckRequirements?: readonly PortableCapability[];
   isGbaRom?: boolean;
   onAskAgent?(): void;
   saves: boolean;
@@ -170,6 +172,7 @@ export function PlatformHud({
   exportBuildId,
   ownsGame = false,
   requires3d = false,
+  deckRequirements,
   isGbaRom = false,
   onAskAgent,
   saves,
@@ -236,6 +239,7 @@ export function PlatformHud({
     return () => clearInterval(timer);
   }, [resumeAt]);
   const resumeRef = useRef<HTMLButtonElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
   const playRef = useRef<HTMLButtonElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
   const slotsRef = useRef(slots);
@@ -341,7 +345,8 @@ export function PlatformHud({
   useEffect(() => {
     /* The bug page focuses its own text box. */
     if (!visible || page === 'bug' || page === 'download') return;
-    const target = (page !== 'pause' ? backRef : resumeRef).current;
+    const pauseFocusRef = canClose ? resumeRef : moreRef;
+    const target = (page !== 'pause' ? backRef : pauseFocusRef).current;
     if (!target) return;
     if (page !== 'pause') {
       target.focus();
@@ -358,7 +363,7 @@ export function PlatformHud({
       document.removeEventListener('keydown', revealFocus);
       target.removeEventListener('blur', revealFocus);
     };
-  }, [page, visible]);
+  }, [page, visible, canClose]);
 
   useEffect(() => {
     if (!visible) setPage('pause');
@@ -612,6 +617,7 @@ export function PlatformHud({
               buildId={saveContext.buildId}
               isOwner={ownsGame}
               requires3d={requires3d}
+              deckRequirements={deckRequirements}
               isGbaRom={isGbaRom}
               onBack={() => setPage('more')}
               onResume={canClose ? onResume : undefined}
@@ -660,6 +666,7 @@ export function PlatformHud({
                   settings={settings}
                   onSettings={update}
                   resumeRef={resumeRef}
+                  moreRef={moreRef}
                   resumeDisabled={resumeDisabled}
                   editDisabled={editDisabled}
                   onResume={onResume}

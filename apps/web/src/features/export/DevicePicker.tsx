@@ -104,12 +104,15 @@ export function DevicePicker({ onPick }: { onPick(): void }) {
     const columns = tiles.filter((candidate) => candidate.offsetTop === tiles[0]?.offsetTop).length;
     const row = Math.floor(current / columns);
     const offsets: Record<string, number> = { Left: -1, Right: 1, Up: -columns, Down: columns };
-    const index = current + (offsets[direction] ?? 0);
-    if (index === current || !tiles[index]) return;
-    if ((direction === 'Left' || direction === 'Right') && Math.floor(index / columns) !== row) return;
+    const offset = offsets[direction];
+    if (offset === undefined) return;
+    const index = current + offset;
+    const horizontal = direction === 'Left' || direction === 'Right';
+    const next = tiles[index];
+    if (!horizontal && !next) return;
     event.preventDefault();
     event.stopPropagation();
-    tiles[index].focus();
+    if (!horizontal || Math.floor(index / columns) === row) next?.focus();
   }
 
   return (
