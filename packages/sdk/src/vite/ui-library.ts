@@ -1,0 +1,112 @@
+import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import {
+  UI_LIBRARY_MAX_BYTES,
+  UI_LIBRARY_MAX_FILE_BYTES,
+  UI_LIBRARY_MAX_FILES,
+  type UiLibraryFile,
+} from '@ogm/contracts';
+
+const SAFE_NAME = /^(?!\.)[^/\\?#%\p{Cc}]+$/u;
+
+export function containsPath(parent: string, child: string): boolean {
+  const location = relative(parent, child);
+  return location !== '..' && !location.startsWith(`..${sep}`) && !isAbsolute(location);
+}
+
+function fitsUploadArchive(path: string): boolean {
+  // The uploaders archive from `.` with ustar's 100-byte name and 155-byte prefix fields.
+  const name = `./${path}`;
+  if (Buffer.byteLength(name) <= 100) return true;
+  for (let split = name.indexOf('/'); split !== -1 && split < name.length - 1; split = name.indexOf('/', split + 1)) {
+    if (Buffer.byteLength(name.slice(0, split)) > 155) return false;
+    if (Buffer.byteLength(name.slice(split + 1)) <= 100) return true;
+  }
+  return false;
+}
+
+/** Resolve the declared gallery before Vite copies its public directory. */
+export function uiLibrarySource(gameRoot: string, foldedDesignDir: string): string | undefined {
+  const designDir = join(gameRoot, 'design');
+  const declaration = join(designDir, 'ui-library.json');
+  let raw: string;
+  try {
+    raw = readFileSync(declaration, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new Error('design/ui-library.json: invalid JSON');
+  }
+  const gallery = value && typeof value === 'object' && 'gallery' in value ? value.gallery : undefined;
+  if (typeof gallery !== 'string') throw new Error('design/ui-library.json: gallery must be a path');
+  const parts = gallery.split('/');
+  const directory = dirname(join(gameRoot, ...parts));
+  if (
+    parts.length < 2 ||
+    parts.some((part) => !SAFE_NAME.test(part) || part.trim() === '') ||
+    !parts.at(-1)!.endsWith('.html') ||
+    directory === designDir ||
+    containsPath(directory, foldedDesignDir)
+  ) {
+    throw new Error('design/ui-library.json: gallery must be an HTML file in a dedicated game subdirectory');
+  }
+
+  // Refuse symlinks both along the path and within the gallery before reading files.
+  let source = gameRoot;
+  for (const part of parts) {
+    source = join(source, part);
+    let stat;
+    try {
+      stat = lstatSync(source);
+    } catch {
+      throw new Error(`design/ui-library.json: gallery is missing: ${gallery}`);
+    }
+    if (stat.isSymbolicLink()) throw new Error(`design/ui-library.json: gallery path contains a link: ${gallery}`);
+  }
+  if (!lstatSync(source).isFile()) throw new Error(`design/ui-library.json: gallery is not a file: ${gallery}`);
+  return source;
+}
+
+/** Build the gallery directory as a self-contained, build-relative asset tree. */
+export function uiLibraryArtifacts(
+  gameRoot: string,
+  foldedDesignDir: string,
+): { path: string; sourceDirectory: string; files: UiLibraryFile[] } | undefined {
+  const source = uiLibrarySource(gameRoot, foldedDesignDir);
+  if (!source) return undefined;
+
+  const files: UiLibraryFile[] = [];
+  let bytes = 0;
+  function collect(dir: string, prefix: string): void {
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      // Hidden files and folders are not gallery assets and can contain local configuration.
+      if (
+        entry.name.startsWith('.') ||
+        entry.name.toLowerCase().endsWith('.map') ||
+        entry.name.toLowerCase().endsWith('.md')
+      )
+        continue;
+      if (!SAFE_NAME.test(entry.name) || entry.name.trim() === '')
+        throw new Error(`design/ui-library.json: unsafe gallery filename: ${entry.name}`);
+      const file = join(dir, entry.name);
+      const name = `${prefix}/${entry.name}`;
+      if (!fitsUploadArchive(entry.isDirectory() ? `${name}/` : name))
+        throw new Error(`design/ui-library.json: gallery path cannot fit in the upload archive: ${name}`);
+      if (entry.isDirectory()) collect(file, name);
+      else if (entry.isFile()) {
+        const size = lstatSync(file).size;
+        bytes += size;
+        if (size > UI_LIBRARY_MAX_FILE_BYTES || files.length >= UI_LIBRARY_MAX_FILES || bytes > UI_LIBRARY_MAX_BYTES)
+          throw new Error('design/ui-library.json: gallery is too large');
+        files.push({ fileName: name, source: readFileSync(file) });
+      } else throw new Error(`design/ui-library.json: gallery contains a link or special file: ${name}`);
+    }
+  }
+  collect(dirname(source), 'ui-library');
+  return { path: `ui-library/${basename(source)}`, sourceDirectory: dirname(source), files };
+}

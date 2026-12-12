@@ -1,3 +1,4 @@
+import { hasDeclaredUiLibrary, verifyUiLibraryContents } from '../builds/ui-library.js';
 import { dismissalDeadline } from '../review-rounds/dismissal-deadline.js';
 import { randomUUID } from 'node:crypto';
 import { access as fileAccess, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -128,11 +129,16 @@ export async function createPreview(
       const index = await readFile(join(temporary, 'index.html'), 'utf8').catch(() => null);
       if (index === null || index.includes('="/assets/')) throw new BadArchive('index_invalid');
       const manifest = gameManifestSchema.safeParse(await json(join(temporary, 'manifest.json')));
-      if (!manifest.success) throw new BadArchive('manifest_invalid');
+      if (!manifest.success || !(await hasDeclaredUiLibrary(temporary, manifest.data.uiLibrary)))
+        throw new BadArchive('manifest_invalid');
       if (!DesignDocSchema.safeParse(await json(join(temporary, 'design', 'design.json'))).success)
         throw new BadArchive('design_invalid');
       if (!creditsDocumentSchema.safeParse(await json(join(temporary, 'credits.json'))).success)
         throw new BadArchive('credits_invalid');
+      if (!(await verifyUiLibraryContents(temporary, manifest.data.uiLibrary)))
+        throw new BadArchive('manifest_invalid');
+      // The gallery uses the source lock for upload verification only.
+      if (manifest.data.uiLibrary) await rm(join(temporary, 'assets.lock.json'), { force: true });
       const integrations = await scanBuild(temporary);
       if (integrations.credentials.length) throw new BadArchive('provider_credential');
       if (integrations.paid.length && !paidApisDuringGameplay(deps.db)) throw new BadArchive('paid_integration');
@@ -144,6 +150,7 @@ export async function createPreview(
         previousBuildId: null,
         sdkVersion: manifest.data.sdk,
         privateAssets: true,
+        uiLibrary: manifest.data.uiLibrary,
       });
       await mkdir(join(directory, '.builds'), { recursive: true });
       await rename(temporary, target);

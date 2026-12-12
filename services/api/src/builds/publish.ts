@@ -1,3 +1,4 @@
+import { hasDeclaredUiLibrary, verifyUiLibraryContents } from './ui-library.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { access, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -149,7 +150,8 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
     const staged = stagedDir(deps, jobId);
     const files = join(staged, 'build');
     const manifest = gameManifestSchema.safeParse(await readJson(join(files, 'manifest.json')));
-    if (!manifest.success) throw new PublishFailure('manifest_invalid');
+    if (!manifest.success || !(await hasDeclaredUiLibrary(files, manifest.data.uiLibrary)))
+      throw new PublishFailure('manifest_invalid');
     if (manifest.data.description !== undefined && !gameDescriptionSchema.safeParse(manifest.data.description).success)
       throw new PublishFailure('manifest_invalid');
     if (!DesignDocSchema.safeParse(await readJson(join(files, 'design', 'design.json'))).success) {
@@ -158,6 +160,7 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
     if (!creditsDocumentSchema.safeParse(await readJson(join(files, 'credits.json'))).success) {
       throw new PublishFailure('credits_invalid');
     }
+    if (!(await verifyUiLibraryContents(files, manifest.data.uiLibrary))) throw new PublishFailure('manifest_invalid');
     const integrations = await scanBuild(files);
     if (integrations.credentials.length > 0) throw new PublishFailure('provider_credential');
     if (integrations.paid.length > 0 && !paidApisDuringGameplay(deps.db)) throw new PublishFailure('paid_integration');
@@ -189,6 +192,7 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
         previousBuildId,
         sdkVersion: manifest.data.sdk,
         privateAssets: true,
+        uiLibrary: manifest.data.uiLibrary,
       });
       await rename(files, buildTarget);
       await writeFile(
@@ -197,6 +201,7 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
           logo: manifest.data.logo,
           logoInArt: manifest.data.logoInArt,
           loading: manifest.data.loading,
+          uiLibrary: manifest.data.uiLibrary,
           genres: manifest.data.genres,
           description: manifest.data.description,
           tags: manifest.data.tags,
@@ -323,6 +328,7 @@ type DisplayManifest = {
   logo?: string;
   logoInArt?: boolean;
   loading?: { portrait?: string; landscape: string };
+  uiLibrary?: string;
   genres?: string[];
   description?: string;
   tags?: string[];
@@ -427,6 +433,7 @@ async function publishDisplayImages(
         logo: manifest.logo,
         logoInArt: manifest.logoInArt,
         loading: manifest.loading,
+        uiLibrary: manifest.uiLibrary,
         genres: manifest.genres,
         description: manifest.description,
         tags: manifest.tags,

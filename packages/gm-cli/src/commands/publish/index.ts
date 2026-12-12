@@ -43,6 +43,7 @@ import {
 import { safePublishTestScript } from '../../publish-test-script.js';
 import { publishSparsePaths } from '../../publish-worktree.js';
 import { coreOf } from '../../publish-core.js';
+import { stageGameManifest } from '../../stage-game-manifest.js';
 import {
   failedTestFiles,
   hostSaturated,
@@ -629,7 +630,8 @@ export const command: GmCommand = {
         for (const file of FROM_REPO) {
           if (!existsSync(join(game, file))) continue;
           mkdirSync(dirname(join(productionSnapshot, file)), { recursive: true });
-          cpSync(join(game, file), join(productionSnapshot, file), { verbatimSymlinks: true });
+          if (file === 'manifest.json') stageGameManifest(join(game, file), join(productionSnapshot, file));
+          else cpSync(join(game, file), join(productionSnapshot, file), { verbatimSymlinks: true });
         }
       } catch (error) {
         await failCheck('production snapshot');

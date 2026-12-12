@@ -23,7 +23,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import previewRoutes from '../../src/previews/routes.js';
 import roundRoutes from '../../src/review-rounds/routes.js';
-import { answerPreview, previewDirectory } from '../../src/previews/store.js';
+import { answerPreview, createPreview, previewDirectory } from '../../src/previews/store.js';
 import { getRound, postRound, submitRound } from '../../src/review-rounds/store.js';
 import { createReviewSync } from '../../src/review-rounds/runner.js';
 import type { AiurClient } from '@ogm/aiur-client';
@@ -128,6 +128,49 @@ function enableTracks(deps: ReturnType<typeof setup>['deps']) {
 }
 
 describe('review round previews', () => {
+  it('rejects preview gallery media without matching locked rights and credits', async () => {
+    const { deps } = setup();
+    const files = builtFiles();
+    const manifest = JSON.parse(readFileSync(join(files, 'manifest.json'), 'utf8')) as Record<string, unknown>;
+    writeFileSync(join(files, 'manifest.json'), JSON.stringify({ ...manifest, uiLibrary: 'ui-library/index.html' }));
+    mkdirSync(join(files, 'ui-library'));
+    writeFileSync(join(files, 'ui-library/index.html'), '<img src="image.png">');
+    writeFileSync(join(files, 'ui-library/image.png'), Buffer.from([1, 2, 3]));
+    const bytes = execFileSync('tar', ['--format=ustar', '-czf', '-', '-C', files, '.']);
+    await expect(createPreview(deps, ids.game, '12', SHA, bytes)).rejects.toThrow('manifest_invalid');
+  });
+
+  it('rejects a preview whose declared gallery is absent', async () => {
+    const { deps } = setup();
+    const files = builtFiles();
+    const manifest = JSON.parse(readFileSync(join(files, 'manifest.json'), 'utf8')) as Record<string, unknown>;
+    writeFileSync(join(files, 'manifest.json'), JSON.stringify({ ...manifest, uiLibrary: 'ui-library/missing.html' }));
+    const bytes = execFileSync('tar', ['--format=ustar', '-czf', '-', '-C', files, '.']);
+    await expect(createPreview(deps, ids.game, '12', SHA, bytes)).rejects.toThrow('manifest_invalid');
+  });
+
+  it('keeps a declared gallery available without preloading it in the preview game', async () => {
+    const { deps } = setup();
+    const files = builtFiles();
+    const manifest = JSON.parse(readFileSync(join(files, 'manifest.json'), 'utf8')) as Record<string, unknown>;
+    writeFileSync(join(files, 'manifest.json'), JSON.stringify({ ...manifest, uiLibrary: 'ui-library/index.html' }));
+    mkdirSync(join(files, 'ui-library'));
+    writeFileSync(join(files, 'ui-library/index.html'), 'gallery');
+    writeFileSync(
+      join(files, 'assets.lock.json'),
+      JSON.stringify({ version: 1, family: 'any', pov: 'side', assets: [] }),
+    );
+    const bytes = execFileSync('tar', ['--format=ustar', '-czf', '-', '-C', files, '.']);
+    const preview = await createPreview(deps, ids.game, '12', SHA, bytes);
+    const directory = previewDirectory(deps, ids.game, preview.buildId);
+    expect(readFileSync(join(directory, 'ui-library/index.html'), 'utf8')).toBe('gallery');
+    expect(existsSync(join(directory, 'assets.lock.json'))).toBe(false);
+    const plan = JSON.parse(readFileSync(join(directory, 'assets/cache-plan.json'), 'utf8')) as {
+      entries: { sourcePath?: string }[];
+    };
+    expect(plan.entries.some((entry) => entry.sourcePath?.startsWith('ui-library/'))).toBe(false);
+  });
+
   it('keeps an existing preview reachable while refusing a new preview for a held ticket', async () => {
     const { deps, app, upload, list } = setup();
     expect((await upload()).status).toBe(201);
