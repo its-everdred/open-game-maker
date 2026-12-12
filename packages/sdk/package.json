@@ -104,6 +104,10 @@
       "types": "./dist/scenery/index.d.ts",
       "import": "./dist/scenery/index.js"
     },
+    "./shim-luanti": {
+      "types": "./dist/shim-luanti/index.d.ts",
+      "import": "./dist/shim-luanti/index.js"
+    },
     "./shim-mgba": {
       "types": "./dist/shim-mgba/index.d.ts",
       "import": "./dist/shim-mgba/index.js"
