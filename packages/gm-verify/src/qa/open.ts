@@ -84,6 +84,9 @@ async function openOne(
   timeoutMs: number,
   app?: { url: string; cookie: { name: string; value: string; url: string } },
 ): Promise<OpenViewport> {
+  const still = `open-${viewport}.png`;
+  const stillPath = join(outDir, still);
+  rmSync(stillPath, { force: true });
   const context = await browser.newContext(VIEWPORTS[viewport]);
   const collector = new ConsoleCollector();
   try {
@@ -94,7 +97,26 @@ async function openOne(
     const failures: string[] = [];
     const opened = await gotoBuild(page, app?.url ?? url, { waitUntil: 'commit', timeout: timeoutMs });
     if (opened) failures.push(opened);
-    const target = app && !opened ? await gameFrame(page, new URL(app.url).origin, timeoutMs) : page;
+    let target: Page | Frame = page;
+    if (app && !opened) {
+      try {
+        target = await gameFrame(page, new URL(app.url).origin, timeoutMs);
+      } catch (error) {
+        failures.push(errorText(error));
+      }
+    }
+    if (app && target === page)
+      return {
+        viewport,
+        renderer: 'unavailable',
+        software: false,
+        readyHook: false,
+        ttiMs: null,
+        blank: true,
+        still: '',
+        console: collector.list(),
+        failures,
+      };
     const screenshot = async (path?: string) =>
       target === page
         ? page.screenshot({ ...(path ? { path } : { scale: 'css' as const }) })
@@ -113,8 +135,7 @@ async function openOne(
     }
     /* A frame or two after ready, so the still shows what a player sees rather than the first paint. */
     await page.waitForTimeout(500);
-    const still = `open-${viewport}.png`;
-    const png = await screenshot(join(outDir, still));
+    const png = await screenshot(stillPath);
     const blank = isBlank(await pixelStats(page, png));
     const renderer = await rendererString(target);
     const entries = collector.list();

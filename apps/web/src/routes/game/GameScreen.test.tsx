@@ -758,7 +758,9 @@ describe('GameScreen', () => {
       }),
     );
     renderGame('/g/game?mode=edit&v=main&scene=map&assetPicker=scene.music');
-    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(host.mountGameFrame).toHaveBeenLastCalledWith(expect.objectContaining({ build: 'published' })),
+    );
     act(() => {
       host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
         bridgeState: 'ready',
