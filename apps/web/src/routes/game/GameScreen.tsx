@@ -11,7 +11,7 @@ import type { ReplayRecord } from '@gm/host';
 import type { OgmHost } from '../../app/testHook';
 import { useGameMenu, useGameMenuControls } from '../../app/GameMenu';
 import { useDock } from '../../features/build-chat/dock';
-import { editJobRequest } from '../../features/build-chat/edit';
+import { AGENT_EDITS_REQUIRE_MAIN, editJobRequest } from '../../features/build-chat/edit';
 import { gameJobsQueryKey, myJobsQueryKey } from '../../features/build-chat/jobs';
 import {
   getBuildDesign,
@@ -261,6 +261,7 @@ export function GameScreen({
   const branches = useBranches(gameId === '' || !canEdit ? null : gameId);
   // Games open with the branch id in `v`; job admission only takes the canonical name of the main branch.
   const jobBranch = branches.data?.find(({ id }) => id === branch)?.name === 'main' ? 'main' : branch;
+  const agentEditDisabledReason = jobBranch === 'main' ? undefined : AGENT_EDITS_REQUIRE_MAIN;
   const containerRef = useRef<HTMLDivElement>(null);
   const [stageElement, setStageElement] = useState<HTMLDivElement | null>(null);
   const frameRef = useRef<GameFrameController | undefined>(undefined);
@@ -499,7 +500,10 @@ export function GameScreen({
   const sideBranch =
     branches.data?.some(({ id, name }) => (id === branch || name === branch) && name !== 'main') === true;
   const sidePreview = noBuild && sideBranch && !fallbackActive && !activeStage;
-  const requestOnly = fallbackActive || (noBuild && !sidePreview);
+  const requestDesignChange = noBuild && !sidePreview;
+  const requestOnly = fallbackActive || requestDesignChange;
+  const designRequestDisabledReason = requestDesignChange ? agentEditDisabledReason : undefined;
+  const placementDisabledReason = requestOnly ? agentEditDisabledReason : undefined;
   const editorManifest = useMemo(() => {
     if (!frameState.manifest) return undefined;
     const native = frameState.manifest;
@@ -537,7 +541,7 @@ export function GameScreen({
     /** `onDone` hears whether the job was admitted. */
     (request: CreateJobRequest, onDone?: (sent: boolean) => void) => {
       if (request.branchId !== 'main') {
-        pushToast('Changes to this version stay in the preview.');
+        pushToast(AGENT_EDITS_REQUIRE_MAIN);
         onDone?.(false);
         return;
       }
@@ -1128,10 +1132,10 @@ export function GameScreen({
     [],
   );
   const askForChange = useCallback(() => {
-    if (room.snapshot?.role === 'peer' || !canEdit) return;
+    if (room.snapshot?.role === 'peer' || !canEdit || agentEditDisabledReason) return;
     requestMode('edit');
     useDock.getState().startEdit({ gameId, branchId: jobBranch, title: game.data?.title ?? '' });
-  }, [canEdit, game.data?.title, gameId, jobBranch, requestMode, room.snapshot?.role]);
+  }, [agentEditDisabledReason, canEdit, game.data?.title, gameId, jobBranch, requestMode, room.snapshot?.role]);
   const closeMenu = useCallback(() => {
     suppressMenuStart.current = menuOpenRef.current;
     setMenuOpen(false);
@@ -1246,6 +1250,22 @@ export function GameScreen({
         : [],
     [frameState.bridgeState, game.data?.title, keepMoment, roomId, signedIn],
   );
+  const askChangeActions = useMemo(
+    () =>
+      canCreate
+        ? [
+            {
+              id: 'ask-change',
+              label: 'Ask for a change',
+              icon: 'speak',
+              disabled: room.snapshot?.role === 'peer' || !canEdit || Boolean(agentEditDisabledReason),
+              title: agentEditDisabledReason,
+              onSelect: askForChange,
+            },
+          ]
+        : [],
+    [agentEditDisabledReason, askForChange, canCreate, canEdit, room.snapshot?.role],
+  );
   const playMenuControls = useMemo(
     () =>
       mode === 'play' || frameState.manifest?.capabilities.includes('scenery')
@@ -1288,17 +1308,7 @@ export function GameScreen({
                     },
                   ]
                 : []),
-              ...(canCreate
-                ? [
-                    {
-                      id: 'ask-change',
-                      label: 'Ask for a change',
-                      icon: 'speak',
-                      disabled: room.snapshot?.role === 'peer' || !canEdit,
-                      onSelect: askForChange,
-                    },
-                  ]
-                : []),
+              ...askChangeActions,
             ],
             extras: gameExtraElements('topbar', extraProps),
             editorGameId: canEdit ? gameId : undefined,
@@ -1325,17 +1335,7 @@ export function GameScreen({
               { id: 'games', label: 'Games', icon: 'games', onSelect: (): void => void leaveRoom() },
               ...preferenceAction,
               ...snapshotAction,
-              ...(canCreate
-                ? [
-                    {
-                      id: 'ask-change',
-                      label: 'Ask for a change',
-                      icon: 'speak',
-                      disabled: room.snapshot?.role === 'peer' || !canEdit,
-                      onSelect: askForChange,
-                    },
-                  ]
-                : []),
+              ...askChangeActions,
             ],
             extras: gameExtraElements('topbar', extraProps),
             editorGameId: canEdit ? gameId : undefined,
@@ -1347,8 +1347,7 @@ export function GameScreen({
             },
           },
     [
-      askForChange,
-      canCreate,
+      askChangeActions,
       canEdit,
       captureBugStills,
       captureBugReplay,
@@ -1475,7 +1474,12 @@ export function GameScreen({
         />
       )}
       {mode === 'edit' && !mapOpen && (
-        <Hd2dPanel report={frameState.hd2d} apply={frameController?.applyHd2d} onSave={saveLighting} />
+        <Hd2dPanel
+          report={frameState.hd2d}
+          apply={frameController?.applyHd2d}
+          onSave={saveLighting}
+          saveDisabledReason={agentEditDisabledReason}
+        />
       )}
       <div className="game-stage" ref={setStageElement}>
         {mode === 'edit' && frameController?.seekReplay ? (
@@ -1537,16 +1541,18 @@ export function GameScreen({
         sessionStore !== undefined &&
         canvasOptions !== undefined ? (
           <GizmoOverlay
-            activePrefab={canvasOptions.prefab}
+            activePrefab={placementDisabledReason ? undefined : canvasOptions.prefab}
             frame={frameRef.current}
             manifest={editorManifest}
             session={sessionStore}
             snap={canvasOptions.snap}
             onRequestPlacement={
-              requestOnly && (noBuild || canvasOptions.prefab !== undefined) ? requestFallbackPlacement : undefined
+              requestOnly && !placementDisabledReason && (noBuild || canvasOptions.prefab !== undefined)
+                ? requestFallbackPlacement
+                : undefined
             }
             onRequestDelete={
-              noBuild && !sidePreview
+              requestDesignChange && !designRequestDisabledReason
                 ? (entity) =>
                     submitEditRequest(
                       editJobRequest(
@@ -1559,7 +1565,7 @@ export function GameScreen({
                 : undefined
             }
             onRequestTransform={
-              noBuild && !sidePreview
+              requestDesignChange && !designRequestDisabledReason
                 ? (entity, gizmo, target) =>
                     submitEditRequest(
                       editJobRequest(
@@ -1571,7 +1577,7 @@ export function GameScreen({
                     )
                 : undefined
             }
-            allowReadOnlyRequests={noBuild}
+            allowReadOnlyRequests={noBuild && !agentEditDisabledReason}
           />
         ) : null}
         {hudShown &&
@@ -1729,6 +1735,9 @@ export function GameScreen({
         sceneryAssets={scenerySource.data?.assets}
         buildPinnedAssets={!!paletteBuildId && !activePreview && !!scenerySource.data}
         session={sessionView}
+        agentEditDisabledReason={agentEditDisabledReason}
+        designRequestDisabledReason={designRequestDisabledReason}
+        placementDisabledReason={placementDisabledReason}
         defaults={activePreview ? previewDesign.data?.doc : shippedDesign.data?.doc}
         propertyDefaults={sessionView.ephemeral ? sessionView.previewBaseline : propertyBaseline.data?.doc}
         overrideKeys={applicableOverrideKeys(sessionView.ephemeral, baselineReady, propertyBaseline.data?.overrides)}
@@ -1778,9 +1787,9 @@ export function GameScreen({
           }
         }}
         onSelection={(ids) => frameRef.current?.select(ids)}
-        onRequestLight={noBuild && !sidePreview ? requestLight : undefined}
+        onRequestLight={requestDesignChange && !designRequestDisabledReason ? requestLight : undefined}
         onCommand={(command) => {
-          if (noBuild && !sidePreview) {
+          if (requestDesignChange) {
             submitEditRequest(
               editJobRequest(
                 { gameId, branchId: jobBranch },
@@ -1804,7 +1813,7 @@ export function GameScreen({
         onRedo={() => void sessionStore.getState().redo()}
         onDelete={(entityId) => {
           const state = sessionStore.getState();
-          if (noBuild && !sidePreview) {
+          if (requestDesignChange) {
             submitEditRequest(
               editJobRequest(
                 { gameId, branchId: jobBranch },
@@ -1821,7 +1830,7 @@ export function GameScreen({
           const state = sessionStore.getState();
           const source = state.doc.entities[entityId];
           if (source === undefined) return;
-          if (noBuild && !sidePreview) {
+          if (requestDesignChange) {
             submitEditRequest(
               editJobRequest(
                 { gameId, branchId: jobBranch },
@@ -1836,7 +1845,7 @@ export function GameScreen({
           void state.submit(createEntityIntent(state.doc, entity, `Copied ${source.prefab}`));
         }}
         onInstanceCount={(change) => {
-          if (noBuild && !sidePreview) {
+          if (requestDesignChange) {
             submitEditRequest(
               editJobRequest(
                 { gameId, branchId: jobBranch },
@@ -1876,6 +1885,7 @@ export function GameScreen({
         ) : null}
         <GameEditWorkspace
           editing={mode === 'edit'}
+          chatDisabledReason={agentEditDisabledReason}
           onPanelMap={() => setPanelMapOpen((value) => !value)}
           onPanelMapClose={() => setPanelMapOpen(false)}
           panelChat={

@@ -1142,6 +1142,7 @@ function MenuAction({ action, close }: { action: GameMenuAction; close(): void }
       className="menu-circle"
       aria-label={action.label}
       disabled={action.disabled}
+      title={action.title}
       onClick={() => {
         close();
         action.onSelect();

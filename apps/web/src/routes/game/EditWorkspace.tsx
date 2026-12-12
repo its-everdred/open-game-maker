@@ -22,6 +22,7 @@ type EditWorkspaceProps = {
   editor?: ReactNode;
   editing?: boolean;
   panelChat?: boolean;
+  chatDisabledReason?: string;
   onPanelMap?(): void;
   onPanelMapClose?(): void;
   /** When the agent last replied (epoch ms); a newer reply while the chat is closed marks the bubble unread. */
@@ -86,22 +87,27 @@ export function EditWorkspace({
   editor,
   editing = true,
   panelChat = false,
+  chatDisabledReason,
   onPanelMap,
   onPanelMapClose,
   lastReply = 0,
 }: EditWorkspaceProps) {
   const [open, setOpen] = useState(false);
+  const chatOpen = open && !chatDisabledReason;
+  const toggleChat = () => {
+    if (!chatDisabledReason) setOpen((was) => !was);
+  };
   const [seen, setSeen] = useState(lastReply);
   const { gameRef, bubbleRef, rise } = useTouchControlsRise(editing);
   const swipeFrom = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (open) setSeen(lastReply);
-  }, [open, lastReply]);
-  const unread = !open && lastReply > seen;
+    if (chatOpen) setSeen(lastReply);
+  }, [chatOpen, lastReply]);
+  const unread = !chatDisabledReason && !chatOpen && lastReply > seen;
   return (
     <PanelNavigationContext.Provider
       value={{
-        chat: () => setOpen((was) => !was),
+        chat: toggleChat,
         closeChat: () => setOpen(false),
         map: () => onPanelMap?.(),
         closeMap: () => onPanelMapClose?.(),
@@ -115,7 +121,7 @@ export function EditWorkspace({
           {game}
         </div>
         {editing && (
-          <div className="edit-workspace-chat" id="edit-chat" hidden={!open}>
+          <div className="edit-workspace-chat" id="edit-chat" hidden={!chatOpen}>
             <div
               className="edit-workspace-chat-handle"
               aria-hidden="true"
@@ -141,12 +147,14 @@ export function EditWorkspace({
             tone="go"
             className="edit-workspace-chat-bubble"
             aria-label={unread ? 'Chat, new reply' : 'Chat'}
-            aria-expanded={open}
+            aria-expanded={chatOpen}
             aria-controls="edit-chat"
+            disabled={Boolean(chatDisabledReason)}
+            title={chatDisabledReason}
             badge={unread ? '' : undefined}
-            onClick={() => setOpen((was) => !was)}
+            onClick={toggleChat}
           >
-            <Icon name={open ? 'close' : 'chat'} />
+            <Icon name={chatOpen ? 'close' : 'chat'} />
           </GlassOrb>
         )}
         {editing && editor != null && (
@@ -166,12 +174,14 @@ export function GameEditWorkspace({
   conversation,
   editing,
   panelChat,
+  chatDisabledReason,
   onPanelMap,
   onPanelMapClose,
 }: {
   game: ReactNode;
   editor?: ReactNode;
   panelChat?: boolean;
+  chatDisabledReason?: string;
   onPanelMap?(): void;
   onPanelMapClose?(): void;
   conversation: ComponentProps<typeof EditConversation>;
@@ -199,10 +209,11 @@ export function GameEditWorkspace({
       editor={editor}
       editing={editing}
       panelChat={panelChat}
+      chatDisabledReason={chatDisabledReason}
       onPanelMap={onPanelMap}
       onPanelMapClose={onPanelMapClose}
       lastReply={lastReply}
-      chat={<EditConversation {...conversation} onMessages={noteReplies} />}
+      chat={chatDisabledReason ? null : <EditConversation {...conversation} onMessages={noteReplies} />}
     />
   );
 }

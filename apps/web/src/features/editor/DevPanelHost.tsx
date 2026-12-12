@@ -36,6 +36,7 @@ type Props = {
   readOnly: boolean;
   saving?: boolean;
   saveDisabled?: boolean;
+  agentEditDisabledReason?: string;
   error?: string;
   onCommand(command: EditorCommand): void;
   onInstanceCount?(change: InstanceCountChange): Promise<PlacementResult>;
@@ -74,6 +75,7 @@ export function DevPanelHost({
   readOnly,
   saving = false,
   saveDisabled = false,
+  agentEditDisabledReason,
   error,
   onCommand,
   onInstanceCount,
@@ -247,6 +249,8 @@ export function DevPanelHost({
         {railOpen && (
           <GlassEditorPick
             id="chat"
+            disabled={Boolean(agentEditDisabledReason)}
+            title={agentEditDisabledReason}
             onClick={() => {
               setSelected(undefined);
               navigation.closeMap();
@@ -262,6 +266,7 @@ export function DevPanelHost({
           changed={changed.length}
           saving={readOnly || saving}
           saveDisabled={saveDisabled}
+          saveDisabledReason={agentEditDisabledReason}
           error={error}
           onRevert={() => onRevert(changed)}
           onSave={() => onSave(changed)}

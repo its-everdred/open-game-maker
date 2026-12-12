@@ -1720,7 +1720,8 @@ describe('GameScreen', () => {
     },
   );
 
-  it('opens declared developer panels and dispatches actions in edit mode', async () => {
+  it.each(['main', 'b_side'])('editor actions on %s', { timeout: 15000 }, async (branch) => {
+    branchList.value = [{ id: 'b_side', name: 'side' }];
     host.mountGameFrame.mockImplementationOnce(() => host.controller);
     editorApi.getDesignSnapshot.mockResolvedValue({
       rev: 4,
@@ -1732,7 +1733,7 @@ describe('GameScreen', () => {
       buildId: 'build',
       doc: { schemaVersion: 1, globals: { 'hero.speed': 1 }, entities: {} },
     });
-    renderGame('/g/game?mode=edit');
+    renderGame(`/g/game?v=${branch}&mode=edit`);
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled(), { timeout: 10000 });
     const manifest = {
       id: 'cellar',
@@ -1769,6 +1770,9 @@ describe('GameScreen', () => {
     expect(await screen.findByRole('button', { name: 'Scenes' })).toBeInTheDocument();
     act(() => onState?.({ bridgeState: 'ready', dropped: 0, manifest, editorPanels: { map: { visible: false } } }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Scenes' })).not.toBeInTheDocument());
+    const chat = screen.getByRole('button', { name: 'Chat' });
+    if (branch === 'main') expect(chat).toBeEnabled();
+    else expect(chat).toBeDisabled();
     fireEvent.click(await screen.findByRole('button', { name: 'Arena' }, { timeout: 5000 }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
     expect(host.controller.setMode).toHaveBeenCalledWith('edit');
@@ -1784,26 +1788,35 @@ describe('GameScreen', () => {
     const after = modeOrders.findIndex((order) => order > actionOrder);
     expect(modeCalls[before]).toEqual(['edit']);
     expect(modeCalls[after]).toEqual(['play']);
-    fireEvent.click(screen.getByRole('button', { name: 'Save as default' }));
-    await waitFor(() =>
-      expect(fallbackAdmission.admitJob).toHaveBeenCalledWith(
-        expect.objectContaining({
-          plan: expect.objectContaining({ summary: expect.stringContaining('hero.speed') }),
-        }),
-      ),
-    );
+    const save = screen.getByRole('button', { name: 'Save as default' });
+    if (branch === 'main') {
+      fireEvent.click(save);
+      await waitFor(() =>
+        expect(fallbackAdmission.admitJob).toHaveBeenCalledWith(
+          expect.objectContaining({
+            branchId: 'main',
+            plan: expect.objectContaining({ summary: expect.stringContaining('hero.speed') }),
+          }),
+        ),
+      );
+    } else {
+      expect(save).toBeDisabled();
+      expect(save).toHaveAccessibleDescription('Agent edits are only available on the main version.');
+      fireEvent.click(save);
+      expect(fallbackAdmission.admitJob).not.toHaveBeenCalled();
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Revert' }));
     await waitFor(() =>
       expect(editorApi.postTransaction).toHaveBeenCalledWith(
         'game',
-        expect.anything(),
+        branch,
         expect.objectContaining({
           commands: [expect.objectContaining({ op: 'reset', control: 'hero.speed' })],
         }),
         undefined,
       ),
     );
-  }, 15000);
+  });
 
   it('renders manifest palette controls only in edit mode', async () => {
     host.mountGameFrame.mockImplementationOnce(() => host.controller);
