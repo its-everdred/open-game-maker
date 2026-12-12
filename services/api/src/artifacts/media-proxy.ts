@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import type { ApiBindings } from '../app/types.js';
 import { authorizedGrant } from './authorized-grant.js';
+import { authorizedCardTrailer } from './card-trailer.js';
 import { authorizedPreview } from './authorized-preview.js';
 import { allowedAppOrigin } from './app-origin.js';
 import { createArtifactProof } from '@ogm/games-host/artifact-proof';
@@ -69,13 +70,14 @@ export async function mediaProxy(c: Context<ApiBindings>): Promise<Response> {
   }
   const loadingPreview = c.req.query('loadingPreview') === '1';
   if (loadingPreview && extension !== 'png') return c.notFound();
-  const authorize = () =>
-    preview
-      ? authorizedPreview(c.get('deps'), c.get('principal'), gameId, ticket, buildId)
-      : authorizedGrant(c.get('deps'), c.get('principal'), gameId, buildId, c.req.raw.headers);
-  const allowed = await authorize();
-  if (!allowed || !currentArtifactSession(c) || !stillAuthorized()) return c.notFound();
-  const secret = c.get('deps').config.artifactProofSecret;
+  const authorize = async () => {
+    if (preview) return authorizedPreview(deps, principal, gameId, ticket, buildId);
+    if (await authorizedGrant(deps, principal, gameId, buildId, c.req.raw.headers)) return true;
+    // A selected early-access card trailer is readable without access to the rest of its build.
+    return file === 'media/trailer-landscape.mp4' && !!(await authorizedCardTrailer(deps, principal, gameId, buildId));
+  };
+  if (!(await authorize()) || !currentArtifactSession(c) || !stillAuthorized()) return c.notFound();
+  const secret = deps.config.artifactProofSecret;
   if (!secret) return c.text('Media unavailable', 503, { 'Cache-Control': 'no-store' });
   const origin = new URL(c.get('deps').config.gamesOrigin).origin;
   const target = new URL(`/${preview ? 'hp' : 'h'}/${gameId}/${buildId}/${file}`, origin);

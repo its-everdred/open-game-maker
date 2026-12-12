@@ -203,10 +203,82 @@ document.getElementById('desk')!.innerHTML = devices
   .map(([c, t]) => `<div class="dev ${c}${t ? ' touch' : ''}">${scene()}</div>`)
   .join('');
 
-// crew in the cta
-document.getElementById('crew')!.innerHTML = ['k2-hero', 'k2-hero-pink', 'k2-hero', 'k2-hero-pink']
-  .map((s, j) => spr(s, sm ? 96 : 150, { delay: -j * 0.2 }))
-  .join('');
+// play together: the two phones and the trash crossing between them
+/* The approved canvas provides the posters. The videos are from a versus-CPU match
+   on the live Blobs build (build_01M9JV20T7B12AWBDRBT076WJQ, captured 2026-12-11).
+   The second clip is the CPU board from the same frames. Times are in seconds. */
+const DUO = {
+  videos: ['/captures/blobs-versus-p1.mp4?v=c6801d5768', '/captures/blobs-versus-p2.mp4?v=5d209f1b53'],
+  steps: [0.7, 1.0, 1.3],
+  land: 154 / 30,
+};
+const duo = document.getElementById('duo')!;
+const [v1, v2] = [...duo.querySelectorAll('video')] as [HTMLVideoElement, HTMLVideoElement];
+const pipe = document.getElementById('pipe-path') as unknown as SVGPathElement;
+const goo = document.getElementById('goo')!;
+const drops = [...goo.querySelectorAll('circle')];
+const run = pipe.getTotalLength();
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+/* the trash grows at the mouth above P1 with each chain step, then flows through the pipe and into P2 as it lands */
+const gooAt = (t: number) => {
+  const first = DUO.steps[0]!,
+    last = DUO.steps[DUO.steps.length - 1]!;
+  const grown = DUO.steps.filter((s) => t >= s).length;
+  let r = grown ? 21 + 7 * grown : 0,
+    along = 0;
+  if (t > last) along = Math.min(1, (t - last) / (DUO.land - last));
+  if (t > DUO.land - 0.25) r *= Math.max(0, (DUO.land - t) / 0.25);
+  if (t < first) r = 0;
+  const at = (f: number) => pipe.getPointAtLength(run * Math.min(1, Math.max(0, f)));
+  const head = ease(along);
+  [head, head - 0.05, head - 0.09].forEach((f, i) => {
+    const p = at(f);
+    drops[i]!.setAttribute('cx', String(p.x));
+    drops[i]!.setAttribute('cy', String(p.y));
+    drops[i]!.setAttribute('r', String(i && (along === 0 || along === 1) ? 0 : r * [1, 0.55, 0.35][i]!));
+  });
+};
+const motion = !still && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const captureTime = params.get('t');
+const captureFrame = still && captureTime !== null && Number.isFinite(Number(captureTime));
+if (motion || captureFrame) {
+  [v1, v2].forEach((video, index) => (video.src = DUO.videos[index]!));
+  goo.setAttribute('filter', 'url(#goo-f)');
+}
+// Without a time override, still and reduced-motion views retain the approved canvas.
+if (captureFrame) {
+  const time = Math.max(0, Number(captureTime));
+  for (const video of [v1, v2]) video.currentTime = time;
+  gooAt(time);
+} else if (motion) {
+  let frame: number | null = null;
+  let visible = false;
+  const playVisible = () => [v1, v2].forEach((video) => (visible ? void video.play().catch(() => {}) : video.pause()));
+  const cancelTick = () => {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+  };
+  const tick = () => {
+    frame = null;
+    if (v1.paused) return;
+    if (Math.abs(v2.currentTime - v1.currentTime) > 0.1) v2.currentTime = v1.currentTime;
+    gooAt(v1.currentTime);
+    frame = requestAnimationFrame(tick);
+  };
+  v1.addEventListener('play', () => {
+    cancelTick();
+    frame = requestAnimationFrame(tick);
+  });
+  v1.addEventListener('pause', cancelTick);
+  v1.addEventListener('ended', () => {
+    v1.currentTime = v2.currentTime = 0;
+    playVisible();
+  });
+  new IntersectionObserver(([entry]) => {
+    visible = entry!.isIntersecting;
+    playVisible();
+  }).observe(duo);
+}
 
 if (!still && 'IntersectionObserver' in window) {
   document.body.classList.add('pre');

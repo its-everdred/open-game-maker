@@ -250,6 +250,8 @@ test('a broken picker leaves the chat dock mounted', async ({ page }) => {
 });
 
 test('asking for a change with no build running starts an edit job and streams it', async ({ page }) => {
+  // The game frame and its host menu can start slowly on a busy CI runner.
+  test.setTimeout(120_000);
   await installAuthRoutes(page, { signedIn: true });
   await installGameApi(page);
   const created: Array<Record<string, unknown>> = [];
@@ -305,8 +307,9 @@ test('asking for a change with no build running starts an edit job and streams i
   await page.clock.install();
   await page.goto('/g/game?test');
   await expect.poll(() => jobResponses).toBeGreaterThan(0);
-  // The platform menu becomes available after the frame completes its authenticated bootstrap.
-  await expect.poll(() => bridgeState(page)).toBe('ready');
+  // Jobs can load before the game frame. Wait for the host pause menu to register before opening it.
+  await expect.poll(() => bridgeState(page), { timeout: 60_000 }).toBe('ready');
+  await expect(page.locator('.platform-hud')).toHaveCount(1, { timeout: 60_000 });
   // Open the editor from the play menu before asking for a change.
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
