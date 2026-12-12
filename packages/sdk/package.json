@@ -108,6 +108,10 @@
       "types": "./dist/scenery/index.d.ts",
       "import": "./dist/scenery/index.js"
     },
+    "./shim-freeciv": {
+      "types": "./dist/shim-freeciv/index.d.ts",
+      "import": "./dist/shim-freeciv/index.js"
+    },
     "./shim-luanti": {
       "types": "./dist/shim-luanti/index.d.ts",
       "import": "./dist/shim-luanti/index.js"
