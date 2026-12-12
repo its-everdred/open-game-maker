@@ -209,6 +209,11 @@
   width: 18px;
   height: 18px;
 }
+.settings-glass .settings-touch-side-icon {
+  width: 20px;
+  height: 20px;
+  margin-inline: 6px;
+}
 .settings-glass .icon svg {
   display: block;
   width: 100%;

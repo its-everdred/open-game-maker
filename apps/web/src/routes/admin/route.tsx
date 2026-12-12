@@ -4,7 +4,6 @@ import { AdminLayout } from './AdminLayout';
 import { Budgets } from './Budgets';
 import { Intake } from './Intake';
 import { Invites } from './Invites';
-import { Oversight } from './Oversight';
 import { Users } from './Users';
 import { BuildDetail } from './builds/BuildDetail';
 import { BuildsList } from './builds/BuildsList';
@@ -16,7 +15,7 @@ export const route: ScreenRoute = {
   chrome: 'app',
   auth: 'required',
   children: [
-    { path: '', element: <Oversight /> },
+    { path: '', element: <Users people /> },
     { path: 'invites', element: <Invites /> },
     { path: 'users', element: <Users /> },
     { path: 'budgets', element: <Budgets /> },

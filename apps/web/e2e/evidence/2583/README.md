@@ -1,32 +1,31 @@
-# Settings and Admin parity
+# Settings and Admin wave 4 parity
 
-Each sheet shows the reference from the [pinned full UX export](https://github.com/its-everdred/open-game-maker/tree/b619b7fa492de73c056a94897bc3e02ba515e335/docs/design/ux-canvas), version `1797047536-afb5`, followed by the running app and a pixel diff amplified 3×. The app used a local Better Auth admin session and seeded SQLite records. Chromium ran with software rendering, reduced motion and one device pixel per CSS pixel.
+Each PNG pairs the [approved canvas export](https://github.com/its-everdred/open-game-maker/tree/16d233147bd4f0c1aa1b06b7e222515045ca26e7/docs/design/ux-canvas), version `1797064806-1ffe`, with the running app and a pixel diff amplified 3×. The app used local Better Auth sessions, seeded SQLite records, Chromium software rendering, reduced motion and one device pixel per CSS pixel.
 
-| Artboard | Viewport | Three-up PNG |
+| Artboard | Viewport | Comparison |
 | --- | --- | --- |
 | Settings | 390 × 844 | [Settings](settings-phone.png) |
-| Admin | 390 × 844 | [Admin](admin-phone.png) |
+| Admin | 390 × 844 | [Admin People](admin-phone.png) |
 | Users | 390 × 844 | [Users](users-phone.png) |
 | UsersInvite | 390 × 844 | [Invite](users-invite-phone.png) |
 | UserType | 390 × 844 | [User type](user-type-phone.png) |
 | UsersLandscape | 844 × 390 | [Users landscape](users-landscape.png) |
+| Access | 390 × 844 | [Game Access](access-phone.png) |
+| AccessLandscape | 844 × 390 | [Game Access landscape](access-landscape.png) |
 | ProdSettingsLandscape | 844 × 390 | [Settings landscape](settings-landscape.png) |
 | ProdSettingsDesktop | 1440 × 900 | [Settings desktop](settings-desktop.png) |
 | ProdAdminDesktop | 1440 × 900 | [Admin desktop](admin-desktop.png) |
 
-App-only captures at 820 × 1180 and 1180 × 820 verified the compact header and viewport-width layout for Settings, Admin and Users.
-
-The app incorporates Kevin’s follow-up changes for live canvas version `1797049402-4d98`. [Follow-up canvas note](https://github.com/its-everdred/open-game-maker/issues/2583#issuecomment-7644338797)
+App-only tablet captures at 820 × 1180 and 1180 × 820 cover Settings, Admin and Users. The compact header keeps Back and Menu centred on the same row. Settings has the approved Maker label and mirrored touch-button glyphs. The Admin, Users and Access cards use the same divided list and role avatars as the library preview at `/admin/ui#navigation`.
 
 ## Remaining differences
 
-- **Header.** The compact header hides the GM logo, centers the title, and aligns the 40px Back orb with the 44px Menu orb. Admin and Users keep the adjacent Invite user orb. Settings and Admin keep their approved desktop headers. On Users landscape, the header gets its own row above the sections, the scrollable list and the invite form.
-- **Settings.** The Prod pick keeps the approved #2041 inline account, role and view-as controls, text size, touch settings, Resources, Activity, and Sign out. Kevin's rework gives the display-name input a flat fill inside the card. The canvas sketch still shows Sound, Voice, resource meters and Credits. The wide Prod captures use a maker session and the app shows the admin options.
-- **Admin.** The Prod pick keeps instance oversight and current sections. The canvas sketch shows people and invites in four tabs. Archived Prod Admin desktop still shows Family and Members, with its title on the right. The previously approved app keeps the title on the left. The local app record has no running build.
-- **Users.** Active users and invites share one glossy Glass list card per Kevin's rework. The canvas phone artboard shows a separate Invited card. Live user names, addresses and counts come from the test instance. The Prod selection and Invite orb tones are retained.
-- **Invite.** Kevin's rework gives the email input a flat, borderless fill with 42% opacity. The shared Glass pane and Prod role and Send invite tones remain. The archived Prod Invites still shows the retired family flow.
-- **User type.** The blue selector spans the sheet. Kevin's rework places Remove user at bottom left and Done at bottom right, shortening the sheet compared to the canvas where those actions stack vertically. The app keeps the removal confirmation and the shell Menu orb.
+- **Settings.** The recorded Prod choice keeps the inline account, role and View as controls, text scale, Resources, Activity when available, and Sign out. The canvas phone composition still shows Sound, Voice, meters and Credits. The landscape and desktop Settings capture uses the approved Prod layout.
+- **Admin.** The People page replaces Oversight on all viewports. The archived desktop Prod artboard still shows the older Admin navigation and data. Desktop keeps the approved app header and navigation with People in place of Oversight. Day-to-day usage, member counts and live activity come from the signed-in API.
+- **Users and Invite.** The shared Prod glass rim is brighter than some canvas edges. Pending users retain their type sheet with Resend and Remove. The plus orb stays available in landscape so it can focus the email field. Addresses and roles come from the local directory.
+- **User Type.** Remove user and Done use the approved red and blue fills and glow. The confirmation protects the live remove action. The app's fixed Menu orb remains visible over the scrim.
+- **Game Access.** The recorded Prod choice preserves the real in-place game cog and icon controls, including the landscape rail. The wave 4 cards, role avatars and Maker label apply inside that layout. A pending user remains manageable from a separate Invited card. The reference uses illustrative access values.
 
-## Local API flow
+## Signed-in flow
 
-The browser flow signed in with a real magic link from the local outbox, opened Admin from the Menu, used the Invite user orb on Admin to open and focus the phone invite form, used the Users orb to focus the draft in landscape, persisted a role change in SQLite, retained the invite email and role during rotation, and verified delivery to the local outbox. Canceling removal preserved the invited user, and confirming removal deleted the allow-list entry.
+The local flow signs in through a real magic link, opens Admin from the Menu, and uses the Invite shortcut from Admin and Users. It writes a role change to SQLite, retains the invite email and role through rotation, and checks the local mail outbox. Cancel preserves the pending user and Confirm removes that allow-list entry.

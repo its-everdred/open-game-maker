@@ -19,6 +19,7 @@ export function GlassSegmented({
   disabled = false,
   tone,
   block,
+  variant,
 }: {
   label: string;
   value: string;
@@ -27,10 +28,13 @@ export function GlassSegmented({
   disabled?: boolean;
   tone?: 'info';
   block?: boolean;
+  variant?: 'flat';
 }) {
   return (
     <div
-      className={block ? 'ogm-glass-segmented ogm-block' : 'ogm-glass-segmented'}
+      className={['ogm-glass-segmented', block && 'ogm-block', variant === 'flat' && 'ogm-segment-flat']
+        .filter(Boolean)
+        .join(' ')}
       role="group"
       aria-label={label}
       data-tone={tone}

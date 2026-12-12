@@ -3,8 +3,6 @@ import { useEffect, useState } from 'react';
 import { matchPath, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 
 import { StudioPageHeader, useApprovedDesktopLayout } from '../../app/StudioChrome';
-import { Icon } from '../../components/Icon';
-import { GlassOrb } from '../../components/glass/Glass';
 import { useAdminMe } from './api';
 import { requireAdmin } from './guard';
 import { registerAdminTestApi } from './test-state';
@@ -12,7 +10,7 @@ import './admin.css';
 import './admin-mobile.css';
 
 const links = [
-  ['.', 'Oversight'],
+  ['.', 'People'],
   ['invites', 'Invites'],
   ['users', 'Users'],
   ['budgets', 'Budgets'],
@@ -36,9 +34,9 @@ export function AdminLayout() {
     return () => window.removeEventListener('ogm:fresh-sign-in-required', onFreshSignIn);
   }, []);
 
-  const oversight = Boolean(matchPath('/admin', pathname));
-  const approvedDesktop = desktop && oversight;
-  const backPath = oversight ? '/all' : '/admin';
+  const people = Boolean(matchPath('/admin', pathname));
+  const approvedDesktop = desktop && people;
+  const backPath = people ? '/all' : '/admin';
   if (needsSignIn || me.isPending || me.isError) {
     return (
       <>
@@ -54,28 +52,13 @@ export function AdminLayout() {
     );
   }
   if (requireAdmin(me.data) === 'redirect') return <Navigate replace to="/all" />;
-  /* Users and the UI library catalogue lay out their own full-width page. */
-  if (matchPath('/admin/users', pathname) || matchPath('/admin/ui', pathname)) return <Outlet />;
+  /* The compact directory screens and the catalogue lay out their own full-width page. */
+  if ((people && !desktop) || matchPath('/admin/users', pathname) || matchPath('/admin/ui', pathname))
+    return <Outlet />;
 
   return (
     <>
-      {!approvedDesktop && (
-        <StudioPageHeader
-          title="Admin"
-          onBack={() => navigate(backPath)}
-          action={
-            oversight && (
-              <GlassOrb
-                size="sm"
-                aria-label="Invite user"
-                onClick={() => navigate('/admin/users', { state: { openInvite: true } })}
-              >
-                <Icon name="plus" />
-              </GlassOrb>
-            )
-          }
-        />
-      )}
+      {!approvedDesktop && <StudioPageHeader title="Admin" onBack={() => navigate(backPath)} />}
       <div className={approvedDesktop ? 'admin-shell admin-shell-desktop' : 'admin-shell'}>
         {approvedDesktop && (
           <header className="admin-head">

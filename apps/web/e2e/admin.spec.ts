@@ -128,37 +128,6 @@ test('persists confirmed admin changes, retries failures, and refetches their vi
   await expect.poll(() => requests.settingsPatches).toHaveLength(1);
   expect(requests.settingsPatches[0]).toEqual({ resetZone: 'UTC', slots: { new_game: 3, edit: 2 } });
   await expect(page.getByLabel('Creation slots')).toHaveValue('3');
-
-  await page.goto('/admin?test');
-  await activate(page.getByRole('button', { name: 'Delist' }));
-  const delistResponse = page.waitForResponse(
-    (response) => response.url().endsWith(`/admin/games/${ids.game}/delist`) && response.request().method() === 'POST',
-  );
-  await activate(page.getByRole('button', { name: 'Confirm' }));
-  expect((await delistResponse).status()).toBe(204);
-  await expect.poll(() => requests.delists).toBe(1);
-  // The dialog closes only after the refetch, so wait for it before reading the row.
-  await expect(page.getByRole('alertdialog')).not.toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole('row').filter({ hasText: game.title })).toContainText('delisted');
-
-  const buildsBeforeFlag = requests.buildGets;
-  requests.holdFlags = true;
-  await activate(page.getByRole('button', { name: 'Flag abuse' }));
-  await activate(page.getByRole('button', { name: 'Confirm' }));
-  await expect.poll(() => requests.flags).toBe(1);
-  await expect(page.getByRole('button', { name: 'Saving…' })).toBeDisabled();
-  if (!requests.releaseFlag) throw new Error('Flag request was not held');
-  const refreshes = Promise.all(
-    ['/api/v1/admin/builds', '/api/v1/admin/games', '/api/v1/admin/budget'].map((path) =>
-      page.waitForResponse(
-        (response) => response.request().method() === 'GET' && new URL(response.url()).pathname === path,
-      ),
-    ),
-  );
-  requests.releaseFlag();
-  expect((await refreshes).every((response) => response.ok())).toBe(true);
-  await expect(page.getByRole('alertdialog')).not.toBeVisible();
-  await expect.poll(() => requests.buildGets).toBeGreaterThan(buildsBeforeFlag);
 });
 
 // Kevin 2026-12-02: the menu button's look changed without his review (glass orb, #1714) and covered the Admin title,
@@ -271,18 +240,27 @@ test('walks Settings, Admin and Users across portrait and landscape', async ({ p
   await expect(left).toHaveAttribute('aria-pressed', 'true');
   const viewAs = page.getByRole('group', { name: 'View as' });
   await expect(viewAs.getByRole('button', { name: 'Admin' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(viewAs.getByRole('button', { name: 'Maker' })).toBeVisible();
   await page.getByRole('button', { name: 'Back', exact: true }).press('Enter');
   await expect(page).toHaveURL(/\/all$/);
   await expect(page.locator('.studio-logo')).toBeVisible();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('link', { name: 'Admin', exact: true }).click();
   await expectAlignedHeader(page, 'Admin');
-  await expect(page.getByRole('heading', { name: 'Game oversight' })).toBeVisible();
-  await expect(page.getByRole('row').filter({ hasText: game.title })).toBeVisible();
-  await page.getByRole('link', { name: 'Users', exact: true }).click();
-  await expect(page).toHaveURL(/\/admin\/users$/);
-  await expectAlignedHeader(page, 'Admin');
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Game oversight' })).toHaveCount(0);
+  await expect(
+    page.getByRole('group', { name: 'Admin sections' }).getByRole('button', { name: 'People' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('list', { name: 'Members' }).getByText(memberName)).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Members' }).getByRole('progressbar').first()).toHaveAttribute(
+    'aria-valuenow',
+    '75',
+  );
+  const pending = page.getByRole('list', { name: 'Invited', exact: true });
+  await expect(pending).toContainText('pending@example.com');
+  await pending.getByRole('button', { name: 'Resend' }).click();
+  await expect.poll(() => requests.userResends).toEqual(['pending@example.com']);
+  await expect(page.getByRole('link', { name: /All agents/ })).toHaveAttribute('href', '/all/activity');
   await page.getByRole('button', { name: 'Invite user' }).click();
   await expect(page).toHaveURL(/\/admin\/users$/);
   await expectAlignedHeader(page, 'Invite');
@@ -290,11 +268,11 @@ test('walks Settings, Admin and Users across portrait and landscape', async ({ p
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expectAlignedHeader(page, 'Admin');
 
-  const list = page.getByRole('group', { name: 'Users and invitations' });
+  const list = page.getByRole('list', { name: 'Users', exact: true });
   const member = list.getByRole('button', { name: new RegExp(memberName) });
   await expect(list.getByRole('button', { name: new RegExp(ownerName) })).toBeVisible();
-  await expect(member).toContainText('Editor');
-  await expect(member).toHaveCSS('border-radius', '0px');
+  await expect(member).toContainText('Maker');
+  await expect(member).toHaveCSS('border-top-left-radius', '0px');
   const type = page.getByRole('dialog', { name: memberName });
   await member.focus();
   await page.keyboard.press('Enter');
@@ -303,8 +281,9 @@ test('walks Settings, Admin and Users across portrait and landscape', async ({ p
   await expect(type).toBeHidden();
   await expect(member).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(type.getByRole('button', { name: 'Editor' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(type.getByRole('button', { name: 'Maker' })).toHaveAttribute('aria-pressed', 'true');
   const remove = type.getByRole('button', { name: 'Remove user' });
+  await expect(remove).toHaveClass(/ogm-tone-danger/);
   const done = type.getByRole('button', { name: 'Done' });
   const [removeBox, doneBox, toggleBox] = await Promise.all([
     remove.boundingBox(),
@@ -322,14 +301,25 @@ test('walks Settings, Admin and Users across portrait and landscape', async ({ p
   await expect(member).toContainText('Player');
   expect(requests.userRoleChanges).toEqual([{ email: player.email, role: 'player' }]);
 
-  await page.getByRole('button', { name: 'Invite user' }).click();
+  await page.getByRole('button', { name: 'Invite user' }).press('Enter');
   await expectAlignedHeader(page, 'Invite');
   const inviteEmail = 'tester@example.com';
   const email = page.getByRole('textbox', { name: 'Email' });
+  await expect(email).toBeFocused();
   await expectFlatInput(email);
-  const editor = page.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'Editor' });
+  const maker = page.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'Maker' });
+  const gaps = await email.evaluate((input) => {
+    const pane = input.closest('.ogm-glass-pane')!;
+    const selector = pane.querySelector('[role="group"]')!;
+    const bounds = input.getBoundingClientRect();
+    return [
+      bounds.top - pane.getBoundingClientRect().top - pane.clientTop,
+      selector.getBoundingClientRect().top - bounds.bottom,
+    ];
+  });
+  expect(gaps).toEqual([10, 10]);
   await email.fill(inviteEmail);
-  await editor.click();
+  await maker.click();
 
   // A draft started in portrait belongs in the same inline form when the phone rotates.
   await page.setViewportSize({ width: 844, height: 390 });
@@ -337,7 +327,7 @@ test('walks Settings, Admin and Users across portrait and landscape', async ({ p
   await expect(member).toBeVisible();
   await expect(email).toHaveCount(1);
   await expect(email).toHaveValue(inviteEmail);
-  await expect(editor).toHaveAttribute('aria-pressed', 'true');
+  await expect(maker).toHaveAttribute('aria-pressed', 'true');
   const [userBox, emailBox, tabsBox] = await Promise.all([
     member.boundingBox(),
     email.boundingBox(),
@@ -355,18 +345,20 @@ test('walks Settings, Admin and Users across portrait and landscape', async ({ p
   await expect(page.getByRole('heading', { name: 'Invite', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeFocused();
   await expect(email).toHaveValue(inviteEmail);
-  await expect(editor).toHaveAttribute('aria-pressed', 'true');
+  await expect(maker).toHaveAttribute('aria-pressed', 'true');
 
   await page.setViewportSize({ width: 844, height: 390 });
   await page.getByRole('button', { name: 'Send invite' }).click();
-  await expect(list.getByRole('button', { name: new RegExp(inviteEmail) })).toContainText('Invited · Editor');
+  await expect(pending.getByText(inviteEmail)).toBeVisible();
+  await expect(pending.getByRole('button', { name: new RegExp(inviteEmail) })).toContainText('Invited · Maker');
+  await expect(list.getByText(inviteEmail)).toHaveCount(0);
   expect(requests.userInvites).toEqual([{ email: inviteEmail, role: 'maker' }]);
   await expect(email).toHaveValue('');
 
   await page.setViewportSize({ width: 568, height: 320 });
-  await expect(editor).toBeInViewport({ ratio: 1 });
-  await editor.click();
-  await expect(editor).toHaveAttribute('aria-pressed', 'true');
+  await expect(maker).toBeInViewport({ ratio: 1 });
+  await maker.click();
+  await expect(maker).toHaveAttribute('aria-pressed', 'true');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(email).toBeHidden();
@@ -413,19 +405,14 @@ async function expectFlatInput(input: Locator) {
 
 async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintainer' | 'none' = 'admin') {
   const requests = {
-    buildGets: 0,
-    delists: 0,
     failInviteRevokes: false,
-    flags: 0,
-    holdFlags: false,
     inviteRevokes: 0,
-    releaseFlag: undefined as undefined | (() => void),
     settingsPatches: [] as unknown[],
     userInvites: [] as { email: string; role: AllowListRole }[],
     userRemovals: [] as string[],
+    userResends: [] as string[],
     userRoleChanges: [] as { email: string; role: AllowListRole }[],
   };
-  let currentGame = { ...game };
   let currentSettings = { ...settings, slots: { ...settings.slots } };
   let allowedUsers: AdminAllowedUser[] = [
     {
@@ -435,6 +422,13 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
       addedBy: owner.userId,
       addedAt: '2026-11-01T00:00:00.000Z',
       lastSignInAt: '2026-11-01T08:00:00.000Z',
+    },
+    {
+      email: 'pending@example.com',
+      role: 'player',
+      addedBy: owner.userId,
+      addedAt: '2026-11-01T00:00:00.000Z',
+      lastSignInAt: null,
     },
     {
       email: player.email,
@@ -499,6 +493,13 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
       allowedUsers = allowedUsers.filter((user) => user.email !== player.email);
       return route.fulfill({ status: 204, body: '' });
     }
+    if (
+      path === `/api/v1/admin/users/${encodeURIComponent('pending@example.com')}/invite` &&
+      request.method() === 'POST'
+    ) {
+      requests.userResends.push('pending@example.com');
+      return route.fulfill({ status: 204, body: '' });
+    }
     if (path === '/api/v1/admin/invites' && request.method() === 'GET') {
       return json(route, { invitations });
     }
@@ -536,25 +537,10 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
         accounts: [owner, player],
       });
     }
-    if (path === `/api/v1/admin/games/${ids.game}/delist` && request.method() === 'POST') {
-      requests.delists += 1;
-      currentGame = { ...currentGame, delistedAt: '2026-11-02T00:00:00.000Z' };
-      return route.fulfill({ status: 204, body: '' });
-    }
-    if (path === `/api/v1/admin/games/${ids.game}/flag-abuse` && request.method() === 'POST') {
-      requests.flags += 1;
-      if (requests.holdFlags) {
-        await new Promise<void>((resolve) => {
-          requests.releaseFlag = resolve;
-        });
-      }
-      return route.fulfill({ status: 204, body: '' });
-    }
-    if (path === '/api/v1/admin/games') return json(route, { games: [currentGame] });
+    if (path === '/api/v1/admin/games') return json(route, { games: [game] });
     if (path === '/api/v1/admin/builds') {
-      requests.buildGets += 1;
       return json(route, {
-        builds: [{ job, game: currentGame, member: { userId: player.userId, email: player.email }, retries: 1 }],
+        builds: [{ job, game, member: { userId: player.userId, email: player.email }, retries: 1 }],
       });
     }
     if (path === `/api/v1/analytics/builds/${ids.job}/timeline`) return json(route, timeline());

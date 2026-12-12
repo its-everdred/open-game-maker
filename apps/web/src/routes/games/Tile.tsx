@@ -28,11 +28,12 @@ type TileProps = {
 };
 
 export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, eager }: TileProps) {
-  const unavailable = game.creationStatus === 'creating' || game.creationStatus === 'failed';
+  const unavailable = !game.delistedAt && (game.creationStatus === 'creating' || game.creationStatus === 'failed');
   const comingSoon = game.releaseState === 'coming_soon';
+  const badge = game.delistedAt ? 'Delisted' : comingSoon ? 'Coming soon' : undefined;
   const statusLabel = game.creationStatus === 'creating' ? 'Creating' : 'Setup failed';
-  const accessibleName = comingSoon
-    ? `${game.title}: Coming soon`
+  const accessibleName = badge
+    ? `${game.title}: ${badge}`
     : unavailable
       ? `${game.title}: ${statusLabel}`
       : game.tagline
@@ -44,7 +45,7 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
       <button
         type="button"
         className="game-tile showcase-tile"
-        aria-label={`${unavailable || comingSoon ? accessibleName : `${game.title}: ${game.showcase.tagline}`}${game.demo ? ', Demo' : ''}`}
+        aria-label={`${unavailable || badge ? accessibleName : `${game.title}: ${game.showcase.tagline}`}${game.demo ? ', Demo' : ''}`}
         aria-pressed={selected}
         disabled={unavailable && !comingSoon}
         tabIndex={tabIndex}
@@ -60,8 +61,8 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
               {game.creationStatus === 'creating' ? 'Creating…' : 'Setup failed'}
             </span>
           )}
-          {comingSoon ? (
-            <span className="game-new-badge">Coming soon</span>
+          {badge ? (
+            <span className="game-new-badge">{badge}</span>
           ) : (
             game.showcase.badge && <span className="game-new-badge">{game.showcase.badge}</span>
           )}
@@ -127,8 +128,8 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
             {game.creationStatus === 'creating' ? 'Creating…' : 'Setup failed'}
           </span>
         )}
-        {comingSoon ? (
-          <span className="game-new-badge">Coming soon</span>
+        {badge ? (
+          <span className="game-new-badge">{badge}</span>
         ) : (
           !game.publishedReleaseId && <span className="game-new-badge">New</span>
         )}

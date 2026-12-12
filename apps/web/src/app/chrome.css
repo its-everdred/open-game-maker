@@ -74,9 +74,19 @@
 }
 
 .app-chrome:has(.studio-page-header) {
+  --studio-header-shift: var(--ogm-space-2);
+  --studio-orb-top: calc(var(--safe-t) + 12px + var(--studio-header-shift));
+  --studio-orb-left: max(14px, var(--safe-l));
+  --studio-orb-right: max(14px, var(--safe-r));
   --studio-orb-size: var(--ogm-pill-sm);
   padding-block-start: 0;
   padding-inline: 0;
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+  .app-chrome:has(.studio-page-header) {
+    --studio-header-shift: 1px;
+  }
 }
 
 .app-chrome:has(.studio-page-header) > main {
@@ -96,6 +106,7 @@
   grid-template-rows: var(--studio-orb-size);
   align-items: center;
   padding-top: var(--studio-orb-top);
+  margin-block-end: calc(-1 * var(--studio-header-shift));
 }
 
 @media (min-width: 390px) {
@@ -115,6 +126,7 @@
   overflow: hidden;
   color: var(--ogm-ink-ink);
   font: var(--ogm-component-screen-title-font);
+  line-height: var(--studio-orb-size);
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 
-import { StudioPageHeader } from '../../app/StudioChrome';
-import { adminKeys, adminRequest, invalidateAdmin, useAllowedUsers, useAdminMe } from './api';
+import { StudioPageHeader, useApprovedDesktopLayout } from '../../app/StudioChrome';
+import { adminKeys, adminRequest, invalidateAdmin, useAllowedUsers, useAdminBudget, useAdminMe } from './api';
 import { ConfirmDialog } from './ConfirmDialog';
-import { GlassUsers } from './GlassUsers';
+import { GlassUsers, userRoleLabel } from './GlassUsers';
 import { WeeklyBudget } from './WeeklyBudget';
 import type { AdminAllowedUser, AllowListRole } from './types';
 import { GlassButton } from '../../components/glass/Glass';
@@ -16,11 +16,6 @@ const ROLES: AllowListRole[] = ['player', 'maker', 'admin'];
 
 type Pending = { kind: 'remove'; user: AdminAllowedUser };
 
-function roleLabel(role: AllowListRole): string {
-  if (role === 'maker') return 'Editor';
-  return role.charAt(0).toUpperCase() + role.slice(1);
-}
-
 // Built once: the first default-locale formatter construction is the expensive one.
 const dateOnly = new Intl.DateTimeFormat(undefined, { dateStyle: 'short' });
 
@@ -28,10 +23,13 @@ function lastSignIn(user: AdminAllowedUser): string {
   return user.lastSignInAt ? dateOnly.format(new Date(user.lastSignInAt)) : 'Never';
 }
 
-export function Users() {
+export function Users({ people = false }: { people?: boolean }) {
   const navigate = useNavigate();
+  const desktop = useApprovedDesktopLayout();
+  const embedded = people && desktop;
   const me = useAdminMe();
   const users = useAllowedUsers();
+  const budget = useAdminBudget(people);
   const [pending, setPending] = useState<Pending | null>(null);
   const add = useMutation({
     mutationFn: (value: { email: string; role: AllowListRole }) =>
@@ -58,7 +56,7 @@ export function Users() {
   if (users.isPending || me.isPending || users.isError || me.isError) {
     return (
       <>
-        <StudioPageHeader title="Admin" onBack={() => navigate('/admin')} />
+        {!embedded && <StudioPageHeader title="Admin" onBack={() => navigate(people ? '/all' : '/admin')} />}
         {users.isPending || me.isPending ? (
           <p className="admin-state">Loading users…</p>
         ) : (
@@ -70,6 +68,9 @@ export function Users() {
   return (
     <>
       <GlassUsers
+        people={people}
+        embedded={embedded}
+        budget={people ? budget.data : undefined}
         users={users.data.users}
         currentEmail={me.data.user.email.toLowerCase()}
         busy={add.isPending || changeRole.isPending || remove.isPending || invite.isPending}
@@ -155,7 +156,7 @@ export function UsersTable({
                       {user.role === 'qa' && <option value="qa">QA</option>}
                       {ROLES.map((value) => (
                         <option key={value} value={value}>
-                          {roleLabel(value)}
+                          {userRoleLabel[value]}
                         </option>
                       ))}
                     </GlassSelect>

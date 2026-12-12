@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { registerTestApi } from '../../app/testHook';
 import { GlassButton, GlassOrb } from '../../components/glass';
 import { useAdminMe } from '../admin/api';
+import { requireAdmin } from '../admin/guard';
 import { useSession } from '../../lib/api/session';
 import { ApiError } from '../../lib/api/client';
 import { set as setMusic } from '../../lib/sound';
@@ -20,7 +21,7 @@ import {
 } from './flip';
 import { GameDetail, gameAccent } from './GameDetail';
 import { startTrailer, stopOtherTrailers, stopTrailers } from './trailerVideo';
-import { mergeShowcase } from './showcase';
+import { useModerationDirectory } from './useModerationDirectory';
 import { Tile } from './Tile';
 import { TransitionGrid } from './TransitionGrid';
 import { type GameSummary, type JobView } from './types';
@@ -128,14 +129,10 @@ export function GamesScreen({
       me.attested !== false &&
       me.data?.user?.id === session?.user?.id &&
       me.data?.capability === 'creator');
-  const canManage = Boolean(
-    me.attested &&
-    userId &&
-    me.data?.user?.id === userId &&
-    me.data.capability === 'creator' &&
-    !libraryDenied &&
-    !creatorRevoked,
-  );
+  const attestedAccount =
+    me.attested && me.data?.user?.id === userId && !libraryDenied && !creatorRevoked ? me.data : undefined;
+  const canManage = attestedAccount?.capability === 'creator';
+  const moderation = userId && requireAdmin(attestedAccount ?? null) === 'ok' ? { userId, sessionId } : undefined;
   const jobsQuery = useActiveJobs();
   const editorDowngraded = editLoading && (creatorRevoked || (me.attested && me.data?.capability !== 'creator'));
   const realGames =
@@ -147,7 +144,7 @@ export function GamesScreen({
             ? NO_GAMES
             : (displayedPlayerGames.current?.games ?? NO_GAMES)
           : (gamesQuery.data ?? NO_GAMES)));
-  const games = useMemo(() => mergeShowcase(realGames), [realGames]);
+  const games = useModerationDirectory(realGames, moderation);
   const jobs = editSnapshot?.jobs ?? (canCreate ? (jobsQuery.data ?? []) : []);
   const selectedId = searchParams.get('spotlight');
   const selected = games.find((game) => game.id === selectedId) ?? null;
@@ -158,7 +155,9 @@ export function GamesScreen({
     ? selected.showcase?.id === 'goblin-cellar'
       ? goblin
       : null
-    : selected;
+    : selected?.delistedAt
+      ? null
+      : selected;
   const branchesQuery = useBranches(target?.id ?? null);
   const branches = branchesQuery.data ?? [];
   const gridRef = useRef<HTMLDivElement>(null);
@@ -280,13 +279,13 @@ export function GamesScreen({
 
   useEffect(() => {
     if (initialViewChosen.current || gamesQuery.isPending || gamesQuery.isFetching || jobsQuery.isPending) return;
-    if (sortedGames.length === 0) return;
+    const first = sortedGames.find((game) => !game.delistedAt);
     if (gridCapacity === null) return;
 
     initialViewChosen.current = true;
-    if (selectedId || spotlightDismissed || !fitsThumbnailRow) return;
+    if (!first || selectedId || spotlightDismissed || !fitsThumbnailRow) return;
     const next = new URLSearchParams(searchParams);
-    next.set('spotlight', sortedGames[0]!.id);
+    next.set('spotlight', first.id);
     setSearchParams(next, { replace: true });
   }, [
     fitsThumbnailRow,
@@ -454,6 +453,7 @@ export function GamesScreen({
                           onEdit={canCreate && selected.canEdit ? () => open(selectedIndex ?? -1, 'edit') : undefined}
                           editLoading={editLoading}
                           canManage={canManage}
+                          moderation={moderation}
                           onClose={close}
                         />
                       ) : null

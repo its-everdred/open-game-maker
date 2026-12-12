@@ -57,19 +57,19 @@ Canvas: https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM. Each link opens that 
 | Pause landscape | [PauseLandscape](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PauseLandscape) | existing | game-menu/family | #1420, #2155 |
 | Build order desktop | [BuildOrderDesktop](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-BuildOrderDesktop) | Monday | aiur build-order (aiur `docs/build-order/`) | #1452 |
 
-Instance users have a Player, Editor, or Admin type. An owner sets Hide, Play, or Edit for each user on each game;
-Player users cannot receive Edit access. Editor type permits creating games but does not itself grant access to
+Instance users have a Player, Maker, or Admin type. An owner sets Hide, Play, or Edit for each user on each game;
+Player users cannot receive Edit access. Maker type permits creating games but does not itself grant access to
 another owner's game.
 
-**2026-12-11 (#2583).** The full UX export records the production Settings and Admin oversight screens as the
-reference. Instance invites start on `/admin/users`: the phone portrait view opens the invite form from its header,
-and the short landscape view shows that same form beside the users list. Rotating preserves the email and type.
+**2026-12-12 (#2583, wave 4).** Settings, Admin, Users and Invite share the compact phone header, with Back and Menu on
+either side of the centred title. Admin opens on People. Admin, Users and game Access share the divided user list and
+role-coloured avatars. Invitations have their own list. Admin and Users open the same invite form, shown beside the
+users list on short landscape screens. Rotation preserves the email and type. The account name and invite email use
+flat fields inside their glass cards. The User Type sheet pairs a full-width selector with a red Remove user button at
+the lower left and Done at the lower right.
 
-**2026-12-11 (#2583, creator look).** Settings, Admin, Users and Invite use the same unbranded phone header, with Back and
-the 44 px Menu orb on either side of the centred title. The approved Settings and Admin oversight desktop layouts keep
-their desktop headers. Admin and Users can open the same invite form. Users and invited accounts share one list card
-in portrait and landscape. The account name and invite email use flat fields inside their glass cards. The User Type
-sheet uses a full-width type selector with Remove user at the lower left and Done at the lower right.
+Admins and maintainers use the game cog's Settings for release, early access and moderation. They can reopen Settings
+for a game marked Delisted in their Games library.
 
 ## Layout rules for screens without their own landscape or desktop artboard
 

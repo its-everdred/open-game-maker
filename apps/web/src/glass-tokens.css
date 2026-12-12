@@ -47,6 +47,13 @@
     rgba(255, 255, 255, 0) 80%,
     rgba(255, 255, 255, 0.05)
   );
+  --ogm-glass-card-fill: rgba(14, 13, 20, 0.3);
+  --ogm-glass-card-gloss: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.1),
+    rgba(255, 255, 255, 0.02) 45%,
+    rgba(255, 255, 255, 0) 80%
+  );
   --ogm-component-border-light-tb: rgba(255, 255, 255, 0.38);
   --ogm-component-border-dark-lr: rgba(0, 0, 0, 0.28);
   --ogm-component-shadow-soft: 0 2px 8px rgba(0, 0, 0, 0.16);

@@ -6,7 +6,7 @@ import { useCapability, useRealAccount } from '../../lib/api/capability';
 import { useSession } from '../../lib/api/session';
 import { APP_ROLES, type AppRole, realRole, setViewAs, useViewAs } from '../../lib/api/view-as';
 
-const ROLE_LABELS: Record<AppRole, string> = { player: 'Player', creator: 'Game maker', admin: 'Admin' };
+const ROLE_LABELS: Record<AppRole, string> = { player: 'Player', creator: 'Maker', admin: 'Admin' };
 
 export function SettingsAccount() {
   const { data: session } = useSession();
@@ -15,7 +15,7 @@ export function SettingsAccount() {
   const name = capability.data?.name || session.user.name || session.user.email;
   return (
     <>
-      <GlassRow className="settings-row settings-account">
+      <GlassRow className="ogm-surface-card settings-row settings-account">
         <span className="settings-account-avatar" aria-hidden="true">
           {name.charAt(0).toUpperCase()}
         </span>
@@ -42,7 +42,7 @@ function AccountRole({ userId }: { userId: string }) {
         <h2 className="settings-cap" id="settings-role">
           Role
         </h2>
-        <GlassRow className="settings-row settings-tags">
+        <GlassRow className="ogm-surface-card settings-row settings-tags">
           {roles.map((role) => (
             <GlassTag key={role} className={`settings-role-${role}`}>
               {ROLE_LABELS[role]}

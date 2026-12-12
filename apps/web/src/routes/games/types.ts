@@ -24,6 +24,7 @@ export type GameSummary = {
   slug?: string | null;
   visibility?: 'listed' | 'private';
   releaseState?: 'released' | 'coming_soon';
+  delistedAt?: string | null;
   canPlay?: boolean;
   canEdit?: boolean;
   canManageAccess?: boolean;

@@ -45,14 +45,22 @@ export function SettingsScreen() {
         <SettingsAccount />
         <div className="settings-group">
           <TextSizeSlider value={settings.textScale} onChange={(textScale) => update({ textScale })} />
-          <GlassRow className="settings-row">
+          <GlassRow className="ogm-surface-card settings-row">
             <span className="settings-grow">Touch buttons</span>
             <GlassSegmented
               label="Touch buttons side"
               value={settings.touchSide ?? 'right'}
               options={[
-                { value: 'left', label: 'Left' },
-                { value: 'right', label: 'Right' },
+                {
+                  value: 'left',
+                  label: <Icon name="touchButtonsLeft" className="settings-touch-side-icon" />,
+                  ariaLabel: 'Left',
+                },
+                {
+                  value: 'right',
+                  label: <Icon name="touchButtonsRight" className="settings-touch-side-icon" />,
+                  ariaLabel: 'Right',
+                },
               ]}
               onValueChange={(value) => update({ touchSide: value === 'left' ? 'left' : 'right' })}
             />
@@ -65,7 +73,7 @@ export function SettingsScreen() {
           <SettingsActivity />
         </div>
         <GlassMenuItem
-          className="settings-row"
+          className="ogm-surface-card settings-row"
           onClick={() => {
             setSignOutFailed(false);
             signOut().then(

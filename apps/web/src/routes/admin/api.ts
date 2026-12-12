@@ -127,10 +127,11 @@ export function useAdminSettings() {
   });
 }
 
-export function useAdminBudget() {
+export function useAdminBudget(enabled = true) {
   return useQuery({
     queryKey: adminKeys.budget(),
     queryFn: () => adminRequest<AdminBudget>('/admin/budget'),
+    enabled,
     retry: false,
   });
 }
