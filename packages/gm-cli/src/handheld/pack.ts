@@ -3,18 +3,14 @@ import { constants } from 'node:fs';
 import { lstat, mkdir, mkdtemp, open, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { portableManifestSchema, PROFILES } from '@ogm/contracts';
+import { portableBundleSchema, PROFILES } from '@ogm/contracts';
 import {
   MINI_PAK_HARD_MAX_BYTES,
-  MINI_SAVE_MAX_BYTES,
   OGMPAK_MANIFEST_FILE,
   ogmPakManifestSchema,
   pakPathSchema,
-  pakSavesSchema,
-  scoreboardDeclSchema,
   type OgmPakManifest,
 } from '@ogm/contracts/handheld';
-import { z } from 'zod';
 
 import { readTar, writeTar, type TarMember } from './tar.js';
 
@@ -23,27 +19,6 @@ const metadataPath = 'portable.json';
 const sizeOfSram = 32 * 1024;
 const outerBundleFiles = ['credits.json', 'rights.json', 'budget-report.json'];
 const outerBundleRoots = new Set([metadataPath, ...outerBundleFiles, 'media']);
-
-// PGS-12 resolves the declaration to one profile and includes its bundle metadata.
-const bundleMetadataSchema = z.looseObject({
-  id: z.string().optional(),
-  slug: z.string().optional(),
-  title: z.string(),
-  sdk: z.string().optional(),
-  icon: pakPathSchema.default('media/icon.png'),
-  profile: z.literal('mini'),
-  standard: portableManifestSchema.shape.standard,
-  entry: z.string().optional(),
-  kind: z.enum(['ogm', 'rom']).default('ogm'),
-  rom: z.strictObject({ system: z.literal('gba'), file: pakPathSchema, sram: z.literal('srm') }).optional(),
-  render: portableManifestSchema.shape.render.shape.default.optional(),
-  requires: portableManifestSchema.shape.requires.optional(),
-  pad: portableManifestSchema.shape.pad,
-  offlineModes: portableManifestSchema.shape.offlineModes,
-  scoreboards: z.array(scoreboardDeclSchema).optional(),
-  saves: pakSavesSchema.optional(),
-  budgets: portableManifestSchema.shape.budgets,
-});
 
 type BundleFile = { path: string; source: string; size: number };
 type Size = { path: string; bytes: number };
@@ -154,30 +129,26 @@ export async function packPak(bundleDir: string, outFile: string, identity?: { s
       throw new Error(`Mini bundle must have a root ${name}`);
     }
   }
-  const raw: unknown = JSON.parse((await readBundleFile(portable)).toString('utf8'));
-  const metadata = bundleMetadataSchema.parse(raw);
-  const slug = identity?.slug ?? metadata.slug ?? metadata.id;
+  const metadata = portableBundleSchema.parse(JSON.parse((await readBundleFile(portable)).toString('utf8')));
+  if (metadata.profile !== 'mini') throw new Error(`Mini pak requires the mini profile, received ${metadata.profile}`);
+  const slug = identity?.slug ?? metadata.slug;
   const sdk = identity?.sdk ?? metadata.sdk;
+  const entryPath = metadata.entry.slice('game/'.length);
   // The tested publish snapshot knows the registered slug and the actual installed SDK version.
-  const portableData: Record<string, unknown> = { ...(raw as Record<string, unknown>), slug, sdk };
-  for (const key of ['gameId', 'buildId', 'releaseId', 'releaseSeq', 'version']) delete portableData[key];
-  if (String(portableData.id).startsWith('g_')) delete portableData.id;
-  portableData.entry = metadata.kind === 'ogm' ? 'game.js' : metadata.rom?.file;
+  const portableData: Record<string, unknown> = { ...metadata, slug, sdk, entry: entryPath };
+  delete portableData.buildId;
+  if (metadata.id.startsWith('g_')) delete portableData.id;
   const metadataBytes = Buffer.from(`${JSON.stringify(portableData)}\n`);
   portable.size = metadataBytes.length;
   const sizeBytes = files.reduce((total, file) => total + file.size, 0);
   const largest = largestFiles(files);
-  const budget = Math.min(miniBudget, metadata.budgets?.mini?.bundle ?? miniBudget);
+  const budget = Math.min(miniBudget, metadata.budgets.mini?.bundle ?? miniBudget);
   const verdict = budgetVerdict(sizeBytes, budget);
   if (verdict.level === 'fail') throw new Error(describeBudget(verdict, sizeBytes, largest));
 
-  const entry = files.find(({ path }) => path === 'game.js');
-  if (metadata.kind === 'ogm' && (!entry || entry.source !== join(bundleDir, 'game', 'game.js'))) {
-    throw new Error('Mini bundle is missing game/game.js. It must contain one native entry script.');
-  }
-  if (metadata.kind === 'ogm' && metadata.entry && !['game.js', 'game/game.js'].includes(metadata.entry)) {
-    throw new Error(`Mini bundle entry must be game/game.js: ${metadata.entry}`);
-  }
+  const entry = files.find(({ path }) => path === entryPath);
+  if (!entry || entry.source !== join(bundleDir, metadata.entry))
+    throw new Error(`Mini bundle is missing ${metadata.entry}`);
 
   const entries: TarMember[] = [];
   for (const file of files) {
@@ -190,17 +161,17 @@ export async function packPak(bundleDir: string, outFile: string, identity?: { s
     profile: metadata.profile,
     standard: metadata.standard,
     sdk,
-    icon: metadata.icon,
+    icon: 'media/icon.png',
     files: Object.fromEntries(
       entries.map(({ path, bytes }) => [path, { size: bytes.length, sha256: payloadHash(bytes) }]),
     ),
     sizeBytes,
-    scoreboards: metadata.scoreboards ?? [],
-    saves: metadata.saves ?? { enabled: false, saveSchema: 0, maxBytes: MINI_SAVE_MAX_BYTES, manualSlots: false },
+    scoreboards: metadata.scoreboards,
+    saves: metadata.saves,
   };
   const game =
     metadata.kind === 'ogm'
-      ? { kind: 'ogm', entry: 'game.js', logical: metadata.render?.logical ?? PROFILES.mini.logical }
+      ? { kind: 'ogm', entry: entryPath, logical: metadata.render.logical ?? PROFILES.mini.logical }
       : { kind: 'rom', rom: metadata.rom };
   const manifest = ogmPakManifestSchema.parse({ ...base, ...game });
   checkRom(manifest);

@@ -12,7 +12,7 @@ type Options = {
   checkout: string;
   slug: string;
   ogmrt: string;
-  exportBundle(out: string): void;
+  exportBundle(out: string): void | Promise<void>;
   passCheck(name: CheckName): void;
   failCheck(name: CheckName): Promise<void>;
   warn(message: string): void;

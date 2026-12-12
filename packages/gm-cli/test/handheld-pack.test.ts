@@ -140,7 +140,11 @@ describe('Mini pak', () => {
 
   it('preserves ROM and raw SRAM bytes with no ogmrt invocation', async () => {
     await rm(join(bundle, 'game/game.js'));
-    await editMetadata({ kind: 'rom', rom: { system: 'gba', file: 'Sample.gba', sram: 'srm' } });
+    await editMetadata({
+      kind: 'rom',
+      entry: 'game/Sample.gba',
+      rom: { system: 'gba', file: 'Sample.gba', sram: 'srm' },
+    });
     await writeFile(join(bundle, 'game/Sample.gba'), 'original ROM test bytes');
     await writeFile(join(bundle, 'game/Sample.srm'), Buffer.alloc(32768, 0xa5));
     const pak = join(scratch, 'test.ogmpak');

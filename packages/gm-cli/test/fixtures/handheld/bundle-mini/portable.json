@@ -8,6 +8,12 @@
   "standard": 1,
   "kind": "ogm",
   "entry": "game/game.js",
+  "requires": ["canvas2d-subset"],
   "render": { "api": "canvas2d-subset", "logical": { "w": 320, "h": 240 }, "fit": "fixed" },
-  "saves": { "enabled": false, "saveSchema": 0, "maxBytes": 65536, "manualSlots": false }
+  "pad": {},
+  "budgets": {},
+  "scoreboards": [],
+  "saves": { "enabled": false, "saveSchema": 0, "maxBytes": 65536, "manualSlots": false },
+  "text": [],
+  "offlineModes": []
 }
