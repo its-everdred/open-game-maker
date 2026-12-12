@@ -93,6 +93,7 @@ export function installAssetXhr(
   const NativeEvent = Event;
   const NativeProgress = ProgressEvent;
   const NativeBlob = Blob;
+  const report = globalThis.reportError?.bind(globalThis) ?? ((error: unknown) => console.error(error));
   const pending = new Set<AssetXhr>();
   let disposed = false;
   type Hold = { bytes: number };
@@ -261,7 +262,13 @@ export function installAssetXhr(
           : new NativeProgress(type, { loaded: bytes, total, lengthComputable: total > 0 });
       this.dispatchEvent(event);
       const handler = (this as unknown as Record<string, unknown>)[`on${type}`];
-      if (typeof handler === 'function') handler.call(this, event);
+      if (typeof handler === 'function') {
+        try {
+          handler.call(this, event);
+        } catch (error) {
+          report(error);
+        }
+      }
     }
     private state(value: number) {
       this.readyState = value;

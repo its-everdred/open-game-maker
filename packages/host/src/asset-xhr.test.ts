@@ -52,6 +52,28 @@ it('exposes text already received when progress and LOADING handlers run', async
   expect(seen).toBe('partial');
 });
 
+it('reports handler exceptions without interrupting the request lifecycle', async () => {
+  const reportError = vi.fn();
+  vi.stubGlobal('reportError', reportError);
+  cleanup = installAssetXhr(root, vi.fn().mockResolvedValue(new Response('ok'))).dispose;
+  const xhr = new XMLHttpRequest();
+  const onload = vi.fn();
+  const loadError = new Error('loadstart failed');
+  const progressError = new Error('progress failed');
+  xhr.onloadstart = () => {
+    throw loadError;
+  };
+  xhr.onprogress = () => {
+    throw progressError;
+  };
+  xhr.onload = onload;
+  xhr.open('GET', 'text');
+  expect(() => xhr.send()).not.toThrow();
+  await vi.waitFor(() => expect(onload).toHaveBeenCalledOnce());
+  expect(xhr.responseText).toBe('ok');
+  expect(reportError.mock.calls).toEqual([[loadError], [progressError]]);
+});
+
 it('queues reads against an aggregate budget and releases a finalized binary response', async () => {
   let finalize!: () => void;
   class FakeFinalizer {

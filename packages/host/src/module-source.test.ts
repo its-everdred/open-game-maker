@@ -45,16 +45,18 @@ it('preserves JSON module type, verifies integrity, and rejects unsafe CSS modul
   ).rejects.toThrow('integrity mismatch');
 });
 
-it('bounds the module graph and stops the reader when its budget is exceeded', async () => {
+it('stops module reads at the graph limit while leaving other asset reads available', async () => {
   const close = vi.fn();
   const read = vi.fn(async () => bytes('1234'));
-  const hooks = createModuleHooks(root, { read, close }, { maxModuleBytes: 4, maxGraphBytes: 8, maxModules: 4 });
+  const client = { read, close };
+  const hooks = createModuleHooks(root, client, { maxModuleBytes: 4, maxGraphBytes: 8, maxModules: 4 });
   await hooks.source(`${root}one.js`, {});
   await hooks.source(`${root}two.js`, {});
   await expect(hooks.source(`${root}three.js`, {})).rejects.toThrow('module graph too large');
-  expect(close).toHaveBeenCalledTimes(1);
+  expect(close).not.toHaveBeenCalled();
   await expect(hooks.source(`${root}four.js`, {})).rejects.toThrow('module graph unavailable');
   expect(read).toHaveBeenCalledWith('one.js', 4);
+  expect(read).toHaveBeenCalledTimes(2);
 });
 
 it('reserves graph budget for concurrent reads and reuses unused reservations', async () => {
@@ -74,18 +76,16 @@ it('reserves graph budget for concurrent reads and reuses unused reservations', 
 });
 
 it('continues waiting requests after an optional module read fails', async () => {
-  const close = vi.fn();
   let rejectRead!: (error: Error) => void;
   const read = vi
     .fn()
     .mockImplementationOnce(() => new Promise<ArrayBuffer>((_resolve, reject) => (rejectRead = reject)))
     .mockResolvedValueOnce(bytes('1234'));
-  const hooks = createModuleHooks(root, { read, close }, { maxModuleBytes: 4, maxGraphBytes: 4 });
+  const hooks = createModuleHooks(root, { read }, { maxModuleBytes: 4, maxGraphBytes: 4 });
   const first = hooks.source(`${root}one.js`, {});
   const waiting = hooks.source(`${root}two.js`, {});
   const outcomes = Promise.allSettled([first, waiting]);
   await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
   rejectRead(new Error('denied'));
   expect((await outcomes).map((result) => result.status)).toEqual(['rejected', 'fulfilled']);
-  expect(close).not.toHaveBeenCalled();
 });

@@ -192,6 +192,59 @@ describe('experimental frame runtime', () => {
     expect(globalThis.fetch).toBe(originalFetch);
   });
 
+  it('keeps defer classics and modules in source order and lets DOMContentLoaded pass slow async scripts', async () => {
+    const events: string[] = [];
+    const html = [
+      '<script type="module" src="first.js"></script>',
+      '<script defer src="defer.js"></script>',
+      '<script async src="broken.js"></script>',
+      '<script async defer src="async.js"></script>',
+      '<script type="module" src="last.js"></script>',
+      '<script type="module" src="async-module.js" async></script>',
+      '<script>window.ready = true</script>',
+    ].join('');
+    let finishAsync!: (result: ArrayBuffer) => void;
+    mocks.read.mockImplementation(async (path: string) => {
+      if (path === 'index.html') return encode(html);
+      if (path === 'broken.js') throw new Error('optional script unavailable');
+      if (path === 'async.js') return new Promise((resolve) => (finishAsync = resolve));
+      return encode(path);
+    });
+    mocks.load.mockImplementation(async (url: string, settings?: { async: boolean }) => {
+      events.push(settings?.async ? 'module:async' : `module:${url.split('/').at(-1)}`);
+    });
+    const originalReplace = Comment.prototype.replaceWith;
+    vi.spyOn(Comment.prototype, 'replaceWith').mockImplementation(function (this: Comment, ...nodes) {
+      originalReplace.apply(this, nodes);
+      const node = nodes[0];
+      if (node instanceof HTMLScriptElement) {
+        events.push(node.async ? 'classic:async' : node.defer ? 'classic:defer' : 'classic:inline');
+        if (node.src) queueMicrotask(() => node.dispatchEvent(new Event('load')));
+      }
+    });
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:classic');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const onDom = () => events.push('DOMContentLoaded');
+    const onLoad = () => events.push('load');
+    document.addEventListener('DOMContentLoaded', onDom);
+    window.addEventListener('load', onLoad);
+    try {
+      const started = startFrameRuntime(options);
+      void started.catch(() => undefined);
+      await vi.waitFor(() => expect(events).toContain('DOMContentLoaded'));
+      expect(events.slice(0, 4)).toEqual(['classic:inline', 'module:first.js', 'classic:defer', 'module:last.js']);
+      expect(events).not.toContain('load');
+      finishAsync(encode('async.js'));
+      const runtime = await started;
+      expect(events).toContain('module:async');
+      expect(events.slice(-2)).toEqual(['classic:async', 'load']);
+      runtime.dispose();
+    } finally {
+      document.removeEventListener('DOMContentLoaded', onDom);
+      window.removeEventListener('load', onLoad);
+    }
+  });
+
   it('rejects unsupported markup before attaching or executing anything', async () => {
     mocks.read.mockResolvedValueOnce(encode('<img src="/secret">'));
     await expect(startFrameRuntime(options)).rejects.toThrow();
@@ -203,7 +256,7 @@ describe('experimental frame runtime', () => {
   it('loads an inline module with the original document URL', async () => {
     mocks.read.mockResolvedValueOnce(encode('<script type="module">export const n=1</script>'));
     const runtime = await startFrameRuntime(options);
-    expect(mocks.loadInline).toHaveBeenCalledWith('export const n=1', location.href);
+    expect(mocks.loadInline).toHaveBeenCalledWith('export const n=1', location.href, undefined);
     runtime.dispose();
   });
 

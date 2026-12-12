@@ -29,7 +29,7 @@ it('fetches only a selected build and transfers bytes through the port', async (
   port.receive({ id: 'one', path: 'assets/caf%C3%A9%20theme.ogg' });
   await vi.waitFor(() => expect(port.postMessage.mock.calls.some(([message]) => message.status === 200)).toBe(true));
   expect(fetch.mock.calls[0]![0]).toBe('/api/v1/artifacts/bytes/game/build/assets/caf%C3%A9%20theme.ogg');
-  expect(fetch.mock.calls[0]![1]).toMatchObject({ credentials: 'same-origin', redirect: 'error' });
+  expect(fetch.mock.calls[0]![1]).toMatchObject({ credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
   const [message, transfer] = port.postMessage.mock.calls.find(([message]) => message.status === 200)!;
   expect(message).toMatchObject({ id: 'one', status: 200 });
   expect(new TextDecoder().decode(message.body)).toBe('asset');

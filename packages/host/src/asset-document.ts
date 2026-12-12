@@ -158,6 +158,7 @@ function checkInlineCss(value: string, stylesheet: boolean, checkUrl: (url: stri
 
 export type PreparedAssetScript = {
   kind: 'classic' | 'module';
+  timing?: 'async' | 'defer';
   marker: string;
   sourceOffset: number;
   src?: string;
@@ -353,7 +354,10 @@ export function prepareAssetDocument(
       if (node.tagName === 'script') {
         const attrs = new Map(node.attrs.map((attr) => [attr.name, attr.value]));
         if (
-          node.attrs.some((attr) => !['src', 'type', 'integrity', 'crossorigin'].includes(attr.name) || attr.namespace)
+          node.attrs.some(
+            (attr) =>
+              !['src', 'type', 'integrity', 'crossorigin', 'async', 'defer'].includes(attr.name) || attr.namespace,
+          )
         )
           throw new Error('unsupported script attribute');
         const type = (attrs.get('type') ?? '').trim().toLowerCase();
@@ -374,6 +378,12 @@ export function prepareAssetDocument(
           marker,
           script: {
             kind: type === 'module' ? 'module' : 'classic',
+            timing:
+              (address !== undefined || type === 'module') && attrs.has('async')
+                ? 'async'
+                : address !== undefined && type !== 'module' && attrs.has('defer')
+                  ? 'defer'
+                  : undefined,
             sourceOffset: offset,
             ...(address === undefined ? { source } : { src: address }),
             ...(integrity === undefined ? {} : { integrity }),

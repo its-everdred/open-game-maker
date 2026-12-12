@@ -1,5 +1,5 @@
 import { createAssetClient } from './asset-client.js';
-import { prepareAssetDocument } from './asset-document.js';
+import { prepareAssetDocument, type PreparedAssetScript } from './asset-document.js';
 import { createAssetFetch } from './asset-fetch.js';
 import { createNativeModuleLoader } from './native-module-loader.js';
 import { createModuleHooks, verifyIntegrity } from './module-source.js';
@@ -77,6 +77,7 @@ export async function startFrameRuntime(options: {
   const blobs: string[] = [];
   const cssDisposers: (() => void)[] = [];
   const stylesheetCleanups: (() => void)[] = [];
+  const pendingClassicScripts = new Set<() => void>();
   let loader: ReturnType<typeof createNativeModuleLoader> | undefined;
   let runtimeFetch: typeof fetch | undefined;
   let previousFetch: typeof fetch | undefined;
@@ -107,6 +108,7 @@ export async function startFrameRuntime(options: {
     attempt(() => workers?.dispose());
     attempt(() => readyState?.dispose());
     attempt(() => client.close());
+    for (const cancel of pendingClassicScripts) attempt(cancel);
     for (const cleanupStylesheet of stylesheetCleanups) attempt(cleanupStylesheet);
     for (const disposeCss of cssDisposers) attempt(disposeCss);
     for (const blob of blobs) attempt(() => revokeBlob(blob));
@@ -379,11 +381,9 @@ export async function startFrameRuntime(options: {
     document.replaceChild(document.adoptNode(staged.documentElement), document.documentElement);
     await Promise.all(stylesheetLoads);
 
-    // Classic scripts execute in document order; modules run afterward in order,
-    // matching the deferred ordering of non-async HTML module scripts.
-    for (const entry of classicScripts) {
+    const executeClassic = async (entry: PreparedAssetScript): Promise<void> => {
       const marker = markers.get(entry.marker)!;
-      if (!marker.isConnected) throw new Error('script marker removed');
+      if (closed || !marker.isConnected) throw new Error('script marker removed');
       const script = document.createElement('script');
       script.nonce = options.nonce;
       if (entry.src === undefined) {
@@ -391,7 +391,7 @@ export async function startFrameRuntime(options: {
         classicBytes += new TextEncoder().encode(script.textContent).byteLength;
         if (classicBytes > MAX_CLASSIC_TOTAL_BYTES) throw new Error('classic script byte limit exceeded');
         marker.replaceWith(script);
-        continue;
+        return;
       }
       const url = new URL(entry.src);
       const path = pathFor(url.href);
@@ -399,43 +399,78 @@ export async function startFrameRuntime(options: {
       if (remaining <= 0) throw new Error('classic script byte limit exceeded');
       const limit = Math.min(MAX_CLASSIC_BYTES, remaining);
       const source = await client.read(path, limit);
+      if (closed) throw new Error('frame closed');
       if (source.byteLength > limit) throw new Error('classic script byte limit exceeded');
       classicBytes += source.byteLength;
       await verifyIntegrity(source, entry.integrity ?? '');
+      if (closed || !marker.isConnected) throw new Error('script marker removed');
       const blob = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
       blobs.push(blob);
       script.src = blob;
-      scripts.remember(script, entry.src);
-      script.async = false;
+      scripts!.remember(script, entry.src);
+      script.async = entry.timing === 'async';
+      script.defer = entry.timing === 'defer';
       await new Promise<void>((resolve, reject) => {
-        if (!marker.isConnected) return reject(new Error('script marker removed'));
-        const timer = setTimeout(() => reject(new Error('classic script timed out')), CLASSIC_LOAD_TIMEOUT_MS);
-        script.onload = () => {
+        const cleanup = () => {
           clearTimeout(timer);
+          pendingClassicScripts.delete(cancel);
+          script.onload = null;
+          script.onerror = null;
+        };
+        const fail = (error: unknown) => {
+          cleanup();
+          reject(error);
+        };
+        const cancel = () => fail(new Error('frame closed'));
+        const timer = setTimeout(() => fail(new Error('classic script timed out')), CLASSIC_LOAD_TIMEOUT_MS);
+        script.onload = () => {
+          cleanup();
           resolve();
         };
-        script.onerror = () => {
-          clearTimeout(timer);
-          reject(new Error('classic script failed'));
-        };
+        script.onerror = () => fail(new Error('classic script failed'));
+        pendingClassicScripts.add(cancel);
         try {
           marker.replaceWith(script);
         } catch (error) {
-          clearTimeout(timer);
-          reject(error);
+          fail(error);
         }
       });
-    }
+    };
+    const executeModule = async (entry: PreparedAssetScript): Promise<void> => {
+      const marker = markers.get(entry.marker)!;
+      if (!marker.isConnected) throw new Error('script marker removed');
+      const scriptOptions = entry.timing === 'async' ? { async: true } : undefined;
+      if (entry.src === undefined)
+        await loader!.executeInline(entry.source ?? '', globalThis.location.href, scriptOptions);
+      else await loader!.execute(entry.src, scriptOptions);
+      marker.remove();
+    };
+    const executeAsyncClassics = async () => {
+      // Keep reads sequential so the per-request limit always reflects the remaining classic byte budget.
+      for (const entry of classicScripts) {
+        if (entry.timing === 'async') await executeClassic(entry).catch(() => markers.get(entry.marker)?.remove());
+      }
+    };
+    for (const entry of classicScripts) if (!entry.timing) await executeClassic(entry);
     if (options.appOrigin) await waitForHostAfterClassics(options.appOrigin);
     readyState.interactive();
-    for (const entry of prepared.scripts.filter((script) => script.kind === 'module')) {
-      if (!markers.get(entry.marker)!.isConnected) throw new Error('script marker removed');
-      if (entry.src === undefined) await loader.executeInline(entry.source ?? '', globalThis.location.href);
-      else await loader.execute(entry.src);
-      markers.get(entry.marker)!.remove();
+    let remainingDeferredClassics = classicScripts.filter((script) => script.timing === 'defer').length;
+    let asyncClassics = remainingDeferredClassics === 0 ? executeAsyncClassics() : undefined;
+    for (const entry of prepared.scripts) {
+      if (entry.timing === 'async') continue;
+      if (entry.kind === 'module') await executeModule(entry);
+      else if (entry.timing === 'defer') {
+        await executeClassic(entry);
+        if (--remainingDeferredClassics === 0) asyncClassics = executeAsyncClassics();
+      }
     }
+    // The module loader serializes graph preparation. Start optional graphs after ordered startup so a slow
+    // async entry cannot stall an ordered module or DOMContentLoaded.
+    const asyncModules = prepared.scripts
+      .filter((entry) => entry.kind === 'module' && entry.timing === 'async')
+      .map((entry) => executeModule(entry).catch(() => markers.get(entry.marker)?.remove()));
     document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
-    await Promise.all(eagerImages);
+    await Promise.all([asyncClassics, ...asyncModules, ...eagerImages]);
     readyState.complete();
     window.dispatchEvent(new Event('load'));
     return { dispose };

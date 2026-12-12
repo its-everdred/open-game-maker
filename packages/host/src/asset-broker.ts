@@ -304,6 +304,7 @@ export function serveAssetPort(
             fetch(prefix + request.path, {
               method: request.method,
               credentials: 'same-origin',
+              cache: 'no-store',
               headers,
               signal: requestController.signal,
               redirect: 'error',
@@ -320,6 +321,7 @@ export function serveAssetPort(
                 fetch(prefix + request.path, {
                   method: request.method,
                   credentials: 'same-origin',
+                  cache: 'no-store',
                   headers,
                   signal: requestController.signal,
                   redirect: 'error',

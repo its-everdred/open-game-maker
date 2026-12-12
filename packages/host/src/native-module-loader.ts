@@ -1,6 +1,7 @@
 import { prepareNativeModuleGraph, type ModuleHooks } from './native-module-graph.js';
 
 const MAX_RETAINED_CHARS = 64 * 1024 * 1024;
+type ScriptOptions = { async?: boolean };
 
 /** Experimental native-module loader. The frame must explicitly allow nonce import maps and blob modules. */
 export function createNativeModuleLoader(options: {
@@ -11,8 +12,8 @@ export function createNativeModuleLoader(options: {
 }): {
   load(url: string): Promise<unknown>;
   loadInline(source: string, documentUrl: string): Promise<unknown>;
-  execute(url: string): Promise<void>;
-  executeInline(source: string, documentUrl: string): Promise<void>;
+  execute(url: string, scriptOptions?: ScriptOptions): Promise<void>;
+  executeInline(source: string, documentUrl: string, scriptOptions?: ScriptOptions): Promise<void>;
   dispose(): void;
 } {
   const { hooks, resolve } = options;
@@ -91,13 +92,13 @@ export function createNativeModuleLoader(options: {
     const blob = await ensure(url);
     return import(/* @vite-ignore */ blob, attributes) as Promise<unknown>;
   };
-  const execute = async (url: string): Promise<void> => {
+  const execute = async (url: string, scriptOptions?: ScriptOptions): Promise<void> => {
     const blob = await ensure(url);
     if (closed) throw new Error('module loader closed');
     await new Promise<void>((resolvePromise, reject) => {
       const script = document.createElement('script');
       script.type = 'module';
-      script.async = false;
+      script.async = scriptOptions?.async === true;
       script.nonce = options.nonce;
       const cleanup = () => {
         clearTimeout(timer);
@@ -166,8 +167,9 @@ export function createNativeModuleLoader(options: {
   return {
     load: (url) => load(resolveId(url, url)),
     loadInline: (source, documentUrl) => withInline(source, documentUrl, load),
-    execute: (url) => execute(resolveId(url, url)),
-    executeInline: (source, documentUrl) => withInline(source, documentUrl, execute),
+    execute: (url, scriptOptions) => execute(resolveId(url, url), scriptOptions),
+    executeInline: (source, documentUrl, scriptOptions) =>
+      withInline(source, documentUrl, (url) => execute(url, scriptOptions)),
     dispose() {
       if (closed) return;
       closed = true;

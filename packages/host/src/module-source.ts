@@ -5,7 +5,7 @@ const MAX_GRAPH_BYTES = 64 * 1024 * 1024;
 const MAX_MODULES = 2048;
 
 type ModuleType = 'js' | 'json' | 'css' | 'wasm';
-type Reader = { read(path: string, maximumBytes?: number): Promise<ArrayBuffer>; close?(): void };
+type Reader = { read(path: string, maximumBytes?: number): Promise<ArrayBuffer> };
 
 export async function verifyIntegrity(bytes: ArrayBuffer, integrity: string): Promise<void> {
   if (!integrity) return;
@@ -88,7 +88,6 @@ export function createModuleHooks(
   const stop = () => {
     if (stopped) return;
     stopped = true;
-    client.close?.();
     wake();
   };
   const enter = async (): Promise<number> => {

@@ -152,8 +152,12 @@ export function installAssetWorkers(rootUrl: string, client: Reader): { dispose(
   };
   const fail = (entry: Entry) => {
     if (!setHas(entries, entry)) return;
-    cleanup(entry, true);
-    dispatch(entry.worker, new ErrorEventClass('error', { message: 'Authenticated worker unavailable' }));
+    cleanup(entry, false);
+    try {
+      dispatch(entry.worker, new ErrorEventClass('error', { message: 'Authenticated worker unavailable' }));
+    } finally {
+      terminate(entry.worker);
+    }
   };
 
   function AssetWorker(this: Worker, source: string | URL, options?: WorkerOptions): Worker {
@@ -205,7 +209,17 @@ export function installAssetWorkers(rootUrl: string, client: Reader): { dispose(
     const entry: Entry = { worker, abort, url, timer: setTimeout(() => fail(entry), QUEUE_TIMEOUT_MS) };
     setAdd(entries, entry);
     Object.defineProperty(worker, 'terminate', { configurable: true, value: () => cleanup(entry, true) });
-    addListener(worker, 'error', () => cleanup(entry, true), { once: true });
+    addListener(
+      worker,
+      'error',
+      () => {
+        if (!entry.url || !setHas(entries, entry)) return;
+        cleanup(entry, false);
+        // Let the browser finish dispatching its error to the caller before terminating the worker.
+        setTimeout(() => terminate(worker), 0);
+      },
+      { once: true },
+    );
     let pending: Promise<AssetResult>;
     try {
       pending = request(path, {
@@ -478,7 +492,10 @@ export function workerBootstrap(secret: string, module = false): string {
     if (seen.has(value)) return 0;
     seen.add(value);
     if (value instanceof ArrayBuffer) return value.byteLength;
-    if (ArrayBuffer.isView(value)) return value.byteLength;
+    if (ArrayBuffer.isView(value)) return 32 + size(value.buffer, seen, depth);
+    if ((typeof OffscreenCanvas === 'function' && value instanceof OffscreenCanvas) ||
+        (typeof ImageBitmap === 'function' && value instanceof ImageBitmap))
+      return 64 + 4 * value.width * value.height;
     if (value instanceof Blob) return value.size;
     if (value instanceof MessagePort) return 64;
     if (Array.isArray(value)) return value.reduce((sum, item) => sum + size(item, seen, depth + 1), 0);
@@ -708,9 +725,9 @@ export function workerBootstrap(secret: string, module = false): string {
     try {
       bytes += size(event.data, new Set(), 0);
       ports += event.ports.length;
-      if (queue.length >= 128 || bytes > 8 * 1024 * 1024 || ports > 16) return halt();
-      queue.push({ data: event.data, ports: event.ports, origin: event.origin, lastEventId: event.lastEventId });
-    } catch { halt(); }
+    } catch { return halt(); }
+    if (queue.length >= 128 || bytes > 8 * 1024 * 1024 || ports > 16) return halt();
+    queue.push({ data: event.data, ports: event.ports, origin: event.origin, lastEventId: event.lastEventId });
   };
   self.addEventListener('message', receive);
 })();`;

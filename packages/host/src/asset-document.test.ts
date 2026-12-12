@@ -139,7 +139,7 @@ it.each([
   '<style>div { background: u\\72l(/secret); }</style>',
   '<div onclick="fetch(\'/secret\')"></div>',
   '<script src="https://other.test/x.js"></script>',
-  '<script async src="./entry.js"></script>',
+  '<script async src="https://other.test/x.js"></script>',
   '<script type="importmap">{}</script>',
 ])('rejects unsupported network or execution behavior: %s', (html) => {
   expect(() => prepareAssetDocument(html, root)).toThrow();
@@ -147,9 +147,17 @@ it.each([
 
 it('rejects malformed script attributes and invalid roots', () => {
   expect(() => prepareAssetDocument('<script src="./entry.js">ignored</script>', root)).toThrow();
-  expect(() => prepareAssetDocument('<script defer src="./entry.js"></script>', root)).toThrow();
   expect(() => prepareAssetDocument('<script src="../../other.js"></script>', root)).toThrow();
   expect(() => prepareAssetDocument('<p>safe</p>', 'https://games.example.test/g/a')).toThrow();
+});
+
+it('preserves the effective timing of scoped scripts without active script markup', () => {
+  const result = prepareAssetDocument(
+    '<script defer src="./defer.js"></script><script async defer src="./async.js"></script><script type="module" async>export {}</script><script async defer>window.test = true</script>',
+    root,
+  );
+  expect(result.scripts.map((script) => script.timing)).toEqual(['defer', 'async', 'async', undefined]);
+  expect(result.markup).not.toContain('<script');
 });
 
 it('retains integrity and anonymous cross-origin metadata for a scoped module', () => {

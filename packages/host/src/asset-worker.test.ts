@@ -341,12 +341,31 @@ describe('authenticated classic worker prototype', () => {
     new Uint8Array(source).set(encoded);
     const adapter = installAssetWorkers(root, { request: vi.fn().mockResolvedValue(response(source)) });
     const worker = new Worker('./worker.js', { type: 'module' });
-    const failure = vi.fn();
+    let terminatedWhenReported: boolean | undefined;
+    const failure = vi.fn(() => {
+      terminatedWhenReported = (worker as unknown as FakeWorker).terminated;
+    });
     worker.addEventListener('error', failure);
     await vi.waitFor(() => expect(failure).toHaveBeenCalledOnce());
+    expect(terminatedWhenReported).toBe(false);
     expect((worker as unknown as FakeWorker).sent).toEqual([]);
     expect((worker as unknown as FakeWorker).terminated).toBe(true);
     adapter.dispose();
+  });
+
+  it('keeps a running worker available after an uncaught application error', async () => {
+    vi.stubGlobal('Worker', FakeWorker);
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:bootstrap');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const adapter = installAssetWorkers(root, { request: vi.fn().mockResolvedValue(response()) });
+    const worker = new Worker('worker.js') as unknown as FakeWorker;
+    await vi.waitFor(() => expect(worker.sent).toHaveLength(1));
+    (worker.sent[0]!.transfer[1] as MessagePort).postMessage({ type: 'ready' });
+    await vi.waitFor(() => expect(revoke).toHaveBeenCalledOnce());
+    worker.dispatchEvent(new ErrorEvent('error', { message: 'application error' }));
+    expect(worker.terminated).toBe(false);
+    adapter.dispose();
+    expect(worker.terminated).toBe(true);
   });
 
   it('surfaces an authenticated source failure to the worker caller', async () => {
@@ -643,7 +662,7 @@ describe('authenticated classic worker prototype', () => {
     }
   });
 
-  it('fails closed when too many messages arrive before the source', () => {
+  function bootstrapQueue(globals: Record<string, unknown> = {}) {
     let receive!: (event: { data: unknown; ports: unknown[]; stopImmediatePropagation(): void }) => void;
     const close = vi.fn();
     const self = { addEventListener: (_name: string, listener: typeof receive) => (receive = listener), close };
@@ -655,10 +674,43 @@ describe('authenticated classic worker prototype', () => {
       Object,
       ArrayBuffer,
       MessagePort,
+      ...globals,
     });
-    const event = { data: 'message', ports: [], stopImmediatePropagation: vi.fn() };
-    for (let index = 0; index < 128; index += 1) receive(event);
-    expect(() => receive(event)).toThrow('queue limit');
+    return { enqueue: (data: unknown) => receive({ data, ports: [], stopImmediatePropagation: vi.fn() }), close };
+  }
+
+  it('fails closed when too many messages arrive before the source', () => {
+    const { enqueue, close } = bootstrapQueue();
+    for (let index = 0; index < 128; index += 1) enqueue('message');
+    expect(() => enqueue('message')).toThrow('queue limit');
     expect(close).toHaveBeenCalled();
+  });
+
+  it('admits canvas and bitmap transfers while enforcing their pixel budget', () => {
+    class OffscreenCanvas {
+      constructor(
+        readonly width: number,
+        readonly height: number,
+      ) {}
+    }
+    class ImageBitmap {
+      constructor(
+        readonly width: number,
+        readonly height: number,
+      ) {}
+    }
+    const { enqueue, close } = bootstrapQueue({ OffscreenCanvas, ImageBitmap });
+    expect(() => enqueue({ canvas: new OffscreenCanvas(800, 600), bitmap: new ImageBitmap(800, 600) })).not.toThrow();
+    expect(() => enqueue({ canvas: new OffscreenCanvas(2048, 1024) })).toThrow('queue limit');
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('charges the whole backing buffer of a queued view once per message', () => {
+    const { enqueue, close } = bootstrapQueue();
+    const shared = new ArrayBuffer(5 * 1024 * 1024);
+    expect(() => enqueue({ views: [new Uint8Array(shared), new Uint8Array(shared)], buffer: shared })).not.toThrow();
+    const partial = new Uint8Array(new ArrayBuffer(4 * 1024 * 1024), 0, 1);
+    expect(() => enqueue({ partial })).toThrow('queue limit');
+    expect(close).toHaveBeenCalledOnce();
   });
 });
