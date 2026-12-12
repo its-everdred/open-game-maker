@@ -44,6 +44,7 @@ export async function portableFixture(options: { privateAsset?: boolean; rom?: b
     tools: [],
     gizmos: {},
     saves: false,
+    saveSchema: 1,
     overrides: { aliases: {}, retired: [] },
     portable: {
       standard: 1,

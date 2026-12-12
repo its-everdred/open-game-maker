@@ -1,4 +1,4 @@
-import { access, readFile, readdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { portableBundleSchema } from '@ogm/contracts';
@@ -46,6 +46,30 @@ describe('gm export --profile', () => {
     expect(result.code).toBe(1);
     expect(result.out.join('\n')).toContain(`asset differs from its generated inventory: ${miniName}`);
     await expect(access(out)).rejects.toThrow();
+  });
+
+  it('builds missing Mini assets in a private copy and leaves the source tree intact', async () => {
+    const { cwd } = await portableFixture();
+    await rm(join(cwd, 'public/a'), { recursive: true });
+    await rm(join(cwd, 'public/assets'), { recursive: true });
+    await writeFile(join(cwd, 'src/main.mini.js'), 'globalThis.tick = () => {};\n');
+    const out = join(cwd, 'bundle');
+    const result = await gm(['export', '--profile', 'mini', '--out', out, '--json'], { cwd });
+    expect(result.code, result.out.join('\n')).toBe(0);
+    expect(await readdir(join(out, 'game/files'))).toHaveLength(1);
+    await expect(access(join(cwd, 'public/assets'))).rejects.toThrow();
+    await expect(access(join(cwd, 'public/a'))).rejects.toThrow();
+  });
+
+  it('preserves an existing output directory', async () => {
+    const { cwd } = await portableFixture({ rom: true });
+    const out = join(cwd, 'bundle');
+    await mkdir(out);
+    await writeFile(join(out, 'existing.txt'), 'keep this file');
+    const result = await gm(['export', '--profile', 'mini', '--out', out, '--json'], { cwd });
+    expect(result.code).toBe(1);
+    expect(await readdir(out)).toEqual(['existing.txt']);
+    expect(await readFile(join(out, 'existing.txt'), 'utf8')).toBe('keep this file');
   });
 
   it('keeps native GBA cart and SRAM bytes together', async () => {
