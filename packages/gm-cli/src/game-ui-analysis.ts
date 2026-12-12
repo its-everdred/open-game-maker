@@ -84,7 +84,8 @@ export function referencesLibrary(
   components: string[],
 ): boolean {
   const added = addedLineNumbers(diff);
-  const additions = withoutComments(text, file)
+  const clean = withoutComments(text, file);
+  const additions = clean
     .split('\n')
     .filter((_, index) => added.has(index + 1))
     .join('\n');
@@ -109,18 +110,47 @@ export function referencesLibrary(
         return true;
     }
   }
-  const imports = additions.matchAll(/(?:\bfrom\s*|\bimport\s*|\brequire\s*\(\s*|@import\s+)["'](\.[^"']+)["']/g);
+  const declaredSource = (specifier: string) => {
+    const target = posix.normalize(posix.join(posix.dirname(file), specifier));
+    return sources.some((source) => {
+      if (target === source || target.startsWith(`${source}/`)) return true;
+      if (!posix.extname(target))
+        return ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts'].some((extension) => target + extension === source);
+      return target.endsWith('.js') && source === target.slice(0, -3) + '.ts';
+    });
+  };
+  const imports = additions.matchAll(
+    /(?:\bfrom\s*|\bimport\s*|\brequire\s*\(\s*|@import\s+(?:url\(\s*)?)["'](\.[^"']+)["']/g,
+  );
   for (const match of imports) {
-    const target = posix.normalize(posix.join(posix.dirname(file), match[1]!));
-    if (
-      sources.some((source) => {
-        if (target === source || target.startsWith(`${source}/`)) return true;
-        if (!posix.extname(target))
-          return ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts'].some((extension) => target + extension === source);
-        return target.endsWith('.js') && source === target.slice(0, -3) + '.ts';
-      })
-    )
-      return true;
+    if (declaredSource(match[1]!)) return true;
+  }
+  for (const link of additions.matchAll(/<link\b[^>]*\bhref\s*=\s*["'](\.[^"']+)["'][^>]*>/gi)) {
+    if (/\brel\s*=\s*["']stylesheet["']/i.test(link[0]) && declaredSource(link[1]!)) return true;
+  }
+  // A previously imported binding counts only when the changed lines use it.
+  for (const imported of clean.matchAll(/\bimport\s+([^;]*?)\s+from\s*["'](\.[^"']+)["']/g)) {
+    if (!declaredSource(imported[2]!) || /^\s*type\b/.test(imported[1]!)) continue;
+    const clause = imported[1]!;
+    const names: string[] = [];
+    const first = /^\s*([A-Za-z_$][\w$]*)/.exec(clause)?.[1];
+    if (first) names.push(first);
+    const namespace = /\*\s+as\s+([A-Za-z_$][\w$]*)/.exec(clause)?.[1];
+    if (namespace) names.push(namespace);
+    const members = /\{([^}]*)\}/.exec(clause)?.[1];
+    if (members)
+      for (const item of members.split(',')) {
+        const name = item
+          .trim()
+          .split(/\s+as\s+/)
+          .at(-1)
+          ?.trim();
+        if (name && /^[A-Za-z_$][\w$]*$/.test(name)) names.push(name);
+      }
+    for (const name of names) {
+      const escaped = name.replace(/[$]/g, '\\$&');
+      if (new RegExp(`(?<![\\w$])${escaped}\\s*(?:\\(|\\.)|<${escaped}(?:\\s|/|>)`).test(additions)) return true;
+    }
   }
   return false;
 }
@@ -137,7 +167,7 @@ export function hasAddedRawHex(file: string, text: string, diff: string, library
     let line = original.replace(/url\(\s*(['"]?)#[a-f\d]{3,8}\1\s*\)/gi, '');
     if (!css) {
       line = line.replace(/\b(?:href|xlink:href)\s*=\s*(['"])#[a-f\d]{3,8}\1/gi, '');
-      line = line.replace(/\b(?:querySelector(?:All)?|getElementById)\s*\(\s*(['"])#[a-f\d]{3,8}\1/gi, '');
+      line = line.replace(/\b(?:querySelector(?:All)?|getElementById)\s*\(\s*(?:"[^"]*"|'[^']*')/gi, '');
       line = line.replace(/https?:\/\/[^\s'"`<>]*#[a-f\d]{3,8}(?![\w-])/gi, '');
       if (added.has(index + 1) && hex.test(line)) return true;
       continue;

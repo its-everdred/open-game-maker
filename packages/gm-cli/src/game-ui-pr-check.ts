@@ -1,4 +1,5 @@
-import { posix } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join, posix } from 'node:path';
 
 import type { GmContext } from './command.js';
 import { markdownSection } from './decision-inventory.js';
@@ -9,10 +10,8 @@ import { workRead } from './work-io.js';
 type Issue = { number: number; labels: { name: string }[]; body?: string | null };
 type UiLibrary = { gallery: string; sources: string[]; components: string[] };
 
-const code = /\.(?:[cm]?[jt]sx?|css|scss|html)$/i;
+const code = /\.(?:[cm]?[jt]sx?|css|scss|html|svg)$/i;
 const testFile = /(?:^|\/)(?:tests?|__tests__|fixtures?)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/i;
-const uiFile =
-  /(?:^|\/)(?:ui|hud|menus?|screens?)(?:\/|[.\-_])|(?:button|panel|hud|menu|screen)[^/]*\.[^.]+$|\.(?:css|scss|html)$/i;
 /** Only relative paths within the game may identify its library. */
 function libraryPath(value: unknown): string | null {
   if (typeof value !== 'string' || !value || value.includes('\\') || value.includes('\0') || value.startsWith('/'))
@@ -57,17 +56,22 @@ export async function gameUiPrCheck(
   const warnings: string[] = [];
   const uiIssues = issues.filter((issue) => issue.labels.some((label) => label.name.toLowerCase() === 'role:ui'));
   if (!uiIssues.length) return { problems, warnings };
-  const gameFiles = changed.filter(
+  const standalone = existsSync(join(ctx.cwd, 'gm.manifest.json'));
+  const relevant = changed.filter(
     (file) =>
-      /^games\/[^/]+\/(?:(?:src|public)\/.*|index\.html)$/.test(file) && code.test(file) && !testFile.test(file),
+      !testFile.test(file) &&
+      (/^games\/[^/]+\/(?:(?:src|public|design)\/|index\.html$)/.test(file) ||
+        (standalone && /^(?:(?:src|public|design)\/|index\.html$)/.test(file))),
   );
-  const pointerFiles = changed.filter((file) => /^games\/[^/]+\/design\/ui-library\.json$/.test(file));
-  const games = [...new Set([...gameFiles, ...pointerFiles].map((file) => file.split('/')[1]!))];
-  const evidenceGames = changed.filter((file) => /^games\/[^/]+\/design\//.test(file));
-  const needsEvidence = games.length > 0 || evidenceGames.length > 0;
-  for (const game of games) {
-    const prefix = `games/${game}/`;
+  const prefixes = [...new Set(relevant.map((file) => /^games\/([^/]+)\//.exec(file)?.[0] ?? ''))];
+  for (const prefix of prefixes) {
+    const game = prefix ? prefix.split('/')[1]! : 'game';
     const pointer = `${prefix}design/ui-library.json`;
+    const gameFiles = relevant.filter((file) => {
+      if (!file.startsWith(prefix)) return false;
+      const local = file.slice(prefix.length);
+      return /^(?:(?:src|public)\/|index\.html$)/.test(local) && code.test(file);
+    });
     const show = async (revision: string, file: string) => {
       const entries = await workRead(ctx, 'git', ['-C', ctx.cwd, 'ls-tree', '--name-only', '-z', revision, '--', file]);
       if (!entries.split('\0').includes(file)) return null;
@@ -97,7 +101,10 @@ export async function gameUiPrCheck(
     const withinLibrary = (file: string) =>
       libraryPaths.some((entry) => file === entry || file.startsWith(`${entry}/`));
     let used = changed.some(withinLibrary);
-    for (const file of gameFiles.filter((entry) => entry.startsWith(prefix))) {
+    const designSources = relevant.filter(
+      (file) => code.test(file) && sourcePaths.some((source) => file === source || file.startsWith(`${source}/`)),
+    );
+    for (const file of [...new Set([...gameFiles, ...designSources])]) {
       const content = await show('HEAD', file);
       if (content === null) continue; // A deletion cannot introduce a new colour or use a component.
       const diff = await workRead(ctx, 'git', [
@@ -112,15 +119,12 @@ export async function gameUiPrCheck(
         file,
       ]);
       if (!withinLibrary(file) && referencesLibrary(file, content, diff, sourcePaths, library.components)) used = true;
-      if (
-        (uiFile.test(file) || file.startsWith(`${prefix}public/`)) &&
-        hasAddedRawHex(file, content, diff, withinLibrary(file))
-      )
+      if (hasAddedRawHex(file, content, diff, withinLibrary(file)))
         problems.push(`${game}: raw hex colour added outside UI token definitions in ${file}`);
     }
-    if (!used) problems.push(`${game}: UI change must touch or use its declared UI library`);
+    if (gameFiles.length && !used) problems.push(`${game}: UI change must touch or use its declared UI library`);
   }
-  if (needsEvidence) {
+  if (prefixes.length) {
     const review = markdownSection(body, 'UI review') ?? '';
     const critique = /^[ \t]*(?:[-*][ \t]*)?Impeccable:[ \t]*(\S.*)$/im.exec(review)?.[1]?.trim();
     if (!critique || /^(?:none|n\/?a|todo|tbd|pending|<.*>)\.?$/i.test(critique))
@@ -136,6 +140,13 @@ export async function gameUiPrCheck(
         const design = /^[ \t]*(?:[-*][ \t]*)?Design:[ \t]*(\S.*)$/im.exec(review)?.[1] ?? '';
         const tracked: string[] = [];
         for (const source of result.sources) {
+          if (source.split('/').some((segment) => segment === '.' || segment === '..') || source.includes('//'))
+            continue;
+          if (
+            !/^(?:games\/[^/]+\/design\/|docs\/design\/)/.test(source) &&
+            !(standalone && source.startsWith('design/'))
+          )
+            continue;
           const listing = await workRead(ctx, 'git', ['-C', ctx.cwd, 'ls-tree', '-r', '-z', 'HEAD', '--', source]);
           if (listing.split('\0').some((entry) => /^100(?:644|755) blob [a-f0-9]+\t/.test(entry))) tracked.push(source);
         }

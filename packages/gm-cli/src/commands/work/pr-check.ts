@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -20,6 +21,19 @@ const refs = (body: string) =>
   [...body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\s+#\d+(?:\s*(?:,|and)\s*#\d+)*/gi)].flatMap(
     (match) => [...match[0].matchAll(/#(\d+)\b/g)].map((id) => Number(id[1])),
   );
+
+function mightBeGameUi(file: string, standalone: boolean): boolean {
+  const prefix = /^games\/[^/]+\//.exec(file)?.[0];
+  if (!prefix && !standalone) return false;
+  const local = prefix ? file.slice(prefix.length) : file;
+  if (/^(?:public\/|design\/|index\.html$)/.test(local)) return true;
+  return (
+    /^src\//.test(local) &&
+    /(?:^|\/)(?:ui|hud|menus?|screens?)(?:\/|[.\-_])|(?:button|panel|hud|menu|screen)[^/]*\.[^.]+$|\.(?:css|scss|html|svg)$/i.test(
+      local,
+    )
+  );
+}
 
 /** CI-side check uses GitHub's feature label projection; no aiur daemon is required on the runner. */
 export const command: GmCommand = {
@@ -49,6 +63,7 @@ export const command: GmCommand = {
       throw new CommandError(`cannot read PR body ${flags.body}`);
     }
     const root = workspaceRoot(ctx.cwd);
+    const standalone = existsSync(resolve(root, 'gm.manifest.json'));
     const changed = (await invoke(ctx, 'git', ['-C', root, 'diff', '--name-only', '-z', `${flags.base}...HEAD`]))
       .split('\0')
       .filter(Boolean);
@@ -56,7 +71,10 @@ export const command: GmCommand = {
     const warnings = relatedWorkProblems(body, changed);
     const ticketIds = [...new Set(refs(body))];
     if (!ticketIds.length) problems.push('PR must link its ticket with Closes or Refs to check feature overlap');
-    if (!docsOnly(changed) && ticketIds.length) {
+    const gameDesign = changed.some(
+      (file) => /^games\/[^/]+\/design\//.test(file) || (standalone && file.startsWith('design/')),
+    );
+    if ((!docsOnly(changed) || gameDesign) && ticketIds.length) {
       try {
         if (ticketIds.length)
           warnings.push('Aiur reviewer notes are not head-bound and can arrive after this check starts.');
@@ -73,16 +91,7 @@ export const command: GmCommand = {
             ),
           );
         } catch (error) {
-          if (
-            changed.some(
-              (file) =>
-                /^games\/[^/]+\/(?:public\/|design\/|index\.html$)/.test(file) ||
-                (/^games\/[^/]+\/src\//.test(file) &&
-                  /(?:^|\/)(?:ui|hud|menus?|screens?)(?:\/|[.\-_])|(?:button|panel|hud|menu|screen)[^/]*\.[^.]+$|\.(?:css|scss|html)$/i.test(
-                    file,
-                  )),
-            )
-          )
+          if (changed.some((file) => mightBeGameUi(file, standalone)))
             problems.push('Could not read linked ticket labels to check game UI work');
           throw error;
         }
