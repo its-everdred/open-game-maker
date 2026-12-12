@@ -148,3 +148,10 @@ it('stops logo parallax under Reduce Motion even if the tile is still tilting', 
   expect(remainingCss).not.toContain('--tilt-px');
   expect(remainingCss).toMatch(/\.game-cover \.game-logo\s*\{[^}]*transition: none/);
 });
+
+it('keeps the hover shadow when reduced motion prevents tilt', () => {
+  const css = readFileSync('src/routes/games/games-responsive.css', 'utf8');
+
+  // The games-screen selector outranks the resting shadow in games-list.css, which loads later.
+  expect(css).toMatch(/\.games-screen \.game-tile:hover\s*\{[^}]*box-shadow:[^}]*var\(--shadow-color\)/);
+});

@@ -10,8 +10,10 @@
     transition: none;
   }
 
-  .game-tile:hover {
-    box-shadow: 0 24px 64px -8px var(--shadow-color);
+  .games-screen .game-tile:hover {
+    box-shadow:
+      0 0 0 0.5px var(--control-outline),
+      0 24px 64px -8px var(--shadow-color);
   }
 
   .game-tile:focus-visible {
