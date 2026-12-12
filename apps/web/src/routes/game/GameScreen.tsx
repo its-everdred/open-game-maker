@@ -88,6 +88,7 @@ import { clearRoomGrant, storeRoomGrant } from '../join/grant-store';
 import { LoadingLayer } from './LoadingLayer';
 import { EditPlayBar, GameEditWorkspace } from './EditWorkspace';
 import { useEditConversation } from './useEditConversation';
+import { useCreatorPlayEvents } from './creator-play-events';
 import { gameLoadActivity } from './load-analytics';
 import { readAway, useAwayPause, useEarlyAwayHold } from './away-pause';
 import { PlatformHud } from './PlatformHud';
@@ -102,6 +103,7 @@ import {
   snapshotRestoreOptions,
 } from './play-snapshot';
 import { usePlayTelemetry } from './play-telemetry';
+import { getRunningReleaseId } from './published-release';
 import { useReadyBuild } from './use-ready-build';
 import { UpdateIndicator } from './UpdateIndicator';
 import { gameExtras, type GameExtraProps } from './extras';
@@ -1376,6 +1378,17 @@ export function GameScreen({
     frameRef.current !== undefined &&
     frameState.manifest !== undefined &&
     activeSnapshot !== undefined;
+  useCreatorPlayEvents({
+    frame: hudShown && !isSlice && !snapshotId && runningBuildId !== NO_BUILD_ID ? frameController : undefined,
+    gameId,
+    branchId: (linkedSnapshot ?? activeSnapshot)?.branchId,
+    releaseId:
+      build === 'published'
+        ? getRunningReleaseId(gameId, runningBuildId, design.data?.release, publishedRelease)
+        : undefined,
+    build,
+    principalScope: verified ? JSON.stringify([session?.user?.id, session?.session?.id]) : undefined,
+  });
   /* The game confirmed the snapshot's payload: the review Play gate reads this from the app window. */
   const snapshotRestored =
     snapshotId !== undefined &&
