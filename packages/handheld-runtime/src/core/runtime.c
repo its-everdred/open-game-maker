@@ -56,9 +56,31 @@ bool ogm_error_is(ogm_rt_t *rt, JSValueConst error, const char *property,
 }
 
 static bool is_oom(ogm_rt_t *rt, JSValueConst error) {
-  if (JS_IsError(error))
-    return ogm_error_is(rt, error, "name", rt->internal_error_name) &&
-           ogm_error_is(rt, error, "message", rt->oom_message);
+  if (JS_IsError(error)) {
+    JSContext *ctx = rt->ctx;
+    JSValue name = JS_GetPropertyStr(ctx, error, "name");
+    if (JS_IsException(name)) {
+      discard_exception(ctx);
+      return false;
+    }
+    bool internal = JS_IsStrictEqual(ctx, name, rt->internal_error_name);
+    bool syntax = JS_IsStrictEqual(ctx, name, rt->syntax_error_name);
+    JS_FreeValue(ctx, name);
+    if (!internal && !syntax)
+      return false;
+    // QuickJS reports regexp compilation OOM as SyntaxError and the
+    // regexp replace fast path can use an expanded InternalError message.
+    JSValue message = JS_GetPropertyStr(ctx, error, "message");
+    if (JS_IsException(message)) {
+      discard_exception(ctx);
+      return false;
+    }
+    bool oom = JS_IsStrictEqual(ctx, message, rt->oom_message) ||
+               (internal &&
+                JS_IsStrictEqual(ctx, message, rt->regexp_oom_message));
+    JS_FreeValue(ctx, message);
+    return oom;
+  }
   // QuickJS throws null if allocating the exception itself failed.
   if (JS_IsNull(error) || JS_IsUninitialized(error)) {
     if (rt->alloc_failed)
@@ -206,8 +228,8 @@ ogm_rt_t *ogm_rt_new(const ogm_opts_t *opts) {
     return startup_failure(NULL, OGM_OOM, opts->startup_status);
   }
   rt->api = rt->run_frame = rt->state_json = JS_UNDEFINED;
-  rt->oom_message = rt->internal_error_name = rt->syntax_error_name =
-      JS_UNDEFINED;
+  rt->oom_message = rt->regexp_oom_message = rt->internal_error_name =
+      rt->syntax_error_name = JS_UNDEFINED;
   rt->bundle_fd = -1;
   rt->epoch_ms = epoch_ms;
   rt->mem_kb = mem_kb;
@@ -228,9 +250,12 @@ ogm_rt_t *ogm_rt_new(const ogm_opts_t *opts) {
   JS_SetRuntimeOpaque(rt->js, rt);
 
   rt->oom_message = JS_NewString(rt->ctx, "out of memory");
+  rt->regexp_oom_message =
+      JS_NewString(rt->ctx, "out of memory in regexp execution");
   rt->internal_error_name = JS_NewString(rt->ctx, "InternalError");
   rt->syntax_error_name = JS_NewString(rt->ctx, "SyntaxError");
   if (JS_IsException(rt->oom_message) ||
+      JS_IsException(rt->regexp_oom_message) ||
       JS_IsException(rt->internal_error_name) ||
       JS_IsException(rt->syntax_error_name))
     goto startup_oom;
@@ -276,14 +301,16 @@ static JSValue compile_script(ogm_rt_t *rt, const char *source, size_t length,
   if (!JS_IsException(script))
     return script;
   JSValue script_error = JS_GetException(ctx);
-  if (!ogm_error_is(rt, script_error, "name", rt->syntax_error_name))
+  if (!ogm_error_is(rt, script_error, "name", rt->syntax_error_name) ||
+      is_oom(rt, script_error))
     return JS_Throw(ctx, script_error);
 
   JSValue module = JS_Eval(ctx, source, length, path,
                            JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
   if (JS_IsException(module)) {
     JSValue module_error = JS_GetException(ctx);
-    if (ogm_error_is(rt, module_error, "name", rt->syntax_error_name)) {
+    if (ogm_error_is(rt, module_error, "name", rt->syntax_error_name) &&
+        !is_oom(rt, module_error)) {
       JS_FreeValue(ctx, module_error);
       return JS_Throw(ctx, script_error);
     }
@@ -429,6 +456,7 @@ void ogm_rt_free(ogm_rt_t *rt) {
     JS_FreeValue(ctx, rt->run_frame);
     JS_FreeValue(ctx, rt->state_json);
     JS_FreeValue(ctx, rt->oom_message);
+    JS_FreeValue(ctx, rt->regexp_oom_message);
     JS_FreeValue(ctx, rt->internal_error_name);
     JS_FreeValue(ctx, rt->syntax_error_name);
     JS_FreeContext(ctx);

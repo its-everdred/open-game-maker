@@ -21,3 +21,19 @@ it('ignores the value returned by a queued microtask', async () => {
 
   expect(calls).toEqual(['callback']);
 });
+
+it('uses virtual time through the Date.now property and after freezing Date', () => {
+  const realm = { ogm: { __epoch: 1_000, __now: () => 50 } };
+  runInNewContext(preludeSource, realm, { filename: 'prelude.js' });
+
+  const result = runInNewContext(
+    `(() => {
+      const fromDescriptor = Object.getOwnPropertyDescriptor(Date, 'now').value();
+      Object.freeze(Date);
+      return [fromDescriptor, Date.now(), new Date().getTime()];
+    })()`,
+    realm,
+  );
+
+  expect(result).toEqual([1_050, 1_050, 1_050]);
+});

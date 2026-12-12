@@ -192,10 +192,10 @@
   if (!native.__realTime) {
     const WallDate = globalThis.Date;
     const dateNow = () => native.__epoch + now();
+    WallDate.now = dateNow;
     globalThis.Date = new Proxy(WallDate, {
       apply: () => new WallDate(dateNow()).toString(),
       construct: (target, args, newTarget) => Reflect.construct(target, args.length ? args : [dateNow()], newTarget),
-      get: (target, key, receiver) => (key === 'now' ? dateNow : Reflect.get(target, key, receiver)),
     });
     WallDate.prototype.constructor = globalThis.Date;
 
