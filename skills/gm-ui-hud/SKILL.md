@@ -39,9 +39,10 @@ a 140 × 80 CSS px zone top-right always (the review tracker can push the orb 60
 fills the lower-left and lower-right corners. Put score top-centre and prompts bottom-centre. Hide what does not matter
 in the current state.
 
-Keep HUD elements, prompts, tap targets, the player, threats, and goals clear of `Viewport.controlsInset` as it changes.
-Use the greater of `safe` and `controlsInset` at each edge. On phones with hosts that omit `controlsInset`, keep a
-140 × 200 CSS px zone clear in each lower corner (170 × 230 on the button side for a four- or five-button control set).
+The host's on-screen controls must never cover important content. Use the greater of `safe` and
+`Viewport.controlsInset` at each edge to keep HUD elements, prompts, tap targets, the player, threats, and goals clear.
+On phones with hosts that omit `controlsInset`, keep a 140 × 200 CSS px zone clear in each lower corner
+(170 × 230 on the button side for a four- or five-button control set).
 
 A board game makes the board as large as possible and never covered: put the HUD beside the board on the axis with
 spare room (a side column in portrait when the board is tall), mark the board `data-gm-play-area`, and pass gm-verify's
