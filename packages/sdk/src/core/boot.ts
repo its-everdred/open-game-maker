@@ -206,7 +206,8 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
       : () => undefined;
   const rng = runtimeRng();
   const refreshLocalInputHold = (): void => {
-    runtimeState.current?.setLocalInputHeld(reportInputHeld || host.textEntryActive);
+    const textEntryActive = host.textEntryActive;
+    runtimeState.current?.setLocalInputHeld(reportInputHeld || textEntryActive, textEntryActive);
   };
   const host = new SdkHostApi(
     send,

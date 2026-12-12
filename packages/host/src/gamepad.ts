@@ -14,8 +14,14 @@ export type PadSnapshot = {
 type FrameCallback = (frame: ActionFrame) => void;
 type SnapshotCallback = (snapshot: PadSnapshot) => void;
 type SnapshotCapture = (snapshot: PadSnapshot, armed: boolean) => void;
+type ActiveCapture = { poller: GamepadPoller; callback: SnapshotCapture };
+type CaptureGroup = { pollers: Set<GamepadPoller>; capture?: ActiveCapture };
+type Binding = readonly [binding: string, kind: ActionKinds[string]];
+
+const documentCaptures = new WeakMap<Document, CaptureGroup>();
 
 export interface GamepadPollerOptions {
+  document?: Document;
   getGamepads?: () => readonly (Gamepad | null)[];
   raf?: (callback: FrameRequestCallback) => number;
   cancelRaf?: (handle: number) => void;
@@ -35,6 +41,15 @@ const BUTTONS: Record<string, number> = {
   select: 8,
   start: 9,
 };
+const PHYSICAL_BINDINGS: readonly Binding[] = [
+  ...Object.keys(BUTTONS).flatMap((button): Binding[] => [
+    [button, 'button'],
+    [button, 'axis'],
+  ]),
+  ['dpad', 'stick'],
+  ['leftStick', 'stick'],
+  ['rightStick', 'stick'],
+];
 
 export function defaultGamepadMapping(actions: ActionKinds): GamepadMapping {
   const mapping: GamepadMapping = Object.create(null) as GamepadMapping;
@@ -57,6 +72,7 @@ export class GamepadPoller {
   private readonly claims = new Map<number, number>();
   private readonly blocked = new Map<number, Map<string, Set<ActionKinds[string]>>>();
   private readonly previous = new Map<number, { actions: Record<string, ActionValue>; sentAt: number }>();
+  private readonly captureGroup: CaptureGroup;
   private readonly getGamepads: () => readonly (Gamepad | null)[];
   private readonly raf: (callback: FrameRequestCallback) => number;
   private readonly cancelRaf: (handle: number) => void;
@@ -64,13 +80,16 @@ export class GamepadPoller {
   private mapping: GamepadMapping = {};
   private actions: ActionKinds = {};
   private mode: 'play' | 'edit' = 'play';
-  private snapshotCapture: SnapshotCapture | undefined;
   private rafHandle: number | undefined;
 
   constructor(private readonly options: GamepadPollerOptions = {}) {
-    this.getGamepads = options.getGamepads ?? (() => navigator.getGamepads?.() ?? []);
-    this.raf = options.raf ?? window.requestAnimationFrame.bind(window);
-    this.cancelRaf = options.cancelRaf ?? window.cancelAnimationFrame.bind(window);
+    const document = options.document ?? globalThis.document;
+    this.captureGroup = (document && documentCaptures.get(document)) ?? { pollers: new Set() };
+    if (document) documentCaptures.set(document, this.captureGroup);
+    const view = document?.defaultView ?? globalThis.window;
+    this.getGamepads = options.getGamepads ?? (() => view.navigator.getGamepads?.() ?? []);
+    this.raf = options.raf ?? view.requestAnimationFrame.bind(view);
+    this.cancelRaf = options.cancelRaf ?? view.cancelAnimationFrame.bind(view);
     this.now = options.now ?? (() => performance.now());
   }
 
@@ -118,30 +137,46 @@ export class GamepadPoller {
 
   /** Route physical controls to a host dialog and seed its edges before it can act on a press. */
   captureSnapshots(callback: SnapshotCapture): () => void {
+    const capture = { poller: this, callback };
+    this.captureGroup.capture = capture;
     this.releasePrevious();
-    this.snapshotCapture = callback;
+    for (const peer of this.captureGroup.pollers) {
+      if (peer !== this) peer.releasePrevious();
+    }
     for (const pad of this.getGamepads()) {
       if (pad?.connected) callback(this.snapshot(pad, this.claims.get(pad.index) ?? 0), false);
     }
-    return () => {
-      if (this.snapshotCapture !== callback) return;
-      this.blockHeldBindings();
-      this.snapshotCapture = undefined;
-    };
+    return () => this.releaseCapture(capture);
   }
 
-  private blockHeldBindings(): void {
+  private releaseCapture(capture: ActiveCapture): void {
+    if (this.captureGroup.capture !== capture) return;
+    this.blockHeldBindings(true);
+    for (const peer of this.captureGroup.pollers) {
+      if (peer !== this) peer.blockHeldBindings(true);
+    }
+    delete this.captureGroup.capture;
+  }
+
+  private blockHeldBindings(includeUnmapped = false): void {
+    const bindings: Binding[] = [];
+    for (const [action, kind] of Object.entries(this.actions)) {
+      const binding = this.mapping[action];
+      if (binding) bindings.push([binding, kind]);
+    }
+    // A startup prompt can finish before Ready provides the first game mapping.
+    if (includeUnmapped) {
+      const mapped = new Set(bindings.map(([binding]) => binding));
+      bindings.push(...PHYSICAL_BINDINGS.filter(([binding]) => !mapped.has(binding)));
+    }
     for (const pad of this.getGamepads()) {
       if (!pad?.connected) continue;
-      const held = Object.entries(this.actions).filter(([action, kind]) => {
-        const binding = this.mapping[action];
-        return binding && this.bindingActive(pad, binding, kind);
-      });
+      const held = bindings.filter(([binding, kind]) => this.bindingActive(pad, binding, kind));
       if (!this.claims.has(pad.index) && (held.length > 0 || this.anyButtonPressed(pad))) this.claim(pad.index);
       const playerIndex = this.claims.get(pad.index);
       if (playerIndex === undefined) continue;
       this.releaseInactiveBindings(pad, playerIndex);
-      for (const [action, kind] of held) this.blockBinding(playerIndex, this.mapping[action]!, kind);
+      for (const [binding, kind] of held) this.blockBinding(playerIndex, binding, kind);
     }
   }
 
@@ -157,6 +192,7 @@ export class GamepadPoller {
 
   start(): void {
     if (this.rafHandle !== undefined) return;
+    this.captureGroup.pollers.add(this);
     const loop = () => {
       const current = this.rafHandle;
       this.poll();
@@ -166,13 +202,16 @@ export class GamepadPoller {
   }
 
   stop(): void {
+    this.captureGroup.pollers.delete(this);
+    const capture = this.captureGroup.capture;
+    if (capture?.poller === this) this.releaseCapture(capture);
     if (this.rafHandle === undefined) return;
     this.cancelRaf(this.rafHandle);
     this.rafHandle = undefined;
   }
 
   poll(at = this.now()): void {
-    const capture = this.snapshotCapture;
+    const capture = this.captureGroup.capture;
     const pads = Array.from(this.getGamepads());
     const connected = new Set(pads.filter((pad) => pad?.connected).map((pad) => pad!.index));
     for (const [deviceIndex, playerIndex] of this.claims) {
@@ -192,9 +231,9 @@ export class GamepadPoller {
     for (const pad of pads) {
       if (!pad?.connected) continue;
       if (capture) {
-        if (this.snapshotCapture === capture) {
+        if (capture.poller === this && this.captureGroup.capture === capture) {
           if (this.anyButtonPressed(pad)) this.options.onActivity?.(at);
-          capture(this.snapshot(pad, this.claims.get(pad.index) ?? 0), true);
+          capture.callback(this.snapshot(pad, this.claims.get(pad.index) ?? 0), true);
         }
         continue;
       }

@@ -56,7 +56,7 @@ export function mountTextEntry(
   const hostWindow = document.defaultView;
   const previousFocus = document.activeElement;
   const confirm = options.confirm ?? 'south';
-  const gamepads = options.gamepads ?? new GamepadPoller();
+  const gamepads = options.gamepads ?? new GamepadPoller({ document });
   const model = createTextEntry(request);
   const acceptsSpace = model.cells.some((cell) => cell.action === 'type' && cell.character === ' ');
   const view = createGlassTextEntry(document, {

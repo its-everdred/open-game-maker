@@ -24,7 +24,7 @@ import {
   netStartSchema,
   netStatePayloadSchema,
 } from './net.js';
-import { MAX_TEXT_ENTRY_LENGTH, textEntryOptionsSchema } from './portable.js';
+import { textEntryOptionsSchema, textEntryValueSchema } from './portable.js';
 export { textEntryOptionsSchema } from './portable.js';
 
 /** Wire-protocol major; separate from the npm version. */
@@ -124,10 +124,9 @@ export const hostToGameSchema = z
     envelope('lifecycle.resume', empty),
     envelope('lifecycle.suspend', empty),
     envelope('host.quit', empty),
-    envelope(
-      'host.textEntry.result',
-      z.looseObject({ value: z.string().max(MAX_TEXT_ENTRY_LENGTH).nullable() }),
-    ).extend({ replyTo: messageId }),
+    envelope('host.textEntry.result', z.looseObject({ value: textEntryValueSchema.nullable() })).extend({
+      replyTo: messageId,
+    }),
     envelope(
       'capture.still',
       z.looseObject({ offsetMs: z.union([z.literal(0), z.literal(5_000), z.literal(10_000)]) }),

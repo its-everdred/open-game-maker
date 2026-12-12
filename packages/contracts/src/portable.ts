@@ -214,11 +214,19 @@ export const PROFILES: Readonly<Record<Profile, PortableProfile>> = {
 
 export const textEntryKindSchema = z.enum(['initials', 'name', 'code']);
 export const MAX_TEXT_ENTRY_LENGTH = 256;
+// JSON Schema maxLength counts code points. Zod's string.max counts UTF-16 code units.
+const textEntryStringSchema = z
+  .string()
+  .refine((value) => value.length <= 2 * MAX_TEXT_ENTRY_LENGTH && [...value].length <= MAX_TEXT_ENTRY_LENGTH, {
+    message: `Text entry accepts at most ${MAX_TEXT_ENTRY_LENGTH} characters`,
+  });
+const textEntryLength = { maxLength: MAX_TEXT_ENTRY_LENGTH };
+export const textEntryValueSchema = textEntryStringSchema.meta(textEntryLength);
 export const textEntryOptionsSchema = z.looseObject({
   kind: textEntryKindSchema,
   maxLength: z.number().int().min(1).max(MAX_TEXT_ENTRY_LENGTH),
-  charset: z.string().min(1).max(MAX_TEXT_ENTRY_LENGTH).optional(),
-  initial: z.string().max(MAX_TEXT_ENTRY_LENGTH).optional(),
+  charset: textEntryStringSchema.min(1).meta(textEntryLength).optional(),
+  initial: textEntryValueSchema.optional(),
 });
 export type TextEntryOptions = Pick<
   z.infer<typeof textEntryOptionsSchema>,

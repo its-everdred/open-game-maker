@@ -16,7 +16,7 @@ describe('text entry', () => {
   });
 
   it('filters an initial value against the custom charset and cancels only after deleting the last character', () => {
-    const grid = createTextEntry({ kind: 'name', maxLength: 3, charset: 'Éx🙂x', initial: 'éQ🙂x' });
+    const grid = createTextEntry({ kind: 'name', maxLength: 2, charset: 'Éx🙂x', initial: 'éQ🙂x' });
 
     expect(grid.cells.map((cell) => ('character' in cell ? cell.character : cell.action))).toEqual([
       'É',
@@ -44,11 +44,21 @@ describe('text entry', () => {
   });
 
   it('caps the accepted wire value without splitting a surrogate pair', () => {
-    const grid = createTextEntry({ kind: 'name', maxLength: 256, charset: '🙂', initial: '🙂'.repeat(127) });
+    const grid = createTextEntry({ kind: 'name', maxLength: 256, charset: '🙂', initial: '🙂'.repeat(255) });
 
+    expect(grid.full).toBe(false);
     expect(grid.type('🙂')).toBe('type');
+    expect(grid.full).toBe(true);
     expect(grid.type('🙂')).toBeUndefined();
-    expect(grid.value).toBe('🙂'.repeat(128));
+    expect(grid.value).toBe('🙂'.repeat(256));
+  });
+
+  it('lets a player type an astral character into the last available slot', () => {
+    const grid = createTextEntry({ kind: 'name', maxLength: 1, charset: '𠮷' });
+
+    expect(grid.onButton('confirm')).toBe('type');
+    expect(grid.full).toBe(true);
+    expect(grid.value).toBe('𠮷');
   });
 
   it('accepts keyboard and touch activation and restores focus when the view closes', () => {

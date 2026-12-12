@@ -41,22 +41,20 @@ export function createTextEntry(options: TextEntryOptions) {
   const characters = [...new Set(charset)];
   const cells = layout(characters);
   let selected = 0;
-  let value = '';
+  const value: string[] = [];
 
   function type(character: string): TextEntryEffect | undefined {
     const allowed = characters.includes(character)
       ? character
       : characters.find((candidate) => candidate.toUpperCase() === character.toUpperCase());
-    if (allowed === undefined || value.length + allowed.length > options.maxLength) return;
-    value += allowed;
+    if (allowed === undefined || value.length >= options.maxLength) return;
+    value.push(allowed);
     return 'type';
   }
 
   function back(): TextEntryEffect {
-    if (!value) return 'cancel';
-    const remaining = [...value];
-    remaining.pop();
-    value = remaining.join('');
+    if (!value.length) return 'cancel';
+    value.pop();
     return 'delete';
   }
 
@@ -113,7 +111,7 @@ export function createTextEntry(options: TextEntryOptions) {
       return selected;
     },
     get value() {
-      return value;
+      return value.join('');
     },
     get full() {
       return value.length >= options.maxLength;

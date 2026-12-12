@@ -300,7 +300,9 @@ export class HostBridge {
     if (this.textEntryRequestId && (parsed.data.t === 'host.pause' || parsed.data.t === 'input.rawKey')) return;
     if (parsed.data.t === 'error') {
       const { code, message } = parsed.data.payload;
-      if (code === 'runtime-unsupported') return this.fatal(code, message);
+      if (code === 'runtime-unsupported' || (code === 'boot_failed' && this.textEntryRequestId)) {
+        return this.fatal(code, message);
+      }
       this.report(parsed.data.payload);
     }
     for (const callback of this.handlers.get(parsed.data.t) ?? []) callback(parsed.data.payload);

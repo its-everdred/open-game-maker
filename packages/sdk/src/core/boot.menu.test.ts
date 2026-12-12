@@ -2,6 +2,7 @@ import type { Envelope, HostToGame } from '@ogm/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { boot } from './boot.js';
+import type { StepListener } from './clock.js';
 import { createMenu } from '../menu/index.js';
 import { createCounterGame } from '../test/fixtures/counter-game.js';
 
@@ -181,6 +182,62 @@ it('holds the game menu until its text-entry request returns', async () => {
     expect(play).toHaveBeenCalledOnce();
   } finally {
     menu.dispose();
+    runtime.dispose();
+  }
+});
+
+it.each([false, true])('releases held local actions on the first running step (merged: %s)', async (merged) => {
+  const { module } = createCounterGame();
+  const pending = boot(module, { hostOrigin: 'https://app.test', headless: true });
+  bridge.onMessage!(
+    message('hello', { protocol: 1, capabilities: ['host.textEntry'], mode: 'play', build: 'draft', playerIndex: 0 }),
+  );
+  const runtime = await pending;
+  if (merged) runtime.attachInput({ mapping: { keyboard: {}, gamepad: {}, touch: 'tap', pointerLock: false } });
+  const move = vi.fn();
+  const go = vi.fn();
+  const remote = vi.fn();
+  const step = vi.fn<StepListener>();
+  runtime.host.input.on('move', move);
+  runtime.host.input.on('go', go);
+  runtime.host.input.on('remote', remote);
+  runtime.onStep(step);
+  const input = (payload: Extract<HostToGame, { t: 'input.frame' }>['payload']) =>
+    bridge.onMessage!(message('input.frame', payload));
+  const gamepad = { playerIndex: 0, tick: 0, source: 'gamepad' } as const;
+
+  try {
+    input({ ...gamepad, actions: { move: { x: 1, y: 0 } } });
+    input({ playerIndex: 0, tick: 0, source: 'keyboard', actions: { go: true } });
+    runtime.clock.advance(17);
+    expect(move.mock.calls).toEqual([[{ x: 1, y: 0 }]]);
+    expect(go.mock.calls).toEqual([[true]]);
+
+    bridge.onMessage!(message('lifecycle.pause', {}));
+    void runtime.host.textEntry!.open({ kind: 'initials', maxLength: 3 });
+    runtime.clock.advance(17);
+    expect(move).toHaveBeenCalledTimes(1);
+    expect(go).toHaveBeenCalledTimes(1);
+
+    bridge.onMessage!(message('lifecycle.resume', {}));
+    input({ ...gamepad, cancelPending: true, actions: { move: { x: 0, y: 1 } } });
+    input({ playerIndex: 1, tick: 0, source: 'network', actions: { remote: true } });
+    runtime.clock.advance(17);
+    expect(move.mock.calls).toEqual([[{ x: 1, y: 0 }], [{ x: 0, y: 0 }]]);
+    expect(go.mock.calls).toEqual([[true], [false]]);
+    expect(remote).toHaveBeenCalledExactlyOnceWith(true);
+    const frames = step.mock.lastCall![1];
+    const local = frames.filter(({ playerIndex }) => playerIndex === 0);
+    expect(local).toHaveLength(merged ? 1 : 2);
+    expect(Object.assign({}, ...local.map(({ actions }) => actions))).toEqual({ move: { x: 0, y: 0 }, go: false });
+    expect(frames).toContainEqual(
+      expect.objectContaining({ playerIndex: 1, source: 'network', actions: { remote: true } }),
+    );
+
+    runtime.clock.advance(17);
+    expect(move).toHaveBeenCalledTimes(2);
+    expect(go).toHaveBeenCalledTimes(2);
+  } finally {
     runtime.dispose();
   }
 });
