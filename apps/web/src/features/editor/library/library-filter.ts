@@ -36,11 +36,15 @@ function words(text: string): string[] {
     .filter(Boolean);
 }
 
+export type SearchableLibraryItem = EditorLibraryItem & { searchLabel?: string };
+
 /** Every search word must start a word of the piece's label, family, tags, pack or kind. */
-export function matchesQuery(item: EditorLibraryItem, query: string, packLabel = '', groupLabel = ''): boolean {
+export function matchesQuery(item: SearchableLibraryItem, query: string, packLabel = '', groupLabel = ''): boolean {
   const wanted = words(query);
   if (wanted.length === 0) return true;
-  const have = words(`${item.label} ${item.tag} ${(item.tags ?? []).join(' ')} ${packLabel} ${groupLabel}`);
+  const have = words(
+    `${item.label} ${item.searchLabel ?? ''} ${item.tag} ${(item.tags ?? []).join(' ')} ${packLabel} ${groupLabel}`,
+  );
   return wanted.every((word) => have.some((candidate) => candidate.startsWith(word)));
 }
 
@@ -112,12 +116,14 @@ export function finerChips(library: EditorLibrary, filter: LibraryFilter): Finer
     ...keep(
       count((item) => item.pack),
       filter.pack,
-    ).map(([value, n]) => ({
-      step: 'pack' as const,
-      value,
-      label: packLabels.get(value) ?? value,
-      count: n,
-    })),
+    )
+      .filter(([value]) => value !== '')
+      .map(([value, n]) => ({
+        step: 'pack' as const,
+        value,
+        label: packLabels.get(value) ?? value,
+        count: n,
+      })),
     ...sizes,
   ];
 }

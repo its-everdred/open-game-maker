@@ -26,7 +26,7 @@ it('offers only declared panels and sends their declared actions', () => {
   );
   expect(screen.queryByRole('button', { name: 'Visuals' })).not.toBeInTheDocument();
   expect(screen.getByRole('navigation', { name: 'Editor panels' })).toHaveClass('ogm-glass-pane');
-  for (const name of ['Minimize editor panels', 'Arena', 'Chat']) {
+  for (const name of ['Minimize editor panels', 'Arena']) {
     expect(screen.getByRole('button', { name })).toHaveClass('ogm-glass-orb');
   }
   fireEvent.click(screen.getByRole('button', { name: 'Arena' }));
@@ -211,11 +211,11 @@ it('keeps distinct shipped values when reverting a prefab group', () => {
   ]);
 });
 
-it('opens the existing map chooser and chat from the rail', () => {
+it('opens the map chooser and closes the chat from the rail', () => {
   const map = vi.fn();
-  const chat = vi.fn();
+  const closeChat = vi.fn();
   render(
-    <PanelNavigationContext.Provider value={{ map, chat, closeMap: vi.fn(), closeChat: vi.fn() }}>
+    <PanelNavigationContext.Provider value={{ map, closeMap: vi.fn(), closeChat }}>
       <DevPanelHost
         panels={[{ id: 'map', controls: [] }]}
         controls={[]}
@@ -232,9 +232,9 @@ it('opens the existing map chooser and chat from the rail', () => {
   );
   fireEvent.click(screen.getByRole('button', { name: 'Map' }));
   expect(map).toHaveBeenCalledOnce();
+  expect(closeChat).toHaveBeenCalledOnce();
   expect(screen.queryByRole('region', { name: 'Map' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
-  expect(chat).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('button', { name: 'Chat' })).not.toBeInTheDocument();
 });
 
 it('keeps an empty declared instance group available after reload', () => {

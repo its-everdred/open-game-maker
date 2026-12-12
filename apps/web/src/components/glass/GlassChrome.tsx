@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, ComponentPropsWithRef, HTMLAttributes, ReactNode } from 'react';
 import { GlassPane, GlassProgress, GlassRow, GlassStatus } from './Glass';
 import { glassActivation } from './activation';
+import './editor-composer.css';
 
 const classes = (...items: (string | undefined)[]) => items.filter(Boolean).join(' ');
 
@@ -133,8 +134,17 @@ export function GlassChatMessage({ tone, failed, className, ...props }: MessageP
 }
 
 /** Wraps the existing Aiur composer; it does not implement another composer. */
-export function GlassComposerChrome({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...props} className={classes('ogm-glass-composer', className)} />;
+export function GlassComposerChrome({
+  className,
+  variant,
+  ...props
+}: HTMLAttributes<HTMLDivElement> & { variant?: 'editor' }) {
+  return (
+    <div
+      {...props}
+      className={classes(variant === 'editor' ? 'ogm-editor-composer' : 'ogm-glass-composer', className)}
+    />
+  );
 }
 
 export function GlassMenu({ label, className, ...props }: HTMLAttributes<HTMLDivElement> & { label: string }) {

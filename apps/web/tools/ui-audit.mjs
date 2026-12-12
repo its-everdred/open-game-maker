@@ -46,6 +46,7 @@ export const LIBRARY = {
     'GlassDevPanel',
     'GlassDevControlGroup',
     'GlassDevPanelActions',
+    'GlassEditorStrip',
   ],
   'modal / sheet': ['GlassDialog', 'GlassSheet'],
   input: ['GlassInput', 'GlassTextarea', 'GlassField', 'GlassComposerChrome', 'GlassDevControl', 'GlassDevSwatches'],

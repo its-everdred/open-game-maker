@@ -1,4 +1,6 @@
+import { destroy, init } from '@noriginmedia/norigin-spatial-navigation';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { emptyScene } from '@ogm/design-log';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -46,6 +48,8 @@ const editorApi = vi.hoisted(() => ({
   getGame: vi.fn(),
   getFallbackPalette: vi.fn(),
   getEditorPreviews: vi.fn(),
+  getEditorScene: vi.fn(),
+  getEditorScenes: vi.fn(),
   getEditorStage: vi.fn(),
   getPreviewDesign: vi.fn(),
   getScenerySource: vi.fn(),
@@ -111,10 +115,15 @@ const host = vi.hoisted(() => {
 vi.mock('../../features/editor/api', () => editorApi);
 // MapEditor has its own tests for editing a scene; this stateful stand-in checks that navigation keeps it mounted.
 vi.mock('../../features/editor/map/MapEditor', async () => {
-  const { useState } = await import('react');
+  const { useEffect, useState } = await import('react');
   return {
-    MapEditor: () => {
+    MapEditor: ({ scene, onOpen }: { scene: string; onOpen?(open: boolean): void }) => {
       const [draft, setDraft] = useState('original');
+      useEffect(() => {
+        if (scene !== 'cave') return;
+        onOpen?.(true);
+        return () => onOpen?.(false);
+      }, [scene, onOpen]);
       return <input aria-label="Map draft" value={draft} onChange={(event) => setDraft(event.target.value)} />;
     },
   };
@@ -305,6 +314,7 @@ beforeEach(() => {
   editorApi.requestDraftGrant.mockResolvedValue({ grant: 'test-grant' });
   editorApi.getFallbackPalette.mockResolvedValue({ mode: 'request', palette: { categories: [], items: [] } });
   editorApi.getEditorPreviews.mockResolvedValue({ previews: [] });
+  editorApi.getEditorScenes.mockResolvedValue({ scenes: [] });
   editorApi.getEditorStage.mockResolvedValue({ stage: null });
   editorApi.getScenerySource.mockRejectedValue(new Error('unavailable'));
   editorApi.getPreviewDesign.mockResolvedValue({ rev: 0, doc: { schemaVersion: 1, globals: {}, entities: {} } });
@@ -831,8 +841,12 @@ describe('GameScreen', () => {
     host.controller.resume.mockClear();
     const editorUnderlay = document.querySelector('[data-game-underlay]')!;
     expect(editorUnderlay).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Add from the catalogue' }));
+    const openCatalogue = screen.getByRole('button', { name: 'Add from the catalogue' });
+    fireEvent.click(screen.getByRole('button', { name: 'Search assets' }));
+    expect(screen.getByRole('dialog', { name: 'Map' })).toBeInTheDocument();
+    fireEvent.click(openCatalogue);
     expect(await screen.findByTestId('catalogue-child')).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: 'Map' })).toBeNull();
     expect(document.querySelector('.editor-asset-picker')).toBeNull();
     expect(document.querySelector('[data-game-underlay]')).toHaveAttribute('inert');
     expect(editorUnderlay).not.toBeVisible();
@@ -845,6 +859,7 @@ describe('GameScreen', () => {
     expect(host.controller.pause).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Return to editor' }));
     expect(editorUnderlay).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: 'Map' })).toBeNull();
     expect(screen.getByRole('slider', { name: 'Brightness' })).toHaveValue('0.6');
     expect(screen.getByRole('textbox', { name: 'Map draft' })).toHaveValue('unsaved map');
     expect(host.controller.setMode).toHaveBeenLastCalledWith('play');
@@ -1766,9 +1781,10 @@ describe('GameScreen', () => {
     };
     const onState = host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState;
     act(() => onState?.({ bridgeState: 'ready', dropped: 0, manifest }));
-    expect(await screen.findByRole('button', { name: 'Scenes' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Test,/ })).toBeInTheDocument();
     act(() => onState?.({ bridgeState: 'ready', dropped: 0, manifest, editorPanels: { map: { visible: false } } }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Scenes' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /^Test,/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Search assets' })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Arena' }, { timeout: 5000 }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
     expect(host.controller.setMode).toHaveBeenCalledWith('edit');
@@ -1805,10 +1821,31 @@ describe('GameScreen', () => {
     );
   }, 15000);
 
-  it('renders manifest palette controls only in edit mode', async () => {
+  it('arms native palette assets only while editing the live canvas', async () => {
     host.mountGameFrame.mockImplementationOnce(() => host.controller);
+    editorApi.getEditorScenes.mockResolvedValue({ scenes: [{ id: 'cave', rev: 1, author: 'owner' }] });
+    editorApi.getEditorScene.mockResolvedValueOnce({
+      rev: 1,
+      doc: emptyScene('game', 'cave', 'smallscaleint'),
+      author: 'owner',
+      sprites: {},
+    });
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['editor', 'library', 'game'], {
+      groups: [{ id: 'props', label: 'Props' }],
+      packs: [{ id: 'pack', label: 'Pack' }],
+      items: [{ id: 'chest', label: 'Chest', pack: 'pack', group: 'props', tag: 'Chest' }],
+    });
 
-    renderGame('/g/game?mode=edit');
+    renderGame('/g/game?mode=edit', client);
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
     act(() => {
       host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
@@ -1824,8 +1861,25 @@ describe('GameScreen', () => {
           dimension: '2d',
           capabilities: [],
           palette: {
-            categories: [{ id: 'actors', label: 'Actors', kind: 'items' }],
-            items: [{ prefab: 'skeleton', label: 'Skeleton', category: 'actors', thumbnail: 'art/skeleton.png' }],
+            categories: [
+              { id: 'actors', label: 'Actors', kind: 'items' },
+              { id: 'backdrops', label: 'Backdrops', kind: 'items' },
+            ],
+            items: [
+              { prefab: 'skeleton', label: 'Skeleton', category: 'actors', thumbnail: 'art/skeleton.png' },
+              {
+                prefab: 'scenery-backdrop:skeleton',
+                label: 'Skeleton',
+                category: 'backdrops',
+                thumbnail: 'art/skeleton.png',
+              },
+              {
+                prefab: 'scenery-backdrop:forest',
+                label: 'Forest',
+                category: 'backdrops',
+                thumbnail: 'art/forest.png',
+              },
+            ],
           },
           tools: ['select', 'place'],
           gizmos: {},
@@ -1836,16 +1890,31 @@ describe('GameScreen', () => {
       });
     });
 
-    fireEvent.click(await screen.findByLabelText('Game editor'));
-    expect(await screen.findByRole('button', { name: 'Skeleton' }, { timeout: 5_000 })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Skeleton' }).querySelector('img')).toHaveAttribute(
+    const editorToggle = await screen.findByLabelText('Game editor');
+    const strip = screen.getByRole('group', { name: 'Scenes and assets' });
+    expect(within(strip).queryByRole('button', { name: 'Forest' })).not.toBeInTheDocument();
+    const tile = within(strip).getByRole('button', { name: 'Skeleton' });
+    expect(tile.querySelector('img')).toHaveAttribute(
       'src',
       'http://127.0.0.1:10000/d/game/build/test-grant/art/skeleton.png',
     );
     expect(screen.getByRole('button', { name: 'Play' })).toBeVisible();
+    fireEvent.click(tile);
+    expect(tile).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(editorToggle);
+    const editor = editorToggle.closest('details')!;
+    expect(within(editor).getByRole('button', { name: 'place' })).toHaveAttribute('aria-pressed', 'true');
     // Picking a piece keeps the tray open, so a second piece needs no trip back through the editor button (#2345).
-    fireEvent.click(screen.getByRole('button', { name: 'Skeleton' }));
-    expect(screen.getByLabelText('Game editor').closest('details')).toHaveAttribute('open');
+    fireEvent.click(within(editor).getByRole('button', { name: 'Skeleton' }));
+    expect(editor).toHaveAttribute('open');
+    fireEvent.click(within(editor).getByRole('button', { name: 'Backdrops' }));
+    expect(within(editor).getByRole('button', { name: 'Forest' })).toBeInTheDocument();
+
+    fireEvent.click(await within(strip).findByRole('button', { name: /^Cave,/ }));
+    expect(await screen.findByRole('textbox', { name: 'Map draft' })).toBeInTheDocument();
+    expect(within(strip).queryByRole('button', { name: 'Skeleton' })).not.toBeInTheDocument();
+    fireEvent.click(within(strip).getByRole('button', { name: 'Chest' }));
+    expect(within(screen.getByRole('dialog', { name: 'Map' })).getByRole('searchbox')).toHaveValue('Chest');
   }, 10_000);
 
   // The API files each save under the branch and build that wrote it; the player knows them only here.
@@ -1892,6 +1961,43 @@ describe('GameScreen', () => {
         buildId: 'build',
       }),
     );
+  });
+
+  it('opens the asset picks only from the edit strip and searches for a chosen thumbnail', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['editor', 'library', 'game'], {
+      groups: [{ id: 'props', label: 'Props' }],
+      packs: [{ id: 'pack', label: 'Pack' }],
+      items: [{ id: 'chest', label: 'Chest', pack: 'pack', group: 'props', tag: 'Chest' }],
+    });
+    renderGame('/g/game?mode=edit', client);
+    const strip = await screen.findByRole('group', { name: 'Scenes and assets' });
+    const chest = within(strip).getByRole('button', { name: 'Chest' });
+    expect(chest.querySelector('img')).toHaveAttribute('src', '/api/v1/games/game/editor/library/thumb?card=chest');
+    expect(screen.queryByRole('dialog', { name: 'Map' })).not.toBeInTheDocument();
+    chest.focus();
+    fireEvent.click(chest);
+    const dialog = screen.getByRole('dialog', { name: 'Map' });
+    const search = within(dialog).getByRole('searchbox');
+    expect(search).toHaveValue('Chest');
+    init({ shouldFocusDOMNode: true });
+    try {
+      expect(search).toHaveFocus();
+      for (const name of ['Type', 'Set', 'Tags', 'Props', 'Chest', 'Collapse panel']) {
+        expect(fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })).toBe(true);
+        expect(within(dialog).getByRole('button', { name })).toHaveFocus();
+      }
+      expect(fireEvent.keyDown(document.activeElement!, { key: 'Enter' })).toBe(true);
+    } finally {
+      destroy();
+    }
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Map' })).not.toBeInTheDocument();
+    expect(chest).toHaveFocus();
+    const openSearch = screen.getByRole('button', { name: 'Search assets' });
+    fireEvent.click(openSearch);
+    expect(within(screen.getByRole('dialog', { name: 'Map' })).getByRole('searchbox')).toHaveValue('');
+    expect(openSearch).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('keeps the mounted game container when returning from edit to play', async () => {

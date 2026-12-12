@@ -58,6 +58,7 @@ const forest = {
 // Kevin tunes lighting himself in the editor (2026-11-22): every change has to reach the running game, live.
 test('the lighting panel edits the running scene through the game frame', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'the test sets its own viewport');
+  test.slow(); // Context setup alone took 33 seconds on CI before this test's bridge round trips.
   await page.setViewportSize({ width: 390, height: 844 });
   const game = await openEditor(page);
   await expect(page.getByRole('button', { name: 'Lighting' })).toHaveCount(0);
@@ -124,13 +125,20 @@ for (const viewport of [
       play: await box(page, '.editor-play-button'),
       menu: await box(page, '.studio-menu-button'),
       editor: await box(page, 'summary[aria-label="Game editor"]'),
-      chat: await box(page, '.edit-workspace-chat-bubble'),
+      chat: await box(page, '.edit-workspace-chat aiur-composer'),
     };
     const names = Object.keys(parts) as (keyof typeof parts)[];
     for (const [i, a] of names.entries()) {
       for (const b of names.slice(i + 1)) {
         expect(intersects(parts[a], parts[b]), `${a} overlaps ${b}`).toBe(false);
       }
+    }
+    const strip = page.locator('.ogm-editor-strip');
+    if (viewport.width === 844) {
+      await expect(strip).toBeHidden();
+    } else {
+      const stripBox = await box(page, '.ogm-editor-strip');
+      expect(intersects(parts.panel, stripBox), 'panel overlaps asset strip').toBe(false);
     }
     for (const tab of ['Sun shafts', 'Light']) {
       await page.getByRole('button', { name: tab, exact: true }).click();

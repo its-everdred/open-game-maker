@@ -244,16 +244,6 @@ export function DevPanelHost({
               }}
             />
           ))}
-        {railOpen && (
-          <GlassEditorPick
-            id="chat"
-            onClick={() => {
-              setSelected(undefined);
-              navigation.closeMap();
-              navigation.chat();
-            }}
-          />
-        )}
       </GlassEditorPicks>
       {panel ? (
         <DevPanel

@@ -84,17 +84,11 @@
     "box-shadow": 2
   },
   "apps/web/src/features/editor/library/AssetLibrary.tsx": {
-    "own-button": 3
+    "own-button": 1
   },
   "apps/web/src/features/editor/map/MapEditor.tsx": {
     "own-button": 2,
     "own-tabs": 2
-  },
-  "apps/web/src/features/editor/scenes/SceneStrip.tsx": {
-    "own-button": 1
-  },
-  "apps/web/src/features/editor/scenes/scene-strip.css": {
-    "box-shadow": 1
   },
   "apps/web/src/features/energy/EnergyButton.tsx": {
     "own-progress-bar": 1
@@ -178,9 +172,6 @@
   },
   "apps/web/src/routes/game/PlatformHud.tsx": {
     "own-button": 3
-  },
-  "apps/web/src/routes/game/edit-workspace.css": {
-    "box-shadow": 1
   },
   "apps/web/src/routes/game/game-prototype.css": {
     "box-shadow": 8
