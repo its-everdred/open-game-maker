@@ -22,8 +22,13 @@ static int configure(cli_present_t *display, ogm_rt_t *rt, ogm_fb_t *logical,
     return OGM_OK;
   }
   if (display->w < logical->w || display->h < logical->h) {
-    fputs("present: logical frame exceeds display, using none\n", stderr);
     cli_present_close(display);
+    if (!strcmp(kind, "sdl2")) {
+      fputs("present: logical frame exceeds SDL2 display, trying fbdev\n",
+            stderr);
+      return configure(display, logical, "fbdev", force_rotate);
+    }
+    fputs("present: logical frame exceeds display, using none\n", stderr);
     return OGM_OK;
   }
 

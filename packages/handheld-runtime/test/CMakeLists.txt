@@ -109,6 +109,11 @@ endforeach()
 target_compile_definitions(ogmrt-fbdev-test PRIVATE OGM_TEST_FB)
 set_tests_properties(platform-sdl2 PROPERTIES SKIP_RETURN_CODE 77)
 
+add_executable(ogmrt-cli-present-test present/cli_present_test.c ../src/core/cli_present.c)
+target_include_directories(ogmrt-cli-present-test PRIVATE ../src/core ../src/gfx ../src/present)
+target_compile_options(ogmrt-cli-present-test PRIVATE -Wall -Wextra -Werror)
+add_test(NAME platform-cli-present COMMAND ogmrt-cli-present-test)
+
 if(CMAKE_CROSSCOMPILING AND CMAKE_SYSROOT AND CMAKE_CROSSCOMPILING_EMULATOR)
   find_program(OGM_PACKAGE_NODE node)
   find_program(OGM_PACKAGE_TAR tar)

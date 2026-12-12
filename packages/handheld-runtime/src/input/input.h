@@ -14,6 +14,8 @@ typedef struct ogm_input {
   const char *device;
   struct input_event partial;
   size_t partial_bytes;
+  bool evdev_down[KEY_CNT];
+  bool evdev_desynced;
   FILE *replay;
   const char *replay_path;
   uint32_t next_tick;
