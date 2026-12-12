@@ -157,10 +157,11 @@ async function chromiumRun(source) {
       return state.counter === 1 && state.workerAnswer === 42;
     });
     assert.deepEqual(errors, []);
-    return await frame.evaluate(() => {
+    const serialized = await frame.evaluate(() => {
       const { state } = JSON.parse(globalThis.render_game_to_text());
-      return { state, fingerprint: globalThis.HostReplay.replayFingerprint(state) };
+      return JSON.stringify({ state, fingerprint: globalThis.HostReplay.replayFingerprint(state) });
     });
+    return JSON.parse(serialized);
   } finally {
     await browser.close();
   }
