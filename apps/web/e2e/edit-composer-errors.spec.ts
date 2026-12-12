@@ -32,10 +32,13 @@ test('the edit page names a blocked microphone, a refused voice token and a fail
   const alert = page.locator('.edit-workspace-chat [role="alert"]');
   const voice = composer.getByRole('button', { name: 'Voice', exact: true });
   const talkLive = composer.getByRole('button', { name: 'Talk live', exact: true });
+  const chat = composer.getByRole('button', { name: 'Chat', exact: true });
 
   await expect(voice).toBeVisible();
   await expect(talkLive).toBeHidden();
+  await expect(chat).toBeVisible();
   await voice.click();
+  await expect(chat).toBeHidden();
   await composer.getByRole('button', { name: 'Stop and send' }).click();
   await expect(alert).toHaveText(/^Microphone blocked\..*Safari.*\(dictation: mic_denied\)$/);
   await page.screenshot({ path: testInfo.outputPath('edit-mic-denied.png') });
@@ -76,6 +79,7 @@ test('the edit page names a blocked microphone, a refused voice token and a fail
   await composer.getByRole('button', { name: 'Close voice', exact: true }).click();
   await expect(voice).toBeVisible();
   await expect(talkLive).toBeHidden();
+  await expect(chat).toBeVisible();
 
   await composer.locator('textarea').fill('Make the goblins faster');
   await composer.locator('textarea').press('Enter');

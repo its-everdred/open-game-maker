@@ -18,7 +18,7 @@ export const editorComposerShadow = `
     content: '';
     padding: 1px;
     border-radius: inherit;
-    background: var(--ogm-glass-edge);
+    background: var(--ogm-component-rim);
     pointer-events: none;
     mask: var(--ogm-component-mask-gradient) content-box exclude, var(--ogm-component-mask-gradient);
   }
@@ -72,7 +72,7 @@ export const editorComposerShadow = `
   }
   .send { order: 5; }
   .send:disabled, :host([data-voice-live]) .send { display: none; }
-  :host([data-recording]) .row { flex-wrap: wrap; }
+  :host([data-recording]) .row { flex-wrap: wrap; row-gap: 4px; }
   :host([data-recording]) textarea {
     order: -1;
     flex: 0 0 100%;
@@ -81,8 +81,7 @@ export const editorComposerShadow = `
     padding: 8px 10px 2px;
     line-height: 1.4;
   }
-  :host([data-voice-live]) :is(textarea, .attach),
-  :host(:is([data-recording], [data-voice-live])) ::slotted([slot='editor-chat']) { display: none; }
+  :host([data-voice-live]) :is(textarea, .attach) { display: none; }
   :host([data-voice-live]) .wave { display: flex; color: var(--ogm-role-agents); }
   :host([data-mic-muted]) .wave { color: var(--ogm-ink-muted); }
   @media (prefers-reduced-motion: no-preference) {
