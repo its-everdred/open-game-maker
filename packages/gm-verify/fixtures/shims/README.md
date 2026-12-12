@@ -25,5 +25,5 @@ observer. Its stage check uses an unsupported EmulatorJS pin. The independent en
 input and save implementation. Neither fixture needs a ROM, native compiler or private data. Keep GBA START-after-resume
 behavior in the mGBA suite. The browser suite reuses the GM Verify host shell and isolated loopback game origin. The
 host-owned slot proof uses the shell origin's storage, and the synthetic audio proof measures tick and gain behavior.
-See [the V1 research conformance plan](../../../../docs/research/2629.md#conformance-package) and
-[the native-reader findings](../../../../docs/research/2026-12-10-external-games-integration-families.md#56-native-reader-suppression-as-a-conformance-check-1380).
+See [the V1 research conformance plan](https://github.com/its-everdred/open-game-maker/blob/56ab84f870daa9abc1d566bd1ce932b8fd03221a/docs/research/2629.md#conformance-package) and
+[the native-reader findings](https://github.com/its-everdred/open-game-maker/blob/7dc2250e8828328f4acbb8da786d97ab5716abd2/docs/research/2026-12-10-external-games-integration-families.md#56-native-reader-suppression-as-a-conformance-check-1380).
