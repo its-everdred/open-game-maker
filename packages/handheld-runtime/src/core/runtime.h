@@ -30,6 +30,9 @@ struct ogm_rt {
   size_t mem_kb;
   size_t heap_bytes;
   size_t peak_heap_bytes;
+  JSClassID image_class;
+  size_t image_bytes;
+  size_t image_limit;
   bool alloc_failed;
   bool rejection_alloc_failed;
   uint32_t pad;
@@ -41,6 +44,14 @@ struct ogm_rt {
   int bundle_fd;
   bool bundle_dir_fixed;
   bool real_time;
+  bool test_api;
+  bool pad_replay;
+  struct ogm_input *input;
+  struct ogm_audio_out *audio_out;
+  unsigned audio_sample_rate;
+  double battery_until;
+  int battery_percent;
+  bool battery_charging;
   bool measuring_work;
   bool exit_requested;
   int exit_code;
@@ -67,6 +78,8 @@ bool ogm_error_is(ogm_rt_t *rt, JSValueConst error, const char *property,
 int ogm_set_bundle_dir(ogm_rt_t *rt, const char *path);
 int ogm_read_source(ogm_rt_t *rt, const char *path, char **source,
                     size_t *length);
+// The caller validates a bundle-relative path with no parent segments.
+JSValue ogm_read_bundle_asset(JSContext *ctx, const char *path);
 JSValue ogm_read_asset(JSContext *ctx, JSValueConst this_val, int argc,
                        JSValueConst *argv);
 JSValue ogm_decode_text(JSContext *ctx, JSValueConst this_val, int argc,
