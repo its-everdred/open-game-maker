@@ -15,6 +15,13 @@ function pick(title, choice, next) { screen(title); button(choice, () => { butto
 function talk() {
   screen('Talk it through');
   const log = document.createElement('div'); log.className = 'talk-log'; root.append(log);
+  const reply = (message) => {
+    const line = document.createElement('p');
+    line.className = 'ogm-message-agent';
+    line.textContent = message;
+    log.append(line);
+  };
+  setTimeout(() => reply('Tell me about the game.'), 25);
   const composer = document.createElement('div'); const shadow = composer.attachShadow({ mode: 'open' });
   const text = document.createElement('textarea'); text.placeholder = 'Type or talk'; shadow.append(text); root.append(composer);
   let count = 0;
@@ -32,10 +39,7 @@ function talk() {
     text.value = '';
     count++;
     if (count === 1 && /recommend/i.test(value)) {
-      const line = document.createElement('p');
-      line.className = 'ogm-message-agent';
-      line.textContent = 'I recommend a small forest game.';
-      log.append(line);
+      reply('I recommend a small forest game.');
       recommended = true;
     }
     if (count === 2 && recommended && /agree/i.test(value)) finish.disabled = false;

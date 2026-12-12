@@ -444,3 +444,13 @@
     display: none;
   }
 }
+
+@media (orientation: landscape) and (height < 541px) and (width < 600px) {
+  .new-game-screen[data-frame='canvas'][data-step='adjust']:has(.new-head-action) {
+    grid-template-rows: 56px minmax(0, 1fr) auto;
+    padding-bottom: 12px;
+  }
+  .new-game-screen[data-frame='canvas'][data-step='adjust']:has(.new-head-action) .new-game-foot {
+    position: static;
+  }
+}

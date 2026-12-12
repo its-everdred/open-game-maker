@@ -9,9 +9,16 @@ const gamePath = '/api/v1/games';
 const jobPath = '/api/v1/jobs';
 const origin = 'http://127.0.0.1';
 
-function submission({ gameStatus = 201, showAgreement = true } = {}) {
+function submission({ gameStatus = 201, showAgreement = true, delayGreeting = false } = {}) {
   const delivered: Array<{ path: string; status: number }> = [];
-  let visibleReplies = 0;
+  let visibleReplies = delayGreeting ? 0 : 1;
+  let greet!: () => void;
+  const greeting = new Promise<void>((resolve) => {
+    greet = () => {
+      visibleReplies += 1;
+      resolve();
+    };
+  });
   const send = vi.fn(async () => {
     if (send.mock.calls.length === 1 || showAgreement) visibleReplies += 1;
   });
@@ -39,17 +46,15 @@ function submission({ gameStatus = 201, showAgreement = true } = {}) {
     isVisible: () => true,
     fill: vi.fn(),
   };
-  const replies = {
-    count: () => visibleReplies,
-    nth: (index: number) => ({
-      waitFor: async () => {
-        if (index >= visibleReplies) throw new Error('builder did not send a visible reply');
-      },
-    }),
-  };
+  const waitForReply = (index: number) => ({
+    waitFor: async () => {
+      if (index === 0 && visibleReplies === 0) await greeting;
+      if (index >= visibleReplies) throw new Error('builder did not send a visible reply');
+    },
+  });
   const page = {
     goto: vi.fn(),
-    locator: () => replies,
+    locator: vi.fn(() => ({ count: () => visibleReplies, first: () => waitForReply(0), nth: waitForReply })),
     getByRole: (_role: string, { name }: { name: string }) => {
       if (name === 'Send') return { click: send };
       if (name !== 'Make the plan') return locator;
@@ -75,10 +80,24 @@ function submission({ gameStatus = 201, showAgreement = true } = {}) {
         };
       }),
   } as unknown as Page;
-  return { delivered, page, send };
+  return { delivered, greet, page, send };
 }
 
 describe('New Game QA receipt recording', () => {
+  it('waits for the builder greeting before asking for a recommendation', async () => {
+    const { greet, page, send } = submission({ delayGreeting: true });
+    const run = newGameSteps(page, origin, vi.fn(), vi.fn());
+
+    try {
+      await vi.waitFor(() => expect(page.locator).toHaveBeenCalled());
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      greet();
+      await run;
+    }
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   it('admits the agreed plan when the second turn has no visible assistant text', async () => {
     const { page, send } = submission({ showAgreement: false });
     await expect(newGameSteps(page, origin, vi.fn(), vi.fn())).resolves.toMatchObject({

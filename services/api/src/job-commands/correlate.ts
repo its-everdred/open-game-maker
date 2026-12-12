@@ -84,6 +84,12 @@ export function recommendationOf(decision: Decision): string | undefined {
   return decision.recommendation?.option_id ?? undefined;
 }
 
+export function nativeChoiceKind(decision: Decision): 'media' | undefined {
+  if (decision.options.some((option) => option.media?.length)) return 'media';
+  if (/<!-- gm-choice-kind:media -->/i.test(decision.context?.long_context_markdown ?? '')) return 'media';
+  return undefined;
+}
+
 function isNativeChoice(decision: Decision): boolean {
   const questionCount = decision.questions?.length;
   const multiSelect = decision.questions?.[0]?.multi_select === true;
@@ -130,6 +136,7 @@ export function correlate(decisions: Decision[], rows: ChatRow[]): CorrelationPl
     seen.add(found.row.id);
     const status = statusOf(decision);
     const optionId = answeredOption(decision);
+    const native = found.command.command_id === decision.decision_id;
     update.push({
       row: found.row,
       decision,
@@ -145,7 +152,8 @@ export function correlate(decisions: Decision[], rows: ChatRow[]): CorrelationPl
         // Command keeps its job's title: `gm command request` sends the same placeholder topic for every question.
         audience: creatorAudience(decision),
         text_only: isTextOnly(decision) ? true : undefined,
-        summary: found.command.command_id === decision.decision_id ? summaryOf(decision) : undefined,
+        summary: native ? summaryOf(decision) : undefined,
+        ...(native ? { choice_kind: nativeChoiceKind(decision) } : {}),
       },
     });
   }

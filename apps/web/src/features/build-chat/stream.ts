@@ -25,17 +25,19 @@ function reconcileMessages(
   incoming: StreamedChatMessage,
   order: 'id' | 'arrival',
 ): StreamedChatMessage[] {
-  const withoutDuplicate = messages.filter((message) => message.id !== incoming.id);
   if (
     incoming.optimistic &&
     incoming.awaitingAdmission &&
-    withoutDuplicate.some((row) => matchesOptimistic(incoming, row))
+    messages.some((row) => row.id !== incoming.id && matchesOptimistic(incoming, row))
   )
-    return withoutDuplicate;
-  const reconciled = incoming.optimistic
-    ? withoutDuplicate
-    : withoutDuplicate.filter((message) => !matchesOptimistic(message, incoming));
-  const next = [...reconciled, incoming];
+    return messages.filter((message) => message.id !== incoming.id);
+  const next = messages.filter((message) => {
+    if (message.id === incoming.id) return order === 'arrival';
+    return incoming.optimistic || !matchesOptimistic(message, incoming);
+  });
+  const index = order === 'arrival' ? next.findIndex((message) => message.id === incoming.id) : -1;
+  if (index === -1) next.push(incoming);
+  else next[index] = incoming;
   return order === 'arrival' ? next : next.sort((left, right) => left.id.localeCompare(right.id));
 }
 

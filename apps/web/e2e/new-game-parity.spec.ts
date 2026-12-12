@@ -36,9 +36,16 @@ test('Adjust preserves set and pack preferences from phone to desktop and Summar
   );
   await detail.getByRole('button', { name: "Don't want Knight" }).click();
 
-  await page.setViewportSize({ width: 390, height: 500 });
   const header = page.locator('.new-game-head');
-  await expect(header.getByRole('button', { name: 'Want SmallScaleInt', exact: true })).toBeInViewport();
+  const wantFromHeader = header.getByRole('button', { name: 'Want SmallScaleInt', exact: true });
+  const avoidFromHeader = header.getByRole('button', { name: "Don't want SmallScaleInt", exact: true });
+  await page.setViewportSize({ width: 480, height: 320 });
+  await avoidFromHeader.click();
+  await expect(avoidFromHeader).toHaveAttribute('aria-pressed', 'true');
+  await wantFromHeader.click();
+
+  await page.setViewportSize({ width: 390, height: 500 });
+  await expect(wantFromHeader).toBeInViewport();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(detail).toBeHidden();
   await expect(page.getByRole('heading', { name: 'SmallScaleInt', exact: true, level: 1 })).toBeVisible();

@@ -77,6 +77,7 @@ export async function newGameSteps(
     await composer.fill(turn, timeout);
     await button('Send').click(timeout);
   };
+  await builder.first().waitFor({ timeout: 180_000 });
   const before = await builder.count();
   await send(QA_TURNS[0]);
   await builder.nth(before).waitFor(timeout);
