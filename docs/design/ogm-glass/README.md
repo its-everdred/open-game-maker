@@ -10,7 +10,9 @@ The app-wide design system for the Monday 2026-11-30 redesign (core #1428, desig
 
 ## Look
 
-`GlowBackdrop` slowly drifts and crossfades two gradients per theme. Reduced motion keeps the first gradient still.
+`GlowBackdrop` drifts and crossfades three glow palettes per theme. The 64-second drift and the 41- and 53-second
+crossfades follow the [Themes artboard](https://claude.ai/artifact/2ekq1AipAUJgJveNDJxRRr#artboard-Themes). Reduced motion
+and the individual catalogue specimens show the first palette still.
 Glossy glass orbs and pills have a hard top-half highlight, and panes are translucent. Each context uses one accent for its interactive elements, with blue for chat. Fredoka display over Nunito body follows the Oct 31 prototype palette. The library extends `apps/web/src/tokens.css`.
 
 **Themes (core #2489):** dark is the default, with subtle glows. Sunrise puts milk glass and plum ink over an apricot ground, and Prism uses lavender with more translucent panes. In `tokens.json`, `themes.light` overrides the base tokens on `[data-ogm-theme='light']` for Sunrise. Prism inherits those overrides and adds its palette on `[data-ogm-theme='prism']`. Settings and `/admin/ui` set the theme on `<html>`, and catalogue specimens scope it to their own subtree. Coloured text and icons use `role-*-ink`, which darkens in light mode. Shared keylines and shadows separate similarly tinted surfaces.

@@ -36,7 +36,7 @@
 }
 .ogm-want-buttons:not([data-variant='adjust']) [data-choice='want'][aria-pressed='true'] {
   background: var(--ogm-role-working);
-  color: var(--ogm-ground-night);
+  color: var(--ogm-ink-dark);
 }
 .ogm-want-buttons:not([data-variant='adjust']) [data-choice='avoid'][aria-pressed='true'] {
   background: color-mix(in srgb, var(--ogm-ink-ink) 86%, transparent);
@@ -246,7 +246,7 @@
 }
 .ogm-summary-row[data-appearance='canvas'] > svg {
   flex: none;
-  color: var(--ogm-role-working);
+  color: var(--ogm-role-working-ink);
 }
 .ogm-summary-row[data-appearance='canvas'][data-choice='avoid'] > svg {
   color: var(--ogm-ink-muted);

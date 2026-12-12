@@ -4,6 +4,12 @@ import { expect, it } from 'vitest';
 
 type Colour = [number, number, number, number];
 const tokens = JSON.parse(readFileSync(join(process.cwd(), '../../docs/design/ogm-glass/tokens.json'), 'utf8'));
+const glowPalettes = [
+  [1, 2, 3, 4],
+  [5, 6, 7, 8],
+  [9, 10, 11, 12],
+];
+
 function colour(value: string): Colour {
   if (value.startsWith('#'))
     return [0, 2, 4].map((i) => parseInt(value.slice(i + 1, i + 3), 16) / 255).concat(1) as Colour;
@@ -22,6 +28,27 @@ function contrast(a: Colour, b: Colour): number {
       .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i]!, 0);
   const values = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (values[0]! + 0.05) / (values[1]! + 0.05);
+}
+function ambientGrounds(overrides: Record<string, string>): Colour[] {
+  const ground = colour(overrides['ground-night'] ?? tokens.color.ground.night.$value);
+  const grounds = [ground];
+  for (const palette of glowPalettes) {
+    const glows = palette.map((i) => {
+      const value = overrides[`glow-${i}`] ?? tokens.color.glow[i]?.$value;
+      if (!value) throw new Error(`Missing glow-${i} token`);
+      return colour(value);
+    });
+    grounds.push(...glows.map((glow) => over(glow, ground)));
+    // Each palette has an opaque ground. Its glows can overlap within that plane.
+    for (const glow of glows) {
+      const [r, g, b, alpha] = glow;
+      const shoulder: Colour = [r, g, b, alpha / 2];
+      for (const neighbour of glows) {
+        if (glow !== neighbour) grounds.push(over(shoulder, over(neighbour, ground)));
+      }
+    }
+  }
+  return grounds;
 }
 function mixOklab(a: Colour, b: Colour, weight: number): Colour {
   const lab = (c: Colour) => {
@@ -53,15 +80,7 @@ it.each(['dark', 'light', 'prism'])('%s text and focus contrast over the theme s
   const isLight = mode !== 'dark';
   const overrides: Record<string, string> = isLight ? { ...tokens.themes.light, ...tokens.themes[mode] } : {};
   const get = (name: string, value: string) => colour(overrides[name] ?? value);
-  const ground = get('ground-night', tokens.color.ground.night.$value);
-  const glows = [1, 2, 3, 4].map((i) => get(`glow-${i}`, tokens.color.glow[i].$value));
-  const grounds = [ground, ...glows.map((glow) => over(glow, ground))];
-  // Sample overlapping shoulders as well as individual peaks. The two animation planes have opaque grounds.
-  for (const glow of glows) {
-    for (const neighbour of glows) {
-      if (glow !== neighbour) grounds.push(over([glow[0], glow[1], glow[2], glow[3] / 2], over(neighbour, ground)));
-    }
-  }
+  const grounds = ambientGrounds(overrides);
   const texts = [
     get('ink-ink', tokens.color.ink.ink.$value),
     get('ink-ink-2', tokens.color.ink['ink-2'].$value),
@@ -80,10 +99,16 @@ it.each(['dark', 'light', 'prism'])('%s text and focus contrast over the theme s
   if (isLight) fills.push(get('glass-fill-strong', tokens.glass['fill-strong'].$value));
   const roles = ['go', 'create', 'needs-you', 'working', 'agents', 'danger'];
   const mix = parseFloat(overrides['component-accent-ink-mix'] ?? tokens.component['accent-ink-mix']) / 100;
+  const fieldFill = get('component-field-fill', tokens.component['field-fill']);
   const inkDark = colour(tokens.color.ink.dark.$value);
   for (const role of roles)
     expect(contrast(inkDark, colour(tokens.color.role[role].$value))).toBeGreaterThanOrEqual(4.5);
   if (isLight) {
+    const checkboxEdge = get('component-checkbox-edge', tokens.component['checkbox-edge']);
+    for (const bg of grounds) {
+      const field = over(fieldFill, bg);
+      expect(contrast(over(checkboxEdge, field), field), 'unchecked checkbox edge').toBeGreaterThanOrEqual(3.5);
+    }
     const waveformGround = get('ground-night-2', tokens.color.ground['night-2'].$value);
     const [r, g, b] = mixOklab(colour(tokens.color.role.working.$value), texts[0]!, mix);
     const idleWaveform = [r, g, b, Number(overrides['component-waveform-idle-opacity'])] as Colour;
@@ -143,11 +168,35 @@ it.each(['dark', 'light', 'prism'])('%s text and focus contrast over the theme s
         );
       }
     }
-    const field = over(get('component-field-fill', tokens.component['field-fill']), bg);
+    const field = over(fieldFill, bg);
     expect(
       contrast(over(get('component-placeholder', tokens.component.placeholder), field), field),
     ).toBeGreaterThanOrEqual(4.5);
   }
+});
+
+it.each(['dark', 'light', 'prism'])('%s keeps the cover title readable on the photo shade', (mode) => {
+  const overrides: Record<string, string> = mode === 'dark' ? {} : { ...tokens.themes.light, ...tokens.themes[mode] };
+  const shade = overrides['component-cover-shade'] ?? tokens.component['cover-shade'];
+  const stops = shade.match(/rgba\([^)]+\)/g);
+  if (!stops?.[0] || !stops[1]) throw new Error('Expected two colored stops for the cover caption shade');
+  const [r, g, b, bottomAlpha] = colour(stops[0]);
+  const shoulderAlpha = colour(stops[1])[3];
+  // Sample halfway up the dark caption shade over a bright image.
+  const titleShade = over([r, g, b, (bottomAlpha + shoulderAlpha) / 2], colour('#ffffff'));
+  const ink = overrides['component-cover-ink'] ?? tokens.component['cover-ink'];
+  expect(ink, 'cover title ink').toBeDefined();
+  expect(contrast(colour(ink), titleShade)).toBeGreaterThanOrEqual(4.5);
+});
+
+it('binds the cover title and unchecked checkbox to their contrast tokens', () => {
+  const css = readFileSync(join(process.cwd(), 'src/components/glass/glass.css'), 'utf8');
+  const gamesCss = readFileSync(join(process.cwd(), 'src/routes/games/games-list.css'), 'utf8');
+  expect(css.match(/\.ogm-cover-name\s*\{([^}]+)\}/)?.[1]).toMatch(/color:\s*var\(--ogm-component-cover-ink\)/);
+  expect(gamesCss).toMatch(/\.game-tile-meta strong\s*\{[^}]*color:\s*var\(--ogm-component-cover-ink\)/);
+  expect(css.match(/\.ogm-glass-checkbox\s*>\s*input\s*\{([^}]+)\}/)?.[1]).toMatch(
+    /border:[^;]*var\(--ogm-component-checkbox-edge\)/,
+  );
 });
 
 it('keeps legacy accent labels on the dark ink token in both themes', () => {
@@ -193,20 +242,24 @@ it('keeps on-accent icons and labels independent of the page surface', () => {
 
 it('keeps the game menu foreground readable on the light backdrop', () => {
   const css = readFileSync(join(process.cwd(), 'src/app/chrome.css'), 'utf8');
+  const pauseCss = readFileSync(join(process.cwd(), 'src/routes/game/pause-menu.css'), 'utf8');
   expect(css).toMatch(/\.studio-menu-button\[data-game-play='true'\]\s*\{[^}]*color:\s*var\(--ogm-ink-ink\)/);
   expect(css).toMatch(/\.studio-menu-job-state\s*\{[^}]*color:\s*var\(--ogm-ink-ink\)/);
+  expect(pauseCss).toMatch(/\.platform-pause-dialog \.menu-circle\s*\{[^}]*color:\s*var\(--ogm-ink-ink\)/);
   const ink = colour(tokens.themes.light['ink-ink']);
-  const backdrop = colour(tokens.themes.light['ground-night-2']);
-  for (const game of [colour('#000000'), colour('#ffffff')]) {
-    expect(contrast(ink, over([backdrop[0], backdrop[1], backdrop[2], 0.85], game))).toBeGreaterThanOrEqual(3);
+  for (const palette of [tokens.themes.light, tokens.themes.prism]) {
+    const [r, g, b, alpha] = colour(palette['ground-night-2']);
+    expect(contrast(ink, [r, g, b, alpha])).toBeGreaterThanOrEqual(3);
+    for (const game of [colour('#000000'), colour('#ffffff')]) {
+      expect(contrast(ink, over([r, g, b, 0.85], game))).toBeGreaterThanOrEqual(3);
+    }
   }
 });
 
 it('keeps light-theme legacy accent text readable on a paper surface', () => {
   const css = readFileSync(join(process.cwd(), 'src/tokens.css'), 'utf8');
   const light = tokens.themes.light;
-  const ground = colour(light['ground-night']);
-  const grounds = [ground, ...[1, 2, 3, 4].map((i) => over(colour(light[`glow-${i}`]), ground))];
+  const grounds = [...ambientGrounds(light), ...ambientGrounds({ ...light, ...tokens.themes.prism })];
   const ink = colour(light['ink-ink']);
   const paper = colour('rgba(255,255,255,.55)');
   for (const name of ['red', 'green', 'yellow', 'blue', 'orange']) {
@@ -221,8 +274,10 @@ it('keeps light-theme legacy accent text readable on a paper surface', () => {
 
 it('derives the app backdrop glows from the shared theme tokens', () => {
   const css = readFileSync(join(process.cwd(), 'src/components/glass/ambient.css'), 'utf8');
-  for (const index of [1, 2, 3, 4]) {
-    expect([...css.matchAll(new RegExp(`var\\(--ogm-glow-${index}\\)`, 'g'))]).toHaveLength(2);
+  for (const [palette, glows] of ['a', 'b', 'c'].map((name, index) => [name, glowPalettes[index]!] as const)) {
+    const name = `backdrop-palette-${palette}`;
+    expect(css).toContain(`background-image: var(--ogm-component-${name})`);
+    for (const index of glows) expect(tokens.component[name]).toContain(`var(--ogm-glow-${index})`);
   }
 });
 

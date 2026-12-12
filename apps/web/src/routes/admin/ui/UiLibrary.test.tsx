@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MemoryRouter } from 'react-router';
@@ -66,6 +66,21 @@ describe('UI library catalogue', () => {
     const inputs = screen.getAllByLabelText('Name');
     expect(inputs).toHaveLength(2);
     expect(inputs[0]?.id).not.toBe(inputs[1]?.id);
+  });
+
+  it('keeps each specimen theme when its demo dialog opens in a portal', () => {
+    render(
+      <MemoryRouter>
+        <UiLibrary />
+      </MemoryRouter>,
+    );
+    for (const theme of ['dark', 'light']) {
+      const specimen = screen.getByTestId(`specimen-glass-dialog-${theme}`);
+      fireEvent.click(within(specimen).getByRole('button', { name: 'Open dialog' }));
+      const dialog = screen.getByRole('dialog', { name: 'Leave game?' });
+      expect(dialog.parentElement).toHaveAttribute('data-ogm-theme', theme);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Stay' }));
+    }
   });
 
   /* Kevin 2026-12-11: "a toggle in the storybook page" switches the whole app, the same one as in Settings. */

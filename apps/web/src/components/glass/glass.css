@@ -302,6 +302,7 @@
   color: var(--ogm-ink-dark);
   font: var(--ogm-component-status-font);
   white-space: nowrap;
+  box-shadow: var(--ogm-component-status-shadow);
 }
 .ogm-status-work {
   background: var(--ogm-role-working);
@@ -387,6 +388,7 @@ textarea.ogm-glass-input {
   overflow: hidden;
   border-radius: var(--ogm-component-bar-radius);
   background: var(--ogm-component-progress-track);
+  box-shadow: var(--ogm-component-progress-shadow);
 }
 .ogm-glass-progress > span {
   display: block;
@@ -556,18 +558,22 @@ textarea.ogm-glass-input {
   border-radius: var(--ogm-component-message-radius);
   font: var(--ogm-component-message-font);
 }
+:is(.ogm-message-agent, .ogm-message-self) {
+  /* The dark theme supplies a transparent shadow so this list remains valid. */
+  box-shadow:
+    inset 0 0 0 1px var(--ogm-component-message-edge),
+    var(--ogm-component-message-shadow);
+}
 .ogm-message-agent {
   align-self: flex-start;
   border-bottom-left-radius: var(--ogm-component-message-tail-radius);
   color: var(--ogm-ink-ink);
   background: var(--ogm-component-message-agent-fill);
-  box-shadow: inset 0 0 0 1px var(--ogm-component-message-edge);
 }
 .ogm-message-self {
   align-self: flex-end;
   border-bottom-right-radius: var(--ogm-component-message-tail-radius);
   color: var(--ogm-ink-dark);
-  box-shadow: inset 0 0 0 1px var(--ogm-component-message-edge);
   background: var(--ogm-glass-gloss), var(--ogm-role-chat);
 }
 .ogm-glass-message.ogm-message-failed {
@@ -936,7 +942,7 @@ textarea.ogm-glass-input {
   gap: 8px;
 }
 .ogm-cover-name {
-  color: var(--ogm-ink-ink);
+  color: var(--ogm-component-cover-ink);
   font: var(--ogm-component-cover-name-font);
   text-shadow: var(--ogm-component-cover-name-shadow);
 }
@@ -1205,7 +1211,7 @@ div.ogm-choice-picture {
   width: 24px;
   height: 24px;
   margin: 0;
-  border: 1px solid var(--ogm-component-border-light-tb);
+  border: 1px solid var(--ogm-component-checkbox-edge);
   border-radius: 7px;
   background: var(--ogm-component-field-fill);
   appearance: none;

@@ -11,6 +11,7 @@ export function Dialog({
   title,
   className,
   backdropClassName,
+  backdropTheme,
   onClose,
   children,
   role = 'dialog',
@@ -18,6 +19,7 @@ export function Dialog({
   title: ReactNode;
   className: string;
   backdropClassName: string;
+  backdropTheme?: string;
   onClose(): void;
   children?: ReactNode;
   /** `alertdialog` for a question that interrupts (a destructive confirm). */
@@ -70,7 +72,7 @@ export function Dialog({
   };
 
   return createPortal(
-    <div className={backdropClassName}>
+    <div className={backdropClassName} data-ogm-theme={backdropTheme}>
       <section
         ref={dialogRef}
         aria-labelledby={titleId}

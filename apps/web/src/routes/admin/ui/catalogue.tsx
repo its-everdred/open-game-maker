@@ -38,6 +38,7 @@ import {
   LicenceBadge,
   UsedInBadge,
 } from '../../../components/glass';
+import type { Theme } from '../../../features/settings/theme';
 import {
   CHAT_STEP_ENTRY,
   EDITOR_COLLECTION,
@@ -63,7 +64,7 @@ export type Entry = {
   exports: string[];
   /** Glass (chrome) or flat (content). */
   material: 'glass' | 'flat';
-  demo?: () => ReactNode;
+  demo?: (theme: Theme) => ReactNode;
 };
 export type Collection = { id: string; title: string; rule: string; entries: Entry[] };
 
@@ -202,13 +203,13 @@ function NoteFieldDemo() {
   );
 }
 
-function DialogDemo() {
+function DialogDemo({ theme }: { theme: Theme }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <GlassButton onClick={() => setOpen(true)}>Open dialog</GlassButton>
       {open && (
-        <GlassDialog title="Leave game?" onClose={() => setOpen(false)}>
+        <GlassDialog title="Leave game?" onClose={() => setOpen(false)} theme={theme}>
           <Row>
             <GlassButton tone="ghost" onClick={() => setOpen(false)}>
               Stay
@@ -419,7 +420,7 @@ export const COLLECTIONS: Collection[] = [
         importLine: lib('GlassDialog'),
         exports: ['GlassDialog'],
         material: 'glass',
-        demo: () => <DialogDemo />,
+        demo: (theme) => <DialogDemo theme={theme} />,
       },
       {
         id: 'glass-sheet',

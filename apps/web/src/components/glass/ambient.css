@@ -4,7 +4,8 @@
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
-  background: var(--ogm-ground-night);
+  background-color: var(--ogm-ground-night);
+  background-image: var(--ogm-component-backdrop-palette-c);
 }
 
 /* A specimen supplies its own theme, size and stacking context. Keep its palette still for comparison. */
@@ -16,33 +17,30 @@
 /* Give both gradient planes the same opaque ground. Crossfading won't compound the brightness of their glows. */
 .glow-backdrop::before,
 .glow-backdrop::after {
+  content: '';
   position: absolute;
   inset: -6%;
   background-color: var(--ogm-ground-night);
 }
 
 .glow-backdrop::before {
-  content: '';
-  background-image:
-    radial-gradient(ellipse 48% 45% at 12% 15%, var(--ogm-glow-1), transparent),
-    radial-gradient(ellipse 45% 48% at 93% 18%, var(--ogm-glow-2), transparent),
-    radial-gradient(ellipse 49% 43% at 31% 94%, var(--ogm-glow-3), transparent),
-    radial-gradient(ellipse 40% 40% at 94% 78%, var(--ogm-glow-4), transparent);
+  background-image: var(--ogm-component-backdrop-palette-a);
+}
+
+.glow-backdrop::after {
+  opacity: 0;
+  background-image: var(--ogm-component-backdrop-palette-b);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .glow-backdrop:not(.is-specimen)::before {
-    animation: ogm-backdrop-drift 64s ease-in-out infinite alternate;
+    animation:
+      ogm-backdrop-drift 64s ease-in-out infinite alternate,
+      ogm-backdrop-fade 41s ease-in-out infinite alternate;
   }
 
   .glow-backdrop:not(.is-specimen)::after {
-    content: '';
-    background-image:
-      radial-gradient(ellipse 43% 46% at 81% 85%, var(--ogm-glow-1), transparent),
-      radial-gradient(ellipse 47% 43% at 20% 82%, var(--ogm-glow-2), transparent),
-      radial-gradient(ellipse 42% 45% at 12% 19%, var(--ogm-glow-3), transparent),
-      radial-gradient(ellipse 47% 50% at 82% 23%, var(--ogm-glow-4), transparent);
-    animation: ogm-backdrop-crossfade 64s ease-in-out infinite alternate;
+    animation: ogm-backdrop-crossfade 53s ease-in-out infinite alternate;
   }
 }
 
@@ -53,6 +51,16 @@
 
   to {
     transform: translate(3%, -3%);
+  }
+}
+
+@keyframes ogm-backdrop-fade {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
   }
 }
 

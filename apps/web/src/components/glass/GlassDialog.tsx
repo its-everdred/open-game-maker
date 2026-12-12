@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { Theme } from '../../features/settings/theme';
 import { Dialog } from '../Dialog';
 import './glass.css';
 
@@ -12,6 +13,7 @@ export function GlassDialog({
   onClose,
   className,
   backdropClassName,
+  theme,
   role,
   children,
 }: {
@@ -19,6 +21,7 @@ export function GlassDialog({
   onClose(): void;
   className?: string;
   backdropClassName?: string;
+  theme?: Theme;
   role?: 'dialog' | 'alertdialog';
   children?: ReactNode;
 }) {
@@ -28,6 +31,7 @@ export function GlassDialog({
       onClose={onClose}
       className={['ogm-glass-pane ogm-strong ogm-glass-sheet ogm-dialog', className].filter(Boolean).join(' ')}
       backdropClassName={['ogm-glass-scrim', backdropClassName].filter(Boolean).join(' ')}
+      backdropTheme={theme}
       role={role}
     >
       {children}

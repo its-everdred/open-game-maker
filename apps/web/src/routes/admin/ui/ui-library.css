@@ -30,6 +30,7 @@
   overflow-x: auto;
   margin: 0 -16px 8px;
   padding: 8px 16px;
+  background-color: var(--ogm-glass-fill-strong);
   -webkit-backdrop-filter: var(--ogm-glass-blur);
   backdrop-filter: var(--ogm-glass-blur);
 }
@@ -109,7 +110,7 @@
   white-space: nowrap;
 }
 
-/* Each demo in both modes side by side (core #2489). The ground reads the tokens of the specimen's own theme. */
+/* Each specimen scopes its theme independently, including the backdrop. */
 .ui-specimens {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));

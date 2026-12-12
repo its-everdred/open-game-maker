@@ -114,7 +114,7 @@ function EntryView({ entry, width, lightTheme }: { entry: Entry; width: Width; l
           ).map(([slot, mode]) => (
             <div key={slot} className="ui-specimen" data-ogm-theme={mode} data-testid={`specimen-${entry.id}-${mode}`}>
               <GlowBackdrop specimen />
-              {entry.demo?.()}
+              {entry.demo?.(mode)}
             </div>
           ))}
         </div>

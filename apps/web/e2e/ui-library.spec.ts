@@ -37,23 +37,67 @@ test('switches and restores the app theme', async ({ page }) => {
   await installAuthRoutes(page, { signedIn: true });
   await installMe(page, 'admin');
   await page.goto('/admin/ui');
+  const backdrop = page.locator('.studio-backdrop > .glow-backdrop');
   const darkPill = page.getByTestId('specimen-legacy-pill-dark').locator('.glass-pill');
   const lightPill = page.getByTestId('specimen-legacy-pill-light').locator('.glass-pill');
   const darkInk = await darkPill.evaluate((element) => getComputedStyle(element).color);
   const lightInk = await lightPill.evaluate((element) => getComputedStyle(element).color);
   expect(darkInk).not.toBe(lightInk);
+  await expectAmbientGradient(backdrop);
   await page.getByRole('switch', { name: 'Light mode' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'light');
   await expect(darkPill).toHaveCSS('color', darkInk);
   await expect(lightPill).toHaveCSS('color', lightInk);
+  await expectAmbientGradient(backdrop);
   await page.getByRole('button', { name: 'Prism' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'prism');
   await expect(page.getByTestId('specimen-legacy-pill-prism').locator('.glass-pill')).toHaveCSS('color', lightInk);
-  await expectAmbientGradient(page.locator('.studio-backdrop > .glow-backdrop'));
+  await expectAmbientGradient(backdrop);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.locator('html')).toHaveAttribute('data-ogm-theme', 'prism');
   await expect(page.getByRole('switch', { name: 'Light mode' })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByRole('button', { name: 'Prism' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('uses light-readable cover titles and unchecked borders in both light palettes', async ({ page }) => {
+  await installAuthRoutes(page, { signedIn: true });
+  await installMe(page, 'admin');
+  await page.goto('/admin/ui');
+
+  const expectReadableComponents = async (theme: 'light' | 'prism') => {
+    const cover = page.getByTestId(`specimen-glass-cover-${theme}`).getByText('Goblin Cellar');
+    const checkbox = page.getByTestId(`specimen-glass-checkbox-${theme}`).getByRole('checkbox', { name: 'Effects' });
+    await expect(cover).toHaveCSS('color', 'rgb(242, 234, 214)');
+    await expect(checkbox).toHaveCSS('border-top-color', 'rgba(43, 31, 51, 0.58)');
+  };
+
+  await expectReadableComponents('light');
+  await page.getByRole('switch', { name: 'Light mode' }).click();
+  await page.getByRole('button', { name: 'Prism' }).click();
+  await expectReadableComponents('prism');
+});
+
+test('keeps the catalogue navigation legible and dialog specimens in their own themes', async ({ page }) => {
+  await installAuthRoutes(page, { signedIn: true });
+  await installMe(page, 'admin');
+  await page.goto('/admin/ui');
+
+  const nav = page.getByRole('navigation', { name: 'Collections' });
+  const expectDialogTheme = async (theme: 'light' | 'dark') => {
+    await page.getByTestId(`specimen-glass-dialog-${theme}`).getByRole('button', { name: 'Open dialog' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Leave game?' });
+    await expect(page.locator('.ogm-glass-scrim').filter({ has: dialog })).toHaveAttribute('data-ogm-theme', theme);
+    await dialog.getByRole('button', { name: 'Stay' }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+
+  await expect(nav).toHaveCSS('background-color', 'rgba(30, 27, 40, 0.88)');
+  await expectDialogTheme('light');
+  await page.getByRole('switch', { name: 'Light mode' }).click();
+  await expect(nav).toHaveCSS('background-color', 'rgba(255, 249, 244, 0.9)');
+  await page.getByRole('button', { name: 'Prism' }).click();
+  await expect(nav).toHaveCSS('background-color', 'rgba(249, 241, 255, 0.9)');
+  await expectDialogTheme('dark');
 });
 
 test('paints the Prism loading surface before the app bundle runs', async ({ page }) => {

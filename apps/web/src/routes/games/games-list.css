@@ -109,7 +109,7 @@
 .games-screen .game-tile .game-tile-meta strong {
   max-width: 100%;
   margin: 0;
-  color: var(--ink);
+  color: var(--ogm-component-cover-ink);
   font: 700 30px/1 var(--display);
   text-align: center;
   text-shadow: 0 3px 14px var(--shadow-color-strong);
