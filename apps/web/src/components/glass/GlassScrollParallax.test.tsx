@@ -1,6 +1,7 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { GlassScrollParallax } from './GlassScrollParallax';
+import { refreshScrollParallaxDuring } from './scroll-parallax';
 
 afterEach(() => {
   cleanup();
@@ -57,4 +58,55 @@ it('batches cards, settles at the viewport centre, and disables motion when requ
   expect(media.addEventListener).toHaveBeenCalledTimes(1);
   unmount();
   expect(media.removeEventListener).toHaveBeenCalledTimes(1);
+});
+
+it('updates card tilt throughout a layout glide without a scroll event', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  const runFrame = () => {
+    expect(frames).toHaveLength(1);
+    frames.shift()!(0);
+  };
+  const { container } = render(<GlassScrollParallax />);
+  const card = container.firstElementChild as HTMLElement;
+  const height = window.innerHeight / 2;
+  let top = 0;
+  card.getBoundingClientRect = () => new DOMRect(0, top, 300, height);
+  runFrame();
+  expect(card.style.getPropertyValue('--scroll-tilt')).toBe('1.50deg');
+
+  let finish!: (value: Animation) => void;
+  const animation = {} as Animation;
+  const finished = new Promise<Animation>((resolve) => {
+    finish = resolve;
+  });
+  refreshScrollParallaxDuring([{ finished }]);
+  runFrame();
+  top = height / 2;
+  runFrame();
+  expect(card.style.getPropertyValue('--scroll-tilt')).toBe('0.00deg');
+
+  top = height;
+  finish(animation);
+  await finished;
+  await Promise.resolve();
+  runFrame();
+  expect(card.style.getPropertyValue('--scroll-tilt')).toBe('-1.50deg');
+  expect(frames).toHaveLength(0);
+});
+
+it('clears the resume animation after the returning card settles', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  const tile = <div data-parallax-card />;
+  const { container, rerender } = render(<GlassScrollParallax enabled={false}>{tile}</GlassScrollParallax>);
+  const card = container.firstElementChild!;
+  rerender(<GlassScrollParallax>{tile}</GlassScrollParallax>);
+  expect(card).toHaveAttribute('data-parallax-resuming');
+
+  const end = new Event('animationend', { bubbles: true });
+  Object.defineProperty(end, 'animationName', { value: 'ogm-parallax-resume-tilt' });
+  card.firstElementChild!.dispatchEvent(end);
+  expect(card).not.toHaveAttribute('data-parallax-resuming');
 });
