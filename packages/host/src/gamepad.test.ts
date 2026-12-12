@@ -29,7 +29,12 @@ describe('GamepadPoller', () => {
 
     poller.poll();
     expect(frames).toHaveBeenLastCalledWith(
-      expect.objectContaining({ playerIndex: 0, source: 'gamepad', actions: { move: { x: 0, y: 0 }, jump: true } }),
+      expect.objectContaining({
+        playerIndex: 0,
+        source: 'gamepad',
+        browserGamepad: { deviceIndex: 3, bindings: { move: 'leftStick', jump: 'a' } },
+        actions: { move: { x: 0, y: 0 }, jump: true },
+      }),
     );
 
     pads = [pad(3, [1]), pad(7, [0, 1])];
