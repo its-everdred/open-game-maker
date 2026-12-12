@@ -39,6 +39,7 @@ import { createChatJobDirectory } from './build-chat/job-directory.js';
 import { createDraftScopeAssistant } from './new-game/draft-assistant.js';
 import { startDraftCleanup } from './game-drafts/cleanup.js';
 import { finishRun, startBuildSweep } from './builds/publish.js';
+import { startExportSweep } from './exports/retention.js';
 import { plannerBaseVerifier } from './previews/planner-base.js';
 import { createDaemonDirectory, daemonRowForGame } from './jobs/daemons.js';
 import { recordDaemonReadTokenStatus } from './job-commands/health.js';
@@ -287,6 +288,7 @@ const stopPlannerTerminals = plannerTerminals.start();
 const stopEstimateRefinement = startEstimateRefinement({ db, events: deps.events, log });
 const stopAppCheckQueue = startAppCheckQueue(deps);
 const stopBuildSweep = startBuildSweep(deps, { graceMs: 30 * 60_000, intervalMs: 60_000 });
+const stopExportSweep = startExportSweep(deps);
 // Tickets parked on a decision start as soon as it is answered, with no Executor step (#680).
 const syncReviewRounds = createReviewSync({
   db,
@@ -464,6 +466,7 @@ process.once('SIGTERM', () => {
       stopPlannerTerminals();
       stopEstimateRefinement();
       stopBuildSweep();
+      stopExportSweep();
       qaReportDelivery.stop();
       decisionWaits.stop();
       clearInterval(reviewDeliveryTimer);
