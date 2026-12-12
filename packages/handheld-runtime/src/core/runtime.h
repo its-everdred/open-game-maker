@@ -35,6 +35,7 @@ struct ogm_rt {
   size_t image_limit;
   bool alloc_failed;
   bool rejection_alloc_failed;
+  uint32_t seed;
   uint32_t pad;
   uint32_t tick;
   double now_ms;
@@ -42,6 +43,9 @@ struct ogm_rt {
   double epoch_ms;
   char *bundle_dir;
   int bundle_fd;
+  struct ogm_worker *worker;
+  uint64_t worker_generation;
+  bool worker_sync;
   bool bundle_dir_fixed;
   bool real_time;
   bool test_api;
