@@ -21,6 +21,11 @@ export function AssetBrowserReviewDialog({
   const [selectionPressed, setSelectionPressed] = useState(review.selection?.pressed);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [focusReturn, setFocusReturn] = useState<{ control: HTMLElement; dialog: HTMLElement }>();
+  useLayoutEffect(() => {
+    if (focusReturn && document.activeElement === focusReturn.dialog && focusReturn.control.isConnected)
+      focusReturn.control.focus({ preventScroll: true });
+  }, [focusReturn]);
   useLayoutEffect(() => {
     const dialog = form.current?.closest<HTMLElement>('.asset-browser-review-dialog');
     if (!dialog) return;
@@ -51,6 +56,12 @@ export function AssetBrowserReviewDialog({
   const toggle = (next: AssetBrowserVote) => setVote((current) => (current === next ? undefined : next));
   const complete = async (apply: () => void | Promise<boolean>, onSuccess = onClose) => {
     if (busy) return;
+    const dialog = form.current?.closest<HTMLElement>('.asset-browser-review-dialog');
+    const control = document.activeElement;
+    const returnFocus =
+      dialog && control instanceof HTMLElement && form.current?.contains(control) ? { control, dialog } : undefined;
+    // A native button can lose focus when it disables during a pending album request.
+    returnFocus?.dialog.focus({ preventScroll: true });
     setBusy(true);
     setFailed(false);
     try {
@@ -60,6 +71,7 @@ export function AssetBrowserReviewDialog({
       setFailed(true);
     } finally {
       setBusy(false);
+      if (returnFocus) setFocusReturn(returnFocus);
     }
   };
   return (

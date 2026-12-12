@@ -198,4 +198,51 @@ describe('shared Glass asset browser', () => {
     );
     expect(load).toHaveBeenCalledWith('/rain-peaks.json', expect.anything());
   });
+
+  it('keeps the album review keyboard-active during an asynchronous selection', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const track: AssetBrowserItem = { id: 'rain', name: 'Rain', audio: {} };
+    const album = {
+      id: 'nature',
+      title: 'Nature',
+      tracks: [track],
+      count: 2,
+      onToggle: () => pending,
+      review: {
+        title: 'Nature',
+        canAllow: true,
+        selection: { label: 'Select all of Nature', pressed: false as const, onToggle: () => pending },
+        onApply: vi.fn(),
+      },
+    };
+    render(
+      <GlassAssetBrowser
+        breadcrumbs={assets}
+        tracks={[track]}
+        albums={[album]}
+        trackReview={() => album.review}
+        selected={[]}
+        onToggle={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    );
+    const review = screen.getByRole('button', { name: 'Review Nature' });
+    review.focus();
+    fireEvent.click(review);
+    const dialog = screen.getByRole('dialog', { name: 'Nature' });
+    const select = within(dialog).getByRole('button', { name: 'Select all of Nature' });
+    select.focus();
+    fireEvent.click(select);
+    expect(dialog).toHaveFocus();
+    expect(select).toBeDisabled();
+    finish();
+    await waitFor(() => expect(select).toHaveFocus());
+    expect(select).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(dialog).not.toBeInTheDocument();
+    expect(review).toHaveFocus();
+  });
 });
