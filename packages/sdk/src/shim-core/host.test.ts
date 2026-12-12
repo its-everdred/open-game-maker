@@ -45,6 +45,19 @@ afterEach(() => {
 });
 
 describe('Shim V1 host', () => {
+  it('reports adapter startup and runtime failures on the existing bridge before disposal', () => {
+    const { runtime } = fixture();
+    const host = createShimHostV1(runtime, { loadReport: () => report });
+    host.reportError?.('startup');
+    host.reportError?.('runtime');
+    host.dispose();
+    host.reportError?.('runtime');
+    expect(runtime.send.mock.calls).toEqual([
+      ['error', { code: 'shim-startup', message: 'The game engine could not start.' }],
+      ['error', { code: 'shim-runtime', message: 'The game engine stopped unexpectedly.' }],
+    ]);
+  });
+
   it('treats bridge readiness, startup restore and the first rendered frame as separate milestones', async () => {
     const { runtime } = fixture();
     const milestones = ['bridge ready with startup hold'];

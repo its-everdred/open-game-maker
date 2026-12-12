@@ -1,4 +1,4 @@
-import type { ActionFrame, GameInstance, GmTestHooks, HostApi } from '@ogm/contracts';
+import type { ActionFrame, GameInstance, GameToHost, GmTestHooks, HostApi } from '@ogm/contracts';
 
 import { FixedClock, type Clock, type StepListener } from './clock.js';
 import { EventRing } from './events.js';
@@ -14,6 +14,11 @@ export type GameMode = 'play' | 'edit';
 export type RenderInfo = ReturnType<GmTestHooks['renderInfo']>;
 export type RuntimeRenderInfo = RenderInfo & { net: NetDiagnostics };
 
+type RuntimeError = Extract<GameToHost, { t: 'error' }>;
+type RuntimeSender = LoadSender & ((type: 'error', payload: RuntimeError['payload']) => void);
+type RuntimeMessage = LoadMessage | RuntimeError;
+type RuntimeTransport = (type: RuntimeMessage['t'], payload: RuntimeMessage['payload']) => void;
+
 export interface Runtime<D, S> {
   readonly instance: GameInstance<D, S>;
   readonly clock: Clock;
@@ -24,7 +29,7 @@ export interface Runtime<D, S> {
   readonly build: BuildKind;
   readonly mode: GameMode;
   readonly localPlayerIndex: number;
-  readonly send: LoadSender;
+  readonly send: RuntimeSender;
   /** Called once per drawn frame; `alpha` (0 to 1) is how far the clock is into the next fixed step. */
   onFrame(callback: FrameListener): () => void;
   /** Notify frame listeners after an external renderer has drawn. */
@@ -76,9 +81,9 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
   private currentLocalPlayerIndex = 0;
   private readonly pendingHostFrames: ActionFrame[] = [];
   private netController: NetController | undefined;
-  private sender: ((type: LoadMessage['t'], payload: LoadMessage['payload']) => void) | undefined;
+  private sender: RuntimeTransport | undefined;
   private disposed = false;
-  readonly send: LoadSender = (type, payload) => {
+  readonly send: RuntimeSender = (type: RuntimeMessage['t'], payload: RuntimeMessage['payload']) => {
     if (!this.sender) throw new Error('runtime sender is unavailable');
     this.sender(type, payload);
   };
@@ -134,7 +139,7 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
     return this.currentLocalPlayerIndex;
   }
 
-  attachSender(send: (type: LoadMessage['t'], payload: LoadMessage['payload']) => void): void {
+  attachSender(send: RuntimeTransport): void {
     this.sender = send;
   }
 
