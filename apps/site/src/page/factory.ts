@@ -206,17 +206,18 @@ document.getElementById('desk')!.innerHTML = devices
 // play together: the two phones and the trash crossing between them
 /* The clip is the one swap point (core #1362): today a versus-CPU match from the live Blobs build (build_01M9JV20T7B12AWBDRBT076WJQ,
    captured 2026-12-11), so P1's phone shows the whole screen and P2's shows the CPU's board cut from the same frames.
-   A recorded two-player session replaces the two files. Times are seconds into the clip: each chain step, then the
-   trash landing on P2. `crop` cuts a phone's view from a shared file (fractions of the frame). */
+   A recorded two-player session replaces the two files; update their content-hash URL versions when swapping them.
+   Times are seconds into the clip: each chain step, then the trash landing on P2. `crop` cuts a phone's view from a
+   shared file (fractions of the frame). */
 const DUO = {
   p1: {
-    src: '/captures/blobs-versus-p1.mp4',
-    poster: '/captures/blobs-versus-p1.webp',
+    src: '/captures/blobs-versus-p1.mp4?v=c6801d5768',
+    poster: '/captures/blobs-versus-p1.webp?v=df6033a1f5',
     crop: { x: 0, y: 0, w: 1, h: 1 },
   },
   p2: {
-    src: '/captures/blobs-versus-p2.mp4',
-    poster: '/captures/blobs-versus-p2.webp',
+    src: '/captures/blobs-versus-p2.mp4?v=5d209f1b53',
+    poster: '/captures/blobs-versus-p2.webp?v=17cc448e74',
     crop: { x: 0, y: 0, w: 1, h: 1 },
   },
   steps: [0.7, 1.0, 1.3],
@@ -263,16 +264,31 @@ const gooAt = (t: number) => {
 const motion = !still && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (!motion) {
   /* a still shows the crossing; `?t=<seconds>` picks another moment of the clip */
-  const at = Number(params.get('t')) || (DUO.steps[DUO.steps.length - 1]! + DUO.land) / 2;
+  const requestedTime = params.get('t');
+  const at =
+    requestedTime === null || !Number.isFinite(Number(requestedTime))
+      ? (DUO.steps[DUO.steps.length - 1]! + DUO.land) / 2
+      : Number(requestedTime);
   for (const v of [v1, v2]) v.currentTime = at;
   gooAt(at);
 } else {
+  let frame: number | null = null;
+  const cancelTick = () => {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+  };
   const tick = () => {
+    frame = null;
+    if (v1.paused) return;
     if (Math.abs(v2.currentTime - v1.currentTime) > 0.1) v2.currentTime = v1.currentTime;
     gooAt(v1.currentTime);
-    if (!v1.paused) requestAnimationFrame(tick);
+    frame = requestAnimationFrame(tick);
   };
-  v1.addEventListener('play', () => requestAnimationFrame(tick));
+  v1.addEventListener('play', () => {
+    cancelTick();
+    frame = requestAnimationFrame(tick);
+  });
+  v1.addEventListener('pause', cancelTick);
   v1.addEventListener('ended', () => {
     v1.currentTime = v2.currentTime = 0;
     void v1.play().catch(() => {});
@@ -282,11 +298,6 @@ if (!motion) {
     [v1, v2].forEach((v) => (e!.isIntersecting ? v.play().catch(() => {}) : v.pause())),
   ).observe(duo);
 }
-
-// crew in the cta
-document.getElementById('crew')!.innerHTML = ['k2-hero', 'k2-hero-pink', 'k2-hero', 'k2-hero-pink']
-  .map((s, j) => spr(s, sm ? 96 : 150, { delay: -j * 0.2 }))
-  .join('');
 
 if (!still && 'IntersectionObserver' in window) {
   document.body.classList.add('pre');

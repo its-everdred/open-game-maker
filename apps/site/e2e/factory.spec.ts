@@ -23,8 +23,23 @@ test.beforeAll(async () => {
       (candidate) => candidate.startsWith(dist) && existsSync(candidate) && statSync(candidate).isFile(),
     );
     if (!file) return void response.writeHead(404).end();
-    response.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
-    response.end(readFileSync(file));
+    const data = readFileSync(file);
+    const contentType = types[extname(file)] ?? 'application/octet-stream';
+    const range = request.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
+    if (range) {
+      const start = Number(range[1]);
+      const end = Math.min(range[2] ? Number(range[2]) : data.length - 1, data.length - 1);
+      if (start > end) return void response.writeHead(416, { 'content-range': `bytes */${data.length}` }).end();
+      response.writeHead(206, {
+        'content-type': contentType,
+        'content-range': `bytes ${start}-${end}/${data.length}`,
+        'content-length': end - start + 1,
+        'accept-ranges': 'bytes',
+      });
+      return void response.end(data.subarray(start, end + 1));
+    }
+    response.writeHead(200, { 'content-type': contentType, 'content-length': data.length, 'accept-ranges': 'bytes' });
+    response.end(data);
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -42,7 +57,11 @@ test('built factory loads artwork, switches orientation, and loops the conveyor'
     if (response.url().startsWith(origin) && response.status() >= 400) errors.push(response.url());
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(origin, { waitUntil: 'networkidle' });
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
+  await page.waitForLoadState('load');
+  await expect
+    .poll(() => page.evaluate(() => [...document.images].every((image) => image.complete && image.naturalWidth > 0)))
+    .toBe(true);
   await expect(page.locator('#cargo > *')).not.toHaveCount(0);
   await page.getByRole('button', { name: 'Vertical' }).click();
   await expect(page.locator('#set-v')).toBeVisible();
@@ -65,18 +84,36 @@ test('built factory loads artwork, switches orientation, and loops the conveyor'
 });
 
 test('unrelated campaign parameters do not activate preview controls', async ({ page }) => {
-  await page.goto(`${origin}/?utm_source=advertising&campaign=stillness`, { waitUntil: 'networkidle' });
+  await page.goto(`${origin}/?utm_source=advertising&campaign=stillness`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#set-h')).toBeVisible();
   await expect(page.locator('#set-v')).toBeHidden();
   await expect(page.locator('html')).not.toHaveClass(/still/);
 });
 
-test('two phone captures play and the blob crosses the pipe', async ({ page }) => {
+test('two phone captures play', async ({ page }) => {
+  await page.addInitScript(() => {
+    const pending = new Set<number>();
+    const request = window.requestAnimationFrame.bind(window);
+    const cancel = window.cancelAnimationFrame.bind(window);
+    (window as Window & { pendingFactoryFrames: Set<number> }).pendingFactoryFrames = pending;
+    window.requestAnimationFrame = (callback) => {
+      const id = request((time) => {
+        pending.delete(id);
+        callback(time);
+      });
+      pending.add(id);
+      return id;
+    };
+    window.cancelAnimationFrame = (id) => {
+      pending.delete(id);
+      cancel(id);
+    };
+  });
   const failures: string[] = [];
   page.on('response', (response) => {
     if (response.url().includes('/captures/blobs-versus-') && response.status() >= 400) failures.push(response.url());
   });
-  await page.goto(origin, { waitUntil: 'networkidle' });
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
   await page.locator('#duo').scrollIntoViewIfNeeded();
   await expect
     .poll(
@@ -93,12 +130,81 @@ test('two phone captures play and the blob crosses the pipe', async ({ page }) =
     )
     .toBe(true);
   expect(failures).toEqual([]);
-  await page.goto(`${origin}/?still&t=3.2`, { waitUntil: 'networkidle' });
+  const first = page.locator('#duo video').first();
+  const resumedAt = await first.evaluate(async (element) => {
+    const video = element as HTMLVideoElement;
+    video.pause();
+    await video.play();
+    return video.currentTime;
+  });
+  await expect
+    .poll(() => first.evaluate((video) => (video as HTMLVideoElement).currentTime))
+    .toBeGreaterThan(resumedAt);
+  const pendingFrames = await page.evaluate(() => {
+    const video = document.querySelector('#duo video')!;
+    for (let i = 0; i < 3; i++) video.dispatchEvent(new Event('play'));
+    return (window as Window & { pendingFactoryFrames: Set<number> }).pendingFactoryFrames.size;
+  });
+  expect(pendingFrames).toBe(1);
+  await expect
+    .poll(() =>
+      page.locator('#duo video').evaluateAll((videos) => {
+        const first = videos[0] as HTMLVideoElement;
+        return first.currentTime < first.duration - 3;
+      }),
+    )
+    .toBe(true);
+  await page.locator('#duo video').evaluateAll((videos) => {
+    const [first, second] = videos as HTMLVideoElement[];
+    second!.currentTime = first!.currentTime + 2;
+  });
+  await expect
+    .poll(
+      () =>
+        page.locator('#duo video').evaluateAll((videos) => {
+          const [first, second] = videos as HTMLVideoElement[];
+          return Math.abs(first!.currentTime - second!.currentTime);
+        }),
+      { timeout: 2_000 },
+    )
+    .toBeLessThan(0.2);
+  await first.evaluate((element) => {
+    const video = element as HTMLVideoElement;
+    video.currentTime = video.duration - 0.2;
+  });
+  await expect
+    .poll(
+      () =>
+        first.evaluate((element) => {
+          const video = element as HTMLVideoElement;
+          return !video.paused && video.currentTime < 1;
+        }),
+      { timeout: 10_000 },
+    )
+    .toBe(true);
+});
+
+test('the blob crosses the pipe and lands with the trash', async ({ page }) => {
+  // The videos can keep network requests open while seeking; the rendered SVG is the readiness signal here.
+  await page.goto(`${origin}/?still&t=0`, { waitUntil: 'domcontentloaded' });
   const circle = page.locator('#goo circle').first();
+  expect(Number(await circle.getAttribute('r'))).toBe(0);
+  await page.goto(`${origin}/?still&t=3.2`, { waitUntil: 'domcontentloaded' });
   expect(Number(await circle.getAttribute('r'))).toBeGreaterThan(0);
   expect(Number(await circle.getAttribute('cy'))).toBeCloseTo(110, 0);
-  await page.goto(`${origin}/?still&t=5.0`, { waitUntil: 'networkidle' });
+  await expect
+    .poll(() =>
+      page.locator('#duo video').evaluateAll((videos) =>
+        videos.map((video) => {
+          const v = video as HTMLVideoElement;
+          return !v.seeking && v.readyState >= 2 ? Math.round(v.currentTime * 10) / 10 : -1;
+        }),
+      ),
+    )
+    .toEqual([3.2, 3.2]);
+  await page.goto(`${origin}/?still&t=5.0`, { waitUntil: 'domcontentloaded' });
   expect(Number(await circle.getAttribute('r'))).toBeGreaterThan(0);
-  await page.goto(`${origin}/?still&t=5.1`, { waitUntil: 'networkidle' });
+  await page.goto(`${origin}/?still&t=5.1`, { waitUntil: 'domcontentloaded' });
   expect(Number(await circle.getAttribute('r'))).toBe(0);
+  expect(Number(await circle.getAttribute('cy'))).toBeCloseTo(290, 0);
 });

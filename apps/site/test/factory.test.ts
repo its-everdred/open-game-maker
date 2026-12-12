@@ -28,11 +28,29 @@ describe('factory landing page', () => {
     expect(page.querySelector('nav img')?.getAttribute('src')).toBe(`/hero/logo.webp?v=${version}`);
   });
 
+  it('versions each immutable match capture with its shipped file bytes', () => {
+    const script = readFileSync(`${dist}/page/factory.js`, 'utf8');
+    for (const file of ['blobs-versus-p1.mp4', 'blobs-versus-p1.webp', 'blobs-versus-p2.mp4', 'blobs-versus-p2.webp']) {
+      const capture = readFileSync(`${dist}/captures/${file}`);
+      const version = createHash('sha256').update(capture).digest('hex').slice(0, 10);
+      expect(script).toContain(`/captures/${file}?v=${version}`);
+    }
+  });
+
   it('preserves both destinations and marks the unfinished recording', () => {
     expect(page.querySelector('a[href="/setup"]')).not.toBeNull();
     expect(page.querySelector('a[href="/signin"]')).not.toBeNull();
     expect(page.querySelector('.hero')?.textContent).toContain('Invite only. Request access.');
     expect(page.body.textContent).toContain('Mobile editor loop pending');
+  });
+
+  it('ends with the logo and the two requested actions', () => {
+    const end = page.querySelector('.end')!;
+    expect([...end.children].map((child) => child.className)).toEqual(['mark', 'acts']);
+    expect([...end.querySelectorAll('a')].map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Try it', '/signin'],
+      ['Host it', '/setup'],
+    ]);
   });
 
   it('shows the versus clip as the CPU match it is, never as an online session', () => {

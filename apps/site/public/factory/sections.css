@@ -707,7 +707,6 @@
   z-index: -1;
   opacity: 0.5;
   background-image:
-    linear-gradient(rgba(29, 27, 22, 0.08) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(29, 27, 22, 0.08) 1px, transparent 1px);
+    linear-gradient(var(--duo-grid) 1px, transparent 1px), linear-gradient(90deg, var(--duo-grid) 1px, transparent 1px);
   background-size: 48px 48px;
 }

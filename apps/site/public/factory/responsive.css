@@ -9,17 +9,12 @@
 .end img.mark {
   width: min(420px, 76vw);
 }
-.end h2 {
-  font-size: 48px;
-  line-height: 1;
-  letter-spacing: -0.04em;
-  margin: 32px 0;
-}
 .end .acts {
   display: flex;
   gap: 12px;
   justify-content: center;
   flex-wrap: wrap;
+  margin-top: 32px;
 }
 .btn.hz {
   background: var(--hazard);
@@ -37,33 +32,6 @@
   transform: translateY(-2px);
   background: rgba(251, 246, 234, 0.08);
 }
-.end .crew {
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  gap: 24px;
-  margin-top: 64px;
-  height: 180px;
-}
-.foot {
-  display: flex;
-  gap: 24px;
-  justify-content: center;
-  flex-wrap: wrap;
-  margin-top: 48px;
-  padding-top: 24px;
-  border-top: 1px solid rgba(251, 246, 234, 0.14);
-  font-size: 14px;
-  line-height: 20px;
-  color: rgba(251, 246, 234, 0.6);
-}
-.foot a {
-  text-decoration: none;
-}
-.foot a:hover {
-  color: var(--paper);
-}
-
 .reveal {
   transition:
     opacity 0.7s var(--ease),
@@ -106,9 +74,6 @@
   .edit .quote {
     font-size: 56px;
     line-height: 56px;
-  }
-  .end h2 {
-    font-size: 72px;
   }
   section {
     padding: 128px 24px;
@@ -220,10 +185,6 @@
     border-radius: 18px;
     right: -4px;
     bottom: -32px;
-  }
-  .end .crew {
-    gap: 4px;
-    height: 150px;
   }
   .desk {
     gap: 16px 12px;
