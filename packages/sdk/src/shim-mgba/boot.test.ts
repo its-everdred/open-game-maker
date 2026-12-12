@@ -7,23 +7,35 @@ import { bootMgba } from './boot.js';
 
 vi.mock('../core/boot.js', () => ({ boot: vi.fn() }));
 vi.mock('./standalone.js', () => ({ installStandaloneHost: vi.fn() }));
-vi.mock('./first-frame.js', () => ({ observeFirstFrame: () => () => {} }));
+const { firstFrames } = vi.hoisted(() => ({ firstFrames: [] as Array<() => void> }));
+vi.mock('./first-frame.js', () => ({
+  observeFirstFrame: (onFrame: () => void) => {
+    firstFrames.push(onFrame);
+    return () => {};
+  },
+}));
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('provides playback controls after startup and reapplies settings after a save restarts the core', async () => {
+it.each([false, true])('starts and restores with a playback callback (throws: %s)', async (throws) => {
   document.body.innerHTML = '<div id="game"></div>';
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal('requestAnimationFrame', () => 1);
   vi.stubGlobal('cancelAnimationFrame', () => {});
-  vi.stubGlobal('performance', { mark() {} });
+  vi.stubGlobal('performance', {
+    mark() {},
+    measure: () => ({ duration: 1 }),
+    getEntriesByType: () => [],
+    clearMarks() {},
+    clearMeasures() {},
+  });
   const viewport = { w: 800, h: 600, dpr: 1, safe: { top: 0, right: 0, bottom: 0, left: 0 } };
   const host = {
     capabilities: new Set<string>(),
     settings: { onChange: () => () => {} },
     viewport: { current: () => viewport, onChange: () => () => {} },
   } as unknown as HostApi;
-  const runtime = { host, attachInput() {}, onStep() {}, hooks: {}, send() {} };
+  const runtime = { host, attachInput() {}, onStep() {}, hooks: { ready: false }, send: vi.fn() };
   let game: { restore(save: { saveSchemaVersion: number; data: string }): void; dispose(): void } | undefined;
   vi.mocked(boot).mockImplementation(async (module) => {
     game = (await module.mount(host, module.designSchema.parse(undefined))) as typeof game;
@@ -39,11 +51,26 @@ it('provides playback controls after startup and reapplies settings after a save
     toggleFastForward: (active: number) => changes.push(`fast-forward ${active}`),
   };
   const ejs = window as unknown as Window & {
-    EJS_emulator: { started: boolean; fileName: string; setVolume(): void; gameManager: typeof manager };
+    EJS_emulator: {
+      started: boolean;
+      fileName: string;
+      setVolume(): void;
+      pause(): void;
+      play(): void;
+      gameManager: typeof manager;
+    };
     EJS_beforeStart(): Promise<void>;
     EJS_onGameStart(): void;
   };
-  ejs.EJS_emulator = { started: false, fileName: 'probe.gba', setVolume() {}, gameManager: manager };
+  ejs.EJS_emulator = {
+    started: false,
+    fileName: 'probe.gba',
+    setVolume() {},
+    pause() {},
+    play() {},
+    gameManager: manager,
+  };
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
   try {
     await bootMgba({
@@ -51,6 +78,7 @@ it('provides playback controls after startup and reapplies settings after a save
       manifest: { inputs: { actions: {} } } as GameManifest,
       restoreWaitMs: 0,
       onPlaybackStarted: (controls) => {
+        if (throws) throw new Error('Could not set speed');
         controls.setFastForwardRatio(2);
         controls.toggleFastForward(1);
       },
@@ -58,12 +86,19 @@ it('provides playback controls after startup and reapplies settings after a save
     await ejs.EJS_beforeStart();
     expect(changes).toEqual([]);
     ejs.EJS_emulator.started = true;
+    firstFrames.pop()!();
     ejs.EJS_onGameStart();
-    expect(changes).toEqual(['ratio 2', 'fast-forward 1']);
+    expect(runtime.hooks.ready).toBe(true);
+    expect(runtime.send).toHaveBeenCalledWith('load.done', expect.anything());
+    expect(changes).toEqual(throws ? [] : ['ratio 2', 'fast-forward 1']);
 
     game!.restore({ saveSchemaVersion: 1, data: btoa('\x07') });
-    expect(changes).toEqual(['ratio 2', 'fast-forward 1', 'load', 'restart', 'ratio 2', 'fast-forward 1']);
+    expect(changes).toEqual(
+      throws ? ['load', 'restart'] : ['ratio 2', 'fast-forward 1', 'load', 'restart', 'ratio 2', 'fast-forward 1'],
+    );
+    expect(warn).toHaveBeenCalledTimes(throws ? 2 : 0);
   } finally {
     game?.dispose();
+    warn.mockRestore();
   }
 });

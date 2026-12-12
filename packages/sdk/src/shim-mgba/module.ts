@@ -14,7 +14,7 @@ import type { createSramStore } from './sram.js';
 /** Base64 battery SRAM, or null before the game has saved. */
 export type MgbaSave = string | null;
 export type SramStore = Omit<ReturnType<typeof createSramStore>, 'acknowledgeObservation'> & {
-  acknowledgeObservation?(): void;
+  acknowledgeObservation?(save: MgbaSave): void;
 };
 type PanelState = { id: string; visible: boolean; values?: Record<string, unknown> };
 
@@ -85,7 +85,6 @@ export function createMgbaModule<D>(config: MgbaGameConfig<D>, engine: MgbaEngin
         if (!check()) syncPanels();
       };
       const context: MgbaEditorContext = { sram: engine.sram, saved, check, reannouncePanels };
-      let serializedThisTask = false;
       let paused = false;
       let startupPolls = STARTUP_EDITOR_POLLS;
       syncPanels();
@@ -101,8 +100,6 @@ export function createMgbaModule<D>(config: MgbaGameConfig<D>, engine: MgbaEngin
       if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
       return {
         pause: () => {
-          // The SDK writes a pause save immediately before pausing in the same task.
-          if (serializedThisTask) engine.sram.acknowledgeObservation?.();
           check();
           paused = true;
           engine.setPaused(true);
@@ -124,14 +121,8 @@ export function createMgbaModule<D>(config: MgbaGameConfig<D>, engine: MgbaEngin
           return result;
         },
         editorAction: (id) => config.editorAction?.(id, context),
-        serialize: () => {
-          const data = engine.sram.data();
-          serializedThisTask = true;
-          queueMicrotask(() => {
-            serializedThisTask = false;
-          });
-          return { saveSchemaVersion: MGBA_SAVE_SCHEMA_VERSION, data };
-        },
+        serialize: () => ({ saveSchemaVersion: MGBA_SAVE_SCHEMA_VERSION, data: engine.sram.data() }),
+        onSaveWritten: ({ data }) => engine.sram.acknowledgeObservation?.(data),
         restore: (save) => {
           engine.sram.restore(save.data);
           syncPanels();

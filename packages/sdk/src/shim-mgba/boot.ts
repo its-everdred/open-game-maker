@@ -79,10 +79,14 @@ export async function bootMgba<D>(options: MgbaBootOptions<D>): Promise<void> {
   const startGate = createStartGate();
   const playbackStarted = (manager: GameManager | undefined) => {
     if (!manager) return;
-    options.onPlaybackStarted?.({
-      setFastForwardRatio: (ratio) => manager.setFastForwardRatio(ratio),
-      toggleFastForward: (active) => manager.toggleFastForward(active),
-    });
+    try {
+      options.onPlaybackStarted?.({
+        setFastForwardRatio: (ratio) => manager.setFastForwardRatio(ratio),
+        toggleFastForward: (active) => manager.toggleFastForward(active),
+      });
+    } catch (error) {
+      console.warn('mGBA could not apply game playback settings', error);
+    }
   };
   const selector = options.root ?? '#game';
   performance.mark('gm-mgba-load-start');

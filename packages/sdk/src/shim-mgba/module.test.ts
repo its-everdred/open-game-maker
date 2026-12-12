@@ -85,9 +85,26 @@ describe('mGBA shim module', () => {
 
       emit.mockClear();
       setDisk(new Uint8Array([8]));
-      expect(game.serialize().data).toBe(btoa('\x08'));
+      const written = game.serialize();
+      expect(written.data).toBe(btoa('\x08'));
+      game.onSaveWritten?.(written);
       game.pause();
       expect(emit).not.toHaveBeenCalled();
+    } finally {
+      game.dispose();
+    }
+  });
+
+  it('checkpoints an unsent same-task snapshot when the game pauses', async () => {
+    const { emit, sram, file, mounted, setDisk } = setup();
+    const game = await mounted;
+    try {
+      sram.attach(file);
+      sram.started();
+      setDisk(new Uint8Array([7]));
+      expect(game.serialize().data).toBe(btoa('\x07'));
+      game.pause();
+      expect(emit).toHaveBeenCalledExactlyOnceWith('checkpoint', {});
     } finally {
       game.dispose();
     }
