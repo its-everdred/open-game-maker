@@ -98,7 +98,9 @@ To approve scenes for a published game, include `scene-pool.v1.json` at the root
 copy's `baseRev` as `rev` and its `doc` as `doc`. The scene's `game` must match the game's slug, each scene ID must be
 unique, each revision must be positive, and the whole file is limited to 2 MiB and 1,000 scenes. Publish a new build
 to change the player pool; later editor saves do not alter an already published pool. A build with no pool file has an
-empty pool. Games remain responsible for validating scene content and handling missing or unavailable pools.
+empty pool. Each individual scene response must also fit within the host bridge's 256 KiB message limit (including
+its envelope); oversized scenes are listed but their reads reject. Games remain responsible for validating scene
+content and handling missing or unavailable pools.
 
 ## Storage
 

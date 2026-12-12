@@ -64,6 +64,8 @@ export class HostBridge {
   private rejectReady!: (error: Error) => void;
   private readyPayload: ReadyPayload | undefined;
   private readyTimer: ReturnType<typeof setTimeout> | undefined;
+  private sceneStartupFailures = 0;
+  private sceneFailureStartedAt: number | undefined;
   private monitorTimer: ReturnType<typeof setInterval> | undefined;
   private observedDrops = 0;
   private closed = false;
@@ -122,8 +124,19 @@ export class HostBridge {
       this.queued.push(parsed.data);
       return true;
     }
-    // Successful scene reads are startup progress when a game builds its pool before sending ready.
-    if (!this.readyPayload && parsed.data.t === 'scenes.result' && parsed.data.payload.ok) this.armReadyTimer();
+    // Finished scene requests are startup progress, including failures a game may handle with a fallback.
+    if (!this.readyPayload && parsed.data.t === 'scenes.result') {
+      if (parsed.data.payload.ok) {
+        this.sceneStartupFailures = 0;
+        this.sceneFailureStartedAt = undefined;
+        this.armReadyTimer();
+      } else {
+        // Give a failed pool time to settle, but bound both the number and duration of retries.
+        const now = this.now();
+        this.sceneFailureStartedAt ??= now;
+        if (this.sceneStartupFailures++ < 1_000 && now - this.sceneFailureStartedAt < 120_000) this.armReadyTimer();
+      }
+    }
     this.transport.send(parsed.data);
     return true;
   }

@@ -63,6 +63,11 @@ export function recentlySupersededBuild(deps: AppDeps, gameId: string, buildId: 
         AND x.seq > (SELECT MAX(r.seq) FROM releases r WHERE r.game_id = g.id AND r.build_id = b.id))
     WHERE g.id = ? AND g.delisted_at IS NULL AND g.release_state = 'released' AND g.published_release_id IS NOT NULL
       AND b.status = 'tested' AND b.artifact = 'present' AND n.kind = 'publish'
+      AND NOT EXISTS (
+        SELECT 1 FROM releases rollback WHERE rollback.game_id = g.id AND rollback.kind = 'rollback'
+          AND rollback.seq > n.seq
+          AND rollback.seq <= (SELECT current.seq FROM releases current WHERE current.id = g.published_release_id)
+      )
   `,
         )
         .get(buildId, gameId)

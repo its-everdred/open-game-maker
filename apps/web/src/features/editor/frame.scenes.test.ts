@@ -85,6 +85,50 @@ it('forwards scene requests for the mounted game and returns unavailable reads',
   controller.dispose();
 });
 
+it('renews an idle scene grant in place and stops refreshing when the frame closes', async () => {
+  vi.useFakeTimers();
+  const listeners = new Map<string, (payload: never) => void>();
+  const frame = {
+    bridge: { dropped: 0 },
+    on: vi.fn((type: string, callback: (payload: never) => void) => {
+      listeners.set(type, callback);
+      return vi.fn();
+    }),
+    setMode: vi.fn(),
+    setSettings: vi.fn(),
+    send: vi.fn(),
+    dispose: vi.fn(),
+  };
+  api.mockImplementation(async (path: string) =>
+    path.includes('scene-access') ? { grant: 'renewed' } : { scenes: [] },
+  );
+  const controller = mountGameFrame({
+    container: document.createElement('div'),
+    gamesOrigin: 'http://127.0.0.1:10001',
+    gameId: 'game',
+    buildId: 'build',
+    mode: 'play',
+    design: { rev: 0, doc: {} as DesignDoc },
+    create: () => frame,
+    draftGrant: 'owner-grant',
+    refreshSceneGrant: true,
+  });
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(api).toHaveBeenCalledWith('/games/game/scene-access?build=build', expect.anything());
+  listeners.get('scenes.request')!({ requestId: 'later', kind: 'list' } as never);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(api).toHaveBeenCalledWith(
+    '/games/game/scenes?build=build',
+    expect.objectContaining({
+      headers: { 'x-ogm-scene-grant': 'renewed' },
+    }),
+  );
+  controller.dispose();
+  const count = api.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(api).toHaveBeenCalledTimes(count);
+});
+
 it('waits for the host rate window before starting a scene request', async () => {
   vi.useFakeTimers();
   api.mockResolvedValue({ scenes: [] });

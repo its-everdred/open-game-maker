@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 
@@ -8,6 +8,7 @@ import { InvalidSceneError, SceneBaseUnavailableError } from '@ogm/design-log';
 
 import type { ApiBindings } from '../app/types.js';
 import { findGame } from '../games/games.js';
+import { sceneGameSlugs } from '../scenes/identity.js';
 import { sharedScene } from '../scenes/routes.js';
 import { seedRefusal, seedScene, writeScene } from '../scenes/store.js';
 import type { HookIdentityResolver } from './bundle.js';
@@ -38,15 +39,21 @@ export function agentSceneRoutes(opts: { identityForSecret: HookIdentityResolver
       return { error: c.json({ error: { code: 'not_found' } }, 404) };
     }
     const row = deps.db
-      .select({ gameId: schema.jobs.gameId, slug: schema.games.slug })
+      .select({ gameId: schema.jobs.gameId })
       .from(schema.jobs)
       .innerJoin(schema.games, eq(schema.games.id, schema.jobs.gameId))
       .where(eq(schema.jobs.id, job.jobId))
       .get();
-    if (!row || row.gameId !== job.gameId || row.slug !== identity.slug) {
+    if (!row || row.gameId !== job.gameId) {
       return { error: c.json({ error: { code: 'not_found' } }, 404) };
     }
     const game = findGame(deps.db, row.gameId);
+    const retired = deps.db
+      .select({ slug: schema.gameSlugs.slug })
+      .from(schema.gameSlugs)
+      .where(and(eq(schema.gameSlugs.gameId, game.id), eq(schema.gameSlugs.slug, identity.slug)))
+      .get();
+    if (game.slug !== identity.slug && !retired) return { error: c.json({ error: { code: 'not_found' } }, 404) };
     return { game, scene: scene.data, author: `agent:${ticket}` as const };
   }
 
@@ -64,7 +71,10 @@ export function agentSceneRoutes(opts: { identityForSecret: HookIdentityResolver
       if ('error' in found) return found.error;
       const body = SeedSchema.safeParse(await c.req.json().catch(() => undefined));
       if (!body.success) return c.json({ error: { code: 'invalid_request' } }, 400);
-      const refused = seedRefusal(body.data, { game: found.game.slug ?? '', scene: found.scene }, { agentOnly: true });
+      const game = body.data.head.doc.game;
+      const refused = !sceneGameSlugs(c.get('deps').db, found.game).has(game)
+        ? 'it is another game or scene'
+        : seedRefusal(body.data, { game, scene: found.scene }, { agentOnly: true });
       if (refused)
         return c.json({ error: { code: 'invalid_request', message: `cannot start the scene: ${refused}` } }, 400);
       c.header('cache-control', 'no-store');

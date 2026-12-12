@@ -153,6 +153,8 @@ export type MountGameFrameOptions = {
   onRootRequest?: () => void;
   draftGrant?: string;
   sceneGrant?: string;
+  /** Renew a published scene grant without reloading the running game. */
+  refreshSceneGrant?: boolean;
   mode: 'play' | 'edit';
   gateEntryAudio?: boolean;
   design: { rev: number; doc: DesignDoc };
@@ -511,7 +513,33 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   const queuedSceneRequests: Extract<GameToHost, { t: 'scenes.request' }>['payload'][] = [];
   const sceneControllers = new Set<AbortController>();
   let sceneGrant = options.sceneGrant ?? options.draftGrant;
+  let hasPlayerSceneGrant = Boolean(options.sceneGrant);
   let sceneRateTimer: ReturnType<typeof setTimeout> | undefined;
+  let sceneGrantTimer: ReturnType<typeof setTimeout> | undefined;
+  async function renewSceneGrant() {
+    if (disposed) return;
+    const controller = new AbortController();
+    sceneControllers.add(controller);
+    const timeout = setTimeout(() => controller.abort(), 8_000);
+    try {
+      const result = await api<{ grant: string }>(
+        `/games/${encodeURIComponent(options.gameId)}/scene-access?build=${encodeURIComponent(options.buildId)}`,
+        { signal: controller.signal, maxResponseBytes: 4096 },
+      );
+      if (!disposed) {
+        sceneGrant = result.grant;
+        hasPlayerSceneGrant = true;
+      }
+    } catch {
+      // Keep the last valid grant across temporary failures or replacement of the running build.
+    } finally {
+      clearTimeout(timeout);
+      sceneControllers.delete(controller);
+      if (!disposed) sceneGrantTimer = setTimeout(renewSceneGrant, hasPlayerSceneGrant ? 5 * 60_000 : 30_000);
+    }
+  }
+  if (options.refreshSceneGrant)
+    sceneGrantTimer = setTimeout(renewSceneGrant, hasPlayerSceneGrant ? 5 * 60_000 : 30_000);
   function startSceneRequest(request: Extract<GameToHost, { t: 'scenes.request' }>['payload']) {
     const { requestId } = request;
     activeSceneRequests++;
@@ -526,7 +554,10 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
             maxResponseBytes: BRIDGE_MAX_BYTES - 1024,
             ...(sceneGrant ? { headers: { 'x-ogm-scene-grant': sceneGrant } } : {}),
           }).then(({ scenes, grant }) => {
-            if (grant) sceneGrant = grant;
+            if (grant) {
+              sceneGrant = grant;
+              hasPlayerSceneGrant = true;
+            }
             return { kind: 'list' as const, scenes };
           })
         : api<{ head: SceneHead; grant?: string }>(
@@ -537,7 +568,10 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
               ...(sceneGrant ? { headers: { 'x-ogm-scene-grant': sceneGrant } } : {}),
             },
           ).then(({ head, grant }) => {
-            if (grant) sceneGrant = grant;
+            if (grant) {
+              sceneGrant = grant;
+              hasPlayerSceneGrant = true;
+            }
             return { kind: 'read' as const, head };
           });
     void result
@@ -848,6 +882,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopRunOptions();
       stopScenes();
       if (sceneRateTimer) clearTimeout(sceneRateTimer);
+      if (sceneGrantTimer) clearTimeout(sceneGrantTimer);
       queuedSceneRequests.length = 0;
       for (const controller of sceneControllers) controller.abort();
       stopBack();

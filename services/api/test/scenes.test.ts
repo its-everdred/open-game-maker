@@ -1,11 +1,12 @@
-import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { AssetsLock, SceneDoc, SceneRevision } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { commitScene, emptyScene, sha256Canonical } from '@ogm/design-log';
-import { afterEach, describe, expect, it } from 'vitest';
+import * as designLog from '@ogm/design-log';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 
 import { createApp } from '../src/app/app.js';
@@ -222,6 +223,78 @@ describe('shared scene store', () => {
       await (await app.request(`${path}/goblin-cave?rev=2&hash=${sha256Canonical(next.head.doc)}`, { headers })).json(),
     ).toEqual({ head: next.head });
     expect(deps.db.select().from(schema.sceneHeads).all()).toEqual([]);
+  });
+  it('lists, reads and opens an unseeded repository scene after its game is renamed', async () => {
+    const { root } = checkout();
+    const deps = setup(root);
+    const { app } = await makeApp(deps);
+    deps.db
+      .insert(schema.gameSlugs)
+      .values({ slug: 'dusk-helm', gameId: ids.game, createdAt: new Date().toISOString() })
+      .run();
+    deps.db.update(schema.games).set({ slug: 'renamed-game' }).where(eq(schema.games.id, ids.game)).run();
+    const headers = asUser(ids.creator);
+    const base = `/api/v1/games/${ids.game}`;
+    const ref = { scene: 'goblin-cave', rev: 1, hash: sha256Canonical(cave()) };
+    expect(await (await app.request(`${base}/editor/scenes`, { headers })).json()).toMatchObject({
+      scenes: [{ id: 'goblin-cave', rev: 1 }],
+    });
+    expect(await (await app.request(`${base}/scenes`, { headers })).json()).toEqual({ scenes: [ref] });
+    expect(await (await app.request(`${base}/scenes/${ref.scene}?rev=1&hash=${ref.hash}`, { headers })).json()).toEqual(
+      {
+        head: { rev: 1, doc: cave() },
+      },
+    );
+    const internal = agentApp(deps);
+    const agentUrl = 'http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/goblin-cave';
+    expect((await internal.request(agentUrl, { headers: { authorization: 'Bearer other' } })).status).toBe(404);
+    expect((await internal.request(agentUrl, { headers: { authorization: 'Bearer own' } })).status).toBe(200);
+    expect((await app.request(`${base}/editor/scenes/${ref.scene}`, { headers })).status).toBe(200);
+  });
+  it('does not let a shared repository daemon read another game’s scene', async () => {
+    const { root } = checkout();
+    const deps = setup(root);
+    const sibling = 'sibling-game';
+    deps.db
+      .insert(schema.games)
+      .values({
+        id: sibling,
+        ownerId: ids.other,
+        slug: 'sibling',
+        title: 'Sibling',
+        visibility: 'private',
+        repoVisibility: 'private',
+        githubOwner: 'instance',
+        githubRepo: 'games',
+        githubPath: 'games/dusk-helm',
+        createdAt: new Date().toISOString(),
+      })
+      .run();
+    insertJob(deps, { id: 'sibling-job', gameId: sibling });
+    deps.db
+      .insert(schema.sceneHeads)
+      .values({
+        gameId: sibling,
+        scene: 'goblin-cave',
+        rev: 1,
+        doc: JSON.stringify({ ...cave(), game: 'sibling' }),
+        updatedAt: new Date().toISOString(),
+      })
+      .run();
+    deps.registry.ticketJobResolver = async () => ({
+      jobId: 'sibling-job',
+      gameId: sibling,
+      repo: 'instance/games',
+      kind: 'feature',
+      game: { title: 'Sibling', family: 'any', pov: 'iso', genre: 'adventure', multiplayer: false },
+    });
+    const internal = createApp(deps);
+    internal.route(
+      '/internal',
+      agentSceneRoutes({ identityForSecret: async () => ({ repo: 'instance/games', slug: 'dusk-helm' }) }),
+    );
+    const url = 'http://127.0.0.1/internal/jobs/by-ticket/1300/scenes/goblin-cave';
+    expect((await internal.request(url, { headers: { authorization: 'Bearer own' } })).status).toBe(404);
   });
   it('creates a blank model scene for the editor without replacing an existing scene', async () => {
     const { root } = checkout();
@@ -558,6 +631,11 @@ describe('shared scene store', () => {
     writeFileSync(join(dist, 'scene-pool.v1.json'), JSON.stringify({ version: 1, scenes: [saved] }));
 
     const ref = { scene: 'goblin-cave', rev: saved.rev, hash: sha256Canonical(saved.doc) };
+    const hashing = vi.spyOn(designLog, 'sha256Canonical');
+    const simultaneous = await Promise.all(Array.from({ length: 8 }, () => app.request(runtime, { headers: player })));
+    expect(simultaneous.every((response) => response.status === 200)).toBe(true);
+    expect(hashing).toHaveBeenCalledTimes(1);
+    hashing.mockRestore();
     expect(await (await app.request(runtime, { headers: player })).json()).toEqual({ scenes: [ref] });
     const read = `${base}/scenes/${ref.scene}?build=build-1&rev=${ref.rev}&hash=${ref.hash}`;
     expect(await (await app.request(read, { headers: player })).json()).toEqual({ head: saved });
@@ -732,6 +810,69 @@ describe('shared scene store', () => {
     expect(await (await app.request(runtime, { headers: player })).json()).toEqual({ scenes: [renamedRef] });
     expect((await app.request(`${base}/scenes?build=build-2`, { headers: player })).status).toBe(404);
 
+    // A rollback also revokes grants for builds superseded earlier in the same release sequence.
+    const release = (seq: number, buildId: string, kind: 'publish' | 'rollback') => {
+      deps.db
+        .insert(schema.overrideSnapshots)
+        .values({
+          id: `snapshot-${seq}`,
+          gameId: ids.game,
+          branchId: branch.id,
+          buildId,
+          headRev: seq,
+          sha256: 'e'.repeat(64),
+          entriesJson: '[]',
+          entityOpsJson: '[]',
+          createdAt: now.toISOString(),
+        })
+        .run();
+      deps.db
+        .insert(schema.releases)
+        .values({
+          id: `release-${seq}`,
+          gameId: ids.game,
+          seq,
+          version: `1.0.${seq}`,
+          buildId,
+          snapshotId: `snapshot-${seq}`,
+          gitTag: `game/v${seq}`,
+          kind,
+          changelogJson: '{}',
+          publishedBy: ids.creator,
+          publishedAt: now.toISOString(),
+        })
+        .run();
+      deps.db
+        .update(schema.games)
+        .set({ publishedReleaseId: `release-${seq}` })
+        .where(eq(schema.games.id, ids.game))
+        .run();
+    };
+    release(2, 'build-older', 'publish');
+    release(3, 'build-1', 'publish');
+    const priorGrant = (await (
+      await app.request(`${base}/scene-access?build=build-1`, {
+        headers: { authorization: 'Bearer scene-token' },
+      })
+    ).json()) as { grant: string };
+    release(4, 'build-2', 'publish');
+    const priorHeaders = { ...player, 'x-ogm-scene-grant': priorGrant.grant };
+    expect((await app.request(renamedRead, { headers: priorHeaders })).status).toBe(200);
+    release(5, 'build-older', 'rollback');
+    expect((await app.request(renamedRead, { headers: priorHeaders })).status).toBe(404);
+
+    // Republishing and then replacing the build starts a new grace period.
+    release(6, 'build-1', 'publish');
+    const renewed = (await (
+      await app.request(`${base}/scene-access?build=build-1`, {
+        headers: { authorization: 'Bearer scene-token' },
+      })
+    ).json()) as { grant: string };
+    release(7, 'build-2', 'publish');
+    expect(
+      (await app.request(renamedRead, { headers: { ...player, 'x-ogm-scene-grant': renewed.grant } })).status,
+    ).toBe(200);
+
     const parentId = 'parent-game';
     deps.db
       .insert(schema.games)
@@ -880,7 +1021,77 @@ describe('shared scene store', () => {
         )
       ).json(),
     ).toEqual({ head: inherited });
-    deps.db.update(schema.builds).set({ artifactPath: oldDist }).where(eq(schema.builds.id, 'parent-build')).run();
+
+    // A fork copies its source files without rewriting scene ownership in their revision history.
+    const forkPath = join(root, 'games', 'fork-game');
+    cpSync(join(root, 'games', 'dusk-helm'), forkPath, { recursive: true });
+    const inheritedDoc = { ...cave(), game: 'source-game' };
+    const inheritedCommit = commitScene({
+      head: { rev: 0, doc: emptyScene('source-game', 'goblin-cave', 'smallscaleint') },
+      log: [],
+      doc: inheritedDoc,
+      baseRev: 0,
+      author: 'agent:1208',
+      source: 'cli',
+      label: 'convert',
+      now,
+    });
+    if (!inheritedCommit.ok || !inheritedCommit.revision) throw new Error('fixture');
+    writeFileSync(join(forkPath, 'scenes', 'goblin-cave.scene.json'), JSON.stringify(inheritedCommit.head));
+    writeFileSync(join(forkPath, 'scenes', 'goblin-cave.revs.jsonl'), `${JSON.stringify(inheritedCommit.revision)}\n`);
+    deps.db.update(schema.games).set({ githubPath: 'games/fork-game' }).where(eq(schema.games.id, forkId)).run();
+    deps.db
+      .insert(schema.gameDaemons)
+      .values({
+        slug: 'fork-game',
+        repo: 'instance/games',
+        checkoutPath: root,
+        unit: 'fork.service',
+        envFile: '/fork.env',
+        port: 34569,
+        status: 'idle',
+        createdAt: now.toISOString(),
+      })
+      .run();
+    const forkEditor = `/api/v1/games/${forkId}`;
+    const forkRef = { scene: 'goblin-cave', rev: 1, hash: sha256Canonical(inheritedDoc) };
+    const forkHeadPath = join(forkPath, 'scenes', 'goblin-cave.scene.json');
+    writeFileSync(
+      forkHeadPath,
+      JSON.stringify({ ...inheritedCommit.head, doc: { ...inheritedDoc, game: 'unrelated' } }),
+    );
+    expect(await (await app.request(`${forkEditor}/scenes`, { headers: owner })).json()).toEqual({ scenes: [] });
+    expect(
+      (await app.request(`${forkEditor}/scenes/goblin-cave?rev=1&hash=${forkRef.hash}`, { headers: owner })).status,
+    ).toBe(404);
+    writeFileSync(forkHeadPath, JSON.stringify(inheritedCommit.head));
+    expect(await (await app.request(`${forkEditor}/editor/scenes`, { headers: owner })).json()).toMatchObject({
+      scenes: [{ id: 'goblin-cave', rev: 1 }],
+    });
+    expect(await (await app.request(`${forkEditor}/scenes`, { headers: owner })).json()).toEqual({ scenes: [forkRef] });
+    expect(
+      await (
+        await app.request(`${forkEditor}/scenes/goblin-cave?rev=1&hash=${forkRef.hash}`, { headers: owner })
+      ).json(),
+    ).toEqual({ head: { rev: 1, doc: inheritedDoc } });
+    expect((await app.request(`${forkEditor}/editor/scenes/goblin-cave`, { headers: owner })).status).toBe(200);
+
+    // The fork can include that same saved scene in a later build of its own.
+    const forkArtifact = join(deps.config.gamesRoot, forkId, 'fork-build');
+    rmSync(forkArtifact);
+    mkdirSync(forkArtifact);
+    writeFileSync(join(forkArtifact, '.complete'), 'complete');
+    writeFileSync(join(forkArtifact, 'scene-pool.v1.json'), JSON.stringify({ version: 1, scenes: [inherited] }));
+    deps.db.update(schema.builds).set({ artifactPath: forkArtifact }).where(eq(schema.builds.id, 'fork-build')).run();
+    expect(await (await app.request(forkRuntime, { headers: player })).json()).toEqual({ scenes: [inheritedRef] });
+
+    writeFileSync(
+      join(forkArtifact, 'scene-pool.v1.json'),
+      JSON.stringify({
+        version: 1,
+        scenes: [{ ...inherited, doc: { ...inherited.doc, game: 'unrelated' } }],
+      }),
+    );
     expect((await app.request(forkRuntime, { headers: player })).status).toBe(503);
   });
   it('rejects a different scene document that reuses the listed revision number', async () => {

@@ -19,6 +19,7 @@ import { scopePaletteItems } from './scope-palette.js';
 import { selectStageMedia } from './stage.js';
 import { latestSceneryEdit } from './edit-time.js';
 import { listScenes } from '../scenes/store.js';
+import { sceneCheckout, sceneGameSlugs } from '../scenes/identity.js';
 
 export const prefix = '/api/v1';
 
@@ -28,11 +29,9 @@ export function sceneryRoutes(assetsRoot?: string): Hono<ApiBindings> {
     const gameId = c.req.param('gameId');
     if (!gameId) throw new HttpError(400, 'invalid_request');
     const game = authorizedGame(c, 'game.edit');
-    const daemon = game.slug
-      ? deps.db.select().from(schema.gameDaemons).where(eq(schema.gameDaemons.slug, game.slug)).get()
-      : undefined;
-    if (!daemon || game.githubPath == null) throw new HttpError(404, 'scenery_source_unavailable');
-    return { game, path: game.githubPath, checkout: daemon.checkoutPath };
+    const target = sceneCheckout(deps.db, game);
+    if (!target) throw new HttpError(404, 'scenery_source_unavailable');
+    return { game, ...target };
   }
   async function source(
     c: Parameters<typeof requirePrincipal>[0],
@@ -204,7 +203,7 @@ export function sceneryRoutes(assetsRoot?: string): Hono<ApiBindings> {
       c.header('Cache-Control', 'private, no-store');
       let files;
       try {
-        files = await listSceneDocs(target.checkout, target.path, target.game.slug ?? undefined);
+        files = await listSceneDocs(target.checkout, target.path, sceneGameSlugs(c.get('deps').db, target.game));
       } catch {
         throw new HttpError(404, 'scenery_source_unavailable');
       }

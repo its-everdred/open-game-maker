@@ -1,51 +1,23 @@
-import { lstat, open, realpath, stat } from 'node:fs/promises';
+import { lstat, open, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { ScenePoolSchema, type SceneHead } from '@ogm/contracts';
-import { schema } from '@ogm/db';
+import { ScenePoolSchema, type SceneHead, type SceneRef } from '@ogm/contracts';
+import { sha256Canonical } from '@ogm/design-log';
 import { buildDir, isComplete, resolveFile } from '@ogm/games-host/layout';
-import { and, eq } from 'drizzle-orm';
 
 import { HttpError } from '../app/errors.js';
 import type { AppDeps } from '../app/types.js';
 import { currentPublishedBuild, recentlySupersededBuild } from '../artifacts/published.js';
 import { inspectGrant } from '../artifacts/grants.js';
 import type { GameRow } from '../games/games.js';
-import { findGameBySlugOrId } from '../games/slug.js';
+import { sceneGameSlugs } from './identity.js';
 
 const MAX_POOL_BYTES = 2 * 1024 * 1024;
 const MAX_CACHED_POOLS = 16;
-type CachedPool = { path: string; size: number; modified: number; changed: number; scenes: SceneHead[] };
+type Pool = { heads: SceneHead[]; refs: SceneRef[]; jsonHeads: string[] };
+type CachedPool = { path: string; size: number; modified: number; changed: number; pool: Pool };
 const caches = new WeakMap<AppDeps, Map<string, CachedPool>>();
-
-/** A fork's initial build may be an alias of its source release's artifact. */
-async function artifactOwners(deps: AppDeps, game: GameRow, directory: string): Promise<Set<string>> {
-  const owners = new Set([game.id]);
-  let current = game;
-  const actual = await realpath(directory);
-  while (current.forkedFromGameId && current.forkedFromReleaseId && !owners.has(current.forkedFromGameId)) {
-    const release = deps.db
-      .select()
-      .from(schema.releases)
-      .where(
-        and(eq(schema.releases.id, current.forkedFromReleaseId), eq(schema.releases.gameId, current.forkedFromGameId)),
-      )
-      .get();
-    const build =
-      release &&
-      deps.db
-        .select()
-        .from(schema.builds)
-        .where(and(eq(schema.builds.id, release.buildId), eq(schema.builds.gameId, current.forkedFromGameId)))
-        .get();
-    if (!build || (await realpath(build.artifactPath).catch(() => '')) !== actual) break;
-    const parent = deps.db.select().from(schema.games).where(eq(schema.games.id, current.forkedFromGameId)).get();
-    if (!parent) break;
-    owners.add(parent.id);
-    current = parent;
-  }
-  return owners;
-}
+const pendingLoads = new WeakMap<AppDeps, Map<string, Promise<Pool>>>();
 
 /** Published builds opt scenes in by including an immutable snapshot in their artifact. */
 export async function publishedScenePool(
@@ -54,7 +26,7 @@ export async function publishedScenePool(
   build: string | undefined,
   userId: string,
   token?: string,
-): Promise<SceneHead[]> {
+): Promise<Pool> {
   if (!build) throw new HttpError(404, 'build_not_found');
   if (currentPublishedBuild(deps, game.id) !== build) {
     const grant = token ? await inspectGrant(deps, token, game.id, build) : undefined;
@@ -76,7 +48,7 @@ export async function publishedScenePool(
   try {
     await lstat(join(directory, 'scene-pool.v1.json'));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { heads: [], refs: [], jsonHeads: [] };
     throw new HttpError(503, 'scene_source_unavailable');
   }
   const path = await resolveFile(directory, 'scene-pool.v1.json');
@@ -84,7 +56,7 @@ export async function publishedScenePool(
   try {
     const info = await stat(path);
     if (!info.isFile() || info.size > MAX_POOL_BYTES) throw new Error('invalid scene pool file');
-    const owners = await artifactOwners(deps, game, directory);
+    const owners = sceneGameSlugs(deps.db, game);
     let cache = caches.get(deps);
     if (!cache) caches.set(deps, (cache = new Map()));
     const key = `${game.id}\n${game.slug}\n${build}\n${[...owners].join(',')}`;
@@ -98,33 +70,49 @@ export async function publishedScenePool(
     ) {
       cache.delete(key);
       cache.set(key, cached);
-      return cached.scenes;
+      return cached.pool;
     }
-    const handle = await open(path, 'r');
-    const bytes = Buffer.alloc(MAX_POOL_BYTES + 1);
-    let length = 0;
-    try {
-      while (length < bytes.length) {
-        const read = await handle.read(bytes, length, bytes.length - length, length);
-        if (!read.bytesRead) break;
-        length += read.bytesRead;
+    let pending = pendingLoads.get(deps);
+    if (!pending) pendingLoads.set(deps, (pending = new Map()));
+    const loadKey = JSON.stringify([key, path, info.size, info.mtimeMs, info.ctimeMs]);
+    const previous = pending.get(loadKey);
+    if (previous) return await previous;
+    const load = (async () => {
+      const handle = await open(path, 'r');
+      const bytes = Buffer.alloc(info.size + 1);
+      let length = 0;
+      try {
+        while (length < bytes.length) {
+          const read = await handle.read(bytes, length, bytes.length - length, length);
+          if (!read.bytesRead) break;
+          length += read.bytesRead;
+        }
+      } finally {
+        await handle.close();
       }
+      if (length !== info.size) throw new Error('scene pool changed while reading');
+      const pool = ScenePoolSchema.parse(JSON.parse(bytes.subarray(0, length).toString('utf8')));
+      const seen = new Set<string>();
+      for (const { rev, doc } of pool.scenes) {
+        if (rev < 1 || !game.slug || !owners.has(doc.game) || seen.has(doc.scene))
+          throw new Error('invalid scene pool');
+        seen.add(doc.scene);
+      }
+      const result: Pool = {
+        heads: pool.scenes,
+        refs: pool.scenes.map(({ rev, doc }) => ({ scene: doc.scene, rev, hash: sha256Canonical(doc) })),
+        jsonHeads: pool.scenes.map((head) => JSON.stringify(head)),
+      };
+      cache.set(key, { path, size: info.size, modified: info.mtimeMs, changed: info.ctimeMs, pool: result });
+      if (cache.size > MAX_CACHED_POOLS) cache.delete(cache.keys().next().value!);
+      return result;
+    })();
+    pending.set(loadKey, load);
+    try {
+      return await load;
     } finally {
-      await handle.close();
+      pending.delete(loadKey);
     }
-    if (length > MAX_POOL_BYTES) throw new Error('scene pool too large');
-    const pool = ScenePoolSchema.parse(JSON.parse(bytes.subarray(0, length).toString('utf8')));
-    const seen = new Set<string>();
-    for (const { rev, doc } of pool.scenes) {
-      const owner = findGameBySlugOrId(deps.db, doc.game);
-      if (rev < 1 || !game.slug || !owner || !owners.has(owner.id) || seen.has(doc.scene))
-        throw new Error('invalid scene pool');
-      seen.add(doc.scene);
-    }
-    const scenes = pool.scenes;
-    cache.set(key, { path, size: info.size, modified: info.mtimeMs, changed: info.ctimeMs, scenes });
-    if (cache.size > MAX_CACHED_POOLS) cache.delete(cache.keys().next().value!);
-    return scenes;
   } catch {
     throw new HttpError(503, 'scene_source_unavailable');
   }

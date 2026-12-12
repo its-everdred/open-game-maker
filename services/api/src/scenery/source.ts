@@ -177,7 +177,11 @@ export function sceneSummary(id: string, log: readonly SceneRevision[]): SceneSu
 export type SceneFiles = { head: SceneHead; log: SceneRevision[] };
 
 /** One scene's committed head and log, read the way `gm scene pull` reads them; undefined when pull would refuse it. */
-async function readSceneIn(dir: string, id: string, game?: string): Promise<SceneFiles | undefined> {
+async function readSceneIn(
+  dir: string,
+  id: string,
+  game?: string | ReadonlySet<string>,
+): Promise<SceneFiles | undefined> {
   if (!SceneIdSchema.safeParse(id).success) return undefined;
   try {
     const head = JSON.parse(await readFile(await contained(dir, `${id}.scene.json`), 'utf8')) as {
@@ -187,7 +191,8 @@ async function readSceneIn(dir: string, id: string, game?: string): Promise<Scen
     const rev = head.rev;
     if (typeof rev !== 'number' || !Number.isInteger(rev) || rev < 1) return undefined;
     const doc = migrateScene(head.doc).doc;
-    if (doc.scene !== id || (game !== undefined && doc.game !== game)) return undefined;
+    if (doc.scene !== id || (typeof game === 'string' ? doc.game !== game : game !== undefined && !game.has(doc.game)))
+      return undefined;
     const lines = (await readFile(await contained(dir, `${id}.revs.jsonl`), 'utf8'))
       .split('\n')
       .filter((line) => line.trim())
@@ -247,7 +252,7 @@ export async function sceneFilesExist(checkout: string, gamePath: string, id: st
 export async function listSceneDocs(
   checkout: string,
   gamePath: string,
-  game?: string,
+  game?: string | ReadonlySet<string>,
   exclude: ReadonlySet<string> = new Set(),
   withHash = false,
 ): Promise<SceneSummary[]> {

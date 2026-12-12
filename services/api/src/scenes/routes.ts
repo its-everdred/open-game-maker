@@ -1,4 +1,3 @@
-import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { buildDir, isComplete } from '@ogm/games-host/layout';
@@ -10,7 +9,6 @@ import {
   type AssetsLock,
   type SceneDoc,
 } from '@ogm/contracts';
-import { schema } from '@ogm/db';
 import { InvalidSceneError, SceneBaseUnavailableError, sha256Canonical } from '@ogm/design-log';
 
 import { HttpError } from '../app/errors.js';
@@ -21,6 +19,7 @@ import type { ApiBindings } from '../app/types.js';
 import { authorizedGame, isCurrentGameEditor } from '../games/authorize.js';
 import type { GameRow } from '../games/games.js';
 import { listSceneDocs, readGameLock, readSceneFiles, sceneFilesExist } from '../scenery/source.js';
+import { sceneCheckout, sceneGameSlugs } from './identity.js';
 import { publishedScenePool } from './published-pool.js';
 import {
   creatorAuthor,
@@ -49,9 +48,7 @@ function canReadLiveScenes(
 
 /** The game's main checkout, where scenes committed to the repository are read from on first open. */
 function checkoutOf(c: { get(key: 'deps'): ApiBindings['Variables']['deps'] }, game: GameRow) {
-  if (!game.slug || game.githubPath == null) return undefined;
-  const daemon = c.get('deps').db.select().from(schema.gameDaemons).where(eq(schema.gameDaemons.slug, game.slug)).get();
-  return daemon ? { checkout: daemon.checkoutPath, path: game.githubPath } : undefined;
+  return sceneCheckout(c.get('deps').db, game);
 }
 
 /** The shared store for a scene, started from the repository's copy the first time anyone opens it. */
@@ -66,7 +63,12 @@ export async function sharedScene(
   const target = checkoutOf(c, game);
   const files = target ? await readSceneFiles(target.checkout, target.path, scene).catch(() => undefined) : undefined;
   /* A scene file copied from another game must not become this game's shared scene. */
-  if (!files || !game.slug || seedRefusal(files, { game: game.slug, scene })) return undefined;
+  if (
+    !files ||
+    !sceneGameSlugs(db, game).has(files.head.doc.game) ||
+    seedRefusal(files, { game: files.head.doc.game, scene })
+  )
+    return undefined;
   return seedScene(db, game.id, files, new Date());
 }
 
@@ -76,7 +78,11 @@ async function runtimeScene(c: { get(key: 'deps'): ApiBindings['Variables']['dep
   if (stored) return stored;
   const target = checkoutOf(c, game);
   const files = target ? await readSceneFiles(target.checkout, target.path, scene).catch(() => undefined) : undefined;
-  return files && game.slug && !seedRefusal(files, { game: game.slug, scene }) ? files.head : undefined;
+  return files &&
+    sceneGameSlugs(c.get('deps').db, game).has(files.head.doc.game) &&
+    !seedRefusal(files, { game: files.head.doc.game, scene })
+    ? files.head
+    : undefined;
 }
 
 /** A missing or unreadable repository must never be mistaken for a free scene id. */
@@ -173,7 +179,7 @@ export default new Hono<ApiBindings>()
     c.header('Cache-Control', 'private, no-store');
     if (!canReadLiveScenes(c.get('deps'), game, principal)) {
       const build = c.req.query('build');
-      const heads = await publishedScenePool(
+      const pool = await publishedScenePool(
         c.get('deps'),
         game,
         build,
@@ -187,7 +193,7 @@ export default new Hono<ApiBindings>()
             )
           : null;
       return c.json({
-        scenes: heads.map(({ rev, doc }) => ({ scene: doc.scene, rev, hash: sha256Canonical(doc) })),
+        scenes: pool.refs,
         ...(grant ? { grant } : {}),
       });
     }
@@ -197,7 +203,7 @@ export default new Hono<ApiBindings>()
     let files: Awaited<ReturnType<typeof listSceneDocs>> = [];
     if (target) {
       try {
-        files = await listSceneDocs(target.checkout, target.path, game.slug ?? undefined, known, true);
+        files = await listSceneDocs(target.checkout, target.path, sceneGameSlugs(c.get('deps').db, game), known, true);
       } catch {
         throw new HttpError(503, 'scene_source_unavailable');
       }
@@ -224,13 +230,14 @@ export default new Hono<ApiBindings>()
     if (!Number.isSafeInteger(rev)) throw new HttpError(400, 'invalid_request');
     const editor = canReadLiveScenes(c.get('deps'), game, principal);
     const build = c.req.query('build');
-    const head = editor
-      ? await runtimeScene(c, game, scene.data)
-      : (
-          await publishedScenePool(c.get('deps'), game, build, principal.userId, c.req.header('x-ogm-scene-grant'))
-        ).find(({ doc }) => doc.scene === scene.data);
+    const pool = editor
+      ? undefined
+      : await publishedScenePool(c.get('deps'), game, build, principal.userId, c.req.header('x-ogm-scene-grant'));
+    const index = pool?.refs.findIndex((ref) => ref.scene === scene.data) ?? -1;
+    const head = editor ? await runtimeScene(c, game, scene.data) : pool?.heads[index];
     if (!head) throw new HttpError(404, 'scene_not_found');
-    if (head.rev !== rev || sha256Canonical(head.doc) !== hash) throw new HttpError(409, 'scene_revision_changed');
+    if (head.rev !== rev || (editor ? sha256Canonical(head.doc) : pool?.refs[index]?.hash) !== hash)
+      throw new HttpError(409, 'scene_revision_changed');
     c.header('Cache-Control', 'private, no-store');
     const grant =
       !editor && build && currentPublishedBuild(c.get('deps'), game.id) === build
@@ -238,6 +245,12 @@ export default new Hono<ApiBindings>()
             () => null,
           )
         : null;
+    if (pool) {
+      const suffix = grant ? `,"grant":${JSON.stringify(grant)}` : '';
+      return c.body(`{"head":${pool.jsonHeads[index]}${suffix}}`, 200, {
+        'Content-Type': 'application/json; charset=UTF-8',
+      });
+    }
     return c.json({ head, ...(grant ? { grant } : {}) });
   })
   .post('/games/:gameId/editor/scenes/:scene', async (c) => {
