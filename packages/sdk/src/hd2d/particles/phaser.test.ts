@@ -33,13 +33,16 @@ function sceneWithZoom(zoom: number) {
     textures: { addCanvas: () => ({ setFilter() {} }), remove() {} },
     add: {
       layer: () => {
+        let children = 0;
         const layer = {
           cameraFilter: 0,
           willRender(view: { id: number }) {
-            return (this.cameraFilter & view.id) === 0;
+            return children > 0 && (this.cameraFilter & view.id) === 0;
           },
           setDepth() {},
-          add() {},
+          add() {
+            children += 1;
+          },
           destroy() {},
         };
         layers.push(layer);
@@ -190,7 +193,14 @@ describe('Phaser particles', () => {
     expect(first.scale * 3).toBeCloseTo(1);
 
     layers[0]!.cameraFilter = 0;
+    other.zoomX = 3;
+    other.zoomY = 1;
     particles.update(64);
+    expect(first.scale).toBe(1);
+
+    other.zoomX = 1;
+    other.zoomY = 3;
+    particles.update(80);
     expect(first.scale).toBe(1);
     particles.dispose();
   });

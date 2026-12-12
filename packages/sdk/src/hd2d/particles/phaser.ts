@@ -57,7 +57,7 @@ export function createPhaserParticles({ scene, scale = 1 }: { scene: Phaser.Scen
           (view) =>
             !view.visible ||
             view.alpha <= 0 ||
-            !layers[0]!.willRender(view) ||
+            (layers[0]!.cameraFilter & view.id) !== 0 ||
             (view.zoomX === camera.zoomX && view.zoomY === camera.zoomY),
         );
     },
