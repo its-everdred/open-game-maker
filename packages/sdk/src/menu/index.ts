@@ -1,30 +1,50 @@
 import type { ActionFrame, ActionValue } from '@ogm/contracts/input';
 
+import type { MiniCanvas } from '../mini/index.js';
+import { createCanvasRenderer } from './canvas.js';
+import { createDomItemsRenderer, createDomRenderer, installDomFocusStyle } from './dom.js';
 import { onMenuFrame, setBackScreen, type ActionKinds, type MenuBindings } from './host-frames.js';
+import type { MenuRenderer } from './renderer.js';
 
 export type MenuDirection = 'up' | 'down' | 'left' | 'right';
 
-export interface MenuOptions {
-  /** The menu's container; its visible buttons, links, fields and `[data-gm-menu-item]` elements are navigable. */
-  root: HTMLElement;
-  /** Focused first. Defaults to `[data-gm-primary]` inside the root, else the first item. */
-  initial?: HTMLElement | null;
+interface MenuScreenOptions {
   /** B, Escape and the host Back: leave this menu. Without it the host Back reloads the game at its root screen. */
   onBack?: () => void;
   /** The title, main menu or a choice inside live play: no host Back, which would otherwise end the run. */
   rootScreen?: boolean;
+}
+
+export interface MenuOptions extends MenuScreenOptions {
+  /** The menu's container; its visible buttons, links, fields and `[data-gm-menu-item]` elements are navigable. */
+  root: HTMLElement;
+  /** Focused first. Defaults to `[data-gm-primary]` inside the root, else the first item. */
+  initial?: HTMLElement | null;
   getGamepads?: () => readonly (Gamepad | null)[];
 }
 
-export interface Menu {
-  readonly focused: HTMLElement | undefined;
-  focus(element: HTMLElement): void;
+export interface MenuItem {
+  readonly label: string;
+  readonly onSelect: () => void;
+  /** Focused first, if enabled. */
+  readonly primary?: boolean;
+  readonly disabled?: boolean;
+}
+
+export interface DeclarativeMenuOptions extends MenuScreenOptions {
+  /** A DOM container or a host canvas reserved for the menu. Open canvas menus with the default transform and a registered bitmap font on Mini. */
+  root: HTMLElement | MiniCanvas;
+  /** Ordered items with single-line labels, captured when the menu opens. */
+  items: readonly MenuItem[];
+  title?: string;
+}
+
+export interface Menu<Item = HTMLElement> {
+  readonly focused: Item | undefined;
+  focus(item: Item): void;
   dispose(): void;
 }
 
-const ITEMS =
-  'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [data-gm-menu-item]';
-const FOCUS_ATTR = 'data-gm-focus';
 const STICK_THRESHOLD = 0.5;
 // The host's default pad layout gives declared buttons a, x, b, ... in order; the overlay draws them in that order too.
 const CONFIRM_BUTTON = 0;
@@ -33,50 +53,68 @@ const PAD = { a: 0, b: 1, up: 12, down: 13, left: 14, right: 15 } as const;
 
 type Edge = { confirm: boolean; back: boolean; direction: MenuDirection | null };
 
-class MenuImpl implements Menu {
-  current: HTMLElement | undefined;
+type ScreenOptions = MenuScreenOptions & Pick<MenuOptions, 'getGamepads'>;
 
-  constructor(readonly options: MenuOptions) {}
+interface MenuLayer {
+  readonly options: ScreenOptions;
+  readonly dom: boolean;
+  show(): void;
+  hide(): void;
+  move(direction: MenuDirection): void;
+  confirm(): void;
+  back(): void;
+}
 
-  get focused(): HTMLElement | undefined {
+class MenuImpl<Item> implements Menu<Item>, MenuLayer {
+  current: Item | undefined;
+
+  constructor(
+    readonly options: ScreenOptions,
+    readonly renderer: MenuRenderer<Item>,
+    readonly initial?: Item | null,
+  ) {}
+
+  get dom(): boolean {
+    return this.renderer.dom;
+  }
+
+  get focused(): Item | undefined {
     return this.current;
   }
 
-  focus(element: HTMLElement): void {
-    if (this.current !== element) this.current?.removeAttribute(FOCUS_ATTR);
-    this.current = element;
-    if (stack.at(-1) !== this) return;
-    element.setAttribute(FOCUS_ATTR, '');
-    // A cross-origin game frame that does not have focus must not pull it away from the host page.
-    if (element.ownerDocument.hasFocus()) element.focus({ preventScroll: true });
+  focus(item: Item): void {
+    if (this.renderer.canFocus?.(item) === false) return;
+    this.select(item);
   }
 
-  items(): HTMLElement[] {
-    return [...this.options.root.querySelectorAll<HTMLElement>(ITEMS)].filter(
-      (element) => !element.closest('[hidden], [inert]') && (element.checkVisibility?.() ?? true),
-    );
+  private select(item: Item): void {
+    const previous = this.current;
+    this.current = item;
+    if (stack.at(-1) !== this) return;
+    if (previous !== undefined && previous !== item) this.renderer.hide?.(previous);
+    this.renderer.show(item);
   }
 
   /** The focused item, re-picked when the game removed or hid it. */
-  active(): HTMLElement | undefined {
-    const items = this.items();
-    if (this.current && items.includes(this.current)) return this.current;
-    const primary = this.options.root.querySelector<HTMLElement>('[data-gm-primary]');
-    const initial = [this.options.initial, primary].find((element) => element && items.includes(element));
+  active(items = this.renderer.items()): Item | undefined {
+    if (this.current !== undefined && items.includes(this.current)) return this.current;
+    const initial = [this.initial, this.renderer.primary(items)].find((item) => item != null && items.includes(item));
     const next = initial ?? items[0];
-    if (next) this.focus(next);
+    if (next !== undefined) this.select(next);
     return next;
   }
 
   move(direction: MenuDirection): void {
-    const from = this.active();
-    if (!from) return;
-    const next = nearest(from, this.items(), direction);
-    if (next) this.focus(next);
+    const items = this.renderer.items();
+    const from = this.active(items);
+    if (from === undefined) return;
+    const next = nearest(from, items, direction, this.renderer);
+    if (next !== undefined) this.select(next);
   }
 
   confirm(): void {
-    this.active()?.click();
+    const item = this.active();
+    if (item !== undefined) this.renderer.activate(item);
   }
 
   back(): void {
@@ -84,42 +122,48 @@ class MenuImpl implements Menu {
   }
 
   show(): void {
-    if (this.current) this.focus(this.current);
-    else this.active();
+    this.renderer.setVisible?.(true);
+    if (this.current !== undefined) this.renderer.show(this.current);
+    else if (this.active() === undefined) this.renderer.show(undefined);
   }
 
   hide(): void {
-    this.current?.removeAttribute(FOCUS_ATTR);
+    if (this.current !== undefined) this.renderer.hide?.(this.current);
+    this.renderer.setVisible?.(false);
   }
 
   dispose(): void {
     const index = stack.indexOf(this);
     if (index < 0) return;
-    this.hide();
+    const visible = index === stack.length - 1;
+    if (visible) this.hide();
     stack.splice(index, 1);
-    if (index === stack.length) stack.at(-1)?.show();
-    if (stack.length === 0) uninstall();
+    this.renderer.dispose?.();
+    if (visible) {
+      syncDomInput();
+      stack.at(-1)?.show();
+    }
     reportBackScreen();
   }
 }
 
-function center(element: HTMLElement): { x: number; y: number; empty: boolean } {
-  const rect = element.getBoundingClientRect();
-  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, empty: rect.width === 0 && rect.height === 0 };
-}
-
-/** The closest item in that direction; DOM order when the items have no layout (a headless document). */
-function nearest(from: HTMLElement, items: HTMLElement[], direction: MenuDirection): HTMLElement | undefined {
-  const origin = center(from);
+/** The closest item in that direction; list order when there is no layout (a headless DOM). */
+function nearest<Item>(
+  from: Item,
+  items: Item[],
+  direction: MenuDirection,
+  renderer: MenuRenderer<Item>,
+): Item | undefined {
+  const origin = renderer.center(from);
   const others = items.filter((item) => item !== from);
-  if (origin.empty && others.every((item) => center(item).empty)) {
+  if (origin.empty && others.every((item) => renderer.center(item).empty)) {
     const index = items.indexOf(from);
     return items[direction === 'down' || direction === 'right' ? index + 1 : index - 1];
   }
-  let best: HTMLElement | undefined;
+  let best: Item | undefined;
   let bestScore = Infinity;
   for (const item of others) {
-    const point = center(item);
+    const point = renderer.center(item);
     const dx = point.x - origin.x;
     const dy = point.y - origin.y;
     const along = direction === 'left' ? -dx : direction === 'right' ? dx : direction === 'up' ? -dy : dy;
@@ -141,7 +185,7 @@ function directionOf(x: number, y: number): MenuDirection | null {
   return y > 0 ? 'down' : 'up';
 }
 
-const stack: MenuImpl[] = [];
+const stack: MenuLayer[] = [];
 
 function reportBackScreen(): void {
   const options = stack.at(-1)?.options;
@@ -149,7 +193,6 @@ function reportBackScreen(): void {
 }
 const edges = new Map<string, Edge>();
 let cleanup: (() => void) | undefined;
-let defaultStyle: HTMLStyleElement | undefined;
 
 /**
  * Record one sampled state from a controller and act on what changed since its last sample. Held state is recorded
@@ -174,7 +217,7 @@ function pressed(value: ActionValue | undefined): boolean {
 function onHostFrame(frame: ActionFrame, kinds: ActionKinds, act: boolean, bindings?: MenuBindings): void {
   if (frame.source !== 'touch' && frame.source !== 'gamepad') return;
   // A focused frame reads its pads directly; the host's copy of the same press would land twice.
-  if (frame.source === 'gamepad' && document.hasFocus()) act = false;
+  if (frame.source === 'gamepad' && cleanup && document.hasFocus()) act = false;
   const buttons = Object.keys(kinds).filter((action) => kinds[action] === 'button');
   const stick = bindings ? bindings.stick : Object.keys(kinds).find((action) => kinds[action] === 'stick');
   const vector = stick ? frame.actions[stick] : undefined;
@@ -201,6 +244,7 @@ function pollPads(act: boolean): void {
   padsFocused = focused;
   if (!focused) return;
   for (const pad of getGamepads()) {
+    if (!stack.length) break;
     if (!pad?.connected) continue;
     const button = (index: number) => pad.buttons[index]?.pressed ?? false;
     const dpadX = Number(button(PAD.right)) - Number(button(PAD.left));
@@ -255,16 +299,8 @@ function onKeyUp(event: KeyboardEvent): void {
   if (stack.length && event.code === 'Space' && !typing(event.target)) event.preventDefault();
 }
 
-function install(): void {
-  if (!defaultStyle) {
-    defaultStyle = document.createElement('style');
-    defaultStyle.dataset.gmMenu = '';
-    // Zero specificity: any `[data-gm-focus]` rule in the game's own UI kit replaces it.
-    defaultStyle.textContent = `:where([${FOCUS_ATTR}]){outline:3px solid currentColor;outline-offset:3px}`;
-    document.head.append(defaultStyle);
-  }
-  window.addEventListener('keydown', onKeyDown, true);
-  window.addEventListener('keyup', onKeyUp, true);
+function installDomInput(): void {
+  installDomFocusStyle();
   // Pads are only read while a menu is open: take their held state first, so a held A does not press this menu.
   padsFocused = false;
   pollPads(false);
@@ -276,6 +312,8 @@ function install(): void {
     pollPads(true);
   };
   let handle = requestAnimationFrame(loop);
+  window.addEventListener('keydown', onKeyDown, true);
+  window.addEventListener('keyup', onKeyUp, true);
   cleanup = () => {
     running = false;
     window.removeEventListener('keydown', onKeyDown, true);
@@ -284,21 +322,41 @@ function install(): void {
   };
 }
 
-function uninstall(): void {
-  cleanup?.();
-  cleanup = undefined;
+function syncDomInput(): void {
+  // Once a browser menu starts polling, keep the same input source through the whole stack.
+  if (!stack.length) {
+    cleanup?.();
+    cleanup = undefined;
+  } else if (!cleanup && stack.at(-1)?.dom) {
+    installDomInput();
+  }
 }
 
-/**
- * Make a DOM menu playable with the on-screen controller, a keyboard and any connected gamepad, as well as touch.
- * Menus stack: the newest one gets the input until it is disposed.
- */
-export function createMenu(options: MenuOptions): Menu {
-  const menu = new MenuImpl(options);
+function open<Item>(menu: MenuImpl<Item>): Menu<Item> {
   stack.at(-1)?.hide();
   stack.push(menu);
-  if (!cleanup) install();
-  menu.active();
+  try {
+    syncDomInput();
+    menu.show();
+  } catch (error) {
+    menu.dispose();
+    throw error;
+  }
   reportBackScreen();
   return menu;
+}
+
+/** Create a menu from one action list on a DOM container or a Mini canvas. */
+export function createMenu(options: DeclarativeMenuOptions): Menu<MenuItem>;
+/** Make existing DOM controls playable with the on-screen controller, keyboard and gamepad. */
+export function createMenu(options: MenuOptions): Menu;
+export function createMenu(options: DeclarativeMenuOptions | MenuOptions): Menu<MenuItem> | Menu {
+  if ('items' in options) {
+    const { root, title } = options;
+    const items = [...options.items];
+    const renderer =
+      'getContext' in root ? createCanvasRenderer(root, items, title) : createDomItemsRenderer(root, items, title);
+    return open(new MenuImpl(options, renderer));
+  }
+  return open(new MenuImpl(options, createDomRenderer(options.root), options.initial));
 }
