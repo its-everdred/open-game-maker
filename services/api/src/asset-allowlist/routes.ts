@@ -44,14 +44,18 @@ const assetIds = new WeakMap<
   { length: number; byId: Map<string, CatalogIndex['assets'][number]> }
 >();
 
-function assetById(index: CatalogIndex, id: string) {
+function indexedAssetById(index: CatalogIndex, id: string) {
   let ids = assetIds.get(index.assets);
   if (ids?.length !== index.assets.length) {
     ids = { length: index.assets.length, byId: new Map() };
     for (const asset of index.assets) if (!ids.byId.has(asset.id)) ids.byId.set(asset.id, asset);
     assetIds.set(index.assets, ids);
   }
-  const found = ids.byId.get(id);
+  return ids.byId.get(id);
+}
+
+function assetById(index: CatalogIndex, id: string) {
+  const found = indexedAssetById(index, id);
   if (found) return found;
   if (!index.atlas || !isAtlasSpriteId(id)) return undefined;
   const card = cardById(index.atlas.root, index.atlas.cards, id);
@@ -73,11 +77,11 @@ function assetById(index: CatalogIndex, id: string) {
 /** Resolve decision subjects once, including lazy atlas rows in one SQLite query. */
 function decisionAssets(index: CatalogIndex, ids: readonly string[]) {
   const result = new Map<string, { pack: { id: string }; cardType?: string }>();
-  const atlasIds = ids.filter(isAtlasSpriteId);
+  const atlasIds: string[] = [];
   for (const id of ids) {
-    if (isAtlasSpriteId(id)) continue;
-    const asset = assetById(index, id);
+    const asset = indexedAssetById(index, id);
     if (asset && asset.cardType !== 'collection') result.set(id, asset);
+    else if (!asset && isAtlasSpriteId(id)) atlasIds.push(id);
   }
   const atlas = index.atlas;
   const pack = index.packs.find((entry) => entry.id === 'angais-pixel-art-atlas');
