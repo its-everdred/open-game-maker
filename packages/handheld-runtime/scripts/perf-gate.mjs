@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -223,7 +223,7 @@ function checkGame(game, args, options) {
       row.irHead = median(head);
       if (baseBin) {
         row.irBase = median(base);
-        row.irDeltaPct = ((row.irHead - row.irBase) / row.irBase) * 100;
+        row.irDeltaPct = ((row.irHead - row.irBase) * 100) / row.irBase;
         if (row.irDeltaPct > irTolerancePct) {
           row.reasons.push(`Ir ${formatDelta(row.irDeltaPct)} > ${irTolerancePct}%`);
         }
@@ -331,7 +331,16 @@ function main() {
   if (!isCounter(runs) || runs < 1) throw new Error('--runs must be a positive integer');
   if (values.update && process.env.CI === 'true') throw new Error('--update is local only');
 
-  const path = resolve(values.budgets);
+  let path;
+  let config;
+  try {
+    path = realpathSync(values.budgets);
+    config = JSON.parse(readFileSync(path, 'utf8'));
+    validateBudgets(config);
+  } catch (error) {
+    throw new Error(`budgets.json: ${error.message}`);
+  }
+
   if (values.json) {
     const budgetsFile = statSync(path, { bigint: true, throwIfNoEntry: false });
     const reportFile = statSync(values.json, { bigint: true, throwIfNoEntry: false });
@@ -342,14 +351,6 @@ function main() {
       throw new Error('--json must differ from --budgets');
     }
   }
-  let config;
-  try {
-    config = JSON.parse(readFileSync(path, 'utf8'));
-    validateBudgets(config);
-  } catch (error) {
-    throw new Error(`budgets.json: ${error.message}`);
-  }
-
   if (!Object.hasOwn(config.devices, values.device)) throw new Error(`unknown device ${values.device}`);
   const device = config.devices[values.device];
   const selected = values.only?.split(',');
