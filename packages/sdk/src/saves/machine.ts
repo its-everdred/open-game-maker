@@ -26,6 +26,7 @@ export function createSaveMachine<S>(options: {
   send: (type: 'save.write', payload: SaveWrite<S>) => void;
   onState?: (state: SaveState) => void;
   intervalMs?: number;
+  isSuspended?: () => boolean;
   visibilityDocument?: Pick<Document, 'addEventListener' | 'removeEventListener' | 'visibilityState'>;
   captureThumbnail?: () => string | undefined;
 }): SaveMachine<S> {
@@ -39,7 +40,7 @@ export function createSaveMachine<S>(options: {
     options.onState?.(state);
   };
   const write = (reason: SaveWriteReason, supplied?: SaveData<S>) => {
-    if (disposed || (!dirty && supplied === undefined)) return;
+    if (disposed || options.isSuspended?.() || (!dirty && supplied === undefined)) return;
     let save = supplied;
     if (save === undefined) {
       if (options.instance.canSaveNow?.() === false) save = structuredClone(lastSafe);
@@ -71,13 +72,14 @@ export function createSaveMachine<S>(options: {
 
   return {
     markDirty: () => {
-      dirty = true;
+      if (!options.isSuspended?.()) dirty = true;
     },
     pause: () => write('pause'),
     checkpoint: () => write('checkpoint'),
     hidden: () => write('hidden'),
     interval: () => write('interval'),
     restored: (save) => {
+      if (options.isSuspended?.()) return;
       lastSafe = structuredClone(save);
       dirty = false;
     },

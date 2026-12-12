@@ -71,6 +71,7 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
   private replayingInput = false;
   private currentLocalPlayerIndex = 0;
   private readonly pendingHostFrames: ActionFrame[] = [];
+  private pendingLocalRelease: ActionFrame | undefined;
   private netController: NetController | undefined;
   private sender: ((type: LoadMessage['t'], payload: LoadMessage['payload']) => void) | undefined;
   private disposed = false;
@@ -110,6 +111,13 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
         const hostFrames = this.pendingHostFrames.splice(0);
         for (const listener of this.hostInputListeners) listener(hostFrames, this.clock.tick, true);
         frames.push(...hostFrames);
+      }
+      if (!this.replayingInput && this.pendingLocalRelease) {
+        const release = this.pendingLocalRelease;
+        this.pendingLocalRelease = undefined;
+        const localFrame = frames.find((frame) => frame.playerIndex === release.playerIndex);
+        if (localFrame) localFrame.actions = { ...release.actions, ...localFrame.actions };
+        else frames.unshift({ ...release, tick: this.clock.tick });
       }
       this.netController?.beforeStep(this.clock.tick, frames);
       if (this.netController && !this.netController.stepLocally) {
@@ -202,6 +210,17 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
     }
     if (discarded.length) for (const listener of this.hostInputListeners) listener(discarded, this.clock.tick, false);
     this.inputMerger?.setLocalInputHeld(held);
+  }
+
+  releaseLocalActions(actions: ActionFrame['actions']): void {
+    const release: ActionFrame = {
+      playerIndex: this.currentLocalPlayerIndex,
+      tick: this.clock.tick,
+      source: 'keyboard',
+      actions: structuredClone(actions),
+    };
+    this.pendingLocalRelease = release;
+    this.host.dispatchInput([release]);
   }
 
   focusLocalInput(): void {
