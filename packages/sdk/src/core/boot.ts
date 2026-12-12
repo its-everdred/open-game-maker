@@ -461,6 +461,9 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
         case 'run.options.closed':
           host.closeRunOptions(envelope.payload.play);
           return;
+        case 'score.result':
+          host.resolveScoreResult(envelope.payload);
+          return;
         case 'navigation.menuResume':
           menuResumePending = true;
           if (!lifecyclePaused && !networkPaused && !cancelPausePreparation) deliverMenuResume();
