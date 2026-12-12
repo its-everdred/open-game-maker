@@ -120,8 +120,10 @@ No arm passed the gates. Single-view image-to-3D invents the unseen sides, so ch
 
 ## Arm E: fal image-to-3D (NUC host only)
 
-The creator added a fal key on the NUC (2026-11-21) with a 9 USD cap across every fal call. Workers have no key: a
-ticket writes the exact calls, and the NUC Executor runs them with `scripts/fal3d.py` against the one host ledger
+The creator added a fal key on the NUC (2026-11-21) with a 9 USD cap across every fal call. Workers have no key. The
+worker records the exact calls and the build `job_id` from `GM_JOB` or `.gm/context/job.json` in the ticket workpad.
+The NUC Executor passes that ID as `--job-id` so Resources credits the ticket's game even when fal3d runs outside the
+game checkout. Run `scripts/fal3d.py` against the one host ledger
 (`OGM_FAL_LEDGER`, default `~/.local/share/ogm/fal-ledger.json`, which the Energy menu also reads; it refuses a call
 that would pass the cap). fal receives only images generated through the free Codex
 route with the originals attached, never a pack file. Mark every fal mesh `"ai_generated": true` in its `recipe.json`.
@@ -131,7 +133,7 @@ Each mesh then goes through the same rig, finish pass and `score.py` as arms Aâ€
 ```sh
 S=skills/gm-sprite-forge/scripts
 python3 -I $S/fal3d.py price fal-ai/trellis-2 meshy/v7.1/multi-image-to-3d
-python3 -I $S/fal3d.py run fal-ai/trellis-2 out/trellis2 0.25 image_url=@turn_front.png
+python3 -I $S/fal3d.py run --job-id "$job_id" fal-ai/trellis-2 out/trellis2 0.25 image_url=@turn_front.png
 ```
 
 Candidate arms, cheapest first (listed prices from fal's model pages, 2026-11-21; check `price` before a first call):

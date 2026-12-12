@@ -1,9 +1,9 @@
-import type { JobState, ResourceGame, ResourceShare, ResourceTask } from '@ogm/contracts';
+import type { ResourceGame, ResourceShare, ResourceTask } from '@ogm/contracts';
 import { schema, type Db } from '@ogm/db';
 import { and, desc, eq, gte, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
 
 import type { GameRow } from '../games/games.js';
-import { isTerminal } from '../jobs/state.js';
+import { activeJobFilter } from '../jobs/repo.js';
 import type { FalCall } from './providers.js';
 import { sharePercent } from './resource-assets.js';
 import type { ResourceTaskDetails } from './resource-images.js';
@@ -14,7 +14,7 @@ type Work = {
   id: string;
   creatorId: string;
   gameId: string;
-  state: JobState;
+  active: boolean;
   title: string;
   detail?: string;
   issue: number | null;
@@ -59,12 +59,14 @@ export function readResourceWork(db: Db, period: Window, now: Date, gasLedger: G
   const through = now.toISOString();
   const minerals = codingUsage(db, period.startsAt, through);
   const gas = gasUsage(gasLedger?.calls);
+  const active = activeJobFilter(db);
   const jobRows = db
     .select({
       id: schema.jobs.id,
       creatorId: schema.jobs.creatorId,
       gameId: schema.jobs.gameId,
       state: schema.jobs.state,
+      active: sql<boolean>`${active}`.mapWith(Boolean),
       issue: schema.jobs.aiurIssueNumber,
       terminalAt: schema.jobs.terminalAt,
       title: sql<unknown>`case when json_valid(${schema.jobs.plan}) then json_extract(${schema.jobs.plan}, '$.title') end`,
@@ -76,7 +78,7 @@ export function readResourceWork(db: Db, period: Window, now: Date, gasLedger: G
     .leftJoin(schema.jobProjections, eq(schema.jobs.id, schema.jobProjections.jobId))
     .where(
       or(
-        inArray(schema.jobs.state, ['queued', 'admitted', 'filed', 'running', 'paused_budget']),
+        active,
         and(
           eq(schema.jobs.state, 'done'),
           gte(schema.jobs.terminalAt, period.startsAt),
@@ -92,7 +94,7 @@ export function readResourceWork(db: Db, period: Window, now: Date, gasLedger: G
   const mineralsTotal = jobRows.reduce((total, row) => total + (row.minerals ?? 0), 0);
   const unassignedGas =
     gasLedger?.calls.reduce((total, call) => total + (call.jobId && jobIds.has(call.jobId) ? 0 : call.usd), 0) ?? 0;
-  const work: Work[] = jobRows.map(({ title, detail, terminalAt, ...job }) => {
+  const work: Work[] = jobRows.map(({ title, detail, state, terminalAt, ...job }) => {
     const gasUsed = gas.get(job.id);
     const inMineralsWindow = terminalAt !== null && terminalAt >= period.startsAt && terminalAt <= through;
     return {
@@ -100,7 +102,7 @@ export function readResourceWork(db: Db, period: Window, now: Date, gasLedger: G
       title: typeof title === 'string' && title.trim() ? title : 'Build job',
       ...(detail ? { detail } : {}),
       // Keep older shipped jobs that contributed to either resource's current usage.
-      shipped: job.state === 'done' && (inMineralsWindow || (job.minerals ?? 0) > 0 || (gasUsed ?? 0) > 0),
+      shipped: !job.active && state === 'done' && (inMineralsWindow || (job.minerals ?? 0) > 0 || (gasUsed ?? 0) > 0),
       gas: gasUsed,
     };
   });
@@ -166,7 +168,7 @@ export function resourceGames(
       title,
       slug,
       imageUrl: images.get(id) ?? null,
-      active: group.filter((item) => !isTerminal(item.state)).map(tasks),
+      active: group.filter((item) => item.active).map(tasks),
       previous: group.filter((item) => item.shipped).map(tasks),
       ...share(group),
     };

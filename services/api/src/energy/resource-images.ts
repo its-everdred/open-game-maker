@@ -1,10 +1,7 @@
 import { schema, type Db } from '@ogm/db';
-import type { JobState } from '@ogm/contracts';
 import { and, desc, inArray } from 'drizzle-orm';
 
-import { isTerminal } from '../jobs/state.js';
-
-type ImageWork = { id: string; gameId: string; issue: number | null; state: JobState; shipped: boolean };
+type ImageWork = { id: string; gameId: string; issue: number | null; active: boolean; shipped: boolean };
 type ReviewItem = { kind?: unknown; ref?: unknown; role?: unknown } | null;
 const ticketKey = (gameId: string, ticket: string | number) => `${gameId}:${ticket}`;
 
@@ -16,7 +13,7 @@ export type ResourceTaskDetails = {
 // Existing review blob policy serves these URLs. Query only jobs the viewer may see and reuse the latest result still.
 export function resourceTaskDetails(db: Db, appOrigin: string, work: ImageWork[]): ResourceTaskDetails {
   const details: ResourceTaskDetails = { images: new Map(), ticketIds: new Map() };
-  const jobs = new Map(work.filter(({ state, shipped }) => shipped || !isTerminal(state)).map((row) => [row.id, row]));
+  const jobs = new Map(work.filter(({ active, shipped }) => active || shipped).map((row) => [row.id, row]));
   if (jobs.size === 0) return details;
   const jobByTicket = new Map<string, string>();
   const tickets = new Set<string>();

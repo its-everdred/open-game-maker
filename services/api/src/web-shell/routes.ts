@@ -16,7 +16,7 @@ function creatorPage(path: string, query: URLSearchParams): boolean {
     /^\/g\/showcase\/[^/]+\/?$/iu.test(path) ||
     /^\/game\/[^/]+\/review\/[^/]+\/?$/iu.test(path) ||
     /^\/[^/]+\/(?:edit|review)(?:\/.*)?$/iu.test(path) ||
-    /^\/g\/[^/]+\/(?:versions|releases|merge)(?:\/.*)?$/iu.test(path)
+    /^\/g\/[^/]+\/(?:versions|releases|merge|resources)(?:\/.*)?$/iu.test(path)
   );
 }
 

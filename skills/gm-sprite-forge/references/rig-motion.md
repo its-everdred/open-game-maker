@@ -230,10 +230,11 @@ at $0.40 a call, not the model pages' $0.32 and $0.20; book the higher. Meshy (`
 clip as GLB and FBX in about a minute; one clip per call. Hyper3D's `animation_urls` must already be on its own rig
 (it does not retarget them): our Quaternius and Bandai FBX clips were rejected with a 422, and its stock presets need
 ids from a catalog only a billed call reaches, so the rig alone was taken and played through `kind: copy`. Run one
-through the ledger, uploading only our own base-body mesh:
+through the shared host ledger that Resources reads, uploading only our own base-body mesh. For ticket work, pass
+the build `job_id` from the workpad so Resources attributes the booking to that job:
 
 ```sh
-OGM_FAL_LEDGER=<costs.json> OGM_FAL_STOP_USD=<cap> gm py -- skills/gm-sprite-forge/scripts/fal3d.py run fal-ai/meshy/rigging \
+gm py -- skills/gm-sprite-forge/scripts/fal3d.py run --job-id "$job_id" fal-ai/meshy/rigging \
   <out>/gen 0.80 model_url=@<base body>.glb skeleton_template=mixamo height_meters=1.8 enable_animation=true animation_action_id=92
 ```
 
@@ -247,7 +248,7 @@ higher ($1.40 for 10). Ten clips took 90 s. Names and ids come from the library 
 242 Charged_Slash.
 
 ```sh
-... fal3d.py run fal-ai/meshy/rigging/multi-animation <out>/gen 1.40 model_url=@<base body>.glb skeleton_template=mixamo \
+... fal3d.py run --job-id "$job_id" fal-ai/meshy/rigging/multi-animation <out>/gen 1.40 model_url=@<base body>.glb skeleton_template=mixamo \
   height_meters=1.8 'animation_action_ids=[21,119,559,560,112,4,128,237,242,105]'
 ```
 

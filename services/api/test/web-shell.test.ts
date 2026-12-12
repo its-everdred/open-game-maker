@@ -46,6 +46,7 @@ describe('web shell authorization', () => {
       '/g/game/versions',
       '/g/game/releases',
       '/g/game/merge/a',
+      `/g/${listed.id}/resources?mode=edit`,
       '/g/showcase/a',
       '/game/a/review/b',
       '/castle/review',

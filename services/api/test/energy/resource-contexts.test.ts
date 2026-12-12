@@ -5,9 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ResourceAdminContexts, ResourceContexts } from '@ogm/contracts';
 import { schema } from '@ogm/db';
+import { eq } from 'drizzle-orm';
 
 import { recordUsage } from '../../src/budget/ledger.js';
 import { aiurReadings, falReading, providerReadings } from '../../src/energy/providers.js';
+import { resourceAssets } from '../../src/energy/resource-assets.js';
 import { ids, insertJob, NOW, plan, worked, ZONE } from '../budget/fixture.js';
 import { asUser, makeApp, seedAccounts } from '../helpers.js';
 
@@ -53,7 +55,7 @@ function fixture() {
   insertJob(deps, { id: OLD, state: 'done', terminalAt: '2026-10-25T04:59:59.000Z' });
   deps.db
     .insert(schema.jobTickets)
-    .values({ jobId: SHIPPED, key: 'T2', issueNumber: 43, repo: 'owner/games', sig: 'sig' })
+    .values({ jobId: SHIPPED, key: 'T2', issueNumber: 43, repo: 'owner/games', sig: 'sig', terminalState: 'done' })
     .run();
   for (const [jobId, microUsd, at] of [
     [ids.running, 500_000, NOW],
@@ -113,6 +115,24 @@ function fixture() {
 }
 
 describe('contextual Resources API', () => {
+  it('groups the Sprite Forge 3D generators as models and keeps rigging separate', () => {
+    const endpoints = [
+      'fal-ai/sam-3/3d-objects',
+      'fal-ai/sam-3/3d-body',
+      'fal-ai/hunyuan3d/v2/multi-view',
+      'tripo3d/h3.1/multiview-to-3d',
+      'fal-ai/hyper3d/rodin/v2.5/fast',
+      'speridlabs/idol/max/turbo',
+      'fal-ai/meshy/rigging',
+    ];
+    const calls = endpoints.map((endpoint) => ({ endpoint, usd: 1, jobId: null, bookedDate: null }));
+
+    expect(resourceAssets(calls, 10, new Map())).toMatchObject([
+      { kind: 'models', count: 6, gasPercent: 60 },
+      { kind: 'rigging', count: 1, gasPercent: 10 },
+    ]);
+  });
+
   it('keeps common meters, separates shipped work, and protects private game work', async () => {
     const deps = fixture();
     const { app } = await makeApp(deps);
@@ -189,6 +209,35 @@ describe('contextual Resources API', () => {
     const body = ResourceContexts.parse(await response.json());
 
     expect(body.games[0]?.previous).toContainEqual(expect.objectContaining({ id: jobId, mineralsPercent: 20 }));
+  });
+
+  it('keeps cancelled work and its usage visible until the worker ticket stops', async () => {
+    const deps = fixture();
+    deps.db
+      .update(schema.jobs)
+      .set({ state: 'cancelled', releasedAt: NOW.toISOString(), terminalAt: NOW.toISOString() })
+      .where(eq(schema.jobs.id, ids.running))
+      .run();
+    deps.db
+      .insert(schema.jobTickets)
+      .values({ jobId: ids.running, key: 'T1', issueNumber: 44, repo: 'owner/games', sig: 'sig' })
+      .run();
+
+    const { app } = await makeApp(deps);
+    const read = async () => {
+      const response = await app.request(`${ROOT}/games/${ids.game}`, { headers: asUser(ids.creator) });
+      return ResourceContexts.parse(await response.json()).games[0];
+    };
+    expect((await read())?.active).toMatchObject([{ id: ids.running, ticketIds: ['44'], mineralsPercent: 25 }]);
+
+    deps.db
+      .update(schema.jobTickets)
+      .set({ terminalState: 'cancelled' })
+      .where(eq(schema.jobTickets.jobId, ids.running))
+      .run();
+    const stopped = await read();
+    expect(stopped?.active).toEqual([]);
+    expect(stopped?.mineralsPercent).toBe(75);
   });
 
   it('provides admin-only player and generated asset drill-down using the same resource denominators', async () => {

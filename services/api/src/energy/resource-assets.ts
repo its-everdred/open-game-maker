@@ -8,7 +8,11 @@ export function sharePercent(amount: number, total: number): number {
 
 function assetKind(endpoint: string): { kind: string; label: string } {
   if (/rigging/u.test(endpoint)) return { kind: 'rigging', label: 'Rigging' };
-  if (/(^|\/)(?:meshy|hunyuan[-_]?3d|tripo[-_]?3d|trellis|sf3d|rodin)|(?:image|text)[-_]to[-_]3d/u.test(endpoint))
+  if (
+    /(^|\/)(?:meshy|hunyuan[-_]?3d|tripo[-_]?3d|trellis|sf3d|rodin|sam-3\/3d-(?:objects|body)(?:\/|$)|idol\/max(?:\/|$))|(?:image|text)[-_]to[-_]3d/u.test(
+      endpoint,
+    )
+  )
     return { kind: 'models', label: '3D models' };
   if (/(?:image|text)[-_]to[-_]video/u.test(endpoint)) return { kind: 'video', label: 'Video' };
   if (/(?:image|text)[-_]to[-_]image|(^|\/)flux[-/]/u.test(endpoint)) return { kind: 'images', label: 'Images' };

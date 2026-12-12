@@ -47,6 +47,19 @@ it('returns to game select without reopening Resources on browser Back', async (
   expect(router.state.location.pathname).toBe('/settings');
 });
 
+it('returns to the existing opener when browser Forward reopens Resources', async () => {
+  const library = '/all?spotlight=game-1';
+  const router = mountResources(['/settings', library]);
+  await act(() => router.navigate(GAMES_RESOURCES_PATH, { state: { resourcesFrom: library } }));
+  await act(() => router.navigate(-1));
+  await act(() => router.navigate(1));
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+  expect(router.state.location).toMatchObject({ pathname: '/all', search: '?spotlight=game-1' });
+  await act(() => router.navigate(-1));
+  expect(router.state.location.pathname).toBe('/settings');
+});
+
 it('replaces a direct Resources entry with the canonical internal fallback', async () => {
   const router = mountResources([
     '/settings',
