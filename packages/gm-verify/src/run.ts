@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { assetManifestSchema, cachePlanSchema, type Tier, type ViewId } from '@ogm/contracts';
+import { assetManifestSchema, cachePlanSchema, tierSchema, type ViewId } from '@ogm/contracts';
 import type { Browser, Request } from 'playwright';
 
 import { measureBudgets, type Measured, type TierBudgetOverrides } from './budgets.js';
@@ -37,6 +37,8 @@ import { acquireSlot, type SemaphoreOptions } from './semaphore.js';
 import { serveStatic } from './server.js';
 
 export const RUN_TIMEOUT_MS = 10 * 60_000;
+export const browserCaptureTierSchema = tierSchema.exclude(['mini']);
+type BrowserCaptureTier = (typeof browserCaptureTierSchema.options)[number];
 
 export type RunVerifyOptions = ActivityContext & {
   url: string;
@@ -50,7 +52,7 @@ export type RunVerifyOptions = ActivityContext & {
   app?: { url: string; storageState: string };
   /** Retained for callers that supply a title to the host frame. */
   title?: string;
-  tier: Tier;
+  tier: BrowserCaptureTier;
   rig?: ViewId;
   frames?: number[];
   timeline?: { from: number; to: number; step: number };
@@ -93,7 +95,7 @@ export function newRunId(): string {
 async function lazyBytes(
   game: OpenedGame,
   url: string,
-  tier: Tier,
+  tier: BrowserCaptureTier,
   requested: Set<string>,
 ): Promise<number | undefined> {
   const manifestUrl = new URL('assets/manifest.json', url).href;
@@ -171,6 +173,9 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
   let slot: Awaited<ReturnType<typeof acquireSlot>> | undefined;
   let timer: NodeJS.Timeout | undefined;
   try {
+    if (!browserCaptureTierSchema.safeParse(options.tier).success) {
+      throw new TypeError('browser capture tier must be desktop, mobile, or low');
+    }
     slot = await acquireSlot(options.slots);
     timer = setTimeout(() => {
       timedOut = true;

@@ -2,11 +2,34 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { runVerify } from '../src/run.js';
+import { launch } from '../src/browser.js';
+import { runVerify, type RunVerifyOptions } from '../src/run.js';
+
+vi.mock('../src/browser.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/browser.js')>()),
+  launch: vi.fn().mockRejectedValue(new Error('unexpected browser launch')),
+}));
 
 describe('runVerify failure envelope', () => {
+  it('rejects the Mini tier before launching a browser', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'gm-run-tier-'));
+    const result = await runVerify({
+      url: 'http://127.0.0.1:1/',
+      outDir: join(root, 'shots'),
+      viewport: 'phone',
+      tier: 'mini' as RunVerifyOptions['tier'],
+      software: true,
+      slots: { runtimeDir: root },
+    });
+
+    expect(launch).not.toHaveBeenCalled();
+    expect(result.report.verdict).toBe('error');
+    expect(result.report.error).toContain('browser capture tier');
+    expect(existsSync(result.reportPath)).toBe(true);
+  });
+
   it('writes an error report and an end event when the host semaphore cannot be acquired', async () => {
     const root = mkdtempSync(join(tmpdir(), 'gm-run-failure-'));
     const outDir = join(root, 'shots');

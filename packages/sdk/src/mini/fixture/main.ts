@@ -1,5 +1,4 @@
 import { installMiniRealm } from '../index.js';
-import { createMiniContext } from '../shim.js';
 
 type SpriteContext = { drawImage(image: ImageBitmap, x: number, y: number): void };
 type FixtureResult = Awaited<ReturnType<typeof import('./game.js').runFixture>>;
@@ -27,9 +26,8 @@ const createBenchmarkContext = () => {
   return context;
 };
 const native = createBenchmarkContext();
-const wrappedBacking = createBenchmarkContext();
-const wrapped = createMiniContext(wrappedBacking);
 const realm = installMiniRealm(canvas, { bundleUrl: new URL('.', import.meta.url) });
+const wrapped = realm.canvas.getContext('2d');
 const secondInstall = refusedInstall();
 const { runFixture } = await import('./game.js');
 const { image, clockWorks, bridge, refused } = await runFixture(realm);
@@ -57,13 +55,13 @@ function sample(context: SpriteContext, backing: CanvasRenderingContext2D): numb
 function benchmark() {
   for (let warmup = 0; warmup < 3; warmup++) {
     sample(native, native);
-    sample(wrapped, wrappedBacking);
+    sample(wrapped, raw);
   }
   const timings = Array.from({ length: sampleCount }, (_, index) => {
     if (index % 2 === 0) {
-      return { nativeMs: sample(native, native), shimMs: sample(wrapped, wrappedBacking) };
+      return { nativeMs: sample(native, native), shimMs: sample(wrapped, raw) };
     }
-    const shimMs = sample(wrapped, wrappedBacking);
+    const shimMs = sample(wrapped, raw);
     return { nativeMs: sample(native, native), shimMs };
   });
   const overhead = timings.map(({ shimMs, nativeMs }) => (shimMs / nativeMs - 1) * 100).sort((a, b) => a - b);

@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { SCENARIO_NAME, tierSchema, viewIdSchema } from '@ogm/contracts';
+import { SCENARIO_NAME, viewIdSchema } from '@ogm/contracts';
 import { z } from 'zod';
 
 import { tierBudgetOverridesSchema } from './budgets.js';
@@ -36,7 +36,7 @@ import {
   writeReport,
   type VerifyReport,
 } from './report.js';
-import { RUN_TIMEOUT_MS, type RunVerifyOptions } from './run.js';
+import { browserCaptureTierSchema, RUN_TIMEOUT_MS, type RunVerifyOptions } from './run.js';
 import { SLOT_WAIT_MS } from './semaphore.js';
 import { serveStatic } from './server.js';
 import { runBoot, type BootViewport } from './boot.js';
@@ -75,7 +75,7 @@ export const verifyRequestSchema = z.strictObject({
     /* The signed-in app frame needs a URL and a storage state, which a request never carries. */
     frame: z.enum(['host', 'bare']).optional(),
     /* The web runner only measures the existing browser tiers. */
-    tier: tierSchema.exclude(['mini']),
+    tier: browserCaptureTierSchema,
     rig: viewIdSchema.optional(),
     frames: z.array(z.number().min(0)).max(120).optional(),
     timeline: timelineSchema.optional(),
