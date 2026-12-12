@@ -296,6 +296,12 @@ narrowest phone width as well: character count alone cannot guarantee a two-line
 `loading-assets.json`, `host-media/assets.lock.json`) with the publish schema and fails with the publish error text
 (`cannot stage game assets: ...`); `gm check assets`, and so `gm check`, runs the same check.
 
+`gm check assets --export shareable` requires every locked asset to have public audience and `in-build` or `free`
+redistribution rights. `--export personal` also allows private assets with recorded permission for personal device
+copies. Missing rights, unknown licences, and `redistribution: none` block both modes. Use `--artifact` in a built
+release directory that includes `assets.lock.json`, with an empty asset list for builds without assets. Use `--json`
+for a structured verdict. A refused check exits with status 1. Export blockers identify the asset and its pack.
+
 `gm check images` validates creator-visible image slots against `@ogm/contracts`; `gm check` runs the same check for
 games with a manifest. It checks required viewport variants, display aspect ratios, layered safe areas, and phone text
 size and contrast. `loading.landscape` must be a PNG; `loading.portrait` is optional. A missing or mismatched portrait is contained over a blurred fill. When a portrait is supplied, also declare a complete `images.loading` viewport set. Games without shipped thumbnail, logo,

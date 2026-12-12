@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import type { AssetsLock } from '@ogm/contracts';
+import { BoundaryVerdict, type AssetsLock } from '@ogm/contracts';
 
 import { gm, tempDir } from './helpers.js';
 import { ORC, SYNTY, WALL, preparedLibrary, useOrc } from './assets-fixture.js';
@@ -188,6 +188,65 @@ describe('gm check assets', () => {
     const result = await gm(['check', 'assets'], { cwd, env: { OGM_ASSETS_ROOT: root } });
     expect(result.code).toBe(1);
     expect(result.err).toContain('assets/extra.png  unknown-id  file is not represented in assets.lock.json');
+  });
+
+  describe('--export', () => {
+    it('returns a rights refusal with the asset, pack and licence for a private asset in a shareable build', async () => {
+      const cwd = tempDir();
+      const root = preparedLibrary();
+      const options = { cwd, env: { OGM_ASSETS_ROOT: root } };
+      const used = await gm(['assets', 'use', SYNTY, '--family', 'detailed-low-poly', '--pov', 'iso'], options);
+      expect(used.code).toBe(0);
+
+      const result = await gm(['check', 'assets', '--artifact', '--export', 'shareable', '--json'], options);
+
+      expect(result.code).toBe(1);
+      expect(BoundaryVerdict.parse(JSON.parse(result.out[0]!))).toEqual({
+        allowed: false,
+        reasons: [
+          {
+            code: 'rights',
+            path: 'FBX/Buildings/SM_Bld_Prop_Torch_01.fbx',
+            detail: expect.stringContaining(`${SYNTY} export synty-polygon-goblin-war-camp LicenseRef-synty-personal`),
+          },
+        ],
+      });
+    });
+
+    it.each(['personal', 'shareable'])('allows a public CC0 asset in a %s build', async (mode) => {
+      const cwd = tempDir();
+      const root = preparedLibrary();
+      expect((await useOrc(cwd, root)).code).toBe(0);
+
+      const result = await gm(['check', 'assets', '--artifact', '--export', mode, '--json'], {
+        cwd,
+        env: { OGM_ASSETS_ROOT: root },
+      });
+
+      expect(result.code).toBe(0);
+      expect(BoundaryVerdict.parse(JSON.parse(result.out[0]!))).toEqual({ allowed: true, reasons: [] });
+    });
+
+    it('requires an explicit lock for a built export even without web assets', async () => {
+      const cwd = tempDir();
+      mkdirSync(join(cwd, 'handheld'));
+      writeFileSync(join(cwd, 'handheld', 'game-mini.ogmpak'), 'handheld bundle');
+      expect((await gm(['check', 'assets', '--artifact'], { cwd })).code).toBe(0);
+
+      const result = await gm(['check', 'assets', '--artifact', '--export', 'personal', '--json'], { cwd });
+
+      expect(result.code).toBe(1);
+      expect(BoundaryVerdict.parse(JSON.parse(result.out[0]!))).toEqual({
+        allowed: false,
+        reasons: [{ code: 'rights', path: 'assets.lock.json', detail: expect.stringContaining('export') }],
+      });
+    });
+
+    it('rejects an unknown export mode as a usage error', async () => {
+      const result = await gm(['check', 'assets', '--export', 'shared']);
+      expect(result.code).toBe(2);
+      expect(result.err[0]).toContain('--export must be personal or shareable');
+    });
   });
 
   describe('--artifact (the API release rights check runs it in the build output)', () => {

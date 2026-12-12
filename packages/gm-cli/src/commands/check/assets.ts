@@ -6,13 +6,14 @@ import { rightsForCard } from '@ogm/asset-cards/lock-entry';
 import { buildPackIndex, cardById, packOf } from '@ogm/asset-cards';
 import { cachePlanSchema, type BoundaryVerdict } from '@ogm/contracts';
 
-import { EXIT, type GmCommand } from '../../command.js';
+import { exportBlockers } from '../../assets-export/plan.js';
+import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { repoVisibility, requireAssetsRoot } from '../../context.js';
 import { readLock } from '../../lock.js';
 import { checkPublishManifests } from '../../publish-assets.js';
 import { scanReferences, unlisted, type References } from '../../references.js';
 import { repoPaths, resolveEntry } from '../../resolve.js';
-import { refusalsForCheck, type Refusal } from '../../rules.js';
+import { refusalsForCheck, type LockRights, type Refusal } from '../../rules.js';
 
 async function assetFiles(cwd: string): Promise<string[]> {
   const root = join(cwd, 'assets');
@@ -91,11 +92,12 @@ function printRefusals(ctx: Parameters<GmCommand['run']>[0], refusals: Refusal[]
 
 export const command: GmCommand = {
   name: 'check assets',
-  summary: 'verify asset files, lock integrity, publish rights, and that the code uses only listed assets',
-  usage: '[--publish] [--artifact] [--repo-visibility public|private] [--json]',
+  summary: 'verify asset files, lock integrity, publish or export rights, and that the code uses only listed assets',
+  usage: '[--publish] [--export personal|shareable] [--artifact] [--repo-visibility public|private] [--json]',
   example: 'check assets --publish --repo-visibility public',
   flags: {
     publish: { type: 'boolean', default: false, help: 'apply publish-time rights rules' },
+    export: { type: 'string', help: 'personal or shareable: apply export rights rules' },
     'repo-visibility': { type: 'string', help: 'public or private repository visibility' },
     artifact: {
       type: 'boolean',
@@ -104,6 +106,10 @@ export const command: GmCommand = {
     },
   },
   async run(ctx, _args, flags) {
+    const exportMode = flags.export;
+    if (exportMode !== undefined && exportMode !== 'personal' && exportMode !== 'shareable') {
+      throw new UsageError('--export must be personal or shareable', 'gm help check assets');
+    }
     const artifact = flags.artifact === true;
     const files = artifact ? [] : await assetFiles(ctx.cwd);
     const references: References = artifact
@@ -140,7 +146,18 @@ export const command: GmCommand = {
       }));
       refusals.push(...unlistedRefusals([], references));
       refusals.push(...stagingRefusals);
-      if (artifact) refusals.push(...(await shippedRefusals(ctx.cwd, new Set())));
+      if (artifact) {
+        if (exportMode) {
+          refusals.push({
+            code: 'rights',
+            rule: 'export',
+            id: 'assets.lock.json',
+            path: 'assets.lock.json',
+            detail: 'a built release needs an asset lock for an export rights check',
+          });
+        }
+        refusals.push(...(await shippedRefusals(ctx.cwd, new Set())));
+      }
       if (refusals.length === 0 && !ctx.json) ctx.out('no assets');
       printRefusals(ctx, refusals, ctx.json);
       ctx.emit('assets.check', { publish: flags.publish === true, violations: refusals.length });
@@ -163,9 +180,12 @@ export const command: GmCommand = {
     /* A built release holds the processed files under a/, not the lock's sources; shippedRefusals covers them. */
     const checkFiles = flags.skipFiles !== true && !artifact;
     const refusals: Refusal[] = [...stagingRefusals];
+    const currentRightsById = new Map<string, LockRights>();
     for (const entry of lock.assets) {
       const card = byId.get(entry.id) ?? (assetsRoot && index ? cardById(assetsRoot, index, entry.id) : undefined);
       if (card) byId.set(card.id, card);
+      const currentRights = card ? rightsForCard(card, collections) : undefined;
+      if (exportMode && currentRights) currentRightsById.set(entry.id, currentRights);
       if (checkFiles) {
         const resolution = await resolveEntry(entry, {
           cwd: ctx.cwd,
@@ -193,10 +213,22 @@ export const command: GmCommand = {
             publish,
             visibility: currentVisibility,
             ...(lock.audience ? { audience: lock.audience } : {}),
-            ...(card ? { currentRights: rightsForCard(card, collections) } : {}),
+            ...(currentRights ? { currentRights } : {}),
           },
         ).map((item) => ({ ...item, path: entry.path })),
       );
+    }
+    if (exportMode) {
+      const pathsById = new Map(lock.assets.map((entry) => [entry.id, entry.path]));
+      for (const blocker of exportBlockers(lock, exportMode, { currentRights: currentRightsById })) {
+        refusals.push({
+          code: 'rights',
+          rule: 'export',
+          id: blocker.id,
+          path: pathsById.get(blocker.id)!,
+          detail: `${blocker.pack} ${blocker.license}: ${blocker.reason}`,
+        });
+      }
     }
     const lockedPaths = new Set(lock.assets.flatMap((entry) => repoPaths(entry, byId.get(entry.id))));
     for (const path of files.filter((file) => !lockedPaths.has(file))) {
