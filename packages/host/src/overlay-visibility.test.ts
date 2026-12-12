@@ -101,3 +101,19 @@ it('honors override, loading and layout and clears a held touch when hide takes 
     dispose();
   }
 });
+
+it.each(['loading', 'layout'] as const)('releases held touch once when %s hides it', (reason) => {
+  const { overlay, jump, touch, onFrame, dispose } = mount();
+  try {
+    touch('pointerdown', jump);
+    expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { jump: true } }));
+    onFrame.mockClear();
+    if (reason === 'loading') overlay.setLoading(true);
+    else overlay.setLayout('none');
+    expect(onFrame).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ actions: { jump: false }, cancelPending: true }),
+    );
+  } finally {
+    dispose();
+  }
+});

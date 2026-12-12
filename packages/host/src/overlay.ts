@@ -177,7 +177,7 @@ export class TouchOverlay {
 
   setVisibilityMode(mode: OnScreenControlsMode): void {
     this.mode = mode;
-    this.refreshVisibility();
+    this.refreshVisibility(true);
   }
 
   setDeviceFacts({ physical, canTouch }: { physical: boolean; canTouch: () => boolean }): void {
@@ -185,7 +185,7 @@ export class TouchOverlay {
     this.physical = physical;
     this.canTouch = canTouch;
     if (becamePhysical && this.modalityValue !== 'pad') this.setModality('pad');
-    else this.refreshVisibility();
+    else this.refreshVisibility(true);
   }
 
   noteGamepadInput(): void {
@@ -857,7 +857,7 @@ export class TouchOverlay {
   private setModality(modality: InputModality): void {
     if (modality === this.modalityValue) return;
     this.modalityValue = modality;
-    this.refreshVisibility();
+    this.refreshVisibility(true);
     this.options.onModalityChange?.(modality);
   }
 
@@ -869,7 +869,7 @@ export class TouchOverlay {
     for (const control of this.outsideMenu) control.style.visibility = this.layout === 'menu' ? 'hidden' : '';
   }
 
-  private refreshVisibility(): void {
+  private refreshVisibility(releaseOnHide = false): void {
     const hidden =
       !this.enabled ||
       this.loading ||
@@ -877,7 +877,7 @@ export class TouchOverlay {
       this.mode === 'hide' ||
       (this.mode === 'auto' && (this.modalityValue !== 'touch' || !this.canTouch()));
     const changed = this.options.layer.hidden !== hidden;
-    if (changed && hidden) this.deactivate(true);
+    if (releaseOnHide && changed && hidden) this.deactivate(true);
     this.options.layer.hidden = hidden;
     this.options.layer.setAttribute('aria-hidden', String(hidden));
     if (changed) this.options.onVisibilityChange?.(!hidden);
