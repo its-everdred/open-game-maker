@@ -382,10 +382,7 @@ export function formatRow(card: ResolvedCard): string {
 /** A recovered catalogue asset has no fully validated card, but it can still have a tool preview. */
 export function formatCatalogRow({ asset, card, recoveredToolPreview }: CatalogHit): string {
   if (card) return formatRow(card);
-  const preview =
-    asset.kind === 'tool' && asset.rights.uses.length
-      ? (recoveredToolPreview ?? asset.previews.sheet ?? asset.previews.thumb)
-      : undefined;
+  const preview = asset.kind === 'tool' && asset.rights.uses.length ? recoveredToolPreview : undefined;
   const label = [asset.id, String(asset.kind), asset.title].map(safeRowText).join('  ');
   return `${label}${formatPreview(preview)}${asset.aiGenerated ? '  [AI-generated]' : ''}`;
 }

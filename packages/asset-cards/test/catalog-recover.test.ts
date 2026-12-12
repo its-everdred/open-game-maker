@@ -13,6 +13,7 @@ import {
   searchCatalogue,
   writeCatalogSnapshot,
 } from '../src/index.js';
+import { formatCatalogRow } from '../src/search.js';
 import { libraryCopy } from './helpers.js';
 
 it('recovers compatible fields from an older card only after validating its parent rights', async () => {
@@ -118,8 +119,15 @@ it('recovers tool fields independently when other tool metadata is malformed', a
       tool: { capabilities: ['weather.snow'], styles: ['pixel-art'], integration: 'legacy entry point' },
       previews: { sheet: '../invalid.png', thumb: 'tools/legacy/preview.png' },
     };
+    const badPreviews = {
+      ...card,
+      id: `t1:${pack}/invalid-previews-tool@2.0`,
+      tool: { capabilities: ['weather.snow'], styles: ['flat-cartoon'] },
+      previews: null,
+    };
     writeFileSync(path, JSON.stringify(unknownStyle));
     writeFileSync(join(root, 'packs', pack, 'cards', 'legacy-tool.card.json'), JSON.stringify(badIntegration));
+    writeFileSync(join(root, 'packs', pack, 'cards', 'invalid-previews-tool.card.json'), JSON.stringify(badPreviews));
     writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: pack }] }));
 
     const index = await loadCatalog(root);
@@ -135,7 +143,10 @@ it('recovers tool fields independently when other tool metadata is malformed', a
       }),
     ]);
     expect(searchCatalog(index, { ...query, style: 'any' }).map(({ id }) => id)).toContain(unknownStyle.id);
-    expect(searchCatalogPage(index, query, 10).facets.style?.any).toBe(2);
+    expect(searchCatalog(index, { ...query, gameFamily: 'flat-cartoon' }).map(({ id }) => id)).toContain(
+      badPreviews.id,
+    );
+    expect(searchCatalogPage(index, query, 10).facets.style?.any).toBe(3);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -151,7 +162,11 @@ it('keeps recovered tool capabilities and style restrictions in memory and snaps
     delete card.subkind;
     card.describe.style_family = 'pixel-art';
     card.tool = { capabilities: ['weather.snow'], styles: ['pixel-art', 'flat-cartoon'], runtime: ['browser'] };
-    card.previews = { sheet: 'https://example.test/preview.png', thumb: 'tools/legacy/preview.png' };
+    card.previews = {
+      sheet: 'https://example.test/preview.png',
+      thumb: 'tools/legacy/preview.png',
+      loop: '../invalid.mp4',
+    };
     writeFileSync(path, JSON.stringify(card));
     writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon' }] }));
 
@@ -175,6 +190,10 @@ it('keeps recovered tool capabilities and style restrictions in memory and snaps
       recoveredToolPreview: card.previews.thumb,
     });
     expect(hit?.asset.previews.sheet).toBeUndefined();
+    expect(hit?.asset.previews.loop).toBeUndefined();
+    expect(formatCatalogRow(hit!)).toContain(`preview=${card.previews.thumb}`);
+    // Older snapshots can expose the API media URL without storing the library-relative key.
+    expect(formatCatalogRow({ asset: hit!.asset })).not.toContain('preview=');
     expect((await searchCatalogue(root, secondStyle, 10)).map(({ asset }) => asset.id)).toContain(card.id);
     expect(
       (await searchCatalogue(root, matching, 10)).find(({ asset }) => asset.id === card.id)?.asset.toolStyles,
@@ -194,6 +213,7 @@ it('keeps recovered tool capabilities and style restrictions in memory and snaps
       const lean = JSON.parse(row.lean);
       delete lean.state.toolStyles;
       db.prepare('UPDATE rows SET lean = ? WHERE position = ?').run(JSON.stringify(lean), row.position);
+      db.prepare('DELETE FROM meta WHERE key = ?').run('toolProjection');
     } finally {
       db.close();
     }
@@ -218,6 +238,46 @@ it('keeps recovered tool capabilities and style restrictions in memory and snaps
     const scalarStyle = await searchCatalogue(root, { words: 'snow', style: 'pixel-art' }, 10);
     expect(scalarStyle.map(({ asset }) => asset.id)).toContain(card.id);
   } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 60_000);
+
+it('refreshes an older snapshot that omitted every recoverable tool', async () => {
+  const root = libraryCopy();
+  const warning = vi.spyOn(process, 'emitWarning');
+  try {
+    const pack = 'kenney-mini-dungeon';
+    const path = join(root, 'packs', pack, 'cards', 'character-orc.card.json');
+    const card = JSON.parse(readFileSync(path, 'utf8'));
+    card.legacy_metadata = true;
+    card.kind = 'tool';
+    card.subkind = 'library';
+    card.tool = { capabilities: ['weather.snow'], styles: ['pixel-art'] };
+    card.previews = { sheet: '../invalid.png', thumb: 'tools/legacy/preview.png' };
+    writeFileSync(path, JSON.stringify(card));
+    writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: pack }] }));
+
+    const cards = await loadIndex(root);
+    const started = Date.now();
+    const index = await loadCatalog(root, cards);
+    const withoutTools = { ...index, assets: index.assets.filter(({ kind }) => kind !== 'tool') };
+    writeCatalogSnapshot(root, withoutTools, cards, started);
+    const db = new DatabaseSync(join(root, CATALOG_SNAPSHOT_PATH));
+    try {
+      db.prepare('DELETE FROM meta WHERE key = ?').run('toolProjection');
+    } finally {
+      db.close();
+    }
+
+    const query = { words: 'snow', kind: 'tool', gameFamily: 'pixel-art' } as const;
+    expect((await searchCatalogue(root, query, 10)).map(({ asset }) => asset.id)).not.toContain(card.id);
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('is stale'), { code: 'OGM_CATALOG_SNAPSHOT_STALE' });
+    await vi.waitFor(
+      async () => expect((await searchCatalogue(root, query, 10)).map(({ asset }) => asset.id)).toContain(card.id),
+      { timeout: 30_000, interval: 100 },
+    );
+  } finally {
+    warning.mockRestore();
     rmSync(root, { recursive: true, force: true });
   }
 }, 60_000);

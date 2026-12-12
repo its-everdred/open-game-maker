@@ -37,6 +37,7 @@ const REBUILD_LOCK = '.catalog-search.lock';
 /** The last detached rebuild's error, removed when one succeeds. */
 const REFRESH_LOG = join('index', '.catalog-search-refresh.log');
 const SNAPSHOT_VERSION = '6'; // 6: lean rows carry audio genres (core #1693)
+const TOOL_PROJECTION_VERSION = '1';
 const TOPS = ['packs', 'inspiration', 'sets'];
 
 type Dep = [path: string, mtimeMs: number, size: number];
@@ -202,6 +203,7 @@ export function writeCatalogSnapshot(root: string, catalogue: CatalogIndex, inde
     const atlas = index.collections[ATLAS_COLLECTION_ID];
     const meta = {
       version: SNAPSHOT_VERSION,
+      toolProjection: TOOL_PROJECTION_VERSION,
       built: String(built),
       generation: catalogue.generation,
       catalogPackCount: String(catalogue.catalogPackCount),
@@ -249,19 +251,17 @@ async function openSnapshot(
     );
     if (meta.version === SNAPSHOT_VERSION) {
       const built = Number(meta.built);
-      // Rebuild old tool rows asynchronously, without making the first search wait for a full library scan.
-      const oldTools = db
-        .prepare("SELECT 1 FROM rows WHERE kind = 'tool' AND json_type(lean, '$.state.toolStyles') IS NULL LIMIT 1")
-        .get();
+      // Older projections may have omitted recoverable tools entirely. Refresh them without blocking search.
+      const toolsCurrent = meta.toolProjection === TOOL_PROJECTION_VERSION;
       const inputsUnchanged = (JSON.parse(meta.deps!) as Dep[]).every((dep) => {
         const now = stamp(root, dep[0]);
         return now[1] === dep[1] && now[2] === dep[2];
       });
       // Listing and stat'ing every card file took about a minute on the 244k-card library (#1896).
       const stamped = inputsUnchanged ? await indexStampsCurrent(root) : false;
-      if (stamped) return { db, meta, fresh: !oldTools, verify: true };
+      if (stamped) return { db, meta, fresh: toolsCurrent, verify: true };
       const fresh =
-        !oldTools && stamped === undefined && unchangedCards(root, JSON.parse(meta.inputs!) as string[], built);
+        toolsCurrent && stamped === undefined && unchangedCards(root, JSON.parse(meta.inputs!) as string[], built);
       return { db, meta, fresh, verify: false };
     }
   } catch {

@@ -28,7 +28,18 @@ const previewFields = z.object({
 });
 const preview = previewFields.optional();
 const toolPreviewKey = z.custom<string>(isPreviewKey).optional().catch(undefined);
-const toolPreview = previewFields.extend({ thumb: toolPreviewKey, sheet: toolPreviewKey }).optional();
+const toolPreview = z
+  .object({
+    thumb: toolPreviewKey,
+    sheet: toolPreviewKey,
+    waveform: toolPreviewKey,
+    clip: toolPreviewKey,
+    specimen: toolPreviewKey,
+    diorama: toolPreviewKey,
+    loop: toolPreviewKey,
+  })
+  .optional()
+  .catch(undefined);
 const status = z.enum(['draft', 'measured', 'tagged', 'reviewed', 'quarantined', 'rejected']);
 const describe = z.object({ style_family: z.enum([...STYLE_FAMILY_IDS, 'photoreal', 'any']).optional() }).optional();
 const font = z.object({
