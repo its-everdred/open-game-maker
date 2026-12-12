@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 
 import { loadEnv } from '@ogm/config';
@@ -23,6 +24,7 @@ import { and, eq } from 'drizzle-orm';
 
 import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { currentPublishedBuild } from '../artifacts/published.js';
+import { canAccessDraft } from '../artifacts/grants.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import { HttpCommitClient } from '../releases/commit-client.js';
@@ -52,7 +54,9 @@ import {
 } from './slot-assets.js';
 import { snapshotAt } from './snapshot.js';
 import { inverseCommandsForControls } from './inverse-commands.js';
-import { publishedSnapshot } from './published-snapshot.js';
+import { publishedSnapshotWithRelease } from './published-snapshot.js';
+import { capturedSnapshotDesign, playableSnapshotDesign } from '../snapshots/playable-build.js';
+import { issueSnapshotPermit } from '../snapshots/permit.js';
 import {
   appendTransaction,
   BranchArchived,
@@ -200,6 +204,28 @@ function readableGame(c: Parameters<typeof requirePrincipal>[0]): GameRow {
     }),
   );
   return game;
+}
+
+async function playerDesign(
+  c: Parameters<typeof requirePrincipal>[0],
+  game: GameRow,
+  design: { rev: number; buildId: string | null; doc: DesignDoc },
+  issuedAt: number,
+  releaseId: string | null = null,
+) {
+  if (!design.buildId) return design;
+  const deps = c.get('deps');
+  const principal = requirePrincipal(c, ['user']);
+  const permit = await issueSnapshotPermit(
+    deps,
+    game.id,
+    principal.userId,
+    c.req.raw.headers,
+    { ...design, buildId: design.buildId },
+    releaseId,
+    issuedAt,
+  ).catch(() => undefined);
+  return { ...design, ...(permit ? { snapshotPermit: permit } : {}) };
 }
 
 function branchFor(c: Parameters<typeof requirePrincipal>[0], gameId: string) {
@@ -619,6 +645,7 @@ const routes = new Hono<ApiBindings>()
   .get('/games/:gameId/branches/:branch/design', async (c) => {
     const principal = requirePrincipal(c, ['user']);
     const game = readableGame(c);
+    const issuedAt = Date.now();
     const branch = branchFor(c, game.id);
     const query = parseQuery(c, designQuery);
     if (principal.capability === 'player' && c.get('deps').config.artifactReleaseGate) {
@@ -626,7 +653,13 @@ const routes = new Hono<ApiBindings>()
         throw new HttpError(403, 'not_allowed');
       const buildId = currentPublishedBuild(c.get('deps'), game.id);
       if (!buildId) throw new HttpError(404, 'build_not_found');
-      return c.json(await publishedSnapshot(c.get('deps'), getDesignRuntime(c.get('deps')).source, game.id, buildId));
+      const { design, releaseId } = await publishedSnapshotWithRelease(
+        c.get('deps'),
+        getDesignRuntime(c.get('deps')).source,
+        game.id,
+        buildId,
+      );
+      return c.json(await playerDesign(c, game, design, issuedAt, releaseId));
     }
     const canEdit = isCurrentGameEditor(c.get('deps'), game, principal);
     if (principal.capability === 'player' || (principal.platformRole === 'none' && !canEdit)) {
@@ -645,29 +678,67 @@ const routes = new Hono<ApiBindings>()
         throw new HttpError(403, 'not_allowed');
       }
       // With the release gate disabled the main branch is the existing playable game.
-      return c.json(await snapshotAt(deps.sqlite, getDesignRuntime(deps).source, branch.id));
+      const design = await snapshotAt(deps.sqlite, getDesignRuntime(deps).source, branch.id);
+      return c.json(await playerDesign(c, game, design, issuedAt));
     }
-    return c.json(
-      await snapshotAt(
-        c.get('deps').sqlite,
-        getDesignRuntime(c.get('deps')).source,
-        branch.id,
-        query.rev === 'head' ? undefined : query.rev,
-      ),
-    );
+    const deps = c.get('deps');
+    const source = getDesignRuntime(deps).source;
+    const design = await snapshotAt(deps.sqlite, source, branch.id, query.rev === 'head' ? undefined : query.rev);
+    // An editor may keep a public moment public, but only when their exact design was published.
+    if (branch.name === 'main' && design.buildId && currentPublishedBuild(deps, game.id) === design.buildId) {
+      if (!deps.config.artifactReleaseGate) {
+        const head = resolveBranch(deps.sqlite, game.id, 'main');
+        if (
+          (query.rev === undefined || query.rev === 'head') &&
+          head.headRev === design.rev &&
+          head.latestBuildId === design.buildId
+        ) {
+          return c.json(await playerDesign(c, game, design, issuedAt));
+        }
+        return c.json(design);
+      }
+      try {
+        const published = await publishedSnapshotWithRelease(deps, source, game.id, design.buildId);
+        if (isDeepStrictEqual(design, published.design)) {
+          return c.json(await playerDesign(c, game, design, issuedAt, published.releaseId));
+        }
+      } catch {
+        // A concurrent publish or invalid release cannot attest this draft.
+      }
+    }
+    return c.json(design);
   })
   /* One build's own design, so a link to a reviewed build plays that build rather than the branch head. */
   .get('/games/:gameId/builds/:buildId/design', async (c) => {
+    const snapshotId = c.req.query('snapshot');
+    if (snapshotId) c.header('Cache-Control', 'private, no-store');
     const game = readableGame(c);
+    const issuedAt = Date.now();
     const buildId = stableRouteParam(c, 'buildId');
     const principal = requirePrincipal(c, ['user']);
+    if (snapshotId) {
+      const deps = c.get('deps');
+      const record = capturedSnapshotDesign(deps, game.id, buildId, snapshotId);
+      if (!record?.design) throw new HttpError(404, 'build_not_found');
+      const captured = playableSnapshotDesign(deps, game.id, buildId, snapshotId);
+      if (captured) return c.json({ ...captured, snapshotPublic: true });
+      if (!canAccessDraft(deps, game, principal)) throw new HttpError(404, 'build_not_found');
+      return c.json({ rev: record.design.rev, buildId, doc: record.design.doc });
+    }
     if (principal.capability === 'player') {
       if (currentPublishedBuild(c.get('deps'), game.id) !== buildId) throw new HttpError(404, 'build_not_found');
       if (c.get('deps').config.artifactReleaseGate) {
-        return c.json(await publishedSnapshot(c.get('deps'), getDesignRuntime(c.get('deps')).source, game.id, buildId));
+        const { design, releaseId } = await publishedSnapshotWithRelease(
+          c.get('deps'),
+          getDesignRuntime(c.get('deps')).source,
+          game.id,
+          buildId,
+        );
+        return c.json(await playerDesign(c, game, design, issuedAt, releaseId));
       }
       const branch = resolveBranch(c.get('deps').sqlite, game.id, 'main');
-      return c.json(await snapshotAt(c.get('deps').sqlite, getDesignRuntime(c.get('deps')).source, branch.id));
+      const design = await snapshotAt(c.get('deps').sqlite, getDesignRuntime(c.get('deps')).source, branch.id);
+      return c.json(await playerDesign(c, game, design, issuedAt));
     }
     if (principal.platformRole === 'none' && !isCurrentGameEditor(c.get('deps'), game, principal)) {
       const deps = c.get('deps');
@@ -700,7 +771,15 @@ const routes = new Hono<ApiBindings>()
       } catch {
         throw new HttpError(404, 'build_not_found');
       }
-      return c.json({ rev: snapshot.headRev, buildId, doc: fold(base, workingSet).doc });
+      return c.json(
+        await playerDesign(
+          c,
+          game,
+          { rev: snapshot.headRev, buildId, doc: fold(base, workingSet).doc },
+          issuedAt,
+          game.publishedReleaseId,
+        ),
+      );
     }
     let doc;
     try {

@@ -533,6 +533,13 @@
       "when": 1796949858343,
       "tag": "20261211004418_play_snapshots",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "6",
+      "when": 1797045025023,
+      "tag": "20261212031025_snapshot_playable_build",
+      "breakpoints": true
     }
   ]
 }

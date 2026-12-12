@@ -69,8 +69,9 @@ export function principalMiddleware(): MiddlewareHandler<ApiBindings> {
         throw new HttpError(403, 'qa_read_only');
       const read = c.req.method === 'GET' || c.req.method === 'HEAD' || c.req.method === 'OPTIONS';
       const grant = c.req.method === 'POST' && c.req.path === '/api/v1/artifacts/grant';
+      const snapshot = c.req.method === 'POST' && /^\/api\/v1\/games\/[^/]+\/snapshots$/u.test(c.req.path);
       const ownName = c.req.method === 'PATCH' && c.req.path === '/api/v1/me/name';
-      if (!read && !grant && !ownName) throw new HttpError(403, 'qa_read_only');
+      if (!read && !grant && !snapshot && !ownName) throw new HttpError(403, 'qa_read_only');
     }
     await next();
     if (principal?.kind === 'user') {
