@@ -332,8 +332,15 @@ function main() {
   if (values.update && process.env.CI === 'true') throw new Error('--update is local only');
 
   const path = resolve(values.budgets);
-  if (values.json !== undefined && resolve(values.json) === path) {
-    throw new Error('--json must differ from --budgets');
+  if (values.json) {
+    const budgetsFile = statSync(path, { bigint: true, throwIfNoEntry: false });
+    const reportFile = statSync(values.json, { bigint: true, throwIfNoEntry: false });
+    if (
+      resolve(values.json) === path ||
+      (budgetsFile && reportFile && budgetsFile.dev === reportFile.dev && budgetsFile.ino === reportFile.ino)
+    ) {
+      throw new Error('--json must differ from --budgets');
+    }
   }
   let config;
   try {
