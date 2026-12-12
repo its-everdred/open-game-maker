@@ -700,8 +700,9 @@ describe('GizmoOverlay', () => {
     expect(test.frame.validatePlacement).not.toHaveBeenCalled();
     expect(test.submit).not.toHaveBeenCalled();
   });
-  it('echoes a picked target as the session selection and editor.select acknowledgement', () => {
-    const test = harness();
+  it.each([false, true])('echoes a picked target as the session selection with readOnly=%s', (readOnly) => {
+    const test = harness([entityId]);
+    test.session.setState({ readOnly });
     render(
       <GizmoOverlay
         frame={test.frame}
@@ -719,6 +720,8 @@ describe('GizmoOverlay', () => {
     expect(test.frame.pick).toHaveBeenCalledWith(0.5, 0.5);
     expect(test.setSelection).toHaveBeenCalledWith([entityId]);
     expect(test.frame.select).toHaveBeenCalledWith([entityId]);
+    expect(test.submit).not.toHaveBeenCalled();
+    expect(screen.queryAllByRole('button', { name: 'Move skeleton forward' })).toHaveLength(readOnly ? 0 : 1);
   });
 
   it('does not place an invalid ghost and submits exactly once after valid revalidation', async () => {

@@ -130,12 +130,13 @@ body:has(.edit-workspace:not(.is-playing)) > :not([hidden]) > .dev-panel-host .d
   overflow-y: auto;
 }
 
-.edit-workspace .hd2d-layer > :is(.hd2d-toggle, .hd2d-panel) {
+.edit-workspace .hd2d-layer > .hd2d-toggle {
   left: var(--edit-rail-clear);
+  top: calc(var(--safe-t) + 128px);
 }
 
-.edit-workspace .hd2d-layer > .hd2d-toggle {
-  top: calc(var(--safe-t) + 128px);
+.edit-workspace .hd2d-layer > .hd2d-panel {
+  left: var(--edit-panel-left);
 }
 
 .edit-workspace .edit-game-back {

@@ -1882,7 +1882,7 @@ describe('GameScreen', () => {
             categories: [{ id: 'actors', label: 'Actors', kind: 'items' }],
             items: [{ prefab: 'skeleton', label: 'Skeleton', category: 'actors', thumbnail: 'art/skeleton.png' }],
           },
-          tools: ['select', 'place'],
+          tools: ['select', 'place', 'brush', 'erase'],
           gizmos: {},
           playLabel: 'Enter crypt',
           saves: false,
@@ -1891,7 +1891,10 @@ describe('GameScreen', () => {
       });
     });
 
-    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Tools' })).getByRole('button', { name: 'Place' }));
+    const tools = within(screen.getByRole('toolbar', { name: 'Tools' }));
+    expect(tools.getByRole('button', { name: 'Paint terrain' })).toBeDisabled();
+    expect(tools.getByRole('button', { name: 'Erase' })).toBeDisabled();
+    fireEvent.click(tools.getByRole('button', { name: 'Place' }));
     expect(await screen.findByRole('button', { name: 'Skeleton' }, { timeout: 5_000 })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Skeleton' }).querySelector('img')).toHaveAttribute(
       'src',

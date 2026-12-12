@@ -85,7 +85,8 @@ function cycleZone(dir: 'prev' | 'next'): void {
   if (zones.length === 0) return;
   const current = zones.findIndex((z) => z.contains(document.activeElement));
   const step = dir === 'next' ? 1 : -1;
-  const next = zones[(current + step + zones.length) % zones.length]!;
+  const index = current === -1 && dir === 'prev' ? zones.length - 1 : (current + step + zones.length) % zones.length;
+  const next = zones[index]!;
   if (next.dataset.domNavigation) domControls(next)[0]?.focus();
   else setFocus(next.dataset.focusZone!);
 }

@@ -83,9 +83,9 @@ test('the lighting panel edits the running scene through the game frame', async 
 });
 
 // The map maker covers the game while a scene document is open (#1209): lighting edits there would be unseen.
-test('the lighting panel hides while the map maker covers the game', async ({ page }, testInfo) => {
+test('lighting clears the developer picks and hides when the map maker opens', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'the test sets its own viewport');
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 844, height: 390 });
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
   const game = await openEditor(page, '&scene=goblin-cave', async () => {
@@ -107,7 +107,10 @@ test('the lighting panel hides while the map maker covers the game', async ({ pa
     });
   });
   await game.evaluate((doc) => fixture().send('hd2d.scene', { doc, biome: 'forest', weather: 'clear' }), forest);
-  await expect(page.getByRole('button', { name: 'Lighting' })).toBeVisible();
+  const lighting = page.getByRole('button', { name: 'Lighting' });
+  await lighting.click();
+  await expect(page.getByRole('button', { name: 'Arena', exact: true })).toBeVisible();
+  expect(intersects(await box(page, '.hd2d-panel'), await box(page, '.dev-panel-picks'))).toBe(false);
 
   release();
   await expect(page.getByLabel('Map', { exact: true })).toBeVisible();

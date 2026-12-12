@@ -43,6 +43,7 @@ export function SceneStrip({
     if (card.scenario === undefined) next.delete('scenario');
     else next.set('scenario', card.scenario);
     setSearchParams(next, { replace: true });
+    onOpenChange?.(false);
   };
   const [loaded, setScenes] = useState<SceneCard[]>([]);
   /* The list outlives the frame: picking a scenario remounts the game, which reports its scenarios again once ready.

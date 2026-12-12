@@ -259,3 +259,21 @@ it('routes the compact trigger through the same open state as the rail', async (
   fireEvent.click(trigger);
   expect(onOpenChange).toHaveBeenLastCalledWith(false);
 });
+
+it('closes the controlled chooser after selecting a scene', async () => {
+  getEditorScenes.mockResolvedValue({
+    scenes: [{ id: 'crypt', rev: 1, author: 'owner', updatedAt: '2026-11-21T00:00:00Z', agents: {} }],
+  });
+  const onOpenChange = vi.fn();
+  render(
+    <MemoryRouter initialEntries={['/g/game?mode=edit']}>
+      <SceneStrip gameId="game" panelOpen onOpenChange={onOpenChange} />
+      <Probe />
+    </MemoryRouter>,
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: /Crypt/ }));
+
+  expect(new URLSearchParams(search).get('scene')).toBe('crypt');
+  expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+});

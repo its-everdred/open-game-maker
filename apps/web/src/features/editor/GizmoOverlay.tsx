@@ -119,9 +119,10 @@ export function GizmoOverlay({
   const projectingRef = useRef(false);
   const [ghost, setGhost] = useState<Ghost>();
   const [anchor, setAnchor] = useState<{ id: string; x: number; y: number }>();
-  const selectedId = session.getState().selection[0];
-  const selected = selectedId === undefined ? undefined : session.getState().doc.entities[selectedId];
-  const gizmos = selected === undefined ? [] : (manifest.gizmos[selected.prefab] ?? []);
+  const { doc, readOnly, selection } = session.getState();
+  const selected = selection[0] === undefined ? undefined : doc.entities[selection[0]];
+  const canTransform = !readOnly || (allowReadOnlyRequests && onRequestTransform !== undefined);
+  const gizmos = selected && canTransform ? (manifest.gizmos[selected.prefab] ?? []) : [];
 
   useEffect(() => {
     const stopPicked = frame.onPicked((targets) => {
@@ -256,7 +257,14 @@ export function GizmoOverlay({
   };
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (session.getState().readOnly && !(allowReadOnlyRequests && onRequestPlacement)) return;
+    const state = session.getState();
+    if (state.readOnly && !(allowReadOnlyRequests && onRequestPlacement)) {
+      if (state.tool === 'select') {
+        const point = normalizeFramePoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect());
+        frame.pick(point.x, point.y);
+      }
+      return;
+    }
     if (onRequestPlacement && activePrefab !== undefined) {
       if (requestPointerRef.current !== undefined) {
         requestInterruptedRef.current = true;
@@ -305,7 +313,7 @@ export function GizmoOverlay({
       updateGhost(event.clientX, event.clientY);
       return;
     }
-    if (session.getState().tool === 'select') {
+    if (state.tool === 'select') {
       const point = normalizeFramePoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect());
       if (event.pointerType === 'touch') {
         if (holdRef.current) clearTimeout(holdRef.current.timer);

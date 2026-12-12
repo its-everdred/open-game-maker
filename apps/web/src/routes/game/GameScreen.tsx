@@ -1920,7 +1920,8 @@ export function GameScreen({
     return <section className="game-screen" aria-label="Play and edit" />;
   }
 
-  const availableTools = new Set(editorManifest?.tools);
+  // Direct canvas actions are limited to selection and placement. Terrain is painted through a palette prefab.
+  const availableTools = new Set(editorManifest?.tools.filter((tool) => tool === 'select' || tool === 'place'));
   if (editorChrome) {
     // A palette or inspector declaration can be used before the game implements canvas tools.
     if (editorManifest?.palette?.items.length) availableTools.add('place');

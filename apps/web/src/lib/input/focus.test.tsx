@@ -33,6 +33,9 @@ it('enters a zone of library controls and moves past hidden or disabled actions'
 
   fireEvent.pointerDown(document.body);
   expect(document.documentElement).toHaveAttribute('data-focus-input', 'pointer');
+  window.dispatchEvent(new CustomEvent(ZONE_EVENT, { detail: 'prev' }));
+  expect(scenes).toHaveFocus();
+  scenes.blur();
   window.dispatchEvent(new CustomEvent(ZONE_EVENT, { detail: 'next' }));
   expect(document.documentElement).toHaveAttribute('data-focus-input', 'keyboard');
   expect(back).toHaveFocus();
