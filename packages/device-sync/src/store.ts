@@ -2,6 +2,7 @@ import type { SaveRecord, ScoreRecord } from '@ogm/contracts/scores';
 
 import { bests, top, type BoardOptions } from './boards.js';
 import { b64uEncode, utf8Encode } from './bytes.js';
+import { readCursor } from './cursor.js';
 import { chainHash } from './hash.js';
 import { createDeviceIdentity, type DeviceIdentity } from './identity.js';
 import { canonicalize } from './jcs.js';
@@ -132,6 +133,13 @@ export class DeviceStore {
       this.parseSave(this.platform.fs.readText(path), gameId, profileId, slot) ??
       this.parseSave(this.platform.fs.readText(`${path}.bak`), gameId, profileId, slot)
     );
+  }
+
+  remoteSaveHead(gameId: string, profileId: string, slot: SaveRecord['slot']): number {
+    const head = readCursor(this.platform).saves.find(
+      (save) => save?.gameId === gameId && save.profileId === profileId && save.slotId === slot,
+    )?.headRevision;
+    return nonnegative(head) ? head : 0;
   }
 
   scores(gameId: string): ScoreRecord[] {

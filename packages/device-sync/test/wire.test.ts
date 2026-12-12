@@ -1,5 +1,5 @@
 import { PairJsonSchema, type PairClaimRequest } from '@ogm/contracts/devices';
-import type { DeviceSyncRequest } from '@ogm/contracts/scores';
+import { DeviceSyncResponseSchema, type DeviceSyncRequest } from '@ogm/contracts/scores';
 import { expect, it, vi } from 'vitest';
 
 import {
@@ -115,6 +115,42 @@ it('keeps the current cursor on unpairing or an acknowledgement that skips the r
     await syncOnce({ ...options, http: async () => ({ status: 200, body: '{"syncedThrough":1,"results":[]}' }) }),
   ).toMatchObject({ errors: ['Device sync could not confirm the batch'] });
   expect(readCursor(platform).syncedThrough).toBe(0);
+});
+
+it('accepts ordered identifier-free rejections and refuses a mismatched acknowledgement', async () => {
+  const { store, platform, scope } = makeStore();
+  const first = store.appendScore({ ...scope, board: 'high', value: 42 });
+  store.appendScore({ ...scope, board: 'high', value: 43 });
+  const last = store.appendScore({ ...scope, board: 'high', value: 44 });
+  const acknowledgement = DeviceSyncResponseSchema.parse({
+    results: [{ status: 'accepted', id: first.id }, { status: 'rejected' }, { status: 'unsupported' }],
+    syncedThrough: last.seq,
+  });
+  const options = { store, apiBase: 'https://ogm.example/api/v1', deviceToken: 'synthetic-credential' };
+  const exchange =
+    (results: unknown): HttpFn =>
+    async ({ method }) => ({
+      status: 200,
+      body: JSON.stringify(method === 'POST' ? { ...acknowledgement, results } : { games: [], profiles: [] }),
+    });
+
+  const [accepted, rejected, unsupported] = acknowledgement.results;
+  for (const results of [
+    [rejected, accepted, unsupported],
+    [{ status: 'accepted' }, rejected, unsupported],
+  ]) {
+    expect(await syncOnce({ ...options, http: exchange(results) })).toMatchObject({
+      errors: ['Device sync could not confirm the batch'],
+    });
+    expect(readCursor(platform).syncedThrough).toBe(0);
+  }
+  expect(await syncOnce({ ...options, http: exchange(acknowledgement.results) })).toMatchObject({
+    sent: 3,
+    accepted: 1,
+    errors: ['Device record rejected', 'Device record version unsupported'],
+  });
+  expect(readCursor(platform).syncedThrough).toBe(last.seq);
+  expect(pendingRecords(store)).toEqual([]);
 });
 
 const pairPayload = {

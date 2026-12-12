@@ -57,22 +57,21 @@ function installedGames(store: DeviceStore): string[] {
 function acknowledge(body: string, after: number, batch: LocalRecord[]): DeviceSyncResponse {
   const parsed = JSON.parse(body) as Partial<DeviceSyncResponse> | null;
   const cursor = parsed?.syncedThrough;
-  if (
-    !isSequence(cursor) ||
-    cursor <= after ||
-    cursor > batch[batch.length - 1]!.seq ||
-    !Array.isArray(parsed?.results)
-  ) {
+  if (!isSequence(cursor) || cursor <= after || !Array.isArray(parsed?.results)) {
     throw new Error('Invalid device sync acknowledgement');
   }
-  const completed = new Set(batch.filter((record) => record.seq <= cursor).map(({ id }) => id));
-  if (!completed.size) throw new Error('Device sync acknowledgement confirms no posted record');
-  const outcomes: RecordOutcome[] = [];
-  for (const result of parsed.results) {
-    if (result && finalOutcomes.has(result.status) && completed.delete(result.id)) outcomes.push(result);
+  const lastCompleted = batch.findIndex((record) => record.seq === cursor);
+  if (lastCompleted < 0 || parsed.results.length !== lastCompleted + 1) {
+    throw new Error('Device sync acknowledgement skips a record');
   }
-  if (completed.size) throw new Error('Device sync acknowledgement skips a record');
-  return { results: outcomes, syncedThrough: cursor };
+  for (const [index, outcome] of parsed.results.entries()) {
+    const anonymous =
+      outcome?.id === undefined && (outcome?.status === 'rejected' || outcome?.status === 'unsupported');
+    if (!outcome || !finalOutcomes.has(outcome.status) || (!anonymous && outcome.id !== batch[index]!.id)) {
+      throw new Error('Device sync acknowledgement does not match the posted record');
+    }
+  }
+  return { results: parsed.results, syncedThrough: cursor };
 }
 
 function packBatch(store: DeviceStore, records: LocalRecord[], index: number, after: number) {

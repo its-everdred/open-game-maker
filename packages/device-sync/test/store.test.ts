@@ -80,3 +80,25 @@ it('combines local and remote bests without ranking by device clock', () => {
     { value: 400, source: 'device' },
   ]);
 });
+
+it('reads the last known server revision for the exact game, profile, and save slot', () => {
+  const { store, platform, scope } = makeStore();
+  expect(store.remoteSaveHead(scope.gameId, scope.profileId, 'auto')).toBe(0);
+  platform.fs.writeAtomic(
+    '/OGM/data/remote.json',
+    JSON.stringify({
+      v: 1,
+      syncedThrough: 4,
+      saves: [
+        { gameId: 'g-other', profileId: scope.profileId, slotId: 'auto', headRevision: 1 },
+        { gameId: scope.gameId, profileId: 'other-profile', slotId: 'auto', headRevision: 2 },
+        { gameId: scope.gameId, profileId: scope.profileId, slotId: '1', headRevision: 3 },
+        { gameId: scope.gameId, profileId: scope.profileId, slotId: 'auto', headRevision: 4 },
+        { gameId: scope.gameId, profileId: scope.profileId, slotId: '2', headRevision: -1 },
+      ],
+    }),
+  );
+  expect(store.remoteSaveHead(scope.gameId, scope.profileId, 'auto')).toBe(4);
+  expect(store.remoteSaveHead(scope.gameId, scope.profileId, '1')).toBe(3);
+  expect(store.remoteSaveHead(scope.gameId, scope.profileId, '2')).toBe(0);
+});

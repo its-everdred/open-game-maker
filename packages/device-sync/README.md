@@ -6,6 +6,8 @@ Use `@gm/device-sync/device` in the handheld Player. It includes the signed devi
 
 `DeviceStore.open(platform)` initializes the local identity, profile and sequence. Scores append to a per-game signed log. Saves use signed slot files and can recover the previous authenticated copy. The local board combines each profile's best score with the last remote snapshot.
 
+Use `store.remoteSaveHead(gameId, profileId, slot)` for the base revision of the next local save. It returns the latest server revision in the local snapshot, or zero when there is no known head for that slot.
+
 `writeOgmsync(store, { fromSeq })` emits the public header and the signed records after that sequence. `parseOgmsync(text)` preserves the versions it recognizes, newer records, and invalid lines for review. `readDataTree(files)` accepts paths and text or text-reading callbacks. It reads public metadata, score logs, and save slots from the selected tree.
 
 `syncOnce({ store, http, apiBase, deviceToken })` uploads batches of up to 500 records and 2 MiB. It saves acknowledged progress in `data/remote.json` and refreshes remote state in groups of up to 64 games.
