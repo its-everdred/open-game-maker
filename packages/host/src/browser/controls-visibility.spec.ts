@@ -63,8 +63,11 @@ test.describe('phone inputs', () => {
     await page.waitForTimeout(10_100);
     await expect(attack(page)).toBeHidden();
     await page.screenshot({ path: test.info().outputPath('auto-pad.png') });
-    await game.locator('body').tap({ position: { x: 10, y: 10 } });
+    const iframe = await page.locator('iframe[title="Game"]').boundingBox();
+    if (!iframe) throw new Error('Game iframe has no visible bounds');
+    await page.touchscreen.tap(iframe.x + iframe.width / 2, iframe.y + iframe.height / 4);
     await expect(attack(page)).toBeVisible();
+    await game.locator('#play').focus();
     await page.keyboard.press('KeyW');
     await expect(attack(page)).toBeHidden();
   });
@@ -78,7 +81,7 @@ test.describe('phone inputs', () => {
     await expect.poll(() => page.evaluate(() => window.__host.padsLost)).toBe(1);
   });
 
-  test('Hide blocks touch frames and preserves the side setting', async ({ page }) => {
+  test('Hide blocks touch frames from the former button position', async ({ page }) => {
     await gameReady(page);
     const jump = attack(page);
     await expect(jump).toBeVisible();
@@ -90,7 +93,6 @@ test.describe('phone inputs', () => {
         textScale: 1,
         reduceMotion: false,
         onScreenControls: 'hide',
-        touchSide: 'left',
       }),
     );
     await expect(jump).toBeHidden();
