@@ -254,6 +254,7 @@ function renderGame(
             <Route path="/g/:gameId" element={<GameScreen {...props} />}>
               <Route path="versions" element={<div>Versions</div>} />
               <Route path="assets" element={<CatalogueProbe />} />
+              <Route path="assets/scope" element={<div>Scope access page</div>} />
             </Route>
             <Route path="/all" element={<h1>Games destination</h1>} />
           </Routes>
@@ -386,6 +387,25 @@ describe('GameScreen', () => {
     renderGame('/g/game/versions');
     expect(await screen.findByText('Versions', {}, { timeout: 5_000 })).toBeVisible();
   }, 15_000);
+  it('shows the scope access page to a signed-in non-editor', async () => {
+    session.userId = 'other';
+    editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Sample', ownerId: 'owner', canEdit: false });
+    renderGame('/g/game/assets/scope');
+    expect(await screen.findByText('Scope access page')).toBeVisible();
+  });
+  it('keeps the scope page reachable when the game design fails to load', async () => {
+    editorApi.getDesignSnapshot.mockRejectedValue(new Error('offline'));
+    renderGame('/g/game/assets/scope');
+    await waitFor(() => expect(editorApi.getDesignSnapshot).toHaveBeenCalled());
+    expect(await screen.findByText('Scope access page')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+  it('offers retry instead of a blank scope page when account verification fails', async () => {
+    session.meError = true;
+    renderGame('/g/game/assets/scope');
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeVisible();
+    expect(screen.queryByText('Scope access page')).toBeNull();
+  });
   it('does not reuse another account’s cached edit access', async () => {
     session.userId = 'other';
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

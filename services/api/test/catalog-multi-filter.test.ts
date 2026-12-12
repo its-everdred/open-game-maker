@@ -61,6 +61,11 @@ it('reads repeated kind, pack and style parameters as any-of filters', async () 
     const editor = await app.request('/api/catalog/assets?editorKind=music&limit=1', { headers: asUser('u_multi') });
     expect(editor.status).toBe(200);
     expect(await editor.json()).toMatchObject({ editorFilterApplied: true });
+    const editorTiles = await app.request('/api/catalog/assets?editorKind=music&limit=1&view=tile', {
+      headers: asUser('u_multi'),
+    });
+    expect(editorTiles.status).toBe(200);
+    expect(await editorTiles.json()).toMatchObject({ editorFilterApplied: true });
     const unfiltered = await app.request('/api/catalog/assets?limit=1', { headers: asUser('u_multi') });
     const { nextCursor } = (await unfiltered.json()) as { nextCursor: string };
     expect(

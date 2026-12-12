@@ -64,6 +64,14 @@ it('selects a catalogue asset and commits it to the game allowlist', async () =>
       .filter((url) => url.startsWith('/api/catalog/assets'))
       .every((url) => !url.includes('aiGenerated')),
   ).toBe(true);
+  const pages = fetcher.mock.calls.filter(([url]) => String(url).startsWith('/api/catalog/assets'));
+  expect(pages.length).toBeGreaterThanOrEqual(2);
+  for (const [url, init] of pages) {
+    const params = new URL(String(url), 'https://example.test').searchParams;
+    expect(params.get('limit')).toBe('100');
+    expect(params.get('view')).toBe('tile');
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+  }
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   fireEvent.click(screen.getByRole('button', { name: 'Add from the catalogue' }));
   expect(await screen.findByRole('button', { name: 'Add 0 to Sample' })).toBeDisabled();
@@ -533,6 +541,9 @@ it('shows only playable animations compatible with the returning editor slot', a
   expect(new URL(search, 'http://local.test').searchParams.getAll('kind')).toEqual(['animation', 'model']);
   expect(new URL(search, 'http://local.test').searchParams.get('editorKind')).toBe('animation');
   expect(new URL(search, 'http://local.test').searchParams.get('editorRig')).toBe('rig:hero');
+  expect(new URL(search, 'http://local.test').searchParams.has('view')).toBe(false);
+  const searchCall = fetcher.mock.calls.find(([url]) => String(url) === search);
+  expect(searchCall?.[1]?.signal).toBeInstanceOf(AbortSignal);
   const types = screen.getByRole('combobox', { name: 'Type' });
   expect([...types.querySelectorAll('option')].map((option) => option.value)).toEqual(['model', 'animation']);
   fireEvent.change(types, { target: { value: 'model' } });

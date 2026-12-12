@@ -62,6 +62,7 @@ export function makeDeps(): AppDeps & { lines: LogLine[] } {
     sqlite,
     config: {
       internalToken: INTERNAL_TOKEN,
+      artifactProofSecret: 'test-artifact-proof-secret',
       jobTokenSecret: JOB_SECRET,
       blobSigningKey: BLOB_KEY,
       appOrigin: 'https://app.example.test',
