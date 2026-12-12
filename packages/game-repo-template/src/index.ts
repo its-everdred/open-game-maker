@@ -5,6 +5,8 @@ export { renderInstanceTemplate, type InstanceTemplate } from './instance.js';
 export { DAEMON_LABEL_SUFFIXES, LABELS, isDaemonLabel, STATE_SUFFIXES, type TemplateLabel } from './labels.js';
 export {
   parseTemplateRef,
+  portableScaffold,
+  PORTABLE_TEMPLATE,
   renderRepoTemplate,
   REQUIRED_CHECKS,
   type Engine,

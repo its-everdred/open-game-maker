@@ -49,6 +49,7 @@
   },
   "devDependencies": {
     "@colyseus/sdk": "0.18.9",
+    "@gm/sdk": "workspace:*",
     "@ogm/config": "workspace:*",
     "@ogm/design-log": "workspace:*",
     "@ogm/room-protocol": "workspace:*",

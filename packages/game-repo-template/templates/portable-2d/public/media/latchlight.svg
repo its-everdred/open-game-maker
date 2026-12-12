@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Latchlight">
+  <rect x="1" y="1" width="62" height="62" rx="12" fill="#091623"/>
+  <path d="M16 16h32v32H16zM32 16v32M16 32h32" fill="none" stroke="#527681" stroke-width="3"/>
+  <path d="M20 21h8v8h-8zm16 0h8v8h-8zm0 16h8v8h-8z" fill="#80f6c4"/>
+  <path d="M20 37h8v8h-8z" fill="#ffbe73"/>
+</svg>

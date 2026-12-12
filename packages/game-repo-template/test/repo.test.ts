@@ -22,6 +22,28 @@ function summary(files: ReturnType<typeof renderRepoTemplate>['files']) {
 }
 
 describe('renderRepoTemplate', () => {
+  it('provisions the portable reference and its generated profile checks', async () => {
+    const template = await new GameRepoTemplateSource(emptyRoot()).render('game-portable-2d@1', ctx);
+    const files = new Map(template.files.map(({ path, content }) => [path, content]));
+    expect(JSON.parse(files.get('gm.manifest.json')!)).toMatchObject({
+      id: ctx.gameId,
+      portable: {
+        targets: ['web', 'mini', 'handheld-linux', 'handheld-android', 'deck'],
+        entries: { mini: { entry: 'src/main.mini.ts' } },
+      },
+    });
+    expect(JSON.parse(files.get('assets.lock.json')!)).toMatchObject({ version: 1, assets: [] });
+    expect(files.has('src/sim/relay.ts')).toBe(true);
+    for (const profile of ['web', 'mini', 'deck']) expect(files.has(`qa/journeys/profile-${profile}.json`)).toBe(true);
+    expect([...files.values()].some((content) => content.includes('@gm/pack-'))).toBe(false);
+    expect(JSON.parse(files.get('package.json')!)).toMatchObject({
+      name: '@game/g_01j',
+      scripts: { 'test:profiles': expect.any(String), 'test:mini-export': expect.any(String) },
+    });
+    const second = renderRepoTemplate('game-portable-2d@1', { ...ctx, gameId: 'g_01K' }, emptyRoot());
+    expect(JSON.parse(second.files.find(({ path }) => path === 'package.json')!.content).name).toBe('@game/g_01k');
+  });
+
   it('renders a small game without copied skills, even when installed dependencies exist', () => {
     const root = emptyRoot();
     mkdirSync(join(root, 'skills/gm-core/node_modules/.bin'), { recursive: true });

@@ -14,9 +14,13 @@ import { assertNoSymlinks } from '../commands/build/assets/files.js';
 
 const assetUrlPattern = /\/a\/([a-f0-9]{64}\.[a-z0-9]+)\b/gu;
 const assetNamePattern = /^\/a\/([a-f0-9]{64})\.([a-z0-9]+)$/u;
+// Require a URL boundary so schema patterns and incidental prose can share the bundle.
+const rootedAssetUrl = /(?:^|[\s"'\x60=(:])\/a\//u;
+const externalAssetUrl = /\/\/[^\s"'\x60<>()]*\/a\//u;
 const textAssets = new Set(['css', 'gltf', 'html', 'js', 'json', 'svg', 'txt']);
 
 export function localAssetReferences(source: string, files: ReadonlyMap<string, string>, prefix: string, path: string) {
+  if (externalAssetUrl.test(source)) throw new Error(`${path} has an unresolved hosted asset reference`);
   const local = source.replace(assetUrlPattern, (url, _name, offset: number) => {
     // A path embedded in another URL must never become a local URL by substitution.
     if (offset > 0 && /[A-Za-z0-9%_./:-]/u.test(source[offset - 1]!)) return url;
@@ -24,7 +28,7 @@ export function localAssetReferences(source: string, files: ReadonlyMap<string, 
     if (!file) throw new Error(`${path} references an asset outside the selected portable tier: ${url}`);
     return `${prefix}${file}`;
   });
-  if (local.includes('/a/')) throw new Error(`${path} has an unresolved hosted asset reference`);
+  if (rootedAssetUrl.test(local)) throw new Error(`${path} has an unresolved hosted asset reference`);
   return local;
 }
 

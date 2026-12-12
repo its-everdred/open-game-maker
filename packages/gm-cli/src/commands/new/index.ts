@@ -15,6 +15,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
 import { loadFamilies } from '@ogm/asset-cards';
+import { PORTABLE_TEMPLATE, portableScaffold } from '@ogm/game-repo-template';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { resolveContainedPath } from '../../context.js';
@@ -28,7 +29,7 @@ import { isEmptyDirectory } from '../../filesystem.js';
 import { AGENTS_MD } from '../../skills/agents-md.js';
 import { gmCliVersion, locatePackAdapterPackage, locateSkillPack, locateTemplates } from '../../skills/pack.js';
 
-const TEMPLATES = new Set(['game-2d', 'game-3d', 'game-multiplayer']);
+const TEMPLATES = new Set(['game-2d', 'game-3d', 'game-multiplayer', PORTABLE_TEMPLATE]);
 const GAME_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 function copyContents(source: string, destination: string): void {
@@ -206,7 +207,7 @@ const PACK_CAMERA_POV = new Map<string, string>([
 export const command: GmCommand = {
   name: 'new',
   summary: 'add a scaffold-only game to the instance repository',
-  usage: '<game-2d|game-3d|game-multiplayer> <slug> [--family id] [--set id] [--pov id]',
+  usage: '<game-2d|game-3d|game-multiplayer|game-portable-2d> <slug> [--family id] [--set id] [--pov id]',
   example: 'new game-2d my-game --family isometric-2d --set smallscaleint --pov side',
   flags: {
     family: { type: 'string', help: 'record the chosen style-family id' },
@@ -226,7 +227,8 @@ export const command: GmCommand = {
     }
     const templates = locateTemplates(ctx.cwd);
     const source = templates ? join(templates, template) : '';
-    if (!source || !existsSync(source) || !statSync(source).isDirectory()) {
+    const portable = template === PORTABLE_TEMPLATE;
+    if (!portable && (!source || !existsSync(source) || !statSync(source).isDirectory())) {
       throw new UsageError(`template "${template}" is unavailable`, 'install the matching platform template');
     }
     const destination = join(gamesRoot, requested);
@@ -235,6 +237,9 @@ export const command: GmCommand = {
     }
     const family = typeof flags.family === 'string' ? flags.family : undefined;
     const set = typeof flags.set === 'string' ? flags.set : undefined;
+    if (portable && set) {
+      throw new UsageError('the portable reference template has no style-set adapter', 'scaffold it without --set');
+    }
     const camera = typeof flags.pov === 'string' ? flags.pov : undefined;
     const pov = camera && camera !== 'undetermined' ? (PACK_CAMERA_POV.get(camera) ?? camera) : undefined;
     validateStyle(family, set);
@@ -249,7 +254,15 @@ export const command: GmCommand = {
     let core: CoreScaffold;
     const staging = mkdtempSync(join(dirname(destination), '.gm-new-stage-'));
     try {
-      copyContents(source, staging);
+      if (portable) {
+        for (const { path, content } of portableScaffold(requested)) {
+          const target = join(staging, path);
+          mkdirSync(dirname(target), { recursive: true });
+          writeFileSync(target, content);
+        }
+      } else {
+        copyContents(source, staging);
+      }
       nameGamePackage(staging, requested);
       removeCoreWorkspaceReferences(staging);
       // The core repository's templates link core sources with workspace:*; an instance repository has

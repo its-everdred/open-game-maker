@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Latchlight Mini</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #091623;
+      }
+      body {
+        display: grid;
+        place-items: center;
+      }
+      canvas {
+        width: 320px;
+        height: 240px;
+        image-rendering: pixelated;
+      }
+      @media (min-width: 640px) and (min-height: 480px) {
+        canvas {
+          width: 640px;
+          height: 480px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="board" width="320" height="240" aria-label="Latchlight relay grid" data-gm-play-area></canvas>
+    <script defer src="./game.js"></script>
+  </body>
+</html>
