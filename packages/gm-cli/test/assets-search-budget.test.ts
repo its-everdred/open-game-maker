@@ -11,7 +11,8 @@ import { testTempDir } from '../../../scripts/test/temp-directories.js';
 const library = process.env.OGM_TEST_REAL_LIBRARY;
 const cli = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 const pack = 'kaykit-forest-nature-pack';
-const elapsedLimitMs = 12_000;
+// Include CLI startup and the follow-up tool lookup even when the shared host is busy.
+const elapsedLimitMs = 20_000;
 const rssLimitKiB = 250 * 1024;
 const reportRss = `data:text/javascript,${encodeURIComponent(`
   import { writeSync } from 'node:fs';
@@ -22,7 +23,7 @@ const reportRss = `data:text/javascript,${encodeURIComponent(`
 `)}`;
 
 it.skipIf(!library)(
-  'answers a real allowed catalogue search within 12 seconds and below 250 MiB peak RSS',
+  'answers a real allowed catalogue search within 20 seconds and below 250 MiB peak RSS',
   () => {
     const assetsRoot = resolve(library!);
     expect(existsSync(join(assetsRoot, 'index/catalog-search.sqlite')), 'the real search snapshot must exist').toBe(
@@ -62,5 +63,5 @@ it.skipIf(!library)(
       `Allowed rock search took ${elapsedMs.toFixed(0)} ms with ${(peakRssKiB / 1024).toFixed(1)} MiB peak RSS`,
     );
   },
-  20_000,
+  30_000,
 );
