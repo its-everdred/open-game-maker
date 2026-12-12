@@ -129,6 +129,8 @@ For a review Play link, `gm qa review-play <url> --storage-state <qa-state> --js
 For a dedicated non-owner QA creator, `gm qa review-e2e --creator-only` checks ticket details, review reads and decoded media,
 and `gm qa ticket-chat --creator-only` checks message delivery. Both verify the owner-only Command feed denies that
 creator and explicitly report owner verdicts unchecked; omit the flag for the full owner checks.
+`gm qa app-routes` opens Activity, Resources and the QA review inbox with the provisioned QA session; it fails when a
+required read fails, a screen shows an error, or a screen never finishes loading.
 
 The post-publish check runs through `ops/bin/ogm-qa-review-hook`; it also plays the published game in the production
 shell with `gm qa play-check <game id> <build id> --out <dir>` in iPhone-size WebKit (first frame, first tap path, one input, and a 60-second crash watch; see the ops
