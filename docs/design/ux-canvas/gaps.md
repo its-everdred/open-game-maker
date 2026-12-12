@@ -68,7 +68,7 @@ Order: create → edit → play, then chat and voice, review, settings and theme
 | SignIn, Join | Sign in, invite join | `/signin`, `/join/:inviteToken`: `routes/signin/SignInScreen.tsx`, `routes/join` | shipped-differs | prod | the canvas was changed to match prod's glossy glass (#2551) | — |
 | StartA, StartB | Start button: solid gloss or tinted glass | `routes/title/TitleScreen.tsx` (solid green Start) | open choice | — | prod ships A (solid) | — |
 | AssetBrowser, ABCatalogue, ABCatalogueDesktop, ABNewGame, ABEditorPicks, ABChat, ABAllowlist, ABSound | One asset browser, hosted in the catalogue, New Game, editor picks, chat, allowlist and sound | `components/glass/Catalogue.tsx`, `EditorPicker.tsx`, `routes/game/allowlist/AllowlistScreen.tsx`, `routes/new/SoundStep.tsx` (separate pickers today) | missing | canvas | Kevin approved the browser on #2538; his changes to the tile states and selection bar are on the canvas, not yet re-reviewed | #2538, #2554, PR #2562 |
-| ResourcesDesktop, ResourcesGames, ResourcesGamesDesktop, ResourcesAdmin, ResourcesAdminDesktop | Resources: game editor, all games, admin | `/settings/energy`: `features/energy/EnergyScreen.tsx` | missing | canvas | Kevin approved the 17 stills on #2539. Work cards were added after his review. Header A or B is still open. | #2539, PR #2561 |
+| ResourcesDesktop, ResourcesGames, ResourcesGamesDesktop, ResourcesAdmin, ResourcesAdminDesktop | Resources: game editor, all games, admin | `/settings/energy`: `features/energy/EnergyScreen.tsx` | missing | canvas | Kevin approved the 17 stills on #2539. Work cards were added after his review. The Executor released header A for every context and size, with Back, title, context line and a top-right menu orb. Kevin's look is pending. | #2539, PR #2561 |
 | DevPanelKit | Dev panel kit (grouped controls, reset dots, Revert/Save) | `features/editor/DevPanel.tsx`, `DevPanelControls.tsx` | shipped-differs | canvas | controls exist. Panels still use the cream paper look (`--editor-panel`, ogm-glass/screens.md audit). | #2526 |
 
 ## Held screens (Executor-designed 12-12)
@@ -80,12 +80,12 @@ from the tickets; the prod column was not re-audited.
 |---|---|---|---|
 | VoiceLiveFull, VoiceLiveFullLandscape, VoiceLiveFullDesktop | Two-way voice, full screen | missing | #2617 |
 | ComposerCost, ComposerCostOver (and ChatComposer, `chat.css`) | Composer: Minerals estimate beside Send, over the balance | missing | #2622 |
-| Saves, SavesSlot, SavesLandscape, SavesDesktop | Cloud saves | missing | #2618 |
+| Saves, SavesSlot, SavesLandscape, SavesDesktop | Cloud saves (existing save plumbing in `features/editor/hud/saves.ts`) | missing | #2618 |
 | SettingsGithubOff (and Settings) | Settings: GitHub row, not connected | missing | #2616 |
 | AdminImport, AdminImportError, AdminImportDone, AdminImportDesktop, AdminMail, AdminMailOpen, AdminMailDesktop (and Admin) | Admin: import a game; mail outbox | missing | #2621 |
 | NgVibe, NgWorld, NgPlayers (and NgGenre, NgLook) | New Game steps 2, 4 and 5 | shipped-differs | #2580 |
 | NgLogo, NgLogoLandscape, NgLogoDesktop | New Game step 10: logo | missing | #2590 |
-| Resources | Resources, game editor | shipped-differs | #2539 |
+| Resources | Resources header A for the game editor, all games and admin | shipped-differs | #2539 |
 
 ## Matching and concept rows
 
@@ -103,7 +103,6 @@ from the tickets; the prod column was not re-audited.
 | Themes | Dark, Light A · Sunrise, Light C · Prism, with moving gradient backgrounds (`themes.css`, `assets/lib/`) | no theme switch in apps/web | missing | pass D (#2489); wave 2 approved by Kevin 2026-12-12, with the shared card tokens |
 | ThemeOptions | Theme options: inputs on light (A lighter wash, recommended; B darker wash), progress edge, bright-button glow | no theme switch in apps/web | missing | wave 2 (#2489); approved by Kevin 2026-12-12 |
 | CellarLinks, CellarPlay*, CellarVictory*, CellarDefeat*, CellarStates | Goblin Cellar's in-game UI | Open-Games `games/goblin-cellar` (not apps/web) | design-only-concept (for apps/web) | game UI, out of the app's scope |
-| Saves | Cloud saves | `features/editor/hud/saves.ts` only | design-only-concept | future (#1454 closed; #1386 for external games) |
 | Forks | Forks + contributions | `/g/:id/merge` is the merge plan only | design-only-concept | future |
 | MapBrowse | Map builder browse | none | design-only-concept | future (#2486) |
 | ExternalGames | External games | none | design-only-concept | #1380, #1384 |
