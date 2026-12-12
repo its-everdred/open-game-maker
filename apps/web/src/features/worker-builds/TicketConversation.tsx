@@ -5,6 +5,7 @@ import type { VoiceTarget } from '@ogm/contracts';
 import { api } from '../../lib/api/client';
 import { blobUrl } from '../../lib/blob-url';
 import { AiurComposer } from '../build-chat/AiurComposer';
+import { buildChatTitle } from '../build-chat/edit';
 import { createReplyReader } from '../voice-preferences/reply-reader';
 import { ConversationReviews } from './ConversationReviews';
 import '../build-chat/conversation-modal.css';
@@ -153,7 +154,7 @@ export function TicketConversation({
   };
   return (
     <GlassDialog
-      title={ticket.title}
+      title={'source' in ticket ? ticket.title : buildChatTitle('main', ticket.title)}
       className="conversation-dialog ticket-conversation-dialog"
       backdropClassName="job-conversation-backdrop"
       onClose={onClose}
