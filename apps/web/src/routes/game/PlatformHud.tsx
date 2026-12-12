@@ -427,6 +427,11 @@ export function PlatformHud({
     if (loadingSaveRef.current) return;
     setPage(page === 'pause' || page === 'more' || page === 'bug' ? 'pause' : 'more');
   };
+  const closeControls = () => {
+    if (loadingSaveRef.current) return;
+    if (resumeAt || resumeDisabled) setPage('pause');
+    else onResume();
+  };
   const store = (key: string, value: object | null) => {
     try {
       if (value) localStorage.setItem(key, JSON.stringify(value));
@@ -594,8 +599,10 @@ export function PlatformHud({
             label={page === 'pause' ? label : page === 'bug' ? 'File a bug' : (title ?? label)}
             title={page === 'pause' ? (gameTitle ?? label) : (title ?? label)}
             onBack={page === 'pause' || page === 'bug' ? undefined : back}
+            onClose={page === 'controls' ? closeControls : undefined}
             backRef={backRef}
             bare={page === 'bug'}
+            fullHeight={page === 'controls'}
             onKeyDown={(event) => {
               if (event.key !== 'Escape' || event.defaultPrevented) return;
               event.preventDefault();

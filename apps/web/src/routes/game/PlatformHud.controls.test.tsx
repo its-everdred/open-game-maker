@@ -13,7 +13,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function openControls(withBindings = true) {
+function openControls(withBindings = true, onResume = vi.fn(), resumeDisabled = false) {
   const stop = () => vi.fn(() => vi.fn());
   const frame = {
     onEvent: stop(),
@@ -34,7 +34,8 @@ function openControls(withBindings = true) {
         saves={false}
         actions={actions}
         controlBindings={withBindings ? defaults : undefined}
-        onResume={vi.fn()}
+        onResume={onResume}
+        resumeDisabled={resumeDisabled}
       />
     </MemoryRouter>,
   );
@@ -42,6 +43,23 @@ function openControls(withBindings = true) {
   fireEvent.click(screen.getByText('Controls'));
   return frame;
 }
+
+it('lets a player close the Controls sheet with keyboard confirm', () => {
+  const onResume = vi.fn();
+  openControls(false, onResume);
+  const sheet = screen.getByRole('dialog', { name: 'Controls' });
+  expect(sheet).toHaveClass('is-full-height');
+  fireEvent.keyDown(within(sheet).getByRole('button', { name: 'Close' }), { key: 'Enter' });
+  expect(onResume).toHaveBeenCalledOnce();
+});
+
+it('returns to the pause view when Controls closes without permission to resume', () => {
+  const onResume = vi.fn();
+  openControls(false, onResume, true);
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Controls' })).getByRole('button', { name: 'Close' }));
+  expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+  expect(onResume).not.toHaveBeenCalled();
+});
 
 it('sends and clears the visibility override from a game with no keyboard bindings', async () => {
   const frame = openControls(false);
