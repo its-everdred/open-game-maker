@@ -302,13 +302,8 @@ static JSValue unavailable_global(JSContext *ctx, JSValueConst this_val,
   return result;
 }
 
-static int block_render_globals(JSContext *ctx, JSValueConst global) {
-  static const char *const names[] = {
-      "Image", "createImageBitmap", "ImageData", "Path2D", "OffscreenCanvas",
-      "HTMLCanvasElement", "CanvasRenderingContext2D", "WebGLRenderingContext",
-      "WebGL2RenderingContext", "CSS", "getComputedStyle", "FontFace",
-      "WebAssembly",
-  };
+static int block_mini_globals(JSContext *ctx, JSValueConst global) {
+  static const char *const names[] = OGM_MINI_BLOCKED_GLOBALS;
   for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++) {
     JSValue name = JS_NewString(ctx, names[i]);
     if (JS_IsException(name))
@@ -338,7 +333,7 @@ static int install_realm_guards(JSContext *ctx) {
   int status = -1;
   if (!JS_IsException(performance) &&
       ogm_mini_guard(ctx, performance, "performance") >= 0 &&
-      block_render_globals(ctx, global) >= 0)
+      block_mini_globals(ctx, global) >= 0)
     status = install_document(ctx);
   JS_FreeValue(ctx, performance);
   JS_FreeValue(ctx, global);
