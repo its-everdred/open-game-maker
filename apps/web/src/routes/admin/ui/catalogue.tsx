@@ -765,7 +765,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'catalogue-tools',
         name: 'CatalogueSearch, CatalogueIcon, CatalogueDetail, EditorPicker',
         status: 'use',
-        rule: 'Search, icons, detail page and the editor asset picker.',
+        rule: 'Search, icons, detail page and the editor asset picker. The picker waits for saves before adding assets.',
         importLine: lib('CatalogueSearch', 'CatalogueIcon', 'CatalogueDetail', 'EditorPicker'),
         exports: ['CatalogueSearch', 'CatalogueIcon', 'CatalogueDetail', 'EditorPicker'],
         material: 'glass',

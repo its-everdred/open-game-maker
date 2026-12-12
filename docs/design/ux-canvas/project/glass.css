@@ -208,3 +208,35 @@
 .act.danger{color:var(--dark);background:var(--gloss),var(--red);border-color:rgba(255,255,255,.5)}
 .act.go{color:var(--dark);background:var(--gloss),var(--green);border-color:rgba(255,255,255,.5)}
 .chg-n{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--yellow);color:var(--dark);font:800 12px/1 var(--body)}
+
+/* Prod glass rim and gloss (Kevin 2026-12-11 picks: "prod glossy glass borders"). Opt-in: class "rim" on an artboard's
+   root. Values from apps/web/src/glass-tokens.css (component.rim, glass.gloss; core #2422): one thin ring brightest at
+   the top and bottom, shading softly at the sides, and a smooth gloss with no hard midline. */
+.rim{--rim-grad:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,.14) 22%,rgba(0,0,0,.22) 50%,rgba(255,255,255,.14) 78%,rgba(255,255,255,.45));
+  --gloss:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.06) 45%,rgba(255,255,255,0) 80%,rgba(255,255,255,.05));
+  --lt:rgba(255,255,255,.55);--dk:rgba(0,0,0,.22)}
+.rim .pane::before,.rim .opt::before,.rim .seg::before{background:var(--rim-grad)}
+.rim .btn:not(.ghost):not(.glassy),.rim .orb,.rim .res,.rim .row,.rim .seg,.rim .input{border-color:transparent}
+.rim .row,.rim .seg,.rim .field{position:relative}
+.rim .btn:not(.ghost):not(.glassy)::after,.rim .orb::after,.rim .res::after,.rim .row::after,.rim .seg::before{content:'';position:absolute;inset:-1px;padding:1px;border-radius:inherit;pointer-events:none;background:var(--rim-grad);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.rim .input{border-color:rgba(255,255,255,.38) rgba(0,0,0,.28);box-shadow:0 2px 8px rgba(0,0,0,.16)}
+.rim .row{background:var(--gloss),rgba(57,54,67,.5)}
+.cat.rim .gb::before,.cat.rim .gf::before,.cat.rim .ngames::before,.cat.rim .qt::before,.cat.rim .fprev::before{background:var(--rim-grad)}
+.cat.rim .gb,.cat.rim .qt{background-image:var(--gloss)}
+
+/* Sound cards (New Game sound step, Kevin 2026-12-11): canvas album nesting inside prod's glass row card; every album
+   shows its art and every track its waveform (core #2538, waveforms from intake #2517). */
+.cat .mgrp.mcard{position:relative;gap:0;padding:8px 6px 6px;border-radius:18px;background:var(--gloss),rgba(57,54,67,.5)}
+.cat .mgrp.mcard::after{content:'';position:absolute;inset:-1px;padding:1px;border-radius:inherit;pointer-events:none;background:var(--rim-grad,rgba(242,234,214,.08));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.cat .mcard .mpk{padding:2px 4px 8px 2px}
+.cat .mcard .mpk .h3{font:700 18px/1.15 var(--display)}
+.cat .mcard .mrow{min-height:60px;padding:6px 4px 6px 2px;border-top:1px solid rgba(242,234,214,.07);border-radius:0}
+.cat .mcard .mrow .t{display:flex;flex-direction:column;gap:4px}
+.cat .mcard .mrow .t>.tl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cat .mwv{display:flex;align-items:center;gap:8px;min-width:0}
+.cat .mwv .sub{flex:none;font-size:12px;font-variant-numeric:tabular-nums}
+.cat .wv{flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:1.5px;height:20px;overflow:hidden}
+.cat .wv i{flex:0 1 3px;min-width:1.5px;border-radius:1px;background:rgba(242,234,214,.42)}
+.cat .mrow:has(.mplay[aria-pressed="true"]) .wv i{background:var(--acc)}

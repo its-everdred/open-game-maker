@@ -35,7 +35,7 @@ export const CATALOG_SNAPSHOT_PATH = join('index', 'catalog-search.sqlite');
 const REBUILD_LOCK = '.catalog-search.lock';
 /** The last detached rebuild's error, removed when one succeeds. */
 const REFRESH_LOG = join('index', '.catalog-search-refresh.log');
-const SNAPSHOT_VERSION = '6'; // 6: lean rows carry audio genres (core #1693)
+const SNAPSHOT_VERSION = '7'; // 7: catalogue entries identify assets missing from the validated card index.
 const TOPS = ['packs', 'inspiration', 'sets'];
 
 type Dep = [path: string, mtimeMs: number, size: number];
@@ -53,13 +53,31 @@ export type CatalogHit = { asset: CatalogAsset; card?: ResolvedCard };
 const LEAN_REDUCED = ['tags', 'previews', 'usedIn', 'clips', 'pack'];
 /** Only what filtering and ranking read; media, clips and the card load for the final page alone. */
 function leanOf(asset: CatalogAsset): CatalogAsset {
-  const { id, title, kind, cardType, kinds, pack, license, rights, aiGenerated, style, genres } = asset;
+  const {
+    id,
+    title,
+    kind,
+    cardType,
+    kinds,
+    pack,
+    license,
+    rights,
+    aiGenerated,
+    style,
+    genres,
+    unindexed,
+    rigId,
+    targetRigId,
+  } = asset;
   return {
     id,
     title,
     kind,
     ...(cardType ? { cardType } : {}),
     ...(kinds ? { kinds } : {}),
+    ...(unindexed ? { unindexed } : {}),
+    ...(rigId ? { rigId } : {}),
+    ...(targetRigId ? { targetRigId } : {}),
     pack: { id: pack.id } as CatalogAsset['pack'],
     license,
     rights,
@@ -67,9 +85,9 @@ function leanOf(asset: CatalogAsset): CatalogAsset {
     style,
     ...(genres ? { genres } : {}),
     tags: [],
-    previews: {},
+    previews: unindexed ? {} : { source: asset.previews.source, loop: asset.previews.loop, clip: asset.previews.clip },
     usedIn: [],
-    clips: [],
+    clips: asset.clips.slice(0, 1),
   };
 }
 
