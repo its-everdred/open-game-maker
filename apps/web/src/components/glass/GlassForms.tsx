@@ -33,6 +33,13 @@ export function GlassSegmented({
           disabled={disabled || option.disabled}
           aria-label={option.ariaLabel}
           aria-pressed={option.value === value}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+            // The shell handles Enter for spatial navigation, including synthetic gamepad confirm.
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.repeat) event.currentTarget.click();
+          }}
           onClick={() => onValueChange(option.value)}
         >
           {option.label}
