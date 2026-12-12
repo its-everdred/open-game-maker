@@ -16,6 +16,23 @@ describe('glideTiles', () => {
     expect(measureTiles(container).get('g_1')?.top).toBe(150);
     expect(measureCovers(container).get('g_1')?.rect.top).toBe(160);
   });
+
+  it('starts an opening glide at the position of the moving art', () => {
+    const container = document.createElement('div');
+    container.innerHTML = `
+      <div data-game-id="g_1"><div data-scroll-parallax>
+        <span class="game-cover-host"><img data-parallax-art></span>
+      </div></div>`;
+    const wrapper = container.querySelector('[data-scroll-parallax]')!;
+    const host = container.querySelector('.game-cover-host')!;
+    const art = container.querySelector('img')!;
+    host.getBoundingClientRect = () => new DOMRect(10, 40, 200, 100);
+    art.getBoundingClientRect = () => new DOMRect(8, 36, 204, 102);
+    expect(measureCovers(container).get('g_1')?.rect).toMatchObject({ left: 8, top: 36, width: 204, height: 102 });
+
+    wrapper.removeAttribute('data-scroll-parallax');
+    expect(measureCovers(container).get('g_1')?.rect).toMatchObject({ left: 10, top: 40, width: 200, height: 100 });
+  });
   it('animates position and size changes in both directions', () => {
     vi.stubGlobal(
       'matchMedia',

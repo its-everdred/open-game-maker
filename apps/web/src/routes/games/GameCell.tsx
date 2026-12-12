@@ -39,7 +39,6 @@ export function GameCell({
   const previousSize = useRef<{ width: number; height: number } | null>(null);
   const [host] = useState(() => document.createElement('span'));
   host.className = 'game-cover-host';
-  host.dataset.parallaxArt = '';
   const closing = !selected && (wasSelected.current || exiting);
   useLayoutEffect(() => {
     if (selected && !wasSelected.current) setShowTrailer(false);

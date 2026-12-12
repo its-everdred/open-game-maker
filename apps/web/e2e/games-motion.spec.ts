@@ -67,7 +67,7 @@ test('keeps the cover moving through selection and browser Back', async ({ page 
   await page.goto('/all?test', { waitUntil: 'domcontentloaded' });
   const tile = page.locator('[data-game-id="g_2"] .game-tile');
   await expect(tile).toBeVisible();
-  const cover = page.locator('[data-game-id="g_2"] .game-cover-host');
+  const cover = page.locator('[data-game-id="g_2"] .game-cover-host [data-parallax-art]');
   const rect = (open = false) =>
     cover.evaluate((element, open) => {
       const r = element.getBoundingClientRect();

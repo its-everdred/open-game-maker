@@ -102,7 +102,12 @@ export function measureCovers(container: HTMLElement | null): Map<string, CoverR
   for (const cell of container?.querySelectorAll<HTMLElement>('[data-game-id]') ?? []) {
     const host = cell.querySelector<HTMLElement>('.game-cover-host');
     const id = cell.dataset.gameId;
-    if (host && id) covers.set(id, { id, rect: documentRect(host) });
+    if (!host || !id) continue;
+    // A tilted tile moves its art within the host. Start the glide where that art was visible.
+    const art = host.closest('[data-scroll-parallax]')
+      ? host.querySelector('[data-parallax-art]:not([data-painted="false"])')
+      : null;
+    covers.set(id, { id, rect: documentRect(art ?? host) });
   }
   return covers;
 }

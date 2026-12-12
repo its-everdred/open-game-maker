@@ -173,7 +173,11 @@ export function GamesScreen({
   const activeJobs = useMemo(() => indexActiveJobs(jobs), [jobs]);
   const sortedGames = useMemo(() => sortGames(games, activeJobs), [games, activeJobs]);
   const selectedIndex = selected ? sortedGames.findIndex((game) => game.id === selected.id) : null;
-  const gridCapacity = useGridCapacity(gridRef, sortedGames.length > 0);
+  const gridCapacity = useGridCapacity(
+    gridRef,
+    sortedGames.length > 0 && (!gamesQuery.isPending || Boolean(editSnapshot)),
+    refreshScrollParallax,
+  );
   const initialViewChosen = useRef(false);
   const fitsThumbnailRow = gridCapacity !== null && sortedGames.length <= gridCapacity;
 
