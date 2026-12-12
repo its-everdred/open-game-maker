@@ -13,8 +13,11 @@ vi.mock('./textures.js', () => ({
 function sceneWithZoom(zoom: number) {
   const images: { scale: number; visible: boolean }[] = [];
   const camera = {
+    id: 1,
     zoomX: zoom,
     zoomY: zoom,
+    visible: true,
+    alpha: 1,
     get zoom() {
       return (this.zoomX + this.zoomY) / 2;
     },
@@ -24,15 +27,24 @@ function sceneWithZoom(zoom: number) {
     worldView: { x: 0, y: 0, width: 1000, height: 900 },
   };
   const cameras = [camera];
+  const layers: { cameraFilter: number }[] = [];
   const scene = {
     cameras: { main: camera, cameras },
     textures: { addCanvas: () => ({ setFilter() {} }), remove() {} },
     add: {
-      layer: () => ({
-        setDepth() {},
-        add() {},
-        destroy() {},
-      }),
+      layer: () => {
+        const layer = {
+          cameraFilter: 0,
+          willRender(view: { id: number }) {
+            return (this.cameraFilter & view.id) === 0;
+          },
+          setDepth() {},
+          add() {},
+          destroy() {},
+        };
+        layers.push(layer);
+        return layer;
+      },
     },
     make: {
       image: () => {
@@ -68,7 +80,7 @@ function sceneWithZoom(zoom: number) {
       },
     },
   };
-  return { scene: scene as unknown as Phaser.Scene, camera: scene.cameras.main, cameras, images };
+  return { scene: scene as unknown as Phaser.Scene, camera: scene.cameras.main, cameras, images, layers };
 }
 
 describe('Phaser particles', () => {
@@ -125,6 +137,14 @@ describe('Phaser particles', () => {
     expect(first.scale * camera.zoomX).toBe(3);
     expect(first.scale * camera.zoomY).toBe(2);
     particles.dispose();
+
+    const large = sceneWithZoom(1);
+    large.camera.zoomX = 2;
+    const largeParticles = createParticles({ phaser: { scene: large.scene, scale: 64 } });
+    largeParticles.emit('forest-leaves', { at: [0, 0, 0] });
+    largeParticles.update(0);
+    expect(large.images[0]!.scale).toBe(3);
+    largeParticles.dispose();
   });
 
   it('preserves integer world texels and visibility when more than one camera draws the scene', () => {
@@ -139,6 +159,38 @@ describe('Phaser particles', () => {
     camera.zoom = 3;
     particles.update(16);
     expect(first.visible).toBe(true);
+    expect(first.scale).toBe(1);
+    particles.dispose();
+  });
+
+  it('keeps screen-sized texels when all visible cameras use the same uniform zoom', () => {
+    const { scene, cameras, images, layers } = sceneWithZoom(3);
+    const other = sceneWithZoom(3).camera;
+    other.id = 2;
+    cameras.push(other);
+    const particles = createParticles({ phaser: { scene, scale: 8 } });
+    particles.emit('forest-leaves', { at: [0, 0, 0] });
+    particles.update(0);
+    const first = images[0]!;
+    expect(first.scale * 3).toBeCloseTo(1);
+
+    other.zoom = 1;
+    other.visible = false;
+    particles.update(16);
+    expect(first.scale * 3).toBeCloseTo(1);
+
+    other.visible = true;
+    other.alpha = 0;
+    particles.update(32);
+    expect(first.scale * 3).toBeCloseTo(1);
+
+    other.alpha = 1;
+    layers[0]!.cameraFilter = other.id;
+    particles.update(48);
+    expect(first.scale * 3).toBeCloseTo(1);
+
+    layers[0]!.cameraFilter = 0;
+    particles.update(64);
     expect(first.scale).toBe(1);
     particles.dispose();
   });

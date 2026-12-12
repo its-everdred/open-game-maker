@@ -34,6 +34,7 @@ export function createPhaserParticles({ scene, scale = 1 }: { scene: Phaser.Scen
     layer.setDepth(PARTICLE_DEPTH);
   }
   const camera = scene.cameras.main;
+  let screenSized = false;
 
   function sprite(family: Family, slot: number): Phaser.GameObjects.Image {
     const list = sprites[family]!;
@@ -48,7 +49,18 @@ export function createPhaserParticles({ scene, scale = 1 }: { scene: Phaser.Scen
   }
 
   return {
-    begin() {},
+    begin() {
+      // One scale can match screen pixels only when the rendering cameras share a uniform zoom.
+      screenSized =
+        camera.zoomX === camera.zoomY &&
+        scene.cameras.cameras.every(
+          (view) =>
+            !view.visible ||
+            view.alpha <= 0 ||
+            !layers[0]!.willRender(view) ||
+            (view.zoomX === camera.zoomX && view.zoomY === camera.zoomY),
+        );
+    },
     screen(x, y, _z, out) {
       const view = camera.worldView;
       out[0] = (x * scale - view.x) / view.width;
@@ -60,10 +72,8 @@ export function createPhaserParticles({ scene, scale = 1 }: { scene: Phaser.Scen
       const image = sprite(family, slot).setVisible(true).setAlpha(alpha).setTint(color).setRotation(rot);
       if (family === 0) {
         const leafScale = (size * scale) / LEAF_SIZE;
-        // One uniform camera can use the driver's screen-space quantization. With multiple or unequal zooms,
-        // preserve integer world texels for the other views and keep small leaves visible.
-        const singleUniformCamera = scene.cameras.cameras.length === 1 && camera.zoomX === camera.zoomY;
-        image.setScale(singleUniformCamera ? leafScale : Math.max(1, Math.round(leafScale)));
+        // For incompatible zooms, preserve integer world texels for the other views and keep small leaves visible.
+        image.setScale(screenSized ? leafScale : Math.max(1, Math.round(leafScale)));
         image.setPosition(Math.round(x * scale), Math.round(-y * scale));
       } else {
         image.setScale((size * scale) / MOTE_SIZE);
