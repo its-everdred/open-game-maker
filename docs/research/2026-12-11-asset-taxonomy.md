@@ -19,7 +19,9 @@ claim that each proposed taxonomy level is already populated.
 `style_family`, `set`, `pov_fit`, settings and environments. Catalogue
 projection also includes uncarded files and uses a separate, lazily queried
 atlas. A backfill or count that walks only `CardIndex.cards` or only
-`CatalogIndex.assets` therefore does not cover the whole catalogue.
+`CatalogIndex.assets` therefore does not cover the whole catalogue. Texture
+cards are also represented in the catalogue so they are included in the same
+tree, asset pages and backfill as other visual assets.
 
 ## Intake and audio
 

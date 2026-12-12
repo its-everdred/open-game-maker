@@ -51,7 +51,7 @@ export function changedSelectionDecisions(
   const beforeExcluded = new Set(beforeRules.excluded);
   const afterExcluded = new Set(afterRules.excluded);
   return updates.filter((entry) => {
-    const pack = /^t1:([^/]+)\//u.exec(entry.id)?.[1];
+    const pack = /^t\d:([^/@]+)\//u.exec(entry.id)?.[1];
     const wasSelected = !beforeExcluded.has(entry.id) && (beforeIds.has(entry.id) || (!!pack && beforePacks.has(pack)));
     const isSelected = !afterExcluded.has(entry.id) && (afterIds.has(entry.id) || (!!pack && afterPacks.has(pack)));
     return wasSelected !== isSelected;

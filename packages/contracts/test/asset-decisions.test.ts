@@ -47,4 +47,13 @@ describe('game asset decisions', () => {
     expect(changedSelectionDecisions(list, list, excluded, excluded, [removal])).toEqual([]);
     expect(changedSelectionDecisions(list, list, allowed, excluded, [removal])).toEqual([removal]);
   });
+
+  it.each([1, 2, 3])('records a removal from an allowed pack for tier %i', (tier) => {
+    const id = `t${tier}:pack/track@1`;
+    const list = { version: 1 as const, assets: [] };
+    const allowed = { version: 1 as const, packs: [{ id: 'pack', addedBy: 'creator' }], excluded: [] };
+    const excluded = { ...allowed, excluded: [id] };
+    const removal = { id, state: 'not-yet' as const, at: '2026-12-11T20:00:00.000Z', decidedBy: 'agent' };
+    expect(changedSelectionDecisions(list, list, allowed, excluded, [removal])).toEqual([removal]);
+  });
 });

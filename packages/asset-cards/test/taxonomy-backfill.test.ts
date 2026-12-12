@@ -19,6 +19,12 @@ it('backfills a fresh catalogue by asset id without rewriting its inputs or repl
     cpSync(FIXTURE, root, { recursive: true });
     rmSync(join(root, 'packs/kenney-mini-dungeon/cards/broken-no-source.card.json'));
     rmSync(join(root, 'packs/kenney-mini-dungeon/cards/broken-status.card.json'));
+    const texture = JSON.parse(
+      readFileSync(join(root, 'packs/kenney-prototype-textures/cards/dark/texture-01.card.json'), 'utf8'),
+    );
+    texture.id = 't1:kenney-mini-dungeon/surface@2.0';
+    texture.collection = 't1:kenney-mini-dungeon@2.0';
+    writeFileSync(join(root, 'packs/kenney-mini-dungeon/cards/surface.card.json'), JSON.stringify(texture));
     const originalCollection = JSON.parse(
       readFileSync(join(root, 'packs/kenney-mini-dungeon/collection.card.json'), 'utf8'),
     );
@@ -77,6 +83,7 @@ it('backfills a fresh catalogue by asset id without rewriting its inputs or repl
         return value ? JSON.parse(value.value) : undefined;
       };
       expect(assignment('t1:kenney-mini-dungeon/character-orc@2.0')).toMatchObject({ content: 'monsters' });
+      expect(assignment('t1:kenney-mini-dungeon/surface@2.0')).toMatchObject({ type: 'visual' });
       const hash = createHash('sha256').update('unowned/bonus.png').digest('hex').slice(0, 24);
       expect(assignment(`t1:uncarded/file-${hash}@1`)).toMatchObject({ type: 'visual', views: [] });
       expect(assignment('t1:angais-pixel-art-atlas/sprites/0@1.4m')).toMatchObject({ content: 'items' });
