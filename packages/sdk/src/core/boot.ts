@@ -542,31 +542,58 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           const declaration = module.manifest.editorPanels?.find((panel) => panel.id === 'arena')?.arena;
           const { phase, layout } = envelope.payload;
           const declared = new Set(declaration?.enemies.map((enemy) => enemy.id));
+          const holdArenaInput = () => {
+            if (arenaInputHeld) return;
+            arenaInputHeld = true;
+            active.setLocalInputHeld(true);
+            const actions = Object.fromEntries(
+              Object.entries(module.manifest.inputs.actions).map(([name, kind]) => [
+                name,
+                kind === 'button' ? false : kind === 'axis' ? 0 : { x: 0, y: 0 },
+              ]),
+            );
+            host.dispatchInput([
+              { playerIndex: active.localPlayerIndex, tick: active.clock.tick, source: 'keyboard', actions },
+            ]);
+          };
+          const reportArenaFailure = (error: unknown) => {
+            if (phase === 'close') arenaInputHeld = false;
+            else holdArenaInput();
+            active.setLocalInputHeld(arenaInputHeld || reportInputHeld);
+            send(
+              'error',
+              {
+                code: `editor_arena_${phase}_failed`,
+                message: String(error).slice(0, 1024),
+                ...(envelope.payload.operationId === undefined ? {} : { operationId: envelope.payload.operationId }),
+              },
+              envelope.id,
+            );
+          };
           if (
             !declaration ||
             !active.instance.editorArena ||
             layout.some((item) => !declared.has(item.enemy)) ||
             (phase !== 'reset' && phase !== 'close' && active.mode !== 'edit')
           ) {
-            send('error', { code: 'unsupported', message: 'arena is unavailable' }, envelope.id);
+            try {
+              reportArenaFailure('arena is unavailable');
+            } catch (error) {
+              send('error', { code: 'editor_action_failed', message: String(error) }, envelope.id);
+            }
             return;
           }
           try {
-            if (!arenaInputHeld && (phase === 'edit' || phase === 'reset')) {
-              active.setLocalInputHeld(true);
-              const actions = Object.fromEntries(
-                Object.entries(module.manifest.inputs.actions).map(([name, kind]) => [
-                  name,
-                  kind === 'button' ? false : kind === 'axis' ? 0 : { x: 0, y: 0 },
-                ]),
-              );
-              host.dispatchInput([
-                { playerIndex: active.localPlayerIndex, tick: active.clock.tick, source: 'keyboard', actions },
-              ]);
+            if (phase === 'edit' || phase === 'reset') holdArenaInput();
+            try {
+              active.instance.editorArena(structuredClone({ phase, layout }));
+            } catch (error) {
+              reportArenaFailure(error);
+              return;
             }
-            active.instance.editorArena(structuredClone({ phase, layout }));
             arenaInputHeld = phase === 'edit' || phase === 'reset';
             active.setLocalInputHeld(arenaInputHeld || reportInputHeld);
+            if (phase === 'play') active.focusLocalInput();
           } catch (error) {
             active.setLocalInputHeld(arenaInputHeld || reportInputHeld);
             send('error', { code: 'editor_action_failed', message: String(error) }, envelope.id);

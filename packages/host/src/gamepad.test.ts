@@ -245,6 +245,110 @@ describe('GamepadPoller', () => {
     );
   });
 
+  it('does not carry a button first pressed in edit mode into play', () => {
+    let current = pad(0, [0]);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 1 });
+    poller.setMapping({ jump: 'a' }, { jump: 'button' });
+    poller.onFrame(frames);
+    poller.setMode('edit');
+    poller.poll();
+    current = pad(0, [1]);
+    poller.poll(2);
+    poller.setMode('play');
+    poller.poll(3);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { jump: false } }));
+    current = pad(0, [0]);
+    poller.poll(4);
+    current = pad(0, [1]);
+    poller.poll(5);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { jump: true } }));
+  });
+
+  it('suppresses a held button on a controller connected just before play', () => {
+    let pads: Gamepad[] = [];
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => pads, now: () => 1 });
+    poller.setMapping({ jump: 'a' }, { jump: 'button' });
+    poller.onFrame(frames);
+    poller.setMode('edit');
+    pads = [pad(2, [1])];
+    poller.setMode('play'); // No edit-mode poll has claimed this newly connected controller.
+    poller.poll(2);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { jump: false } }));
+    pads = [pad(2, [0])];
+    poller.poll(3);
+    pads = [pad(2, [1])];
+    poller.poll(4);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { jump: true } }));
+  });
+
+  it('blocks held sticks and axes on an unclaimed controller until they are released', () => {
+    let pads: Gamepad[] = [];
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => pads, now: () => 1 });
+    poller.setMapping(
+      { move: 'leftStick', steer: 'rightStick', jump: 'a' },
+      {
+        move: 'stick',
+        steer: 'axis',
+        jump: 'button',
+      },
+    );
+    poller.onFrame(frames);
+    poller.setMode('edit');
+    pads = [pad(3, [], [0.5, -0.5, 0.6, 0])];
+    poller.poll(); // The held stick alone does not claim the controller.
+    poller.setMode('play');
+    pads = [pad(3, [1], [0.5, -0.5, 0.6, 0])];
+    poller.poll(2); // A claims it, but the held sticks must remain neutral.
+    expect(frames).toHaveBeenLastCalledWith(
+      expect.objectContaining({ playerIndex: 0, actions: { move: { x: 0, y: 0 }, steer: 0, jump: true } }),
+    );
+    pads = [pad(3, [1])];
+    poller.poll(3);
+    pads = [pad(3, [1], [0.5, -0.5, 0.6, 0])];
+    poller.poll(4);
+    expect(frames).toHaveBeenLastCalledWith(
+      expect.objectContaining({ playerIndex: 0, actions: { move: { x: 0.5, y: -0.5 }, steer: 0.6, jump: true } }),
+    );
+
+    // A disconnected, unclaimed pad must not leave blocked bindings on its reused device index.
+    poller.setMode('edit');
+    pads = [pad(3, [1]), pad(7, [], [0.5, 0, 0, 0])];
+    poller.setMode('play');
+    pads = [pad(3, [1])];
+    poller.poll(5);
+    pads = [pad(3, [1]), pad(7, [1], [0.5, 0, 0, 0])];
+    poller.poll(6);
+    expect(frames).toHaveBeenLastCalledWith(
+      expect.objectContaining({ playerIndex: 1, actions: { move: { x: 0.5, y: 0 }, steer: 0, jump: true } }),
+    );
+  });
+
+  it('keeps a partially depressed analog trigger blocked until its value returns to zero', () => {
+    const withTrigger = (value: number) => {
+      const controller = pad(0, [1, 0, 0, 0, 0, 0, value]);
+      Object.assign(controller.buttons[6]!, { pressed: false });
+      return controller;
+    };
+    let current = withTrigger(0.25);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 1 });
+    poller.setMapping({ throttle: 'lt', jump: 'a' }, { throttle: 'axis', jump: 'button' });
+    poller.onFrame(frames);
+    poller.setMode('edit');
+    poller.poll();
+    poller.setMode('play');
+    poller.poll(2);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { throttle: 0, jump: false } }));
+    current = withTrigger(0);
+    poller.poll(3);
+    current = withTrigger(0.25);
+    poller.poll(4);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { throttle: 0.25, jump: false } }));
+  });
+
   it('releases a player claim when its controller disconnects', () => {
     let pads: Gamepad[] = [pad(3, [1])];
     const frames = vi.fn();

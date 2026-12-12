@@ -1472,6 +1472,31 @@ describe('GameScreen', () => {
     expect(host.controller.menuResume).toHaveBeenCalledOnce();
   });
 
+  it('keeps the editor game paused until both the global and game menus are closed', async () => {
+    renderGame('/g/game?mode=edit');
+    await readyPlayFrame(undefined, false, ['select'], false);
+    host.controller.pause.mockClear();
+    host.controller.resume.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+    expect(host.controller.pause).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(host.controller.pause).toHaveBeenCalledOnce();
+    expect(host.controller.resume).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+    expect(host.controller.resume).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(host.controller.resume).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(host.controller.resume).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+    expect(host.controller.pause).toHaveBeenCalledTimes(2);
+    expect(host.controller.resume).toHaveBeenCalledTimes(2);
+  });
+
   it('opens the menu without pausing a room game', async () => {
     renderGame('/g/game?room=room-1&test');
     await readyPlayFrame();
@@ -1825,7 +1850,7 @@ describe('GameScreen', () => {
       buildId: 'build',
       doc: { schemaVersion: 1, globals: {}, entities: {} },
     });
-    renderGame('/g/game?mode=edit');
+    const { container } = renderGame('/g/game?mode=edit');
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
     const manifest = {
       id: 'arena-game',
@@ -1855,6 +1880,11 @@ describe('GameScreen', () => {
       phase: 'close',
       layout: [expect.objectContaining({ enemy: 'slime', position: [3, 0, 8] })],
     });
+    fireEvent.click(screen.getByRole('button', { name: 'Arena' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Slime (3, 0, 8)' }));
+    fireEvent.click(container.querySelector<HTMLButtonElement>('.editor-play-button')!);
+    expect(host.controller.editorArena).toHaveBeenLastCalledWith({ phase: 'play', layout: [] });
+    expect(host.controller.setMode).toHaveBeenLastCalledWith('play');
   }, 15000);
 
   it('renders manifest palette controls only in edit mode', async () => {

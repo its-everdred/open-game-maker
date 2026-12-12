@@ -590,6 +590,7 @@ it('closes the active arena when the game hides it or editing becomes read-only'
   const arena = {
     selected: 'slime',
     layout: [],
+    active: true,
     playing: false,
     pending: 0,
     select: vi.fn(),

@@ -1,4 +1,4 @@
-import type { Envelope, HostToGame } from '@ogm/contracts';
+import { BRIDGE_MAX_BYTES, gameToHostSchema, hostToGameSchema, type Envelope, type HostToGame } from '@ogm/contracts';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { boot } from './boot.js';
 import { createCounterGame } from '../test/fixtures/counter-game.js';
@@ -82,5 +82,196 @@ it('routes an arena layout and gates host input during editing and reset', async
   ]);
   bridge.onMessage!(message('editor.arena', { phase: 'edit', layout: [{ ...layout[0]!, enemy: 'unknown' }] }));
   expect(arena).toHaveBeenCalledTimes(3);
+  runtime.dispose();
+});
+
+it('focuses the attached game canvas for keyboard input when arena play starts', async () => {
+  const game = createCounterGame().module;
+  const input = vi.fn();
+  const mount = game.mount;
+  game.manifest.editorPanels = [{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }];
+  game.mount = async (...args) => {
+    args[0].input.on('go', input);
+    return { ...(await mount(...args)), editorArena: vi.fn() };
+  };
+  const pending = boot(game, { hostOrigin: 'https://app.test', headless: true });
+  await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
+  bridge.onMessage!(message('hello', { protocol: 1, capabilities: [], mode: 'edit', build: 'draft', playerIndex: 0 }));
+  const runtime = await pending;
+  const canvas = document.createElement('canvas');
+  const editorButton = document.createElement('button');
+  document.body.append(canvas, editorButton);
+  try {
+    runtime.attachInput({
+      canvas,
+      mapping: { keyboard: { KeyG: 'go' }, touch: 'stick', gamepad: {}, pointerLock: false },
+    });
+    editorButton.focus();
+    bridge.onMessage!(message('editor.arena', { phase: 'edit', layout: [] }));
+    bridge.onMessage!(message('editor.arena', { phase: 'play', layout: [] }));
+    expect(document.activeElement).toBe(canvas);
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', bubbles: true }));
+    runtime.hooks.advanceTime(17);
+    expect(input).toHaveBeenLastCalledWith(true);
+  } finally {
+    runtime.dispose();
+    canvas.remove();
+    editorButton.remove();
+  }
+});
+
+it.each(['edit', 'play', 'reset', 'close'] as const)(
+  'reports a failed arena %s hook and leaves the correct input hold',
+  async (phase) => {
+    const game = createCounterGame().module;
+    const mount = game.mount;
+    const arena = vi.fn((update: { phase: string; layout: unknown[] }) => {
+      if (update.phase === phase) throw new Error('arena rejected');
+    });
+    game.manifest.editorPanels = [{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }];
+    game.mount = async (...args) => ({
+      ...(await mount(...args)),
+      editorArena: arena,
+    });
+    const pending = boot(game, { hostOrigin: 'https://app.test', headless: true });
+    await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
+    bridge.onMessage!(
+      message('hello', { protocol: 1, capabilities: [], mode: 'edit', build: 'draft', playerIndex: 0 }),
+    );
+    const runtime = await pending;
+    const accepts = vi.spyOn(runtime as import('./runtime.js').RuntimeImpl<unknown, unknown>, 'acceptHostFrame');
+    if (phase !== 'edit') bridge.onMessage!(message('editor.arena', { phase: 'edit', layout: [] }));
+    if (phase === 'reset') {
+      bridge.onMessage!(message('editor.arena', { phase: 'play', layout: [] }));
+      bridge.onMessage!(message('mode.set', { mode: 'play' }));
+    }
+    const request = message('editor.arena', { phase, layout: [], operationId: 'arena-123' });
+    bridge.onMessage!(request);
+    expect(arena).toHaveBeenLastCalledWith({ phase, layout: [] });
+    expect(bridge.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        t: 'error',
+        replyTo: request.id,
+        payload: { code: `editor_arena_${phase}_failed`, message: 'Error: arena rejected', operationId: 'arena-123' },
+      }),
+    );
+    bridge.onMessage!(message('input.frame', { playerIndex: 0, tick: 0, source: 'gamepad', actions: { go: true } }));
+    expect(accepts).toHaveBeenCalledTimes(phase === 'close' ? 1 : 0);
+    runtime.dispose();
+  },
+);
+
+it('bounds arena request identifiers while leaving generic error extensions compatible', () => {
+  const outbound = message('editor.arena', { phase: 'play', layout: [] });
+  const inbound = {
+    v: 1,
+    id: 'sdk-1',
+    t: 'error',
+    payload: { code: 'editor_arena_play_failed', message: 'failed' },
+  };
+  for (const operationId of [undefined, 'arena-1', 'a'.repeat(64)]) {
+    expect(hostToGameSchema.safeParse({ ...outbound, payload: { ...outbound.payload, operationId } }).success).toBe(
+      true,
+    );
+    expect(gameToHostSchema.safeParse({ ...inbound, payload: { ...inbound.payload, operationId } }).success).toBe(true);
+  }
+  for (const operationId of ['', 'a'.repeat(65), 42]) {
+    expect(hostToGameSchema.safeParse({ ...outbound, payload: { ...outbound.payload, operationId } }).success).toBe(
+      false,
+    );
+    expect(gameToHostSchema.safeParse({ ...inbound, payload: { ...inbound.payload, operationId } }).success).toBe(true);
+  }
+});
+
+it('keeps non-hook failures distinct from recoverable arena hook errors', async () => {
+  const game = createCounterGame().module;
+  const mount = game.mount;
+  game.manifest.editorPanels = [{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }];
+  game.mount = async (...args) => ({ ...(await mount(...args)), editorArena: vi.fn() });
+  const pending = boot(game, { hostOrigin: 'https://app.test', headless: true });
+  await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
+  bridge.onMessage!(message('hello', { protocol: 1, capabilities: [], mode: 'edit', build: 'draft', playerIndex: 0 }));
+  const runtime = await pending;
+  bridge.onMessage!(message('editor.arena', { phase: 'edit', layout: [] }));
+  vi.spyOn(runtime as import('./runtime.js').RuntimeImpl<unknown, unknown>, 'focusLocalInput').mockImplementation(
+    () => {
+      throw new Error('focus failed');
+    },
+  );
+  bridge.onMessage!(message('editor.arena', { phase: 'play', layout: [], operationId: 'arena-123' }));
+  expect(bridge.send).toHaveBeenCalledWith(
+    expect.objectContaining({ t: 'error', payload: { code: 'editor_action_failed', message: 'Error: focus failed' } }),
+  );
+  runtime.dispose();
+});
+
+it.each(['missing hook', 'unknown enemy', 'wrong mode'] as const)(
+  'reports a correlated arena failure for %s and holds gameplay input',
+  async (reason) => {
+    const game = createCounterGame().module;
+    const mount = game.mount;
+    const input = vi.fn();
+    game.manifest.editorPanels = [{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }];
+    game.mount = async (...args) => {
+      args[0].input.on('go', input);
+      return { ...(await mount(...args)), ...(reason === 'missing hook' ? {} : { editorArena: vi.fn() }) };
+    };
+    const pending = boot(game, { hostOrigin: 'https://app.test', headless: true });
+    await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
+    bridge.onMessage!(
+      message('hello', { protocol: 1, capabilities: [], mode: 'edit', build: 'draft', playerIndex: 0 }),
+    );
+    const runtime = await pending;
+    if (reason === 'wrong mode') bridge.onMessage!(message('mode.set', { mode: 'play' }));
+    bridge.onMessage!(message('input.frame', { playerIndex: 0, tick: 0, source: 'gamepad', actions: { go: true } }));
+    (runtime as import('./runtime.js').RuntimeImpl<unknown, unknown>).advance(100);
+    expect(input).toHaveBeenLastCalledWith(true);
+    const accepts = vi.spyOn(runtime as import('./runtime.js').RuntimeImpl<unknown, unknown>, 'acceptHostFrame');
+    const layout =
+      reason === 'unknown enemy'
+        ? [{ id: 'one', enemy: 'unknown', position: [0, 0, 0] as [number, number, number] }]
+        : [];
+    const request = message('editor.arena', { phase: 'play', layout, operationId: 'arena-5' });
+    bridge.onMessage!(request);
+    expect(bridge.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        t: 'error',
+        replyTo: request.id,
+        payload: { code: 'editor_arena_play_failed', message: 'arena is unavailable', operationId: 'arena-5' },
+      }),
+    );
+    expect(input).toHaveBeenLastCalledWith(false);
+    bridge.onMessage!(message('input.frame', { playerIndex: 0, tick: 0, source: 'gamepad', actions: { go: true } }));
+    expect(accepts).not.toHaveBeenCalled();
+    runtime.dispose();
+  },
+);
+
+it('bounds a thrown arena error before sending it over the bridge', async () => {
+  const game = createCounterGame().module;
+  const mount = game.mount;
+  game.manifest.editorPanels = [{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }];
+  game.mount = async (...args) => ({
+    ...(await mount(...args)),
+    editorArena: () => {
+      throw new Error('x'.repeat(BRIDGE_MAX_BYTES));
+    },
+  });
+  bridge.send.mockImplementation((envelope) => {
+    if (JSON.stringify(envelope).length > BRIDGE_MAX_BYTES) throw new Error('bridge too large');
+  });
+  const pending = boot(game, { hostOrigin: 'https://app.test', headless: true });
+  await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
+  bridge.onMessage!(message('hello', { protocol: 1, capabilities: [], mode: 'edit', build: 'draft', playerIndex: 0 }));
+  const runtime = await pending;
+  const request = message('editor.arena', { phase: 'edit', layout: [], operationId: 'arena-5' });
+  expect(() => bridge.onMessage!(request)).not.toThrow();
+  expect(bridge.send).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      t: 'error',
+      payload: expect.objectContaining({ code: 'editor_arena_edit_failed', message: expect.any(String) }),
+    }),
+  );
+  expect(bridge.send.mock.lastCall![0].payload.message.length).toBeLessThanOrEqual(1024);
   runtime.dispose();
 });
