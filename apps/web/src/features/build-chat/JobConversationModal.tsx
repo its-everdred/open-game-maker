@@ -9,6 +9,7 @@ import { AiurConversation, jobScope, type AiurCommandAnswer } from '../aiur/embe
 import { Chat } from './Chat';
 import { answerJobCommand } from './commands';
 import { useConversation } from './conversation';
+import { buildChatTitle } from './edit';
 import { useMyJobs } from './jobs';
 import './conversation-modal.css';
 import { Icon } from '../../components/Icon';
@@ -45,6 +46,7 @@ export function JobConversationModal() {
       : undefined);
   if (!job) return null;
 
+  const title = buildChatTitle(job.branchId, job.plan.title);
   const answer = (detail: AiurCommandAnswer) => {
     if (detail.job_id !== job.id) return;
     void answerJobCommand(detail.job_id, detail.command_id, detail.option_id, detail.review);
@@ -53,7 +55,7 @@ export function JobConversationModal() {
   return (
     <GlassDialog
       backdropClassName="job-conversation-backdrop"
-      title={job.plan.title}
+      title={title}
       className="conversation-dialog"
       onClose={close}
     >
@@ -62,10 +64,18 @@ export function JobConversationModal() {
       </GlassOrb>
       <AiurConversation
         scope={jobScope(job.gameId, job.id, job.aiurIssueNumber === null ? null : String(job.aiurIssueNumber))}
-        title={job.plan.title}
+        title={title}
         onAnswer={answer}
       >
-        <Chat key={job.id} jobId={job.id} job={job} onBack={close} heading={false} useAiurComposer />
+        <Chat
+          key={job.id}
+          jobId={job.id}
+          job={job}
+          onBack={close}
+          heading={false}
+          conversationTitle={title}
+          useAiurComposer
+        />
       </AiurConversation>
     </GlassDialog>
   );

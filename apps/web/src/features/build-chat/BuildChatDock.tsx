@@ -9,6 +9,7 @@ import { Bar } from './Bar';
 import { Chat } from './Chat';
 import { answerJobCommand } from './commands';
 import { useDock } from './dock';
+import { buildChatTitle } from './edit';
 import { JobList } from './JobList';
 import { isTerminal, useBudgetUnitLabel, useMyJobs } from './jobs';
 import type { StreamedChatMessage } from './stream';
@@ -62,12 +63,16 @@ export function BuildChatDock() {
 
   const openJob = (job: MemberJob) => dock.openChat(job.id, jobs);
   const chatJobId = dock.openJobId ?? selected?.id;
+  const title = selected
+    ? buildChatTitle(selected.branchId, selected.plan.title)
+    : draft && buildChatTitle(draft.branchId, draft.title);
   const chat = (
     <Chat
       key={dock.chatKey}
       jobId={chatJobId}
       job={selected}
       draft={draft}
+      conversationTitle={title}
       onBack={() => dock.back(jobs)}
       onAdmitted={dock.admitted}
       onMessages={recordMessages}
@@ -89,7 +94,7 @@ export function BuildChatDock() {
                 chatJobId ?? '',
                 selected?.aiurIssueNumber == null ? null : String(selected.aiurIssueNumber),
               )}
-              title={selected?.plan.title ?? draft?.title ?? ''}
+              title={title ?? ''}
               onAnswer={(detail) =>
                 void answerJobCommand(detail.job_id, detail.command_id, detail.option_id, detail.review)
               }

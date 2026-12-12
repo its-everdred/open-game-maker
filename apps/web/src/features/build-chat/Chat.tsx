@@ -38,6 +38,7 @@ export function Chat({
   onAdmitted,
   onMessages,
   heading = true,
+  conversationTitle,
   useAiurComposer = false,
   composerReading = 'inline',
   dictationTarget,
@@ -51,6 +52,7 @@ export function Chat({
   onMessages?(jobId: string, messages: StreamedChatMessage[]): void;
   // The dock keeps its own header; the conversation modal already names the job, so it hides this one.
   heading?: boolean;
+  conversationTitle?: string;
   useAiurComposer?: boolean;
   composerReading?: 'inline' | 'stacked';
   dictationTarget?: VoiceTarget;
@@ -60,10 +62,7 @@ export function Chat({
   const target: EditDraft = job
     ? { gameId: job.gameId, branchId: job.branchId, title: job.plan.title }
     : (draft ?? { gameId: '', branchId: 'main', title: '' });
-  const title =
-    heading && (draft || (job && isTerminal(job.state))) && target.branchId === 'main'
-      ? ['Main version', target.title].filter(Boolean).join(' · ')
-      : target.title;
+  const title = conversationTitle ?? target.title;
   const canPost = streamId !== undefined && !(job && job.id === streamId && isTerminal(job.state));
   const [messages, setMessages] = useState<StreamedChatMessage[]>([]);
   const [tab, setTab] = useState<'chat' | 'reviews'>('chat');

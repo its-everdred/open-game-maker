@@ -81,7 +81,7 @@ describe('BuildChatDock', () => {
     act(() => useDock.getState().openChat(second.id, [first, second]));
 
     expect(screen.queryByText('Old job message')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Second build' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Main version · Second build' })).toBeInTheDocument();
   });
 
   it('uses the aiur composer in the dock', () => {
@@ -215,6 +215,28 @@ describe('BuildChatDock', () => {
     await send('Hi');
 
     await waitFor(() => expect(api).toHaveBeenCalledWith(`/jobs/${running.id}/chat`, expect.anything()));
+    expect(api).not.toHaveBeenCalledWith('/jobs', expect.anything());
+  });
+
+  it('identifies the running main build after opening a copy of the same game', async () => {
+    const running = buildChatJob({ gameId: 'g_1', branchId: 'main' });
+    jobState.jobs = [running];
+    api.mockResolvedValue({ id: 'm_1', job_id: running.id, at: '', actor: 'creator', kind: 'text', text: 'Hi' });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/g/g_1?mode=edit']}>
+          <Link to="/g/g_1?v=b_side&mode=edit">Open copy</Link>
+          <BuildChatDock />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    act(() => useDock.getState().toggleList([running]));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(running.plan.title) }));
+    fireEvent.click(screen.getByRole('link', { name: 'Open copy' }));
+
+    expect(screen.getByRole('heading', { name: `Main version · ${running.plan.title}` })).toBeVisible();
+    await send('Hi');
+    expect(api).toHaveBeenCalledWith(`/jobs/${running.id}/chat`, expect.objectContaining({ json: { text: 'Hi' } }));
     expect(api).not.toHaveBeenCalledWith('/jobs', expect.anything());
   });
 
@@ -478,6 +500,7 @@ describe('BuildChatDock', () => {
     expect(element).not.toBeNull();
     expect(element).toHaveProperty('scope.conversation', `/api/v1/jobs/${job.id}/chat/messages`);
     expect(element).toHaveProperty('scope.tickets', ['57']);
+    expect(element).toHaveProperty('title', `Main version · ${job.plan.title}`);
     expect(document.querySelector('.build-chat-landscape-list')).not.toBeNull();
   });
 
