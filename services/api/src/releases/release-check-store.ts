@@ -1,0 +1,92 @@
+import type { AppDeps } from '../app/types.js';
+import { ReleaseError } from './errors.js';
+
+export const releaseCheckPrefix = 'game-release-check:';
+export const failedReleasePrefix = 'game-failed-release:';
+export const failedReleaseSnapshotPrefix = 'game-failed-release-snapshot:';
+export const failedCandidateRevisionPrefix = 'game-failed-candidate-revision:';
+const passedRevisionPrefix = 'game-release-check-rev:';
+export const releaseCheckActor = 'u_00000000000000000000000000';
+
+type ReleaseCheck = 'pending' | 'passed' | 'failed';
+
+export function releaseCheck(deps: AppDeps, buildId: string): ReleaseCheck | undefined {
+  const value = deps.sqlite
+    .prepare<[string], { value: string }>('SELECT value FROM app_meta WHERE key = ?')
+    .get(releaseCheckPrefix + buildId)?.value;
+  return value === 'pending' || value === 'passed' || value === 'failed' ? value : undefined;
+}
+
+export function recordReleaseCheck(deps: AppDeps, buildId: string, result: ReleaseCheck): void {
+  deps.sqlite
+    .prepare(
+      `INSERT INTO app_meta (key, value) VALUES (?, ?)
+       ON CONFLICT (key) DO UPDATE SET value = excluded.value
+       WHERE app_meta.value <> 'failed'`,
+    )
+    .run(releaseCheckPrefix + buildId, result);
+}
+
+export function passedReleaseRevision(deps: AppDeps, buildId: string): number | undefined {
+  const value = deps.sqlite
+    .prepare<[string], { value: string }>('SELECT value FROM app_meta WHERE key = ?')
+    .get(passedRevisionPrefix + buildId)?.value;
+  return value === undefined ? undefined : Number(value);
+}
+
+export function recordReleasePass(deps: AppDeps, buildId: string, designRev: number): void {
+  deps.sqlite
+    .transaction(() => {
+      if (releaseCheck(deps, buildId) === 'failed') return;
+      recordReleaseCheck(deps, buildId, 'passed');
+      deps.sqlite
+        .prepare(
+          'INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+        )
+        .run(passedRevisionPrefix + buildId, String(designRev));
+    })
+    .immediate();
+}
+
+export function releaseCheckEnabled(deps: AppDeps): boolean {
+  return deps.config.gameReleaseCheck === true && deps.config.artifactReleaseGate === true;
+}
+
+export function releaseFailed(deps: AppDeps, releaseId: string): boolean {
+  return !!deps.sqlite.prepare('SELECT 1 FROM app_meta WHERE key = ?').get(failedReleasePrefix + releaseId);
+}
+
+export function releaseSnapshotFailed(deps: AppDeps, buildId: string, designHash: string): boolean {
+  return !!deps.sqlite
+    .prepare('SELECT 1 FROM app_meta WHERE key = ?')
+    .get(failedReleaseSnapshotPrefix + buildId + ':' + designHash);
+}
+
+export function candidateRevisionFailed(deps: AppDeps, buildId: string, designRev: number): boolean {
+  return !!deps.sqlite
+    .prepare('SELECT 1 FROM app_meta WHERE key = ?')
+    .get(failedCandidateRevisionPrefix + buildId + ':' + designRev);
+}
+
+export function recordFailedCandidateRevision(deps: AppDeps, buildId: string, designRev: number): void {
+  deps.sqlite
+    .prepare("INSERT OR IGNORE INTO app_meta (key, value) VALUES (?, 'failed')")
+    .run(failedCandidateRevisionPrefix + buildId + ':' + designRev);
+}
+
+export function recordFailedRelease(deps: AppDeps, releaseId: string, buildId: string, designHash: string): void {
+  deps.sqlite
+    .prepare("INSERT OR IGNORE INTO app_meta (key, value) VALUES (?, 'failed'), (?, 'failed')")
+    .run(failedReleasePrefix + releaseId, failedReleaseSnapshotPrefix + buildId + ':' + designHash);
+}
+
+export function requireReleaseCheck(deps: AppDeps, buildId: string, designRev?: number): void {
+  const check = releaseCheck(deps, buildId);
+  if (check === 'failed') throw new ReleaseError('release_check_failed', 409);
+  if (designRev === undefined || !deps.config.gameReleaseCheck) return;
+  if (!releaseCheckEnabled(deps)) throw new ReleaseError('artifact_release_gate_required', 409);
+  if (candidateRevisionFailed(deps, buildId, designRev)) throw new ReleaseError('release_check_failed', 409);
+  if (check === 'passed' && passedReleaseRevision(deps, buildId) === designRev) return;
+  recordReleaseCheck(deps, buildId, 'pending');
+  throw new ReleaseError('release_check_required', 409);
+}

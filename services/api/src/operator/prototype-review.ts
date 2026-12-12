@@ -3,6 +3,8 @@ import { schema } from '@ogm/db';
 import type { ReviewSubmission } from '@ogm/contracts';
 
 import type { AppDeps } from '../app/types.js';
+import { currentPublishedBuild } from '../artifacts/published.js';
+import { releaseCheck, releaseCheckEnabled } from '../releases/release-check-store.js';
 import type { findGameBySlugOrId } from '../games/slug.js';
 import { submitRound } from '../review-rounds/store.js';
 import { logReviewPublish } from '../review-rounds/feed-log.js';
@@ -66,6 +68,12 @@ export async function postPrototypeReview(deps: AppDeps, game: Game, submission:
     releaseHeldRound(deps.db, build.id);
     deps.db.update(schema.builds).set({ prototypeReviewState: 'posted' }).where(eq(schema.builds.id, build.id)).run();
     return { status: 200, body: { id: existing.id, round: existing.round, state: 'existing' } };
+  }
+  const nextRelease = releaseCheckEnabled(deps) ? releaseCheck(deps, build.id) : undefined;
+  if (nextRelease === 'failed') return error(404, 'published_build_not_found');
+  if (nextRelease && currentPublishedBuild(deps, game.id) !== build.id) {
+    holdRound(deps.db, build.id, submission);
+    return { status: 202, body: { state: 'waiting', reason: 'release check pending' } };
   }
   const record = latestPlayCheck(deps.db, build.id);
   const passed = phonePass(record);

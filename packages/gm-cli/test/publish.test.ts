@@ -368,6 +368,22 @@ node -e 'const body = process.env.GH_EXECUTOR_PR === process.argv[1] ? "Automati
         response.end(body);
       };
       if (request.headers['x-ogm-internal'] !== TOKEN) return json(401, '{"error":{"code":"unauthenticated"}}');
+      if (request.method === 'GET' && request.url === '/internal/operator/release-checks')
+        return json(
+          200,
+          JSON.stringify({
+            enabled: true,
+            artifactReleaseGate: true,
+            rejected: [],
+            live: [],
+            candidates: [{ gameId: 'g_blobs', slug: 'blobs', buildId: 'build_held', gitSha: remoteSha, designRev: 8 }],
+          }),
+        );
+      if (
+        request.method === 'POST' &&
+        request.url === '/internal/operator/games/g_blobs/builds/build_held/release-check'
+      )
+        return json(200, JSON.stringify({ publishResult: 'published', buildId: 'build_held', releaseId: 'release_1' }));
       if (request.method === 'GET' && request.url?.startsWith('/internal/operator/games/blobs/review-change/'))
         return json(
           200,
@@ -1473,4 +1489,30 @@ it('confirms a newly landed build after the upload times out', async () => {
   } finally {
     mock.mockRestore();
   }
+});
+
+describe('gm publish release check', () => {
+  it('does not report a staged build live until the scoped production check passes', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(checkout, 'fetch', '-q', 'origin', 'main:refs/remotes/origin/main');
+    gameCommit('new game change (#1001)');
+    uploadAnswer = {
+      status: 201,
+      body: '{"state":"done","jobId":"j_hold","buildId":"build_held","publishResult":"pending"}',
+    };
+    const probe = join(bin, 'release-probe');
+    writeFileSync(probe, '#!/bin/sh\nexit 75\n', { mode: 0o755 });
+    const pending = await publish(['blobs', '--api', api], { env: { OGM_QA_GAME_PLAY: probe } });
+    expect(pending.code).toBe(75);
+    expect(pending.out.join(' ')).not.toContain('published');
+    expect(requests.some((r) => r.url.endsWith('/release-check'))).toBe(false);
+    expect(requests.some((r) => r.url.endsWith('/prototype-review-check'))).toBe(false);
+    expect(requests.some((r) => r.url.endsWith('/prototype-reviews'))).toBe(true);
+
+    const passing = await publish(['blobs', '--api', api]);
+    expect(passing.code).toBe(0);
+    expect(passing.out.join(' ')).toContain('published games/blobs');
+    const verdict = requests.find((r) => r.url.endsWith('/release-check'))!;
+    expect(JSON.parse(verdict.body.toString())).toEqual({ result: 'passed', designRev: 8 });
+  });
 });

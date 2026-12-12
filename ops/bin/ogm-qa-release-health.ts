@@ -4,6 +4,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+import { readApiEnv, releaseChecksEnabled } from './release-check-host.ts';
+
 function readEnv(path: string): Record<string, string> {
   const values: Record<string, string> = {};
   for (const line of readFileSync(path, 'utf8').split(/\r?\n/u)) {
@@ -141,12 +143,35 @@ async function reportFailure(message = 'P0 release health sweep failed; retrying
   }
 }
 class HostStarvation extends Error {}
-main().catch(async (error: unknown) => {
-  if (error instanceof HostStarvation) {
-    process.stderr.write('Game health inconclusive: host frame starvation or an API restart; retrying next minute\n');
-    process.exitCode = 75;
-    return;
+async function run(): Promise<number> {
+  let status = 0;
+  try {
+    await main();
+  } catch (error) {
+    if (error instanceof HostStarvation) {
+      process.stderr.write('Game health inconclusive: host frame starvation or an API restart; retrying next minute\n');
+      status = 75;
+    } else {
+      await reportFailure();
+      status = 1;
+    }
   }
-  await reportFailure();
-  process.exitCode = 1;
-});
+  const repo = process.argv[2] === '--repo' && process.argv[3];
+  if (repo && releaseChecksEnabled(readApiEnv())) {
+    // A pending live health request must not strand an independent staged candidate.
+    const result = spawnSync(
+      process.execPath,
+      [join(repo, 'ops/bin/ogm-qa-release-check.ts'), '--repo', repo, '--sweep'],
+      { stdio: 'inherit' },
+    );
+    if (!status && (result.error || result.status !== 0)) status = 75;
+  }
+  return status;
+}
+run()
+  .then((code) => {
+    process.exitCode = code;
+  })
+  .catch(() => {
+    process.exitCode = 1;
+  });

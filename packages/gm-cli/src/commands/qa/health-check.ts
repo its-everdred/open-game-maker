@@ -111,6 +111,10 @@ export const command: GmCommand = {
     let trace: PlayTraceEntry[] = [];
     let observedBuild: string | undefined;
     let observedBuildMatches: boolean | undefined;
+    const observedReleaseIds = new Set<string>();
+    const missingBuildFiles = new Set<string>();
+    let buildDocumentLoaded = false;
+    let releaseTransportFailed = false;
     let actualRole: string | undefined;
     let sessionUserHash: string | undefined;
     let missingQaInvite = false;
@@ -191,7 +195,7 @@ export const command: GmCommand = {
       const safeTrace = trace.map((entry) => ({ ...entry, t: safeText(entry.t) }));
       writeFileSync(
         join(out, 'health-check.json'),
-        `${JSON.stringify({ gameId, buildId, observedBuild, observedBuildMatches, role, actualRole, sessionUserHash, missingQaInvite, device, emulatedDeviceScaleFactor, gamesHostMapping, frameControl, gameFrames, gameFrameSample, frameReadiness, concurrentFrames, captureIntervals, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
+        `${JSON.stringify({ gameId, buildId, observedBuild, observedBuildMatches, observedReleaseIds: [...observedReleaseIds], missingBuildFiles: [...missingBuildFiles], buildDocumentLoaded, releaseTransportFailed, role, actualRole, sessionUserHash, missingQaInvite, device, emulatedDeviceScaleFactor, gamesHostMapping, frameControl, gameFrames, gameFrameSample, frameReadiness, concurrentFrames, captureIntervals, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
       );
       if (ctx.json)
         printJson(ctx, {
@@ -352,8 +356,54 @@ export const command: GmCommand = {
             if (failures.length < 100) failures.push(line);
           }
         });
+        const launchOrigins = new Set([new URL(app).origin, new URL(games).origin]);
         page.on('response', (response) => {
           const status = response.status();
+          const url = new URL(response.url());
+          if (launchOrigins.has(url.origin) && status >= 500) releaseTransportFailed = true;
+          if (status === 404 && healthFrameBuildMatches(url.href, games, gameId, buildId) === true) {
+            if (response.headers()['x-ogm-artifact-status'] === 'missing') {
+              const unscoped = `/g/${gameId}/${buildId}/`;
+              const scoped = `/d/${gameId}/${buildId}/`;
+              const file = url.pathname.startsWith(unscoped)
+                ? url.pathname.slice(unscoped.length)
+                : url.pathname.startsWith(scoped)
+                  ? url.pathname.slice(scoped.length).split('/').slice(1).join('/')
+                  : '';
+              if (file) missingBuildFiles.add(file);
+            } else releaseTransportFailed = true;
+          }
+          if (
+            role === 'player' &&
+            flags['expect-build'] &&
+            response.ok() &&
+            url.origin === app &&
+            url.pathname === `/api/v1/games/${gameId}/published` &&
+            response.request().method() === 'GET'
+          ) {
+            if (responseReadings.length >= 2000) markResponseOverflow();
+            else
+              responseReadings.push(
+                bounded(response.json(), 2_000, 'release identity')
+                  .then((body: unknown) => {
+                    const publish = body as { releaseId?: unknown; buildId?: unknown } | null;
+                    if (
+                      publish?.buildId === buildId &&
+                      typeof publish.releaseId === 'string' &&
+                      /^[A-Za-z0-9_-]{1,200}$/u.test(publish.releaseId)
+                    )
+                      observedReleaseIds.add(publish.releaseId);
+                  })
+                  .catch(() => undefined),
+              );
+          }
+          if (
+            response.request().isNavigationRequest() &&
+            response.ok() &&
+            healthFrameBuildMatches(url.href, games, gameId, buildId) === true &&
+            /\/(?:index\.html)?$/u.test(url.pathname)
+          )
+            buildDocumentLoaded = true;
           if (status >= 400) {
             if (httpResponses.length >= 2000) {
               markResponseOverflow();
@@ -394,10 +444,15 @@ export const command: GmCommand = {
           if (network.length < 2000) network.push(`HTTP ${response.status()} ${healthResource(response.url())}`);
         });
         page.on('requestfailed', (request) => {
-          if (network.length < 2000)
-            network.push(
-              `request failed (${healthRequestFailure(request.failure()?.errorText)}) ${healthResource(request.url())}`,
-            );
+          const reason = healthRequestFailure(request.failure()?.errorText);
+          const url = new URL(request.url());
+          if (
+            launchOrigins.has(url.origin) &&
+            !isSaveUrl(url) &&
+            !['cancelled', 'net::ERR_ABORTED', 'net::ERR_BLOCKED_BY_CLIENT'].includes(reason)
+          )
+            releaseTransportFailed = true;
+          if (network.length < 2000) network.push(`request failed (${reason}) ${healthResource(request.url())}`);
         });
         try {
           await page.goto(`${app}/all`, { timeout: 60_000 });
@@ -601,6 +656,15 @@ export const command: GmCommand = {
             failures.push('the shell shows Try again');
         } catch (error) {
           failures.push(clean(error instanceof Error ? error.message.split('\n')[0]! : String(error)));
+          // A broken game may error before the bridge's first frame. Observe the failing frame if it navigated.
+          if (
+            !observedBuild &&
+            actualRole &&
+            page.frames().some((frame) => healthFrameBuildMatches(frame.url(), games, gameId, buildId) === true)
+          ) {
+            observedBuildMatches = true;
+            observedBuild = buildId;
+          }
         } finally {
           clearTimeout(deadline);
           if (concurrentProbe) concurrentFrames = await concurrentProbe;

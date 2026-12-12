@@ -146,6 +146,7 @@ export function gameApiAnswer(input: {
   buildId: string;
   title: string;
   doc: unknown;
+  designRev?: number;
   method: string;
   /** The path after `/api/v1/games/<gameId>`, without the query. */
   path: string;
@@ -168,7 +169,7 @@ export function gameApiAnswer(input: {
       },
     };
   if (input.path === '/branches/main/design')
-    return { status: 200, body: { rev: 1, buildId: input.buildId, doc: input.doc } };
+    return { status: 200, body: { rev: input.designRev ?? 1, buildId: input.buildId, doc: input.doc } };
   if (input.path === '/saves') return { status: 200, body: { slots: [] } };
   return { status: 404, body: { error: 'not_found' } };
 }

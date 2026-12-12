@@ -296,19 +296,31 @@ describe('qa play-check published build', () => {
     'after navigation memory',
     'after navigation deadline',
     'after navigation page error',
+    'scoped module unavailable',
+    'scoped module denied',
+    'scoped module missing',
+    'scoped bridge unavailable',
+    'scoped game page error',
   ])('classifies %s failures and cleans up the browser', async (stage) => {
     const root = tempDir();
     try {
+      const releaseCheck = stage.startsWith('scoped');
+      const buildUrl = `https://games.example.test/d/game/build/${'a'.repeat(43)}/`;
       const env = join(root, 'env');
       mkdirSync(env);
       writeFileSync(
         join(env, 'api.env'),
-        'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\n',
+        'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\n' +
+          (releaseCheck ? 'OGM_INTERNAL_TOKEN=fixture\nOGM_API_PORT=1234\n' : ''),
       );
       writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=value\n');
       vi.stubGlobal(
         'fetch',
-        vi.fn(async () => new Response('{"playArea":{"directToPlay":true}}', { status: 200 })),
+        vi.fn(async (url: string | URL) => {
+          if (String(url).endsWith('/access')) return Response.json({ url: buildUrl });
+          if (String(url).endsWith('/release-design?rev=17')) return Response.json({ designRev: 17, doc: {} });
+          return Response.json({ playArea: { directToPlay: true } });
+        }),
       );
       const release = vi.fn();
       acquireSlot.mockReset().mockResolvedValue({ release });
@@ -319,18 +331,26 @@ describe('qa play-check published build', () => {
         );
       };
       let stopSetup: ((error: Error) => void) | undefined;
-      let onPageError: ((error: Error) => void) | undefined;
+      const listeners = new Map<string, (payload: unknown) => void>();
       const page = {
         route: vi.fn(
           stage === 'route' || stage === 'setup crash' || stage === 'before navigation page error' ? fail : () => {},
         ),
-        on: vi.fn((_event: string, handler: (error: Error) => void) => {
-          onPageError = handler;
+        on: vi.fn((event: string, handler: (payload: unknown) => void) => {
+          listeners.set(event, handler);
           if (stage === 'before navigation page error') handler(new Error('unopened page'));
         }),
+        off: vi.fn((event: string) => listeners.delete(event)),
+        waitForResponse: vi.fn(async () => ({ ok: () => true })),
         goto: vi.fn(() => {
-          if (stage === 'navigation page error' || stage === 'after navigation page error')
-            onPageError?.(new Error('broken game'));
+          if (stage.startsWith('scoped module'))
+            listeners.get('response')?.({
+              status: () => (stage === 'scoped module unavailable' ? 503 : 404),
+              headers: () => (stage === 'scoped module missing' ? { 'x-ogm-artifact-status': 'missing' } : {}),
+              request: () => ({ url: () => `${buildUrl}entry.js` }),
+            });
+          if (stage.endsWith('page error') || stage === 'scoped module unavailable' || stage === 'scoped module denied')
+            listeners.get('pageerror')?.(new Error('broken game'));
           if (
             [
               'navigation',
@@ -379,12 +399,15 @@ describe('qa play-check published build', () => {
         blobRoot: null,
         env: { OGM_ENV_DIR: env },
       };
-      const gameFailure = stage.startsWith('after navigation') || stage === 'navigation page error';
+      const gameFailure =
+        stage.startsWith('after navigation') ||
+        ['navigation page error', 'scoped game page error', 'scoped module missing'].includes(stage);
       expect(
         await command.run(ctx, ['game', 'build'], {
           out: 'out',
           timeout: stage.endsWith('deadline') ? 0.001 : 170,
           stall: 0,
+          ...(releaseCheck ? { 'release-check': true, 'release-rev': 17 } : {}),
         }),
       ).toBe(gameFailure ? 1 : 75);
       const report = JSON.parse(readFileSync(join(root, 'out/play-check.json'), 'utf8'));
@@ -402,7 +425,26 @@ describe('qa play-check published build', () => {
       );
       expect(release).toHaveBeenCalledTimes(gameFailure ? 2 : 1);
       expect(close).toHaveBeenCalledTimes((stage.endsWith('deadline') ? 2 : 1) * (gameFailure ? 2 : 1));
-      if (!gameFailure) {
+      if (stage === 'scoped module unavailable' || stage === 'scoped module denied') {
+        expect(report.releaseCheck).toBe(true);
+        expect(report.designRev).toBe(17);
+        expect(report.failures).toEqual([
+          `phone: check/host problem: the scoped game returned HTTP ${stage === 'scoped module unavailable' ? 503 : 404} during candidate play`,
+        ]);
+        expect(report.checks[0].game).toBeUndefined();
+        expect(page.goto).toHaveBeenCalledOnce();
+      } else if (stage === 'scoped module missing') {
+        expect(report.failures[0]).toContain(
+          'an authorized request found a missing file in the scoped build (HTTP 404)',
+        );
+        expect(report.checks[0]).toMatchObject({
+          verdict: 'fail',
+          game: { reason: expect.stringContaining('missing file') },
+        });
+      } else if (stage === 'scoped bridge unavailable') {
+        expect(report.failures).toEqual(['phone: check/host problem: could not read browser bridge state']);
+        expect(report.checks[0].game).toBeUndefined();
+      } else if (!gameFailure) {
         expect(report.checks[0]).toMatchObject({
           verdict: 'inconclusive-host',
           path: stage.startsWith('navigation') ? ['open the game'] : [],
@@ -429,6 +471,7 @@ describe('qa play-check published build', () => {
         expect(report.failures[0]).not.toContain('browser setup:');
         expect(page.goto).toHaveBeenCalledTimes(2);
       }
+      if (releaseCheck) expect(recordPlayCheck).not.toHaveBeenCalled();
       if (gameFailure) {
         // The same command distinguishes an observed game failure from missing host credentials.
         rmSync(join(env, 'qa.env'));

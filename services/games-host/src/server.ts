@@ -348,7 +348,8 @@ export function createApp(options: GamesHostOptions): Hono {
       }
     }
     if (file === null) {
-      return context.text('Not Found', 404);
+      // Only a complete build whose request passed authorization can attest that a file is missing.
+      return context.text('Not Found', 404, { 'x-ogm-artifact-status': 'missing' });
     }
 
     // resolveFile returns a real path, which may be inside a fork's source

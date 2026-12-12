@@ -2,9 +2,6 @@ import type { Build, ChangeNote, Release } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { fold, reduce, type VersionCounts } from '@ogm/design-log';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt } from 'drizzle-orm';
-import { buildDir, isComplete, resolveFile } from '@ogm/games-host/layout';
-import { realpath, stat } from 'node:fs/promises';
-import { dirname } from 'node:path';
 
 import type { AppDeps } from '../app/types.js';
 import type { BaseDocSource } from '../design/base-doc.js';
@@ -25,10 +22,13 @@ import {
 import { withPublishLock } from './publish-lock.js';
 import type { RightsReason } from './rights.js';
 import { reserveReleaseVersion } from './tag-reservations.js';
+import { releaseCheck, releaseFailed, releaseSnapshotFailed, requireReleaseCheck } from './release-check-store.js';
+import { requireReleaseArtifact } from './artifact.js';
 
 type BuildRow = typeof schema.builds.$inferSelect;
 type ReleaseRow = typeof schema.releases.$inferSelect;
 type SnapshotRow = typeof schema.overrideSnapshots.$inferSelect;
+type PublishMode = 'automatic' | 'backfill';
 
 export type ReleaseRuntime = {
   source: BaseDocSource;
@@ -152,7 +152,7 @@ export async function updateBuild(
   return buildResponse({ ...existing, status });
 }
 
-async function prepareSnapshot(deps: AppDeps, runtime: ReleaseRuntime, build: BuildRow): Promise<SnapshotRow> {
+async function releaseWorkingSet(deps: AppDeps, runtime: ReleaseRuntime, build: BuildRow) {
   const baseDoc = await runtime.source.load(build.gameId, build.id);
   const chain = readChain(deps.sqlite, build.branchId);
   const transactions = chain.flatMap(({ txs }) => txs).filter((tx) => tx.branchId === build.branchId);
@@ -163,7 +163,32 @@ async function prepareSnapshot(deps: AppDeps, runtime: ReleaseRuntime, build: Bu
     baseDoc,
     txs: transactions,
   });
+  return { baseDoc, workingSet };
+}
+
+export async function releaseDesign(
+  deps: AppDeps,
+  runtime: ReleaseRuntime,
+  gameId: string,
+  buildId: string,
+  rev: number,
+) {
+  const { build } = requireMainBuild(deps, gameId, buildId);
+  const { baseDoc, workingSet } = await releaseWorkingSet(deps, runtime, build);
+  if (workingSet.headRev !== rev) throw new ReleaseError('design_superseded', 409);
+  return { doc: fold(baseDoc, workingSet).doc, designRev: rev };
+}
+
+async function prepareSnapshot(
+  deps: AppDeps,
+  runtime: ReleaseRuntime,
+  build: BuildRow,
+  gated: boolean,
+): Promise<SnapshotRow> {
+  const { baseDoc, workingSet } = await releaseWorkingSet(deps, runtime, build);
+  if (gated) requireReleaseCheck(deps, build.id, workingSet.headRev);
   const folded = fold(baseDoc, workingSet);
+  if (releaseSnapshotFailed(deps, build.id, folded.sha256)) throw new ReleaseError('release_check_failed', 409);
   const sameContent = and(
     eq(schema.overrideSnapshots.gameId, build.gameId),
     eq(schema.overrideSnapshots.buildId, build.id),
@@ -257,26 +282,36 @@ function appendRelease(
     // The game's folder name under games/, so tags read `<slug>/v<version>` and never collide across games.
     slug: string;
     requireListed?: boolean;
-    requireLatestBuild?: boolean;
+    mode?: PublishMode;
+    designRev?: number;
     activeJobId?: string;
   },
 ): ReleaseRow {
   return deps.sqlite
     .transaction(() => {
       const current = deps.sqlite
-        .prepare<[string], { published_release_id: string | null; visibility: string; release_state: string }>(
-          'SELECT published_release_id, visibility, release_state FROM games WHERE id = ?',
-        )
+        .prepare<
+          [string],
+          { published_release_id: string | null; visibility: string; release_state: string; delisted_at: string | null }
+        >('SELECT published_release_id, visibility, release_state, delisted_at FROM games WHERE id = ?')
         .get(input.gameId);
       if (!current || current.published_release_id !== input.expected) throw new ReleaseError('pointer_moved', 409);
       if (input.requireListed && current.visibility !== 'listed') throw new ReleaseError('game_unpublished', 409);
-      if (input.requireLatestBuild) {
+      if (
+        (input.mode && current.delisted_at !== null) ||
+        (input.mode === 'automatic' && current.visibility !== 'listed' && current.published_release_id === null)
+      )
+        throw new ReleaseError('game_unpublished', 409);
+      if (input.requireListed || input.mode || input.designRev !== undefined) {
         const branch = deps.sqlite
-          .prepare<[string], { latest_build_id: string | null }>(
-            "SELECT latest_build_id FROM branches WHERE game_id = ? AND name = 'main'",
+          .prepare<[string], { latest_build_id: string | null; head_rev: number }>(
+            "SELECT latest_build_id, head_rev FROM branches WHERE game_id = ? AND name = 'main'",
           )
           .get(input.gameId);
-        if (branch?.latest_build_id !== input.buildId) throw new ReleaseError('build_superseded', 409);
+        if ((input.requireListed || input.mode) && branch?.latest_build_id !== input.buildId)
+          throw new ReleaseError('build_superseded', 409);
+        if (input.designRev !== undefined && branch?.head_rev !== input.designRev)
+          throw new ReleaseError('design_superseded', 409);
       }
       if (input.activeJobId) {
         const job = deps.sqlite
@@ -288,10 +323,22 @@ function appendRelease(
         (deps.sqlite
           .prepare<[string], { seq: number | null }>('SELECT MAX(seq) AS seq FROM releases WHERE game_id = ?')
           .get(input.gameId)?.seq ?? 0) + 1;
-      const artifact = deps.sqlite
-        .prepare<[string], { artifact: BuildRow['artifact'] }>('SELECT artifact FROM builds WHERE id = ?')
-        .get(input.buildId)?.artifact;
-      if (artifact !== 'present') throw new ReleaseError('artifact_missing', 409);
+      const build = deps.sqlite
+        .prepare<[string, string], { artifact: BuildRow['artifact']; status: BuildRow['status'] }>(
+          'SELECT artifact, status FROM builds WHERE id = ? AND game_id = ?',
+        )
+        .get(input.buildId, input.gameId);
+      if (build?.artifact !== 'present') throw new ReleaseError('artifact_missing', 409);
+      if (build.status !== 'tested') throw new ReleaseError('not_tested', 409);
+      requireReleaseCheck(deps, input.buildId, input.mode === 'backfill' ? undefined : input.designRev);
+      const snapshot = deps.sqlite
+        .prepare<[string], { sha256: string }>('SELECT sha256 FROM override_snapshots WHERE id = ?')
+        .get(input.snapshotId);
+      if (
+        (input.restoresReleaseId && releaseFailed(deps, input.restoresReleaseId)) ||
+        (snapshot && releaseSnapshotFailed(deps, input.buildId, snapshot.sha256))
+      )
+        throw new ReleaseError('release_check_failed', 409);
       const row: ReleaseRow = {
         id: stableId('rel', runtime.now()),
         gameId: input.gameId,
@@ -308,7 +355,7 @@ function appendRelease(
         publishedAt: runtime.now().toISOString(),
       };
       deps.db.insert(schema.releases).values(row).run();
-      if (current.release_state === 'released')
+      if (current.release_state === 'released' && input.mode !== 'backfill')
         deps.db
           .insert(schema.gameHealthReleaseEvents)
           .values({
@@ -358,6 +405,17 @@ async function requireGameplayCompliant(deps: AppDeps, artifactPath: string, lis
   }
 }
 
+export async function requireReleasePolicy(
+  deps: AppDeps,
+  runtime: ReleaseRuntime,
+  artifactPath: string,
+  game: Pick<typeof schema.games.$inferSelect, 'visibility' | 'repoVisibility'>,
+): Promise<void> {
+  await requireGameplayCompliant(deps, artifactPath, game.visibility === 'listed');
+  const rights = await runtime.checkRights(artifactPath, game.repoVisibility);
+  if (rights.length) throw new ReleaseError('rights', 422, { rights });
+}
+
 export async function publish(
   deps: AppDeps,
   runtime: ReleaseRuntime,
@@ -367,38 +425,27 @@ export async function publish(
     actor: string;
     changelog?: Changelog;
     requireListed?: boolean;
+    mode?: PublishMode;
+    expectedReleaseId?: string | null;
     activeJobId?: string;
   },
 ): Promise<Release> {
   const { build, game } = requireMainBuild(deps, input.gameId, input.buildId);
+  const expected = input.expectedReleaseId === undefined ? game.publishedReleaseId : input.expectedReleaseId;
+  if (game.publishedReleaseId !== expected) throw new ReleaseError('pointer_moved', 409);
   if (input.requireListed && game.visibility !== 'listed') throw new ReleaseError('game_unpublished', 409);
-  let directory: string;
-  try {
-    directory = buildDir(deps.config.gamesRoot, build.gameId, build.id);
-  } catch {
-    throw new ReleaseError('artifact_missing', 409);
-  }
-  const entry = await resolveFile(directory, 'index.html');
-  const entryIsFile = entry
-    ? await stat(entry)
-        .then((value) => value.isFile())
-        .catch(() => false)
-    : false;
-  const actual = await realpath(directory).catch(() => '');
-  const recorded = await realpath(build.artifactPath).catch(() => '');
-  const root = await realpath(deps.config.gamesRoot).catch(() => '');
   if (
-    !actual ||
-    actual !== recorded ||
-    dirname(dirname(actual)) !== root ||
-    !(await isComplete(directory)) ||
-    !entryIsFile
+    (input.mode && game.delistedAt !== null) ||
+    (input.mode === 'automatic' && game.visibility !== 'listed' && game.publishedReleaseId === null)
   )
-    throw new ReleaseError('artifact_missing', 409);
-  const expected = game.publishedReleaseId;
-  await requireGameplayCompliant(deps, build.artifactPath, game.visibility === 'listed');
-  const rights = await runtime.checkRights(build.artifactPath, game.repoVisibility);
-  if (rights.length) throw new ReleaseError('rights', 422, { rights });
+    throw new ReleaseError('game_unpublished', 409);
+  const branch = requireGameBranch(deps, input.gameId, build.branchId);
+  const gated = input.mode !== 'backfill' && deps.config.gameReleaseCheck;
+  requireReleaseCheck(deps, build.id, gated ? branch.headRev : undefined);
+  if ((input.requireListed || input.mode) && branch.latestBuildId !== build.id)
+    throw new ReleaseError('build_superseded', 409);
+  await requireReleaseArtifact(deps, build);
+  await requireReleasePolicy(deps, runtime, build.artifactPath, game);
   return withPublishLock(deps, input.gameId, async () => {
     const current = deps.db
       .select({ publishedReleaseId: schema.games.publishedReleaseId })
@@ -406,8 +453,7 @@ export async function publish(
       .where(eq(schema.games.id, input.gameId))
       .get();
     if (!current || current.publishedReleaseId !== expected) throw new ReleaseError('pointer_moved', 409);
-
-    const snapshot = await prepareSnapshot(deps, runtime, build);
+    const snapshot = await prepareSnapshot(deps, runtime, build, gated === true);
     const { prepared } = await preparePublish(deps, runtime, input.gameId, input.changelog);
     const version = reserveReleaseVersion(deps, runtime, input.gameId);
     const result = await runtime.commit.execute({
@@ -431,7 +477,8 @@ export async function publish(
         actor: input.actor,
         slug: releaseSlug(game),
         ...(input.requireListed ? { requireListed: true } : {}),
-        ...(input.requireListed ? { requireLatestBuild: true } : {}),
+        ...(input.mode ? { mode: input.mode } : {}),
+        ...(gated || input.mode === 'backfill' ? { designRev: snapshot.headRev } : {}),
         ...(input.activeJobId ? { activeJobId: input.activeJobId } : {}),
       }),
     );
@@ -444,10 +491,12 @@ export async function rollback(
   input: { gameId: string; releaseId: string; actor: string },
 ): Promise<Release & { affectedSaves: number | null }> {
   const { game, target, snapshot, build } = requireRollbackTarget(deps, input.gameId, input.releaseId);
+  requireReleaseCheck(deps, build.id);
+  if (releaseFailed(deps, target.id) || releaseSnapshotFailed(deps, build.id, snapshot.sha256))
+    throw new ReleaseError('release_check_failed', 409);
+  if (build.status !== 'tested') throw new ReleaseError('not_tested', 409);
   /* Paid APIs may have been turned off, and the repo may have gone public, since the restored release was checked. */
-  await requireGameplayCompliant(deps, build.artifactPath, game.visibility === 'listed');
-  const rights = await runtime.checkRights(build.artifactPath, game.repoVisibility);
-  if (rights.length) throw new ReleaseError('rights', 422, { rights });
+  await requireReleasePolicy(deps, runtime, build.artifactPath, game);
   const foldSha = snapshot.foldSha;
   const expected = game.publishedReleaseId;
   return withPublishLock(deps, input.gameId, async () => {
@@ -509,7 +558,8 @@ export function published(deps: AppDeps, gameId: string) {
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
   if (!game?.publishedReleaseId) throw new ReleaseError('not_published', 404);
   const release = deps.db.select().from(schema.releases).where(eq(schema.releases.id, game.publishedReleaseId)).get();
-  if (!release) throw new ReleaseError('not_published', 404);
+  if (!release || releaseCheck(deps, release.buildId) === 'failed' || releaseFailed(deps, release.id))
+    throw new ReleaseError('not_published', 404);
   return releaseResponse(release);
 }
 

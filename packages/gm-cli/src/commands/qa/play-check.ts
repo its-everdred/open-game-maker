@@ -12,7 +12,6 @@ import {
   expectsHostStick,
   firstTapPath,
   frameStddev,
-  gameApiAnswer,
   installPlayTrace,
   judgePlay,
   moveKey,
@@ -56,8 +55,15 @@ import {
   type PlayRecord,
 } from '../../qa-play-record.js';
 import { recordPlayCheck } from '../../qa-play-report.js';
+import {
+  installPlayRoutes,
+  openScopedPlay,
+  playGrant,
+  releasePlayDesign,
+  watchScopedPlayNetwork,
+  type PlayPage,
+} from '../../qa-play-route.js';
 
-type Page = Awaited<ReturnType<Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launchWebkit']>>['newPage']>>;
 /* Blobs reports its first frame about 50 s in on the host under load; leave room before calling a boot failed. */
 const BOOT_MS = 110_000;
 /* Idle state sampling before the frame baseline: long enough for the game's own periodic changes, a piece landing. */
@@ -68,12 +74,14 @@ const SCREENS_MAX_MS = 200_000;
 
 export const command: GmCommand = {
   name: 'qa play-check',
-  summary: 'play a published build in the production app shell on phone portrait and landscape',
+  summary: 'play a build in the production app shell on phone portrait and landscape',
   usage:
-    '<game id> <build id> --out <dir> [--mode <id>] [--require-replay] [--web-dist <dir>] [--stall <seconds>] [--timeout 170]',
+    '<game id> <build id> --out <dir> [--release-check --release-rev <rev>] [--mode <id>] [--require-replay] [--web-dist <dir>] [--stall <seconds>] [--timeout 170]',
   example: 'qa play-check g_123 build_456 --out assets-local/review/app/play-check/blobs',
   flags: {
     out: { type: 'string', help: 'stills and play-check.json' },
+    'release-check': { type: 'boolean', help: 'verify the exact scoped build for promotion in the deployed shell' },
+    'release-rev': { type: 'number', help: 'exact main design revision to verify for promotion' },
     mode: { type: 'string', help: 'play the named manifest mode (repeat the check once per mode)' },
     'require-replay': { type: 'boolean', help: 'fail unless the captured replay verifies at least one keyframe' },
     'web-dist': { type: 'string', help: "serve the shell from this web build instead of production's (replays)" },
@@ -146,12 +154,12 @@ export const command: GmCommand = {
       checks: checks.map(({ verdict, device, path, host, game }) => ({ verdict, device, path, host, game })),
     };
     /* A pass the API never heard of leaves the round held with nothing to post it: not done, and not the game's fault. */
-    const unrecorded = checks.length ? await recordPlayCheck(ctx, record) : undefined;
+    const unrecorded = checks.length && !flags['release-check'] ? await recordPlayCheck(ctx, record) : undefined;
     if (unrecorded && verdict === 'pass') failures.push(`check/host problem: ${unrecorded}`);
     const finalVerdict = unrecorded && verdict === 'pass' ? 'inconclusive-host' : verdict;
     writeFileSync(
       join(out, 'play-check.json'),
-      `${JSON.stringify({ gameId: args[0], buildId: args[1], ...record, verdict: finalVerdict, failures, unchecked, observation: results.find((item) => item.failures?.length)?.observation ?? results[0]?.observation, viewports: results }, null, 2)}\n`,
+      `${JSON.stringify({ gameId: args[0], buildId: args[1], ...(flags['release-check'] ? { releaseCheck: true, designRev: flags['release-rev'] } : {}), ...record, verdict: finalVerdict, failures, unchecked, observation: results.find((item) => item.failures?.length)?.observation ?? results[0]?.observation, viewports: results }, null, 2)}\n`,
     );
     if (cleanup.backstop !== undefined) ctx.onTestTimeout?.(cleanup.backstop);
     if (ctx.json)
@@ -183,6 +191,18 @@ function validateArgs(ctx: Parameters<GmCommand['run']>[0], args: string[], flag
   if (!Number.isFinite(stall) || stall < 0 || stall > 60)
     throw new UsageError('--stall must be between 0 and 60 seconds', 'gm help qa play-check');
   const webDist = typeof flags['web-dist'] === 'string' ? resolve(ctx.cwd, flags['web-dist']) : undefined;
+  const releaseRev = flags['release-rev'];
+  if (
+    flags['release-check']
+      ? typeof releaseRev !== 'number' || !Number.isSafeInteger(releaseRev) || releaseRev < 0
+      : releaseRev !== undefined
+  )
+    throw new UsageError('--release-check requires a nonnegative --release-rev', 'gm help qa play-check');
+  if (flags['release-check'] && (webDist || flags.mode || flags['require-replay'] || stall))
+    throw new UsageError(
+      '--release-check must run the deployed shell with the default play path',
+      'gm help qa play-check',
+    );
   if (webDist && !existsSync(join(webDist, 'index.html')))
     throw new UsageError('--web-dist has no index.html', 'gm help qa play-check');
 }
@@ -195,6 +215,8 @@ async function runViewport(
   cleanup: { stalled: boolean; priorGameFailure: boolean; backstop?: number },
 ): Promise<number> {
   const [gameId, buildId] = args as [string, string];
+  const releaseCheck = flags['release-check'] === true;
+  const designRev = flags['release-rev'] as number | undefined;
   const timeout = flags.timeout as number;
   const stall = flags.stall as number;
   const webDist = typeof flags['web-dist'] === 'string' ? resolve(ctx.cwd, flags['web-dist']) : undefined;
@@ -240,13 +262,23 @@ async function runViewport(
       return EXIT.host;
     }
   }
-  const fetched = await Promise.all(
-    ['manifest.json', 'design/design.json'].map(async (name) => {
-      const result = await fetchBuildJson(new URL(name, build));
-      if (result.error) result.error = result.error.replace(/(\/d\/[^/]+\/[^/]+\/)[^/]+/u, '$1<redacted>');
-      return result;
-    }),
-  );
+  const buildUrl = new URL(build);
+  const grant = playGrant(buildUrl, gameId, buildId);
+  if (releaseCheck && !grant) {
+    ctx.err('qa play-check: release checking requires operator access scoped to the requested build');
+    return EXIT.host;
+  }
+  const buildJson = async (name: string) => {
+    const result = await fetchBuildJson(new URL(name, buildUrl));
+    if (result.error) result.error = result.error.replace(/(\/d\/[^/]+\/[^/]+\/)[^/]+/u, '$1<redacted>');
+    return result;
+  };
+  const fetched = await Promise.all([
+    buildJson('manifest.json'),
+    designRev === undefined
+      ? buildJson('design/design.json')
+      : releasePlayDesign({ port: api.OGM_API_PORT, token: api.OGM_INTERNAL_TOKEN, gameId, buildId, designRev }),
+  ]);
   const [manifestResult, docResult] = fetched;
   const manifest = manifestResult?.value as PlayManifest | undefined;
   const doc = docResult?.value;
@@ -255,12 +287,34 @@ async function runViewport(
   let replayPath: string | undefined;
   let replayVerification: ReplayRunnerResult | { skipped: string } | undefined;
   let renderer: string | null = null;
+  let networkProblem: string | undefined;
+  let missingArtifact: string | undefined;
   const report = (observation: PlayObservation, errors: string[], frameCount?: number, frameCheckFailed = false) => {
     const redact = (value: string) =>
       value.replace(/(\/(?:d\/[^/\s"?]+\/[^/\s"?]+|p\/[^/\s"?]+)\/)[^/\s"?]+/gu, '$1<redacted>');
     const safeObservation = JSON.parse(redact(JSON.stringify(observation))) as PlayObservation;
     const safeErrors = errors.map(redact);
-    const { verdict: outcome, ...verdict } = classifyPlay(safeObservation, safeErrors, frameCount, frameCheckFailed);
+    const {
+      verdict: judged,
+      failures,
+      unchecked,
+    } = classifyPlay(safeObservation, safeErrors, frameCount, frameCheckFailed);
+    const hostStop =
+      releaseCheck &&
+      safeObservation.stopped?.startsWith('check/host problem:') &&
+      !definitivePlayFailure(safeObservation, safeErrors)
+        ? safeObservation.stopped
+        : undefined;
+    const hostProblem = networkProblem ?? hostStop;
+    const outcome = missingArtifact ? 'fail' : hostProblem && judged !== 'pass' ? 'inconclusive-host' : judged;
+    const verdict = {
+      failures: missingArtifact
+        ? [`game/shell problem: ${missingArtifact}`]
+        : hostProblem && outcome === 'inconclusive-host'
+          ? [hostProblem]
+          : failures,
+      unchecked,
+    };
     const hostFailure = outcome === 'inconclusive-host';
     const label = hostFailure ? 'inconclusive' : 'fail';
     const record = playRecord({
@@ -359,7 +413,10 @@ async function runViewport(
           : [],
     );
     const hostOnly = fetched.every((item) => (item.error ? item.failure === 'host' : Boolean(item.value)));
-    observation.stopped = `${hostOnly ? BUILD_FETCH_STOP : 'check/host problem: published build fetch failed:'} ${failures.join('; ')}`;
+    const fetchStop = releaseCheck
+      ? 'candidate build data is invalid:'
+      : 'check/host problem: published build fetch failed:';
+    observation.stopped = `${hostOnly ? BUILD_FETCH_STOP : fetchStop} ${failures.join('; ')}`;
     return report(observation, []);
   }
   if (typeof flags.mode === 'string' && !manifest.modes?.some((mode) => mode.id === flags.mode)) {
@@ -412,7 +469,8 @@ async function runViewport(
   let crashWatch: ReturnType<typeof verify.watchReviewCrash> | undefined;
   let memoryTimer: ReturnType<typeof setInterval> | undefined;
   let memoryPending: Promise<void> | undefined;
-  let measuredPage: Page | undefined;
+  let measuredPage: PlayPage | undefined;
+  let stopWatchingNetwork: (() => void) | undefined;
   let frameCount: number | undefined;
   let frameCheckFailed = false;
   try {
@@ -432,6 +490,11 @@ async function runViewport(
     await context.addInitScript(forgetAway);
     const page = await context.newPage();
     measuredPage = page;
+    if (releaseCheck)
+      stopWatchingNetwork = watchScopedPlayNetwork(page, app, buildUrl, (kind, problem) => {
+        if (kind === 'artifact') missingArtifact ??= problem;
+        else networkProblem ??= problem;
+      });
     crashWatch = verify.watchReviewCrash(page, browser);
     observation.peakJsHeapBytes = null;
     observation.peakDecodedImageBytes = null;
@@ -452,42 +515,20 @@ async function runViewport(
     };
     sampleMemory();
     memoryTimer = setInterval(sampleMemory, 1000);
-    const scoped = new URL(build).pathname.match(/^\/d\/[^/]+\/[^/]+\/([A-Za-z0-9_-]{43,2048})\//u);
-    if (scoped)
-      await page.route(`${app}/api/v1/artifacts/grant`, async (route) => {
-        const body = route.request().postDataJSON() as { gameId?: unknown; buildId?: unknown };
-        if (body?.gameId !== gameId || body.buildId !== buildId) return route.fallback();
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ grant: scoped[1] }),
-        });
-      });
+    await installPlayRoutes(page, app, {
+      gameId,
+      buildId,
+      title: manifest.title ?? gameId,
+      doc,
+      ...(grant ? { grant } : {}),
+      ...(designRev === undefined ? {} : { designRev }),
+    });
     /* While the Back walk reloads the page, WebKit fails the old page's in-flight API calls "due to access control
        checks" (#2213): the check's own navigation, never the game, so only those are dropped. */
     let reloading = false;
     page.on('pageerror', (error) => {
       if (navigationStarted && keepPageError(reloading, error.message))
         errors.push(`pageerror: ${error.message.slice(0, 300)}`);
-    });
-    const prefix = `/api/v1/games/${gameId}`;
-    const title = manifest.title ?? gameId;
-    await page.route(`${app}/api/v1/games/${gameId}**`, async (route) => {
-      const request = route.request();
-      const path = new URL(request.url()).pathname;
-      if (path !== prefix && !path.startsWith(`${prefix}/`)) return route.continue();
-      const answer = gameApiAnswer({
-        gameId,
-        buildId,
-        title,
-        doc,
-        method: request.method(),
-        path: path.slice(prefix.length),
-      });
-      return route.fulfill({
-        status: answer.status,
-        ...(answer.body === undefined ? {} : { contentType: 'application/json', body: JSON.stringify(answer.body) }),
-      });
     });
     if (webDist) await serveShell(page, app, webDist);
 
@@ -497,9 +538,9 @@ async function runViewport(
     observation.steps!.push(typeof flags.mode === 'string' ? `open the game (mode ${flags.mode})` : 'open the game');
     // Page errors can identify a game failure during navigation, even if navigation itself does not complete.
     navigationStarted = true;
-    await page.goto(opening, {
-      timeout: left(30_000 * factor),
-    });
+    const openingTimeout = left(30_000 * factor);
+    if (releaseCheck) await openScopedPlay(page, opening, buildUrl, openingTimeout);
+    else await page.goto(opening, { timeout: openingTimeout });
     gameOpened = true;
     const state = () =>
       page
@@ -753,6 +794,7 @@ async function runViewport(
     crashWatch = undefined;
   } catch (error) {
     const message = error instanceof Error ? error.message.split('\n')[0]! : String(error);
+    if (releaseCheck && !gameOpened) errors.length = 0;
     errors.push(`check: ${message}`);
     observation.stopped = !gameOpened
       ? (observation.stopped ?? `${BROWSER_SETUP_STOP} ${message}`)
@@ -760,6 +802,7 @@ async function runViewport(
         ? 'WebKit tab crash'
         : (observation.stopped ?? `check/host problem: ${message}`);
   } finally {
+    stopWatchingNetwork?.();
     if (memoryTimer) clearInterval(memoryTimer);
     await memoryPending;
     crashWatch?.dispose();
@@ -788,7 +831,9 @@ async function runViewport(
       if (error instanceof BrowserStoppedError) {
         cleanup.stalled = true;
         cleanup.backstop =
-          cleanup.priorGameFailure || definitivePlayFailure(observation, errors) ? EXIT.failed : EXIT.host;
+          cleanup.priorGameFailure || missingArtifact || (!networkProblem && definitivePlayFailure(observation, errors))
+            ? EXIT.failed
+            : EXIT.host;
       }
     }
     slot.release();
@@ -797,7 +842,7 @@ async function runViewport(
 }
 
 /** Serve the shell's own files from a local web build; the API and auth still go to production. */
-async function serveShell(page: Page, app: string, dist: string): Promise<void> {
+async function serveShell(page: PlayPage, app: string, dist: string): Promise<void> {
   const root = resolve(dist);
   await page.route(`${app}/**`, async (route) => {
     const path = decodeURIComponent(new URL(route.request().url()).pathname);

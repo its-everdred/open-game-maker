@@ -12,7 +12,7 @@ import type { ApiBindings, AppDeps } from '../app/types.js';
 import { ARCHIVE_LIMITS } from '../builds/untar.js';
 import { findGameBySlugOrId } from '../games/slug.js';
 import { reviewNumber } from '../reviews/numbers.js';
-import { parseBody } from '../app/validate.js';
+import { parseBody, parseQuery } from '../app/validate.js';
 import { gameResponse } from '../games/games.js';
 import { OperatorRegisterBody, registerOperatorGame } from './register.js';
 import { PUBLISH_ACTOR, publishArchive } from './publish.js';
@@ -36,6 +36,12 @@ import { postPrototypeReview } from './prototype-review.js';
 import { appCheckRecordBody, checkRecordBody, passedChecks, recordChecks } from '../builds/check-records.js';
 import { issueGrant } from '../artifacts/grants.js';
 import { buildDir, isComplete } from '@ogm/games-host/layout';
+import { backfillReleases, inspectReleaseBackfill } from '../releases/backfill.js';
+import { applyReleaseCheck, releaseCheckInventory } from '../releases/release-check.js';
+import { releaseRuntimeFor } from '../releases/routes.js';
+import { ReleaseError } from '../releases/errors.js';
+import { releaseDesign } from '../releases/service.js';
+import { z } from 'zod';
 
 // An operator's route to publish a build for a game the app registered against a repository whose own tickets are
 // not Game Maker jobs — the daemon's `before_remove` hook never runs for them, so nothing ever uploads a build.
@@ -44,6 +50,13 @@ import { buildDir, isComplete } from '@ogm/games-host/layout';
 export const prefix = '/internal/operator';
 
 const SHA = /^[0-9a-f]{40}$/u;
+const releaseDesignQuery = z.object({ rev: z.coerce.number().int().nonnegative() }).strict();
+const designRev = z.number().int().nonnegative();
+const releaseCheckBody = z.union([
+  z.object({ result: z.literal('passed'), designRev }).strict(),
+  z.object({ result: z.literal('failed'), designRev }).strict(),
+  z.object({ result: z.literal('failed'), releaseId: z.string().min(1).max(200) }).strict(),
+]);
 
 function requireOperator(c: Context<ApiBindings>): void {
   if (!hasInternalCredential(c)) throw new HttpError(401, 'unauthenticated');
@@ -454,6 +467,54 @@ const routes = new Hono<ApiBindings>()
     const deps = c.get('deps');
     const game = gameFor(deps, c.req.param('ref'));
     return c.json(recordChecks(deps, game.id, await parseBody(c, checkRecordBody)), 201);
+  })
+  .get('/release-checks', (c) => {
+    requireOperator(c);
+    return c.json(releaseCheckInventory(c.get('deps')));
+  })
+  .get('/release-checks/backfill', async (c) => {
+    requireOperator(c);
+    return c.json(await inspectReleaseBackfill(c.get('deps')));
+  })
+  .post('/release-checks/backfill', async (c) => {
+    requireOperator(c);
+    const deps = c.get('deps');
+    try {
+      return c.json(await backfillReleases(deps, releaseRuntimeFor(deps)));
+    } catch (error) {
+      if (!(error instanceof ReleaseError)) throw error;
+      return c.json({ error: error.code }, error.status);
+    }
+  })
+  .get('/games/:ref/builds/:buildId/release-design', async (c) => {
+    requireOperator(c);
+    const deps = c.get('deps');
+    const game = gameFor(deps, c.req.param('ref'));
+    const { rev } = parseQuery(c, releaseDesignQuery);
+    try {
+      return c.json(await releaseDesign(deps, releaseRuntimeFor(deps), game.id, c.req.param('buildId'), rev));
+    } catch (error) {
+      if (!(error instanceof ReleaseError)) throw error;
+      return c.json({ error: error.code }, error.status);
+    }
+  })
+  .post('/games/:ref/builds/:buildId/release-check', bodyLimit({ maxSize: 2048 }), async (c) => {
+    requireOperator(c);
+    const deps = c.get('deps');
+    const game = gameFor(deps, c.req.param('ref'));
+    const input = await parseBody(c, releaseCheckBody);
+    try {
+      return c.json(
+        await applyReleaseCheck(deps, releaseRuntimeFor(deps), {
+          gameId: game.id,
+          buildId: c.req.param('buildId'),
+          ...input,
+        }),
+      );
+    } catch (error) {
+      if (!(error instanceof ReleaseError)) throw error;
+      return c.json({ error: error.code }, error.status);
+    }
   })
   .get('/games/:ref/review-sha/:sha', (c) => {
     requireOperator(c);

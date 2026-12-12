@@ -122,6 +122,32 @@ describe('games-host server', () => {
     expect((await unavailable.request('/g/demo/b1/')).status).toBe(404);
   });
 
+  it('identifies a missing artifact only after authorizing a complete build', async () => {
+    let allowed = false;
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      releaseGate: true,
+      authorizationReuseMs: 0,
+      authorize: async () => allowed,
+    });
+    const header = 'x-ogm-artifact-status';
+    const missing = `/d/demo/b1/${'a'.repeat(43)}/assets/missing.js`;
+    const assertMissing = async (path: string, evidence: string | null) => {
+      const response = await host.request(path);
+      expect(response.status).toBe(404);
+      expect(response.headers.get(header)).toBe(evidence);
+    };
+    await assertMissing(missing, null);
+    allowed = true;
+    await assertMissing('/d/demo/b1/invalid/assets/missing.js', null);
+    await assertMissing(missing, 'missing');
+    await unlink(join(build, '.complete'));
+    await assertMissing(missing, null);
+  });
+
   it('accepts one request-bound proof and never caches the response', async () => {
     const secret = 'test-internal-secret';
     const authorize = vi.fn(async () => true);
