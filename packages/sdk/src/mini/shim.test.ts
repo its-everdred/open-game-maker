@@ -1,0 +1,95 @@
+import { PROFILES } from '@ogm/contracts/browser';
+import { describe, expect, it, vi } from 'vitest';
+
+import { createMiniContext } from './shim.js';
+import subset from './subset.json' with { type: 'json' };
+
+function setup() {
+  const methods = {
+    drawImage: vi.fn(),
+    fillRect: vi.fn(),
+    clearRect: vi.fn(),
+    save: vi.fn(),
+    restore: vi.fn(),
+    translate: vi.fn(),
+    scale: vi.fn(),
+  };
+  const raw = {
+    ...methods,
+    imageSmoothingEnabled: true,
+    globalCompositeOperation: 'multiply',
+    globalAlpha: 1,
+    fillStyle: '#000000',
+  };
+  const ctx = createMiniContext(raw as unknown as CanvasRenderingContext2D);
+  const image = { width: 8, height: 6 } as ImageBitmap;
+  return { ctx, image, methods, raw };
+}
+
+describe('Mini Canvas2D', () => {
+  it('exposes the native allowlist and guards every other member', () => {
+    const { ctx } = setup();
+    expect(subset.maxImageEdge).toBe(PROFILES.mini.budgets.maxTexture);
+    expect(Object.keys(ctx).sort()).toEqual([...subset.context].sort());
+    for (const name of ['filter', 'shadowBlur', 'createLinearGradient', 'getImageData', 'canvas', 'rotate']) {
+      expect(() => Reflect.get(ctx, name)).toThrow(`CanvasRenderingContext2D.${name}`);
+      expect(() => Reflect.set(ctx, name, 'anything')).toThrow(`CanvasRenderingContext2D.${name}`);
+    }
+  });
+
+  it('forwards the three sprite overloads and rejects fractional or non-integer scaling', () => {
+    const { ctx, image, methods } = setup();
+    ctx.drawImage(image, -1, 0);
+    ctx.drawImage(image, 1, 2, 16, 6);
+    ctx.drawImage(image, 2, 0, 4, 2, 5, 6, -12, 4);
+    expect(methods.drawImage.mock.calls).toEqual([
+      [image, -1, 0],
+      [image, 1, 2, 16, 6],
+      [image, 2, 0, 4, 2, 5, 6, -12, 4],
+    ]);
+    expect(() => ctx.drawImage(image, 0.5, 0)).toThrow(/drawImage.*integer/);
+    expect(() => ctx.drawImage(image, 0, 0, 8, 9)).toThrow(/drawImage.*multiples/);
+    expect(() => ctx.drawImage(image, 0, 0, 4, 2.5, 1, 1, 4, 2)).toThrow(/drawImage.*integer/);
+    expect(() => Reflect.apply(ctx.drawImage, ctx, [image, 1, 2, undefined])).toThrow(/drawImage.*arguments/);
+    expect(methods.drawImage).toHaveBeenCalledTimes(3);
+  });
+
+  it('forwards integer rectangles and transforms and rejects fractions before drawing', () => {
+    const { ctx, methods } = setup();
+    ctx.save();
+    ctx.translate(-1, 2);
+    ctx.scale(-1, 2);
+    ctx.fillRect(0, 1, 2, 3);
+    ctx.clearRect(0, 1, 2, 3);
+    ctx.restore();
+    expect(methods.save).toHaveBeenCalledOnce();
+    expect(methods.restore).toHaveBeenCalledOnce();
+    expect(methods.translate).toHaveBeenCalledExactlyOnceWith(-1, 2);
+    expect(methods.scale).toHaveBeenCalledExactlyOnceWith(-1, 2);
+    expect(methods.fillRect).toHaveBeenCalledExactlyOnceWith(0, 1, 2, 3);
+    expect(methods.clearRect).toHaveBeenCalledExactlyOnceWith(0, 1, 2, 3);
+    expect(() => ctx.translate(0.5, 0)).toThrow(/translate.*integer/);
+    expect(() => ctx.scale(1, Number.NaN)).toThrow(/scale.*integer/);
+    expect(() => ctx.fillRect(0, 0, 1.5, 1)).toThrow(/fillRect.*integer/);
+    expect(() => ctx.clearRect(0, 0, 1, 0.5)).toThrow(/clearRect.*integer/);
+  });
+
+  it('uses nearest-neighbor source-over drawing and accepts solid colors and alpha', () => {
+    const { ctx, raw } = setup();
+    expect(ctx.imageSmoothingEnabled).toBe(false);
+    expect(raw.imageSmoothingEnabled).toBe(false);
+    expect(ctx.globalCompositeOperation).toBe('source-over');
+    expect(raw.globalCompositeOperation).toBe('source-over');
+    expect(() => Reflect.set(ctx, 'imageSmoothingEnabled', true)).toThrow('imageSmoothingEnabled');
+    expect(() => Reflect.set(ctx, 'globalCompositeOperation', 'copy')).toThrow('globalCompositeOperation');
+    for (const value of ['#abc', '#abcdef', '#abcdef7f', 'rgb(1, 2, 3)', 'rgba(1, 2, 3, .5)']) {
+      ctx.fillStyle = value;
+      expect(raw.fillStyle).toBe(value);
+    }
+    expect(() => (ctx.fillStyle = 'red')).toThrow('fillStyle');
+    ctx.globalAlpha = 0.4;
+    ctx.globalAlpha = -1;
+    ctx.globalAlpha = Number.NaN;
+    expect(ctx.globalAlpha).toBe(0.4);
+  });
+});
