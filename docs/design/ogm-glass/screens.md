@@ -16,7 +16,7 @@ Canvas: https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM. Each link opens that 
 | Game sheet | [GameSheet](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-GameSheet) | existing | GameDetail | #1419 |
 | New Game steps | [NewGame](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-NewGame) | existing | `/new` NewGameScreen, shared New Game controls in `/admin/ui#new-game` | #1419, #1424, #2537 |
 | New Game interview | [NewGameChat](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-NewGameChat) | Monday | scope-chat | #1424, #1412, #1413 |
-| Play view + touch controls | [PlayView](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PlayView) | existing | `/g/:id` GameScreen, PlatformHud | #1420, #1394 |
+| Play view + touch controls | [PlayView](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PlayView) | existing | `/g/:id` GameScreen, PlatformHud. StudioMenu uses the translucent 48 px GlassOrb with a 22 px hamburger, 14 px inside the top and right safe insets. | #1420, #1394, #2582 |
 | Play view, floating stick under the thumb | [PlayStick](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PlayStick) | existing | host overlay (`packages/host/src/overlay.ts`) | #1542 |
 | Pause menu (play) | [PauseMenu](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PauseMenu) | existing | PlatformHud, game-menu/family | #1420, #2155 |
 | Game credits (pause menu; app Settings has no Credits row) | [PauseCredits](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PauseCredits) | existing | PlatformHud credits page, CreditsList | #2160 |
@@ -28,7 +28,7 @@ Canvas: https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM. Each link opens that 
 | Edit menu (global menu) | [EditMenu](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-EditMenu) | existing | EditMenu, StudioMenu | #1420 |
 | Agent conversation | [AgentChat](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-AgentChat) | Monday | build-chat, EditConversation | #1450, #1427 |
 | Two-way voice | [VoiceLive](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-VoiceLive) | Monday | build-chat/voice | #1413, #1425 |
-| Report a bug | [BugReport](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-BugReport) | Monday | BugComposer, bug-report | #1334, #1450, #1408 |
+| Report a bug | [BugReport](../ux-canvas/project/BugReport.dc.html) | approved | `BugReportSheet` over Play, with selectable recent screenshots, logs, typed reports and authorized dictation | #2582 |
 | Review question | [Review](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Review) | existing | `/game/:id/review/:cmd`, commands-inbox | #1426, #1415 |
 | Activity list | [Activity](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Activity) | Monday | worker-builds BuildTracker, `GlassEmptyState` | #1451, #2537 |
 | Ticket conversation | [TicketChat](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-TicketChat) | Monday | TicketConversation, `GlassChatStep` | #1451, #1417, #2537 |

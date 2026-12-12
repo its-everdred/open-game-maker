@@ -43,7 +43,8 @@ import {
 } from '../../features/game-menu/family/SettingsPages';
 import '../../features/game-menu/game-menu.css';
 import './pause-menu.css';
-import { BugComposer, type BugCapture, type BugReplay, type FileBug } from '../../features/game-menu/BugComposer';
+import type { BugCapture, BugReplay, FileBug } from '../../features/game-menu/BugComposer';
+import { BugReportSheet } from '../../features/game-menu/BugReportSheet';
 
 export type PlatformSaveApi = {
   list(gameId: string, query?: SaveListQuery): Promise<OptionalCapability<{ slots: SaveSlot[] }>>;
@@ -102,6 +103,10 @@ type PlatformHudProps = {
   captureBugReplay?(): Promise<BugReplay | undefined>;
   /** The host's log that rides along with a bug. */
   bugLog?(): string;
+  bugVersion?: string;
+  bugPrivateIssue?: boolean;
+  bugErrorCount?(): number;
+  bugDictationOwner?: { gameId: string; creatorId: string };
   onResume(): void;
 };
 
@@ -179,6 +184,10 @@ export function PlatformHud({
   captureBugStills,
   captureBugReplay,
   bugLog,
+  bugVersion,
+  bugPrivateIssue,
+  bugErrorCount,
+  bugDictationOwner,
   onResume,
 }: PlatformHudProps) {
   const visible = open ?? paused;
@@ -204,6 +213,7 @@ export function PlatformHud({
   const [settings, setSettings] = useState<PlayerSettings>(() => loadSettings());
   const [page, setPage] = useState<Page>('pause');
   const [log, setLog] = useState('');
+  const [reportErrorCount, setReportErrorCount] = useState(0);
   const [optionValues, setOptionValues] = useState<Record<string, boolean | string | number>>(() =>
     loadGameOptions(gameId, gameOptions ?? []),
   );
@@ -323,7 +333,7 @@ export function PlatformHud({
   ]);
 
   useEffect(() => {
-    /* The bug page focuses its own text box. */
+    /* The report dialog manages its own focus. */
     if (!visible || page === 'bug') return;
     const target = (page !== 'pause' ? backRef : resumeRef).current;
     if (!target) return;
@@ -579,7 +589,20 @@ export function PlatformHud({
           </MenuPanel>
         </div>
       ) : null}
-      {visible ? (
+      {visible && page === 'bug' && onFileBug ? (
+        <BugReportSheet
+          log={log}
+          gameTitle={gameTitle}
+          version={bugVersion}
+          privateIssue={bugPrivateIssue}
+          errorCount={reportErrorCount}
+          dictationOwner={bugDictationOwner}
+          fileBug={onFileBug}
+          captureStills={captureBugStills}
+          captureReplay={captureBugReplay}
+          onBack={back}
+        />
+      ) : visible ? (
         <div
           className="platform-pause-shade mf mf-shade"
           data-gm-overlay-allowed
@@ -589,11 +612,10 @@ export function PlatformHud({
         >
           <MenuPanel
             className="platform-pause-dialog"
-            label={page === 'pause' ? label : page === 'bug' ? 'File a bug' : (title ?? label)}
+            label={page === 'pause' ? label : (title ?? label)}
             title={page === 'pause' ? (gameTitle ?? label) : (title ?? label)}
-            onBack={page === 'pause' || page === 'bug' ? undefined : back}
+            onBack={page === 'pause' ? undefined : back}
             backRef={backRef}
-            bare={page === 'bug'}
             onKeyDown={(event) => {
               if (event.key !== 'Escape' || event.defaultPrevented) return;
               event.preventDefault();
@@ -601,16 +623,7 @@ export function PlatformHud({
               else if (!resumeAt && !resumeDisabled) onResume();
             }}
           >
-            {page === 'bug' && onFileBug ? (
-              <BugComposer
-                backRef={backRef}
-                log={log}
-                fileBug={onFileBug}
-                captureStills={captureBugStills}
-                captureReplay={captureBugReplay}
-                onBack={() => setPage('pause')}
-              />
-            ) : page === 'pause' ? (
+            {page === 'pause' ? (
               <PlayRoot
                 pauseName={pauseName}
                 countdown={resumeAt ? Math.max(1, Math.ceil((resumeAt - (now + serverOffsetMs)) / 1000)) : undefined}
@@ -627,6 +640,7 @@ export function PlatformHud({
                   onFileBug
                     ? () => {
                         setLog(bugLog?.() ?? '');
+                        setReportErrorCount(bugErrorCount?.() ?? 0);
                         setPage('bug');
                       }
                     : undefined

@@ -46,6 +46,19 @@ describe('sendReport', () => {
       JSON.parse((fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1].body as string),
     ).not.toHaveProperty('screenshot');
   });
+  it('does not take an automatic screenshot after the player excludes the preview', async () => {
+    const fetchMock = vi.fn(async () => created());
+    vi.stubGlobal('fetch', fetchMock);
+    const capture = vi.fn().mockResolvedValue('data:image/webp;base64,UklGRg==');
+    bug.registerReportCapture('g1', capture);
+    bug.setBugContext({ gameId: 'g1' });
+
+    await bug.sendReport({ text: 'stuck', omitScreenshot: true });
+
+    const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(capture).not.toHaveBeenCalled();
+    expect(body).toEqual({ gameId: 'g1', text: 'stuck' });
+  });
   it('files the report with the screen context and leaves nothing queued', async () => {
     const fetchMock = vi.fn(async () => created());
     vi.stubGlobal('fetch', fetchMock);

@@ -557,11 +557,15 @@ describe('StudioMenu', () => {
     expect(screen.getByRole('region', { name: 'Activity' })).toBeVisible();
   });
 
-  it('does not describe build progress while a creator is playing', () => {
+  it('shows only the glass hamburger while a creator is playing', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.workers = [{ ticket: '12', title: 'Forest backdrop', percent: 50, etaSeconds: 10 }];
     renderMenu('/g/game-1');
-    expect(screen.getByRole('button', { name: 'Menu' })).not.toHaveAccessibleDescription(/build progress/);
+    const menu = screen.getByRole('button', { name: 'Menu' });
+    expect(menu).toHaveClass('ogm-glass-orb');
+    expect(menu.closest('.studio-menu-control')).toHaveAttribute('data-play-view');
+    expect(menu.querySelector('.menu-circle-ring')).toBeNull();
+    expect(menu).not.toHaveAccessibleDescription(/build progress/);
   });
   it('draws the same menu button for every game, whatever look its controls ask for', () => {
     const view = render(

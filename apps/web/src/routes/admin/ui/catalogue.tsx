@@ -168,6 +168,22 @@ function NoteFieldDemo() {
   );
 }
 
+function ScreenshotButtonDemo() {
+  const [included, setIncluded] = useState(true);
+  return (
+    <GlassButton
+      shape="screenshot"
+      aria-label="Screenshot now"
+      aria-pressed={included}
+      onClick={() => setIncluded((value) => !value)}
+      style={{ width: 100 }}
+    >
+      <img src="/proto/art/goblin-play.webp" alt="" />
+      <b>now</b>
+    </GlassButton>
+  );
+}
+
 function DialogDemo() {
   const [open, setOpen] = useState(false);
   return (
@@ -222,6 +238,7 @@ export const COLLECTIONS: Collection[] = [
               </GlassButton>
               <GlassButton tone="ghost">Ghost</GlassButton>
               <GlassButton shape="card">Card</GlassButton>
+              <ScreenshotButtonDemo />
             </Row>
             <Row>
               <GlassButton size="sm" pressed>
@@ -571,6 +588,7 @@ export const COLLECTIONS: Collection[] = [
           <Row>
             <GlassTag>Roguelike</GlassTag>
             <GlassTag>Co-op</GlassTag>
+            <GlassTag tone="danger">2 errors</GlassTag>
           </Row>
         ),
       },

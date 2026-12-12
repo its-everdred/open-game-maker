@@ -4,8 +4,8 @@ import { glassActivation } from './activation';
 
 const classes = (...items: (string | undefined)[]) => items.filter(Boolean).join(' ');
 
-export function GlassTag({ className, ...props }: HTMLAttributes<HTMLSpanElement>) {
-  return <span {...props} className={classes('ogm-glass-tag', className)} />;
+export function GlassTag({ className, tone, ...props }: HTMLAttributes<HTMLSpanElement> & { tone?: 'danger' }) {
+  return <span {...props} className={classes('ogm-glass-tag', tone && `ogm-tag-${tone}`, className)} />;
 }
 
 export function GlassMenuItem({ className, type = 'button', onClick, ...props }: ComponentPropsWithRef<'button'>) {

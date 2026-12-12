@@ -52,11 +52,12 @@ export async function sendReport(input: {
   requestKey?: string;
   liveTicket?: string;
   omitError?: boolean;
+  omitScreenshot?: boolean;
   captures?: { label: string; image: string }[];
 }): Promise<ReportResult> {
-  const { omitError, ...fields } = input;
+  const { omitError, omitScreenshot, ...fields } = input;
   const report: Report = { ...bugContext(), ...fields, ...(omitError ? {} : { error: lastError }) };
-  if (capture && capture.gameId === report.gameId) {
+  if (!omitScreenshot && capture && capture.gameId === report.gameId) {
     try {
       report.screenshot = await capture.read();
     } catch {

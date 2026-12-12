@@ -659,7 +659,7 @@ describe('GameScreen', () => {
     vi.unstubAllGlobals();
   });
 
-  it('attaches a snapshot link of the moment to a bug report', async () => {
+  it('attaches the replayable state without an unselected thumbnail to a Play bug report', async () => {
     mockPublishedBuild();
     const fetchSpy = vi.fn(
       async () =>
@@ -670,7 +670,7 @@ describe('GameScreen', () => {
     );
     vi.stubGlobal('fetch', fetchSpy);
     const save = { saveSchemaVersion: 2, data: { room: 4 } };
-    const captureSave = vi.fn(async () => save);
+    const captureSave = vi.fn(async () => ({ ...save, thumbnail: 'data:image/webp;base64,UklGRg==' }));
     Object.assign(host.controller, { captureSave });
     editorApi.createPlaySnapshot.mockResolvedValue({ id: 'snap_1', gameId: 'game', buildId: 'build' });
     editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'another-player' });
@@ -691,6 +691,7 @@ describe('GameScreen', () => {
         name: 'Bug: The door is stuck',
         save,
       });
+      expect(editorApi.createPlaySnapshot.mock.calls[0]?.[1].save).not.toHaveProperty('thumbnail');
       const request = (fetchSpy.mock.calls as unknown as [string, RequestInit][]).find(
         ([url]) => url === '/api/v1/reports',
       )?.[1];

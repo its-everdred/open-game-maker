@@ -20,6 +20,7 @@ import {
 
 import { Icon } from '../components/Icon';
 import {
+  CatalogueIcon,
   GlassActivityBanner,
   GlassButton,
   GlassMenuItem,
@@ -275,6 +276,7 @@ export function StudioMenu() {
     admin.attested !== false &&
     admin.data?.capability === 'creator' &&
     (controls?.editorGameId === gameId || ownedGames.some((game) => game.id === gameId));
+  const isPlayView = !isEdit && (isShowcase || Boolean(matchPath('/g/:gameId', location.pathname)));
   useEffect(() => {
     if (isEdit) setGameMenuOpen(open);
   }, [isEdit, open, setGameMenuOpen]);
@@ -849,7 +851,7 @@ export function StudioMenu() {
   );
 
   return (
-    <div ref={root} className="studio-menu-control">
+    <div ref={root} className="studio-menu-control" data-play-view={isPlayView || undefined}>
       {hasStudioHeader && !libraryMenu && <div className="studio-library-volume">{volumeCircle}</div>}
       {hasStudioHeader && !libraryMenu && (
         <span id="studio-header-menu-hint" className="sr">
@@ -865,7 +867,7 @@ export function StudioMenu() {
         tabIndex={open ? -1 : undefined}
         data-game-play={Boolean(isGameView && controls)}
         data-library={libraryMenu || undefined}
-        data-building={canCreate && buildingJobs.length > 0}
+        data-building={!isPlayView && canCreate && buildingJobs.length > 0}
         data-blocking={blocked}
         aria-label="Menu"
         aria-describedby={badge > 0 || menuProgress !== undefined ? 'studio-menu-requests' : undefined}
@@ -879,8 +881,14 @@ export function StudioMenu() {
           setSheet(undefined);
         }}
       >
-        <MenuRing percent={menuProgress} />
-        <Icon name="menu" />
+        {isPlayView ? (
+          <CatalogueIcon name="menu" size={22} />
+        ) : (
+          <>
+            <MenuRing percent={menuProgress} />
+            <Icon name="menu" />
+          </>
+        )}
         {badge > 0 && !open ? (
           <span className="studio-menu-badge" aria-hidden="true">
             {badge}
