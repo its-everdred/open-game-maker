@@ -39,6 +39,7 @@ export type TaxonomyAssignment = {
   id: string;
   pack: string;
   type: 'visual' | 'audio' | 'other';
+  typeKnown: boolean;
   dimension: '2d' | '3d' | null;
   look: Look | null;
   family: string | null;
@@ -162,6 +163,7 @@ export function classifyTaxonomy(evidence: TaxonomyEvidence): TaxonomyAssignment
     id: evidence.id,
     pack: evidence.pack,
     type,
+    typeKnown: type !== 'other' || kind === 'tool',
     dimension: visual ? (is3d ? '3d' : '2d') : null,
     look,
     family: visual ? (family ?? null) : null,
@@ -238,7 +240,7 @@ export function taxonomyTreeBuilder(filter: TaxonomyFilter = {}) {
       eligible.audioKind += weight;
       eligible.audioStyle += weight;
     }
-    if (item.type !== 'other') coverage.type += weight;
+    if (item.typeKnown) coverage.type += weight;
     if (item.look) coverage.look += weight;
     if (item.family) coverage.family += weight;
     if (item.content) coverage.content += weight;

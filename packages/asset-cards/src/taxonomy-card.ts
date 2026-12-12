@@ -11,7 +11,14 @@ const cameraIds: Record<string, string> = {
 };
 
 /** Preserve both C3 describe fields and the pack importer's top-level metadata. */
-export function taxonomyCardContext(card: ResolvedCard, collection?: AssetCard) {
+export function taxonomyCardContext(
+  card: {
+    resolved: Pick<ResolvedCard['resolved'], 'style_family' | 'pov_fit'>;
+    style_family?: string;
+    cameras?: readonly string[];
+  },
+  collection?: { style_family?: string; cameras?: readonly string[] },
+) {
   const styleFamily = card.resolved.style_family ?? card.style_family ?? collection?.style_family;
   const cameras = card.cameras ?? collection?.cameras ?? [];
   const pov = card.resolved.pov_fit ?? cameras.flatMap((camera) => (cameraIds[camera] ? [cameraIds[camera]!] : []));
@@ -19,16 +26,19 @@ export function taxonomyCardContext(card: ResolvedCard, collection?: AssetCard) 
 }
 
 /** Repair the old generator's default on explicitly top-down SmallScaleInt packs. */
-export function taxonomyCardView(card: ResolvedCard, pack: string): string | undefined {
-  const view = card.sprite?.drawn_view;
+export function taxonomyView(view: string | undefined, pack: string, tool?: string): string | undefined {
   if (
     view === 'iso' &&
     pack.startsWith('smallscaleint-') &&
     /(?:^|-)top-?down(?:-|$)/u.test(pack) &&
-    card.provenance?.['*']?.tool === 'smallscaleint-layout@0.1'
+    tool === 'smallscaleint-layout@0.1'
   )
     return 'topdown';
   return view;
+}
+
+export function taxonomyCardView(card: ResolvedCard, pack: string): string | undefined {
+  return taxonomyView(card.sprite?.drawn_view, pack, card.provenance?.['*']?.tool);
 }
 
 /** Assign a newly ingested card using its own facts and permitted collection inheritance. */

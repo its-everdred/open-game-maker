@@ -91,6 +91,15 @@ describe('asset taxonomy', () => {
     expect(tree.eligible).toMatchObject({ look: 2, view: 1, camera: 1, audioKind: 1, license: 3 });
   });
 
+  it('counts a known tool type while leaving an unclassified input unknown', () => {
+    const tree = taxonomyTree([
+      classifyTaxonomy({ id: 'tool', pack: 'p', kind: 'tool' }),
+      classifyTaxonomy({ id: 'unknown', pack: 'p', kind: '' }),
+    ]);
+    expect(tree.eligible.type).toBe(2);
+    expect(tree.coverage.type).toBe(1);
+  });
+
   it('counts known front and three-quarter views while keeping none and missing unknown', () => {
     const sprite = (id: string, drawnView?: string) =>
       classifyTaxonomy({ id, pack: 'p', kind: 'sprite', pixelArt: true, drawnView });

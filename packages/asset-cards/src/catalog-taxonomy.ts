@@ -8,6 +8,12 @@ import type { ResolvedCard } from './types.js';
 const evidence = new WeakMap<CatalogAsset, Partial<TaxonomyEvidence>>();
 const audioHashes = new WeakMap<CatalogAsset, string>();
 
+/** Preserve validated facts from a legacy card that cannot pass the current complete schema. */
+export function rememberRecoveredTaxonomy(asset: CatalogAsset, facts: Partial<TaxonomyEvidence>, sourceHash?: string) {
+  evidence.set(asset, facts);
+  if (sourceHash) audioHashes.set(asset, sourceHash);
+}
+
 export function rememberCatalogTaxonomy(asset: CatalogAsset, card: ResolvedCard, collection?: ResolvedCard): void {
   if (card.kind === 'audio') {
     const sourceHash = card.source?.files.find((file) => file.role === 'primary')?.sha256;
@@ -16,7 +22,7 @@ export function rememberCatalogTaxonomy(asset: CatalogAsset, card: ResolvedCard,
   const facts: Partial<TaxonomyEvidence> = {};
   const { styleFamily, pov } = taxonomyCardContext(card, collection);
   if (styleFamily && styleFamily !== asset.style) facts.styleFamily = styleFamily;
-  if (card.kind === 'audio' && card.subkind === 'ambience') {
+  if (card.kind === 'audio' && (card.subkind === 'ambience' || card.subkind?.startsWith('ambience/'))) {
     facts.kind = card.kind;
     facts.subkind = card.subkind;
   }
@@ -50,10 +56,10 @@ export function catalogTaxonomy(asset: CatalogAsset, packSets?: ReadonlyMap<stri
     pixelArt: item?.pixelArt,
     drawnView: item?.drawnView,
     pov: item?.pov,
-    genres: asset.genres,
+    genres: item?.genres ?? asset.genres,
     moods: item?.moods,
     keywords: item?.keywords,
-    subjects: asset.tags,
+    subjects: item?.subjects ?? asset.tags,
     roles: item?.roles,
     license: asset.license,
   });
