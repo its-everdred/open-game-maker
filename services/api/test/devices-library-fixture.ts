@@ -143,7 +143,7 @@ export async function makeLibraryFixture({
           version: `${sequence}.0.0`,
           buildId,
           snapshotId,
-          gitTag: `fixture-v${sequence}.0.0`,
+          gitTag: `${slug}-fixture-v${sequence}.0.0`,
           kind: 'publish',
           changelogJson: '[]',
           publishedBy: user.userId,
