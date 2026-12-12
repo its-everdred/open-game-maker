@@ -173,6 +173,20 @@ it('reads intake peaks for audio in the inspiration library', async () => {
       }),
     );
     expect((await readIntakeWaveform(root, asset, info, source))?.[0]).toBe(0.3);
+    const catalog = {
+      assets: [asset],
+      packs: [],
+      generation: 'inspiration',
+      recovered: new Map([
+        [
+          asset.id,
+          { rights: { uses: ['in-game'] }, sourcePath: 'inspiration/sample/1/extracted/sound.wav', previews: {} },
+        ],
+      ]),
+    } as unknown as CatalogIndex;
+    const generate = vi.fn(async () => Array<number>(WAVEFORM_BUCKETS).fill(0.9));
+    expect((await waveformCache(root, generate).get(asset, catalog))?.[0]).toBe(0.3);
+    expect(generate).not.toHaveBeenCalled();
   } finally {
     await rm(root, { recursive: true, force: true });
   }

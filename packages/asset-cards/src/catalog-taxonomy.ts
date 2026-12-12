@@ -28,7 +28,7 @@ export function rememberCatalogTaxonomy(asset: CatalogAsset, card: ResolvedCard,
   if (card.kind === 'audio' && card.describe?.moods?.length) facts.moods = card.describe.moods;
   const keywords: readonly string[] | undefined = card.describe?.keywords;
   if (keywords?.includes('hd-rendered')) facts.keywords = ['hd-rendered'];
-  if (card.describe?.roles?.some((role) => role === 'enemy' || role === 'boss')) facts.roles = card.describe.roles;
+  if (card.describe?.roles?.some((role) => role === 'hero' || role === 'npc')) facts.roles = card.describe.roles;
   if (Object.keys(facts).length) evidence.set(asset, facts);
 }
 
@@ -53,6 +53,7 @@ export function catalogTaxonomy(asset: CatalogAsset, packSets?: ReadonlyMap<stri
     genres: asset.genres,
     moods: item?.moods,
     keywords: item?.keywords,
+    subjects: asset.tags,
     roles: item?.roles,
     license: asset.license,
   });

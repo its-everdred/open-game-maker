@@ -30,6 +30,7 @@ export type TaxonomyEvidence = {
   genres?: readonly string[];
   moods?: readonly string[];
   keywords?: readonly string[];
+  subjects?: readonly string[];
   roles?: readonly string[];
   license?: string;
 };
@@ -45,6 +46,7 @@ export type TaxonomyAssignment = {
   audioKind: AudioKind | null;
   audioStyles: string[];
   views: View[];
+  viewKnown: boolean;
   cameras: string[];
   license: string | null;
 };
@@ -66,13 +68,54 @@ const visualKinds = new Set([
 ]);
 const imageKinds = new Set(['sprite', 'sheet', 'tile', 'map', 'vfx', 'effect', 'ui', 'ui-kit', 'font']);
 const views = new Set<string>(['iso', 'topdown', 'side']);
+const knownViews = new Set<string>(['iso', 'topdown', 'side', 'front', 'three-quarter']);
+const monsterSubjects = new Set([
+  'monster',
+  'monsters',
+  'orc',
+  'orcs',
+  'goblin',
+  'goblins',
+  'zombie',
+  'zombies',
+  'demon',
+  'demons',
+  'dragon',
+  'dragons',
+  'ogre',
+  'ogres',
+  'troll',
+  'trolls',
+  'skeleton',
+  'skeletons',
+  'ghost',
+  'ghosts',
+  'vampire',
+  'vampires',
+  'werewolf',
+  'werewolves',
+  'ghoul',
+  'ghouls',
+  'slime',
+  'golem',
+  'golems',
+]);
 const unique = (values: readonly string[]) => [...new Set(values.filter(Boolean))].sort();
 
-function contentOf(kind: string, subkind: string, roles: readonly string[]): Content | null {
+function contentOf(
+  kind: string,
+  subkind: string,
+  roles: readonly string[],
+  subjects: readonly string[],
+): Content | null {
   if (kind === 'ui' || kind === 'ui-kit' || kind === 'font') return 'ui';
   if (subkind === 'monster') return 'monsters';
+  if (
+    ['character', 'creature', 'humanoid'].includes(subkind) &&
+    subjects.some((subject) => monsterSubjects.has(subject.toLowerCase()))
+  )
+    return 'monsters';
   if (['character', 'hero', 'npc'].includes(subkind)) return 'characters';
-  if (roles.includes('hero') || roles.includes('npc')) return 'characters';
   if (
     ['environment', 'terrain', 'building', 'nature', 'kit', 'background', 'tile', 'map'].includes(subkind) ||
     kind === 'map' ||
@@ -80,6 +123,7 @@ function contentOf(kind: string, subkind: string, roles: readonly string[]): Con
   )
     return 'environment';
   if (['item', 'prop', 'weapon', 'food', 'pickup'].includes(subkind)) return 'items';
+  if (roles.includes('hero') || roles.includes('npc')) return 'characters';
   return null;
 }
 
@@ -121,10 +165,11 @@ export function classifyTaxonomy(evidence: TaxonomyEvidence): TaxonomyAssignment
     dimension: visual ? (is3d ? '3d' : '2d') : null,
     look,
     family: visual ? (family ?? null) : null,
-    content: visual ? contentOf(kind, subkind, evidence.roles ?? []) : null,
+    content: visual ? contentOf(kind, subkind, evidence.roles ?? [], evidence.subjects ?? []) : null,
     audioKind: audio ? audioKind : null,
     audioStyles: audio ? unique([...(evidence.genres ?? []), ...(evidence.moods ?? [])]) : [],
     views: visual && !is3d && drawnView && views.has(drawnView) ? [drawnView as View] : [],
+    viewKnown: !!(visual && !is3d && drawnView && knownViews.has(drawnView)),
     cameras: is3d ? pov : [],
     license: evidence.license ?? null,
   };
@@ -199,7 +244,7 @@ export function taxonomyTreeBuilder(filter: TaxonomyFilter = {}) {
     if (item.content) coverage.content += weight;
     if (item.audioKind) coverage.audioKind += weight;
     if (item.audioStyles.length) coverage.audioStyle += weight;
-    if (item.views.length) coverage.view += weight;
+    if (item.viewKnown) coverage.view += weight;
     if (item.cameras.length) coverage.camera += weight;
     if (item.license && item.license !== 'NOASSERTION') coverage.license += weight;
     const countFacet = (name: keyof typeof facets, value: string) => {

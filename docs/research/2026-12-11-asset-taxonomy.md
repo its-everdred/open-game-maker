@@ -62,13 +62,15 @@ there is no suitable licensed image.
   assignment remains unknown; an artist name alone is not proof of a style.
 - **Content:** use asset-level kind, subject and role evidence; inherited
   collection subjects are candidates for review, not proof that every item is a
-  character or monster.
+  character or monster. Known monster subject tags identify monsters without
+  assuming that every enemy role is a monster.
 - **View and camera:** use a 2D asset's explicit `drawn_view` for the hard
   isometric, top-down and side facets, or an unambiguous legacy isometric
   label as described above. `pov_fit` expresses compatibility, not necessarily
   what was drawn; it alone cannot prove the hard view. For 3D it
   describes camera choices and must not become a style-family level. Unknown
-  views do not pass a hard filter.
+  views do not pass a hard filter. Front and three-quarter views count as known
+  coverage even though the three hard filters do not include them.
 - **Licence:** expose the resolved licence and keep the existing rights
   intersection. A licence label alone is not a grant of in-game use.
 - **Game state:** read the game's allowlist and pack rules, with exclusions

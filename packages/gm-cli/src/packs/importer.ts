@@ -324,7 +324,9 @@ export async function importPack(options: ImportOptions) {
       };
       if (
         collection.id === collectionId &&
-        ((options.styleFamily && collection.style_family !== options.styleFamily) ||
+        ((options.styleFamily &&
+          collection.style_family !== options.styleFamily &&
+          !(options.styleFamily === 'isometric-2d' && collection.style_family === undefined)) ||
           (options.cameras && JSON.stringify(collection.cameras) !== JSON.stringify(options.cameras)))
       ) {
         throw new PackRefusal('existing version has different discovery metadata; edit its card instead');

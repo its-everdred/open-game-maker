@@ -18,7 +18,7 @@ describe('asset catalogue projection', () => {
     card.subkind = 'character';
     card.image = { width_px: 16, height_px: 16, has_alpha: true, pixel_art: true };
     card.sprite = { drawn_view: 'side' };
-    card.describe = { ...card.describe, roles: ['hero'] };
+    card.describe = { ...card.describe, objects: ['human'], roles: ['hero'] };
     card.resolved.set = 'smallscaleint';
     const asset = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]).assets.find((entry) => entry.id === card.id)!;
     expect(catalogTaxonomy(asset)).toMatchObject({
@@ -67,6 +67,31 @@ describe('asset catalogue projection', () => {
     collection.cameras = ['first-person'];
     const asset = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]).assets.find((entry) => entry.id === card.id)!;
     expect(catalogTaxonomy(asset)).toMatchObject({ look: 'low-poly', cameras: ['fps'] });
+  }, 60_000);
+
+  it('keeps an asset card’s explicit monster subject in the catalogue projection', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const card = cards.cards.find((entry) => entry.id.includes('character-orc'))!;
+    const asset = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]).assets.find((entry) => entry.id === card.id)!;
+    expect(catalogTaxonomy(asset).content).toBe('monsters');
+  }, 60_000);
+
+  it('retains a hero role when projecting a card without a character subtype', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const card = cards.cards.find((entry) => entry.id.includes('character-orc'))!;
+    card.kind = 'sprite';
+    delete card.subkind;
+    card.describe = { ...card.describe, objects: [], roles: ['hero'] };
+    const asset = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]).assets.find((entry) => entry.id === card.id)!;
+    expect(catalogTaxonomy(asset).content).toBe('characters');
+  }, 60_000);
+
+  it('recovers a source from its inspiration collection instead of the packs directory', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const card = cards.cards.find((entry) => entry.id.includes('character-orc'))!;
+    card.library_root = 'inspiration/kenney-mini-dungeon';
+    const catalog = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
+    expect(catalog.recovered.get(card.id)?.sourcePath).toMatch(/^inspiration\/kenney-mini-dungeon\/2\.0\/extracted\//);
   }, 60_000);
 
   it('keeps source-only image kind filters after a card is generated', async () => {

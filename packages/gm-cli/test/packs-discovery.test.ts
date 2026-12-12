@@ -194,4 +194,18 @@ describe('pack discovery', () => {
     expect(invalid.code).toBe(2);
     expect(invalid.err.join('\n')).toContain('unknown style family');
   }, 120_000);
+
+  it('reimports the same legacy perspective without a metadata conflict', async () => {
+    const root = tempDir('packs-legacy-view-');
+    roots.push(root);
+    const input = join(root, 'input');
+    await mkdir(input);
+    await writeFile(join(input, 'scene.unity'), 'scene data');
+    const args = ['packs', 'import', input, '--id', 'test-view', '--version', '1', '--style', 'isometric-2d'];
+    const options = { env: { OGM_ASSETS_ROOT: root } };
+    const first = await gm(args, options);
+    expect(first.code, first.err.join('\n')).toBe(0);
+    const again = await gm(args, options);
+    expect(again.code, again.err.join('\n')).toBe(0);
+  }, 180_000);
 });

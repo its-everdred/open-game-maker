@@ -68,6 +68,19 @@ describe('asset taxonomy', () => {
     ).toBe('characters');
   });
 
+  it('recognizes an explicitly tagged monster subject independently of combat roles', () => {
+    expect(
+      classifyTaxonomy({
+        id: 'orc',
+        pack: 'p',
+        kind: 'model',
+        subkind: 'character',
+        subjects: ['orc', 'character'],
+        roles: ['npc'],
+      }).content,
+    ).toBe('monsters');
+  });
+
   it('reports eligible coverage denominators including 3D cameras', () => {
     const tree = taxonomyTree([
       classifyTaxonomy({ id: 'model', pack: 'p', kind: 'model', pov: ['iso'] }),
@@ -76,6 +89,18 @@ describe('asset taxonomy', () => {
     ]);
     expect(tree.coverage.camera).toBe(1);
     expect(tree.eligible).toMatchObject({ look: 2, view: 1, camera: 1, audioKind: 1, license: 3 });
+  });
+
+  it('counts known front and three-quarter views while keeping none and missing unknown', () => {
+    const sprite = (id: string, drawnView?: string) =>
+      classifyTaxonomy({ id, pack: 'p', kind: 'sprite', pixelArt: true, drawnView });
+    const front = sprite('front', 'front');
+    const threeQuarter = sprite('quarter', 'three-quarter');
+    expect(front.views).toEqual([]);
+    expect(threeQuarter.views).toEqual([]);
+    const tree = taxonomyTree([front, threeQuarter, sprite('none', 'none'), sprite('missing')]);
+    expect(tree.coverage.view).toBe(2);
+    expect(tree.eligible.view).toBe(4);
   });
 
   it('corrects the old generated view for SmallScaleInt packs explicitly named top-down', () => {
@@ -126,7 +151,9 @@ describe('asset taxonomy', () => {
   });
 
   it('classifies a map inspiration as visual environment content', () => {
-    expect(classifyTaxonomy({ id: 'map', pack: 'a', kind: 'inspiration', subkind: 'map' })).toMatchObject({
+    expect(
+      classifyTaxonomy({ id: 'map', pack: 'a', kind: 'inspiration', subkind: 'map', roles: ['hero'] }),
+    ).toMatchObject({
       type: 'visual',
       content: 'environment',
     });

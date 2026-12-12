@@ -76,7 +76,7 @@ async function tileResponse(
 /** Some older cards omit one vendor wrapper directory. Accept only a unique suffix match. */
 async function safeSourceFile(root: string, path: string | undefined): Promise<MediaFile | undefined> {
   if (!path) return;
-  const match = /^(packs\/[a-z0-9][a-z0-9-]*\/[^/]+\/extracted)\/(.+)$/.exec(path);
+  const match = /^((?:packs|inspiration)\/[a-z0-9][a-z0-9-]*\/[^/]+\/extracted)\/(.+)$/.exec(path);
   if (!match || match[1]!.split('/').includes('..') || match[2]!.split('/').includes('..')) return;
   try {
     const base = await realpath(root);

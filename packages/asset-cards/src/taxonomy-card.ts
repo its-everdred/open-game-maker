@@ -47,6 +47,7 @@ export function cardTaxonomy(card: ResolvedCard, pack: string, fallbackSet?: str
     genres: card.describe?.genre,
     moods: card.describe?.moods,
     keywords: card.describe?.keywords,
+    subjects: card.describe?.objects,
     roles: card.describe?.roles,
     license: card.resolved.license,
   });

@@ -7,7 +7,7 @@ import { catalogMedia, catalogMediaRefs, type CatalogMedia } from './catalog-med
 import { clipMedia } from './catalog-clip-media.js';
 import { sourceMedia } from './catalog-source-media.js';
 import { randomUUID } from 'node:crypto';
-import { generatedSets, rememberCatalogTaxonomy, searchableStatus } from './catalog-state.js';
+import { generatedSets, rememberCatalogTaxonomy, searchableStatus, sourceTop } from './catalog-state.js';
 
 import { assetScopeMatcher, scopeHasWholePack, type AssetScopePack, type ResolvedAssetScope } from '@ogm/contracts';
 
@@ -267,7 +267,7 @@ function* buildCatalogSteps(
       primary &&
       !primary.path.startsWith('/') &&
       !primary.path.split(/[\\/]/).includes('..')
-        ? `packs/${pack.id}/${version}/extracted/${primary.path}`
+        ? `${sourceTop(card, pack.id)}/${pack.id}/${version}/extracted/${primary.path}`
         : undefined;
     const sourcePreview =
       sourceOnly && sourcePath && !card.previews?.thumb && card.resolved.rights.uses.includes('in-game')
