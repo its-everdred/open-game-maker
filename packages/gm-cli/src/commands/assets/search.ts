@@ -8,6 +8,7 @@ import {
   familyFor,
   formatRow,
   packOf,
+  scopeTags,
   searchCatalogue,
   setFor,
   type CatalogKind,
@@ -20,7 +21,7 @@ import { assetScopeLocation, catalogScopePacks, currentAssetScopeLocation, readA
 import { CARD_KIND_ALIASES, CATALOG_FILTER_FLAGS, FILTER_FLAGS, catalogTag, toQuery } from '../../assets-query.js';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
-import { TOOLS_PACK } from '../../tools/card.js';
+import { TOOLS_PACK } from '../../tools/constants.js';
 
 /** Packs listed in catalog.json; zero (or no file) keeps the card search, as before. */
 function catalogPackCount(root: string): number {
@@ -28,6 +29,39 @@ function catalogPackCount(root: string): number {
   if (!existsSync(file)) return 0;
   const parsed = JSON.parse(readFileSync(file, 'utf8')) as { packs?: unknown };
   return Array.isArray(parsed.packs) ? parsed.packs.length : 0;
+}
+
+/** `gm tools add` also works before a library has a catalogue; use its pack metadata in that case. */
+function withToolsPack(
+  root: string,
+  packs: ReturnType<typeof catalogScopePacks>,
+): ReturnType<typeof catalogScopePacks> {
+  if (packs.some((pack) => pack.id === TOOLS_PACK)) return packs;
+  const path = join(root, 'packs', TOOLS_PACK, 'pack.json');
+  if (!existsSync(path)) return packs;
+  const pack = JSON.parse(readFileSync(path, 'utf8')) as {
+    id?: unknown;
+    vendor?: unknown;
+    artist?: unknown;
+    styles?: unknown;
+    subpacks?: unknown;
+  };
+  if (pack.id !== TOOLS_PACK) return packs;
+  const strings = (value: unknown) =>
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : undefined;
+  return [
+    ...packs,
+    {
+      id: TOOLS_PACK,
+      ...scopeTags({
+        id: TOOLS_PACK,
+        vendor: typeof pack.vendor === 'string' ? pack.vendor : undefined,
+        artist: typeof pack.artist === 'string' ? pack.artist : undefined,
+        styles: strings(pack.styles),
+        subpacks: strings(pack.subpacks),
+      }),
+    },
+  ];
 }
 
 /** The game's style family and compatibility sets inferred from `./assets.lock.json`. */
@@ -135,7 +169,7 @@ export const command: GmCommand = {
     let scope: ResolvedAssetScope | undefined;
     let toolScope: ResolvedAssetScope | undefined;
     if (savedScope && !anyScope) {
-      const packs = catalogScopePacks(assetsRoot);
+      const packs = withToolsPack(assetsRoot, catalogScopePacks(assetsRoot));
       scope = resolveAssetScope(savedScope, packs);
       // Art-pack inclusions do not prevent discovering tools. Explicit tool selections and exclusions still win.
       const included = savedScope.include;
@@ -150,7 +184,7 @@ export const command: GmCommand = {
     }
     if (savedScope && anyScope)
       ctx.emit('assets.scope_exception', { game: place?.slug, reason, query: args.join(' ') });
-    const lock = lockContext(typeof flags.game === 'string' && place ? place.folder : ctx.cwd);
+    const lock = lockContext(place?.folder ?? ctx.cwd);
     const gameFamily = lock?.family;
     // `--family` picks another family for a lineup; leaving the game's family still needs a logged reason.
     const leaves = gameFamily !== undefined && (anyFamily || (q.family !== undefined && q.family !== gameFamily));
@@ -251,6 +285,13 @@ export const command: GmCommand = {
     }
     if (flags.rights)
       throw new UsageError('--rights requires an ordinary catalogue search', 'gm assets search --rights cc0');
+    const catalogueOnly = ['pack', 'style', 'license', 'tag'].find((name) => flags[name] !== undefined);
+    const unsupported = catalogueOnly ?? (flags['ai-generated'] === true ? 'ai-generated' : undefined);
+    if (unsupported)
+      throw new UsageError(
+        `--${unsupported} requires an ordinary catalogue search`,
+        `gm assets search <words> --${unsupported}${unsupported === 'ai-generated' ? '' : ' <value>'}`,
+      );
     if (allUses)
       throw new UsageError(
         '--use all requires an ordinary catalogue search (no specialist card filters)',

@@ -289,9 +289,17 @@ function searchSnapshot(
   if (query.words?.trim() && !tokens.length) return [];
   const tokenText = ` ${tokens.join(' ')} `;
   const positions = new Map<CatalogAsset, number>();
+  const fullCard = db.prepare('SELECT data FROM cards WHERE id = ?');
   const parse = (row: unknown) => {
     const { position, lean } = row as { position: number; lean: string };
     const asset = restore(JSON.parse(lean) as Row, tokenText);
+    // Older snapshots do not carry tool styles in their lean rows. Read only matching tool cards so they remain
+    // usable without rebuilding a large library snapshot after an upgrade.
+    if (query.gameFamily && asset.kind === 'tool' && asset.cardType !== 'collection') {
+      const saved = fullCard.get(asset.id) as { data: string } | undefined;
+      const card = saved ? (JSON.parse(saved.data) as ResolvedCard) : undefined;
+      if (card?.tool?.styles?.length) state.toolStyles.set(asset, card.tool.styles);
+    }
     positions.set(asset, position);
     return asset;
   };
@@ -344,7 +352,6 @@ function searchSnapshot(
     }
   }
   const fullAsset = db.prepare('SELECT rest FROM assets WHERE position = ?');
-  const fullCard = db.prepare('SELECT data FROM cards WHERE id = ?');
   const page = searchCatalogPage(catalogue(assets), query, limit, undefined, false);
   if (matches) Object.assign(matches, page.matches);
   return page.assets.map((hit) => {

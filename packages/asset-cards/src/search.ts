@@ -64,6 +64,11 @@ export function toolWords(card: AssetCard): string[] {
   ].filter(Boolean);
 }
 
+/** Multiple declared tool styles are alternatives; absent styles or an explicit `any` fit every family. */
+export function toolFitsFamily(styles: readonly string[] | undefined, family: string | undefined): boolean {
+  return !family || !styles?.length || styles.includes('any') || styles.includes(family);
+}
+
 function tokens(text: string | undefined): string[] {
   return (text ?? '')
     .replace(/([a-zA-Z])([0-9])/g, '$1 $2')
@@ -197,7 +202,9 @@ export function passes(index: CardIndex, card: ResolvedCard, q: SearchQuery): bo
     if (set !== q.set) return false;
   }
   if (q.gameFamily && !inFamily(card, q.gameFamily)) return false;
-  if (q.gameSets?.length && card.resolved.style_family !== 'any' && card.kind !== 'tool') {
+  const tool = card.card_type === 'asset' && card.kind === 'tool';
+  if (tool && !toolFitsFamily(card.tool?.styles, q.gameFamily)) return false;
+  if (q.gameSets?.length && card.resolved.style_family !== 'any' && !tool) {
     if ((!set || !q.gameSets.includes(set)) && (!pack || !q.gamePacks?.includes(pack))) return false;
   }
   if (q.pov && !(card.resolved.pov_fit ?? []).includes(q.pov)) return false;

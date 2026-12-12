@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -8,6 +8,7 @@ import { gm, library, tempDir } from './helpers.js';
 
 const TOOL = 't1:ogm-tools/xprite-phase@1';
 const OTHER_TOOL = 't1:ogm-tools/other-snow@1';
+const UNCONFIRMED = 't1:ogm-tools/unconfirmed-snow@1';
 
 async function setup() {
   const root = tempDir();
@@ -41,6 +42,8 @@ async function setup() {
       'browser',
       '--style',
       'pixel-art',
+      '--style',
+      'flat-cartoon',
       '--license',
       'MIT',
       '--confirmed-by',
@@ -73,6 +76,26 @@ async function setup() {
     { cwd: root, env },
   );
   expect(other.code, other.err.join('\n')).toBe(0);
+  const unconfirmed = await gm(
+    [
+      'tools',
+      'add',
+      'https://github.com/example/unconfirmed-snow',
+      '--offline',
+      '--description',
+      'A snow tool without confirmed rights.',
+      '--capability',
+      'weather.snow',
+      '--runtime',
+      'browser',
+      '--style',
+      'pixel-art',
+      '--license',
+      'MIT',
+    ],
+    { cwd: root, env },
+  );
+  expect(unconfirmed.code, unconfirmed.err.join('\n')).toBe(0);
   return { root, game, env };
 }
 
@@ -85,14 +108,25 @@ describe('tool discovery inside a game', () => {
     expect(snow.code, snow.err.join('\n')).toBe(0);
     expect(snow.out.join('\n')).toContain(TOOL);
     expect(snow.out.join('\n')).toContain(OTHER_TOOL);
+    expect([...snow.out, ...snow.err].join('\n')).not.toContain(UNCONFIRMED);
     expect(snow.out.join('\n')).toContain('preview=tools/xprite-phase/preview.png');
     const json = await gm(['assets', 'search', 'snow', '--game', 'sample-game', '--json'], { cwd: root, env });
     expect(json.out.map((line) => JSON.parse(line).id)).toContain(TOOL);
     const specialist = await gm(['assets', 'search', 'snow', '--kind', 'tool/library'], { cwd: game, env });
     expect(specialist.out.join('\n')).toContain(TOOL);
+    expect([...specialist.out, ...specialist.err].join('\n')).not.toContain(UNCONFIRMED);
     const otherPack = await gm(['assets', 'search', 'snow', '--pack', 'kenney-mini-dungeon'], { cwd: game, env });
     expect(otherPack.code).toBe(0);
     expect(otherPack.out.join('\n')).not.toContain(TOOL);
+    const unsupported = await gm(
+      ['assets', 'search', 'snow', '--kind', 'tool/library', '--pack', 'kenney-mini-dungeon'],
+      {
+        cwd: game,
+        env,
+      },
+    );
+    expect(unsupported.code).toBe(2);
+    expect(unsupported.err.join('\n')).toContain('--pack requires an ordinary catalogue search');
     const allowed = await gm(['assets', 'search', 'snow', '--allowed'], { cwd: game, env });
     expect(allowed.code, allowed.err.join('\n')).toBe(0);
     expect(allowed.out.join('\n')).not.toContain(TOOL);
@@ -100,12 +134,29 @@ describe('tool discovery inside a game', () => {
     expect(
       (await gm(['assets', 'scope', 'exclude', 'subpack', 'ogm-tools/xprite-phase'], { cwd: game, env })).code,
     ).toBe(0);
-    expect((await gm(['assets', 'search', 'snow'], { cwd: game, env })).out.join('\n')).not.toContain(TOOL);
+    for (const flags of [[], ['--kind', 'tool/library']]) {
+      const result = await gm(['assets', 'search', 'snow', ...flags], { cwd: game, env });
+      expect(result.code, result.err.join('\n')).toBe(0);
+      expect([...result.out, ...result.err].join('\n')).not.toContain(TOOL);
+      expect(result.out.join('\n')).toContain(OTHER_TOOL);
+    }
     expect((await gm(['assets', 'scope', 'drop', 'subpack', 'ogm-tools/xprite-phase'], { cwd: game, env })).code).toBe(
       0,
     );
     expect((await gm(['assets', 'scope', 'exclude', 'pack', 'ogm-tools'], { cwd: game, env })).code).toBe(0);
-    expect((await gm(['assets', 'search', 'snow'], { cwd: game, env })).out.join('\n')).not.toContain(TOOL);
+    for (const flags of [[], ['--kind', 'tool/library']]) {
+      const result = await gm(['assets', 'search', 'snow', ...flags], { cwd: game, env });
+      expect(result.code, result.err.join('\n')).toBe(0);
+      expect([...result.out, ...result.err].join('\n')).not.toContain(TOOL);
+    }
+
+    expect((await gm(['assets', 'allow', TOOL], { cwd: game, env })).code).toBe(0);
+    for (const flags of [[], ['--kind', 'tool/library']]) {
+      const result = await gm(['assets', 'search', 'snow', '--allowed', ...flags], { cwd: game, env });
+      expect(result.code, result.err.join('\n')).toBe(0);
+      expect(result.out.join('\n')).toContain(TOOL);
+      expect([...result.out, ...result.err].join('\n')).not.toContain(OTHER_TOOL);
+    }
 
     expect((await gm(['assets', 'scope', 'drop', 'pack', 'ogm-tools'], { cwd: game, env })).code).toBe(0);
     expect(
@@ -114,8 +165,46 @@ describe('tool discovery inside a game', () => {
     const narrowed = await gm(['assets', 'search', 'snow'], { cwd: game, env });
     expect(narrowed.out.join('\n')).toContain(TOOL);
     expect(narrowed.out.join('\n')).not.toContain(OTHER_TOOL);
+    const narrowedSpecialist = await gm(['assets', 'search', 'snow', '--kind', 'tool/library'], { cwd: game, env });
+    expect(narrowedSpecialist.out.join('\n')).toContain(TOOL);
+    expect(narrowedSpecialist.out.join('\n')).not.toContain(OTHER_TOOL);
+
+    expect((await gm(['assets', 'scope', 'exclude', 'artist', 'ogm'], { cwd: game, env })).code).toBe(0);
+    for (const flags of [[], ['--kind', 'tool/library']]) {
+      const result = await gm(['assets', 'search', 'snow', ...flags], { cwd: game, env });
+      expect(result.code, result.err.join('\n')).toBe(0);
+      expect([...result.out, ...result.err].join('\n')).not.toContain(TOOL);
+    }
+    expect((await gm(['assets', 'scope', 'drop', 'artist', 'ogm'], { cwd: game, env })).code).toBe(0);
+
+    writeFileSync(join(game, 'assets.lock.json'), JSON.stringify({ family: 'flat-cartoon', assets: [] }));
+    for (const flags of [[], ['--kind', 'tool/library']]) {
+      const result = await gm(['assets', 'search', 'snow', ...flags], { cwd: game, env });
+      expect(result.code, result.err.join('\n')).toBe(0);
+      expect(result.out.join('\n')).toContain(TOOL);
+    }
 
     writeFileSync(join(game, 'assets.lock.json'), JSON.stringify({ family: 'chunky-low-poly', assets: [] }));
-    expect((await gm(['assets', 'search', 'snow'], { cwd: game, env })).out.join('\n')).not.toContain(TOOL);
+    const nested = join(game, 'src');
+    mkdirSync(nested);
+    for (const cwd of [game, nested]) {
+      for (const flags of [[], ['--kind', 'tool/library']]) {
+        const result = await gm(['assets', 'search', 'snow', ...flags], { cwd, env });
+        expect(result.code, result.err.join('\n')).toBe(0);
+        expect(result.out.join('\n')).not.toContain(TOOL);
+        expect(result.out.join('\n')).not.toContain(OTHER_TOOL);
+      }
+    }
+
+    writeFileSync(join(game, 'assets.lock.json'), JSON.stringify({ family: 'pixel-art', assets: [] }));
+    unlinkSync(join(env.OGM_ASSETS_ROOT, 'catalog.json'));
+    const withoutCatalogue = await gm(['assets', 'search', 'snow'], { cwd: game, env });
+    expect(withoutCatalogue.code, withoutCatalogue.err.join('\n')).toBe(0);
+    expect(withoutCatalogue.out.join('\n')).toContain(TOOL);
+    expect(withoutCatalogue.out.join('\n')).not.toContain(OTHER_TOOL);
+    expect((await gm(['assets', 'scope', 'exclude', 'artist', 'ogm'], { cwd: game, env })).code).toBe(0);
+    const excludedWithoutCatalogue = await gm(['assets', 'search', 'snow'], { cwd: game, env });
+    expect(excludedWithoutCatalogue.code, excludedWithoutCatalogue.err.join('\n')).toBe(0);
+    expect([...excludedWithoutCatalogue.out, ...excludedWithoutCatalogue.err].join('\n')).not.toContain(TOOL);
   }, 180_000);
 });

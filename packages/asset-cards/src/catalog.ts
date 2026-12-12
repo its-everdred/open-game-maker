@@ -21,7 +21,15 @@ import { atlasRow, compareIds } from './catalog-ids.js';
 import type { RecoveredMedia } from './catalog-recover.js';
 import { packOf, setFor } from './families.js';
 import { loadPackTags, tagsOfPack } from './pack-tags.js';
-import { kindsOf, prepareSearchRank, spreadTies, statusAllowed, toolWords, type PreparedSearchRank } from './search.js';
+import {
+  kindsOf,
+  prepareSearchRank,
+  spreadTies,
+  statusAllowed,
+  toolFitsFamily,
+  toolWords,
+  type PreparedSearchRank,
+} from './search.js';
 import type { CardIndex, ResolvedCard, Rights } from './types.js';
 import type { UsedInEntry } from './used-in.js';
 
@@ -426,6 +434,8 @@ export function toCatalogAsset(
       : {}),
   };
   if (card.generated && card.resolved.set) generatedSets.set(asset, card.resolved.set);
+  if (card.card_type === 'asset' && card.kind === 'tool' && card.tool?.styles?.length)
+    toolStyles.set(asset, card.tool.styles);
   const describe = card.describe;
   extraSearchText.set(
     asset,
@@ -493,6 +503,7 @@ export type CatalogQuery = {
 };
 
 const generatedSets = new WeakMap<CatalogAsset, string>();
+const toolStyles = new WeakMap<CatalogAsset, readonly string[]>();
 function inGameLock(
   query: CatalogQuery,
   packId: string,
@@ -535,6 +546,7 @@ export const catalogSearchState = {
   collectionAllowedKinds,
   searchableStatus,
   generatedSets,
+  toolStyles,
 };
 export function searchTokens(text: string): string[] {
   return text
@@ -672,7 +684,8 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
   const inToolScope = query.toolScope ? assetScopeMatcher(query.toolScope) : inScope;
   const matches = (asset: CatalogAsset, tokensVerified = false) => {
     if (excludedIds.has(asset.id)) return false;
-    const scope = asset.kind === 'tool' && asset.cardType !== 'collection' ? inToolScope : inScope;
+    const tool = asset.kind === 'tool' && asset.cardType !== 'collection';
+    const scope = tool ? inToolScope : inScope;
     if (scope && !scope(asset.id)) return false;
     if (allowedIds && !allowedIds.has(asset.id) && !allowedPacks.has(asset.pack.id)) return false;
     if (searchableStatus.get(asset) === false) return false;
@@ -690,7 +703,9 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
     if (query.use && !asset.rights.uses.some((use) => use === query.use)) return false;
     if (tagged && !tagged.has(asset.pack.id)) return false;
     if (query.aiGenerated !== undefined && asset.aiGenerated !== query.aiGenerated) return false;
-    if (!inGameLock(query, asset.pack.id, asset.style, generatedSets.get(asset), asset.kind)) return false;
+    if (tool && !toolFitsFamily(toolStyles.get(asset), query.gameFamily)) return false;
+    if (!inGameLock(query, asset.pack.id, asset.style, generatedSets.get(asset), tool ? 'tool' : undefined))
+      return false;
     return tokensVerified || words.length === 0 || words.every((word) => textOf(asset).includes(` ${word} `));
   };
   if (!candidates) return index.assets.filter((asset) => matches(asset));
