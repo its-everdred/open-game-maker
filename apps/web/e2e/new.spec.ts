@@ -123,6 +123,7 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await activate(page, 'Next');
   await expect(page.getByRole('heading', { name: 'Adjust' })).toBeVisible();
   await activate(page, /^Want SmallScaleInt$/);
+  await expect(page.getByRole('status', { name: '1 wanted, 0 not wanted' })).toBeVisible();
   await activate(page, 'Next');
   await expect(page.getByRole('heading', { name: 'Start with' })).toBeVisible();
   await expect(page.getByLabel('Sprites: 1')).toBeVisible();

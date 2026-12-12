@@ -59,6 +59,7 @@ type AdjustTileProps = {
       licence?: LicenceKind;
       drillCount?: { count: number; unit: 'pack' | 'asset' };
       selected?: boolean;
+      'aria-label'?: string;
     }
   | { variant: 'asset'; pack: string; licence: LicenceKind }
   | { variant: 'group'; licence?: LicenceKind }
@@ -103,7 +104,7 @@ export function GlassAdjustTile(props: AdjustTileProps) {
           <button
             type="button"
             className="catalogue-image"
-            aria-label={`${props.drillCount ? 'Open' : 'Preview'} ${title}`}
+            aria-label={props['aria-label'] ?? `${props.drillCount ? 'Open' : 'Preview'} ${title}`}
             onClick={onOpen}
           >
             {image ? <img src={image} alt="" /> : kind && <CatalogueIcon name={kind} size={40} />}

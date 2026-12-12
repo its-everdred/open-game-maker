@@ -80,6 +80,7 @@ export function AdjustSummary({
         key: `${level}:${id}`,
         title: style?.label ?? pack?.name ?? asset?.title ?? 'Unavailable asset',
         detail: style ? `${style.packs.length} ${style.packs.length === 1 ? 'pack' : 'packs'}` : undefined,
+        image: (style?.packs.find((item) => item.thumbnailUrl)?.thumbnailUrl ?? pack?.thumbnailUrl) || undefined,
         packIds: style ? style.packs.map((item) => item.id) : pack ? [pack.id] : [],
         usedInCount: asset?.usedInCount,
         choice,
@@ -101,12 +102,23 @@ export function AdjustSummary({
           );
         })}
       </div>
-      <div className="adjust-summary-rows">
-        {rows.length === 0 && <p>No asset choices yet.</p>}
-        {rows.map((row) => (
-          <SummaryRow key={row.key} row={row} allowAiGenerated={allowAiGenerated} onEdit={onEdit} />
-        ))}
-      </div>
+      {rows.length === 0 && <p>No asset choices yet.</p>}
+      {(['want', 'avoid'] as const).map((choice) => {
+        const groupRows = rows.filter((row) => row.choice === choice);
+        if (!groupRows.length) return null;
+        const label = choice === 'want' ? 'Wanted' : 'Not wanted';
+        return (
+          <section key={choice} className="adjust-summary-rows" aria-label={label}>
+            <h2 className="adjust-summary-count" aria-label={`${groupRows.length} ${label.toLowerCase()}`}>
+              <CatalogueIcon name={choice === 'want' ? 'like' : 'dislike'} size={14} />
+              {groupRows.length}
+            </h2>
+            {groupRows.map((row) => (
+              <SummaryRow key={row.key} row={row} allowAiGenerated={allowAiGenerated} onEdit={onEdit} />
+            ))}
+          </section>
+        );
+      })}
     </section>
   );
 }
@@ -116,7 +128,14 @@ function SummaryRow({
   allowAiGenerated,
   onEdit,
 }: {
-  row: { title: string; detail?: string; packIds: string[]; usedInCount?: number; choice: 'want' | 'avoid' };
+  row: {
+    title: string;
+    detail?: string;
+    image?: string;
+    packIds: string[];
+    usedInCount?: number;
+    choice: 'want' | 'avoid';
+  };
   allowAiGenerated: boolean;
   onEdit(): void;
 }) {
@@ -129,9 +148,9 @@ function SummaryRow({
   });
   return (
     <GlassSummaryRow
-      appearance="new-game"
       title={row.title}
       detail={row.detail}
+      image={row.image}
       usedInCount={row.usedInCount ?? usage.data}
       choice={row.choice}
       onEdit={onEdit}

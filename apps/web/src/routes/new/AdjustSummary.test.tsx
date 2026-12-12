@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { AdjustSummary } from './AdjustSummary';
 import { emptyAdjustSelection, toggleAdjustChoice } from './adjust-selection';
@@ -55,7 +55,11 @@ it('counts the wanted inventory by type and returns to editing', async () => {
   expect(await screen.findByLabelText('Sprites: 2')).toBeInTheDocument();
   expect(await screen.findByLabelText('Used in 2 games')).toBeInTheDocument();
   expect(screen.getByLabelText('Maps: 0')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: /Set/ }));
+  const wanted = screen.getByRole('region', { name: 'Wanted' });
+  const unwanted = screen.getByRole('region', { name: 'Not wanted' });
+  expect(within(wanted).getByRole('heading', { name: '1 wanted' })).toBeVisible();
+  expect(within(unwanted).getByRole('button', { name: /Map/ })).toBeVisible();
+  fireEvent.click(within(wanted).getByRole('button', { name: /Set/ }));
   expect(onEdit).toHaveBeenCalled();
   await waitFor(() => expect(onReady).toHaveBeenLastCalledWith(true));
 });

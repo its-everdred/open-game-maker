@@ -6,8 +6,16 @@ import { AdjustStep } from './AdjustStep';
 import { emptyAdjustSelection } from './adjust-selection';
 
 vi.mock('./AdjustAssetGrid', () => ({
-  AdjustAssetGrid: ({ onChoice }: { onChoice(id: string, choice: 'want'): void }) => (
-    <button onClick={() => onChoice('hero', 'want')}>Choose hero</button>
+  AdjustAssetGrid: ({
+    choices,
+    onChoice,
+  }: {
+    choices: Readonly<Record<string, string>>;
+    onChoice(id: string, choice: 'want'): void;
+  }) => (
+    <button aria-pressed={choices.hero === 'want'} onClick={() => onChoice('hero', 'want')}>
+      Choose hero
+    </button>
   ),
 }));
 const matchPacks = vi.hoisted(() => vi.fn().mockResolvedValue(['pack', 'other-pack']));
@@ -68,7 +76,7 @@ it('preserves set, pack and asset choices while drilling down and back', async (
   fireEvent.click(screen.getByRole('button', { name: "Don't want Pack" }));
   fireEvent.click(screen.getByRole('button', { name: 'Pack' }));
   fireEvent.click(screen.getByRole('button', { name: 'Choose hero' }));
-  expect(screen.getByRole('status')).toHaveAttribute('aria-label', '2 wanted, 1 not wanted');
+  expect(screen.getByRole('button', { name: 'Choose hero' })).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(screen.getByRole('button', { name: "Don't want Pack" })).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));

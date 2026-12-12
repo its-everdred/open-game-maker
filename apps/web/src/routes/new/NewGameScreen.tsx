@@ -5,7 +5,8 @@ import type { AgreedScope, ScopeChoices } from '@ogm/contracts';
 import { GENRE_SUGGESTED_TAGS, suggestedTagsFor } from '@ogm/contracts/browser';
 
 import { registerTestApi } from '../../app/testHook';
-import { GlassButton, GlassStepDots } from '../../components/glass';
+import { GlassButton, GlassDrillTally, GlassStepDots, GlassTag } from '../../components/glass';
+import { Icon } from '../../components/Icon';
 import { ScopeChat } from '../../features/scope-chat';
 import { CatalogueDetailScreen } from '../catalogue-detail/CatalogueDetailScreen';
 import { AdjustStep, initialAdjustView } from './AdjustStep';
@@ -233,6 +234,9 @@ export function NewGameScreen() {
       : stepDefinition(step, families, availableSettings, worldImage);
   const selected = current ? (choices[current.key] ?? { picks: [] }) : undefined;
   const count = selected ? selected.picks.length + (selected.other ? 1 : 0) : 0;
+  const adjustCount = countAdjustChoices(adjust);
+  const canvasActions = step === 'adjust' || step === 'summary' || step === 'fonts';
+  const next = () => go(PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk');
 
   return (
     <section className="new-game-screen">
@@ -252,10 +256,14 @@ export function NewGameScreen() {
                 : step === 'summary'
                   ? 'Start with'
                   : step === 'adjust'
-                    ? 'Adjust'
+                    ? (adjustStyles.find(({ id }) => id === adjustLocation.setId)?.label ?? 'Adjust')
                     : current?.title}
         </h1>
-        <GlassStepDots appearance="new-game" step={stepIndex + 1} total={PROTOTYPE_STEPS.length} />
+        <GlassStepDots
+          appearance={canvasActions || step === 'talk' ? 'canvas' : 'new-game'}
+          step={stepIndex + 1}
+          total={PROTOTYPE_STEPS.length}
+        />
       </header>
 
       <div
@@ -412,21 +420,36 @@ export function NewGameScreen() {
       </div>
 
       {step !== 'talk' && !previewId ? (
-        <footer className="new-game-foot">
+        <footer className="new-game-foot" data-layout={canvasActions ? 'canvas' : undefined}>
+          {step === 'adjust' && <GlassDrillTally wanted={adjustCount.want} unwanted={adjustCount.avoid} />}
+          {step === 'fonts' && (
+            <GlassButton
+              size="lg"
+              onClick={() => {
+                setFonts({});
+                next();
+              }}
+            >
+              Skip
+            </GlassButton>
+          )}
           <GlassButton
             className="new-next"
-            tone="go"
+            tone={canvasActions ? 'info' : 'go'}
             size="lg"
+            aria-label={canvasActions ? 'Next' : undefined}
             disabled={step === 'summary' && !summaryReady}
-            onClick={() => go(PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk')}
+            onClick={next}
           >
-            {count ||
-            ((step === 'adjust' || step === 'summary') &&
-              (countAdjustChoices(adjust).want || countAdjustChoices(adjust).avoid)) ||
-            (step === 'sound' && soundIds.some((id) => adjust.asset[id])) ||
-            (step === 'fonts' && (fonts.title || fonts.gameText))
-              ? 'Next'
-              : 'Skip'}
+            {canvasActions ? (
+              <span className="new-next-icon" aria-hidden="true">
+                <Icon name="arrowLeft" />
+              </span>
+            ) : count || (step === 'sound' && soundIds.some((id) => adjust.asset[id])) ? (
+              'Next'
+            ) : (
+              'Skip'
+            )}
           </GlassButton>
         </footer>
       ) : null}
@@ -512,14 +535,8 @@ function TalkStep({
   return (
     <>
       {rows.length > 0 ? (
-        <div className="new-summary talk-picks" aria-label="Your picks">
-          {rows.flatMap((row) =>
-            row.labels.map((label) => (
-              <span className="new-chip" key={`${row.key}-${label}`}>
-                {label}
-              </span>
-            )),
-          )}
+        <div className="talk-picks" role="group" aria-label="Your picks">
+          {rows.flatMap((row) => row.labels.map((label) => <GlassTag key={`${row.key}-${label}`}>{label}</GlassTag>))}
         </div>
       ) : null}
       <ScopeChat

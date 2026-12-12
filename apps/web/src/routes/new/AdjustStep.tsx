@@ -1,26 +1,13 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { PACK_USE_TAGS } from '@ogm/contracts/browser';
-import {
-  CatalogueChip,
-  CatalogueIcon,
-  GlassAdjustTile,
-  GlassButton,
-  GlassDrillTally,
-  type LicenceKind,
-} from '../../components/glass';
+import { CatalogueChip, CatalogueIcon, GlassAdjustTile, GlassButton, type LicenceKind } from '../../components/glass';
 import { cataloguePacks, type Asset } from '../catalogue/api';
 import { assetLicence } from '../catalogue/licence';
 import { AdjustAssetGrid } from './AdjustAssetGrid';
 import type { StyleChoice } from './catalog';
 import { fetchAdjustMatches, fetchAdjustUsage } from './adjust-catalog';
-import {
-  countAdjustChoices,
-  toggleAdjustChoice,
-  type AdjustChoice,
-  type AdjustLevel,
-  type AdjustSelection,
-} from './adjust-selection';
+import { toggleAdjustChoice, type AdjustChoice, type AdjustLevel, type AdjustSelection } from './adjust-selection';
 import './adjust-step.css';
 
 const kinds = [
@@ -129,11 +116,14 @@ export function AdjustStep({
     }))
     .filter((style) => style.packs.length > 0);
   const currentSet = visibleStyles.find((style) => style.id === setId);
-  const count = countAdjustChoices(selection);
   const choose = (level: AdjustLevel, id: string, choice: AdjustChoice) =>
     onChange(toggleAdjustChoice(selection, level, id, choice));
   return (
-    <section className="adjust-step" aria-label="Adjust assets">
+    <section
+      className="adjust-step"
+      aria-label="Adjust assets"
+      data-browse={packId && currentSet ? 'assets' : 'groups'}
+    >
       {(selectedStyle || worlds.length > 0 || vibes.length > 0 || offeredTags.length > 0) && (
         <div className="adjust-filters">
           {selectedStyle && (
@@ -245,6 +235,7 @@ export function AdjustStep({
               title={style.label}
               image={style.packs.find((pack) => pack.thumbnailUrl)?.thumbnailUrl}
               packIds={(styles.find((item) => item.id === style.id)?.packs ?? style.packs).map((pack) => pack.id)}
+              packCount={style.packs.length}
               allowAiGenerated={allowAiGenerated}
               licence={groupLicence(
                 (styles.find((item) => item.id === style.id)?.packs ?? style.packs).map((pack) => pack.id),
@@ -256,7 +247,6 @@ export function AdjustStep({
           ))}
         </div>
       )}
-      <GlassDrillTally appearance="new-game" wanted={count.want} unwanted={count.avoid} />
     </section>
   );
 }
@@ -270,6 +260,7 @@ function Group({
   packIds,
   allowAiGenerated,
   licence,
+  packCount,
 }: {
   title: string;
   image?: string | null;
@@ -279,6 +270,7 @@ function Group({
   packIds: string[];
   allowAiGenerated: boolean;
   licence?: LicenceKind;
+  packCount?: number;
 }) {
   const usage = useQuery({
     queryKey: ['adjust-usage', [...packIds].sort(), allowAiGenerated],
@@ -289,10 +281,11 @@ function Group({
   });
   return (
     <GlassAdjustTile
-      variant="group"
       title={title}
       image={image}
       licence={licence}
+      aria-label={title}
+      drillCount={packCount === undefined ? undefined : { count: packCount, unit: 'pack' }}
       usedInCount={usage.data}
       value={choice}
       onOpen={onOpen}

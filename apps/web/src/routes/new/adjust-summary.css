@@ -3,6 +3,20 @@
   flex-direction: column;
   gap: 12px;
 }
+
+.new-game-screen:has(.adjust-summary) {
+  height: calc(100dvh - max(16px, var(--safe-t)) - max(16px, var(--safe-b)));
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding-bottom: 10px;
+}
+
+.new-game-body:has(.adjust-summary) {
+  align-self: stretch;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .adjust-summary-counts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -19,4 +33,12 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+.adjust-summary-count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px;
+  font: 700 14px var(--body);
 }

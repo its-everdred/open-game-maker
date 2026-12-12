@@ -85,7 +85,6 @@
 .new-option-grid,
 .new-style-grid-view,
 .new-style-detail,
-.new-summary,
 .talk-host {
   width: min(100%, 900px);
   margin-inline: auto;
@@ -117,12 +116,21 @@
   min-width: 128px;
 }
 
-.new-summary {
-  flex-direction: column;
-  gap: 4px;
-  margin-block: 0 16px;
-  padding: 12px 16px;
-  border-radius: 14px;
+.new-game-foot[data-layout='canvas'] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.new-game-foot[data-layout='canvas'] .new-next {
+  flex: 1;
+  min-width: 0;
+}
+
+.new-next-icon {
+  display: inline-flex;
+  transform: rotate(180deg);
 }
 
 @media (max-width: 600px) {

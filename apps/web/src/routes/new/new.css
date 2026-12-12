@@ -393,23 +393,6 @@
   text-align: center;
 }
 
-.new-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 24px 0;
-  padding: 16px;
-  border: 1px solid var(--rule);
-  border-radius: 20px;
-  background: var(--surface-card);
-  backdrop-filter: var(--glass);
-}
-.new-chip {
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: var(--paper-2);
-  text-transform: none;
-}
 .muted {
   color: var(--muted);
 }
@@ -477,13 +460,14 @@
   text-align: center;
 }
 .talk-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   flex: none;
-  flex-flow: row nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.talk-picks .new-chip {
-  flex: none;
+  width: min(100%, 900px);
+  margin: 0 auto 12px;
+  max-height: 24%;
+  overflow-y: auto;
 }
 .new-game-screen:has(.talk-host) {
   height: calc(100dvh - max(16px, var(--safe-t)) - max(16px, var(--safe-b)));
