@@ -52,11 +52,12 @@ export type RightsBlocker = {
     | 'unconfirmed-license'
     | 'private-audience'
     | 'no-redistribution'
+    | 'needs-in-game'
     | 'not-personal-ok';
   reason: string;
 };
 
-function exportPack(entry: LockEntry): string {
+export function exportPack(entry: Pick<LockEntry, 'id' | 'credit' | 'derived_from'>): string {
   if (!entry.id.startsWith('t3:')) return packOf(entry.id) ?? 'game-owned';
   const sources = new Set(entry.derived_from?.filter((id) => !id.startsWith('t3:')).map(packOf));
   return (sources.size === 1 ? [...sources][0] : undefined) ?? entry.credit?.pack ?? 'game-owned';
@@ -111,8 +112,10 @@ export function exportBlockers(
     const block = (code: RightsBlocker['code'], reason: string) => {
       blockers.push({ id: entry.id, pack, license: entry.license, code, reason });
     };
-    const current = options.currentRights?.get(entry.id);
-    if (!validExportRights(entry.rights) || (current !== undefined && !validExportRights(current))) {
+    const current = [entry.id, ...(entry.derived_from ?? [])]
+      .map((id) => options.currentRights?.get(id))
+      .filter((rights) => rights !== undefined);
+    if (!validExportRights(entry.rights) || !current.every(validExportRights)) {
       block('no-rights', 'Asset has missing or invalid rights');
       continue;
     }
@@ -130,22 +133,17 @@ export function exportBlockers(
       block('unconfirmed-license', 'The licence terms have not been confirmed');
       continue;
     }
-    const rights = intersectLockRights([
-      entry.rights,
-      ...(current === undefined ? [] : [current]),
-      ...(row === undefined ? [] : [row.ceiling]),
-    ]);
+    const rights = intersectLockRights([entry.rights, ...current, ...(row === undefined ? [] : [row.ceiling])]);
     if (rights.redistribution === 'none') {
       block('no-redistribution', 'Effective rights prohibit redistribution');
+    } else if (!rights.uses.includes('in-game')) {
+      block('needs-in-game', 'Effective rights do not allow use in the game');
     } else if (rights.audience === 'private') {
       if (mode === 'shareable') {
         block('private-audience', 'Shareable exports require public-audience rights');
       } else if (
         !row?.personal_devices?.quote.trim() &&
-        !(
-          rights.redistribution === 'in-build' &&
-          (isReviewedSoundtrack || (row?.confirmed && row.ceiling.audience === 'private'))
-        )
+        !(rights.redistribution === 'in-build' && isReviewedSoundtrack)
       ) {
         block('not-personal-ok', 'The licence has no confirmed personal-device allowance');
       }

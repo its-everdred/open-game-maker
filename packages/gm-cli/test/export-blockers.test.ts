@@ -27,18 +27,18 @@ const EXPECTED_BLOCKERS: Record<string, Record<ExportMode, RightsBlocker['code']
   'CC0-1.0': { personal: null, shareable: null },
   'LicenseRef-ansimuz-free': { personal: null, shareable: null },
   'LicenseRef-caseportman-royalty-free': { personal: 'unconfirmed-license', shareable: 'unconfirmed-license' },
-  'LicenseRef-hattap-commercial': { personal: null, shareable: 'private-audience' },
+  'LicenseRef-hattap-commercial': { personal: 'not-personal-ok', shareable: 'private-audience' },
   'LicenseRef-itch-custom': { personal: 'unconfirmed-license', shareable: 'unconfirmed-license' },
-  'LicenseRef-kevin-owned': { personal: null, shareable: 'private-audience' },
-  'LicenseRef-limezu-commercial': { personal: null, shareable: 'private-audience' },
-  'LicenseRef-limezu-standard': { personal: null, shareable: 'private-audience' },
+  'LicenseRef-kevin-owned': { personal: 'not-personal-ok', shareable: 'private-audience' },
+  'LicenseRef-limezu-commercial': { personal: 'not-personal-ok', shareable: 'private-audience' },
+  'LicenseRef-limezu-standard': { personal: 'not-personal-ok', shareable: 'private-audience' },
   'LicenseRef-pixelfrog-enemy': { personal: 'no-redistribution', shareable: 'no-redistribution' },
   'LicenseRef-pixelfrog-free': { personal: null, shareable: null },
   'LicenseRef-Pixabay-Content-License': { personal: 'unconfirmed-license', shareable: 'unconfirmed-license' },
-  'LicenseRef-smallscaleint-itch': { personal: null, shareable: 'private-audience' },
-  'LicenseRef-sidetrax-royalty-free': { personal: null, shareable: 'private-audience' },
+  'LicenseRef-smallscaleint-itch': { personal: 'not-personal-ok', shareable: 'private-audience' },
+  'LicenseRef-sidetrax-royalty-free': { personal: 'not-personal-ok', shareable: 'private-audience' },
   'LicenseRef-Sonniss-GDC': { personal: 'unconfirmed-license', shareable: 'unconfirmed-license' },
-  'LicenseRef-synty-personal': { personal: null, shareable: 'private-audience' },
+  'LicenseRef-synty-personal': { personal: 'not-personal-ok', shareable: 'private-audience' },
   MIT: { personal: null, shareable: null },
   NOASSERTION: { personal: 'noassertion', shareable: 'noassertion' },
   'OFL-1.1': { personal: null, shareable: null },
@@ -108,20 +108,37 @@ describe('exportBlockers', () => {
   );
 
   it('allows a personal export only if every asset can go on the device', () => {
+    const licenseFor = assetCards.licenseFor;
+    const personalLicense = 'LicenseRef-limezu-commercial';
+    const approvedRow: LicenseRow = {
+      ...licenseFor(personalLicense)!,
+      personal_devices: { by: 'kevin', on: '2026-12-12', quote: 'Personal device copies are permitted.' },
+    };
+    const lookup = vi.spyOn(assetCards, 'licenseFor').mockImplementation((license) => {
+      return license === personalLicense ? approvedRow : licenseFor(license);
+    });
     const publicAsset = entry({ id: 't1:kenney-fixture/tile@1' });
-    const personalAsset = entry({ license: 'LimeZu-commercial', rights: PRIVATE_IN_BUILD });
+    const personalAsset = entry({ license: personalLicense, rights: PRIVATE_IN_BUILD });
     const unreadAsset = entry({
       id: 't1:other-pack/book@1',
       license: 'LicenseRef-itch-custom',
       rights: PRIVATE_IN_BUILD,
     });
-    expect(exportBlockers(lock(publicAsset, personalAsset), 'personal')).toEqual([]);
-    expect(exportBlockers(lock(publicAsset, personalAsset, unreadAsset), 'personal')).toEqual([
-      expect.objectContaining({ id: unreadAsset.id, code: 'unconfirmed-license' }),
-    ]);
-    expect(exportBlockers(lock(publicAsset, personalAsset), 'shareable')).toEqual([
-      expect.objectContaining({ id: personalAsset.id, code: 'private-audience' }),
-    ]);
+    try {
+      expect(exportBlockers(lock(publicAsset, personalAsset), 'personal')).toEqual([]);
+      expect(exportBlockers(lock(publicAsset, personalAsset, unreadAsset), 'personal')).toEqual([
+        expect.objectContaining({ id: unreadAsset.id, code: 'unconfirmed-license' }),
+      ]);
+      expect(exportBlockers(lock(publicAsset, personalAsset), 'shareable')).toEqual([
+        expect.objectContaining({ id: personalAsset.id, code: 'private-audience' }),
+      ]);
+      const restricted = { ...personalAsset, rights: { ...personalAsset.rights, redistribution: 'none' } as const };
+      expect(exportBlockers(lock(restricted), 'personal')).toEqual([
+        expect.objectContaining({ id: personalAsset.id, code: 'no-redistribution' }),
+      ]);
+    } finally {
+      lookup.mockRestore();
+    }
   });
 
   it('allows the recorded Blobs soundtrack licence in personal mode only', () => {
@@ -195,27 +212,6 @@ describe('exportBlockers', () => {
     ]);
   });
 
-  it('applies an explicit personal-device allowance without widening redistribution or shareable rights', () => {
-    const original = assetCards.licenseFor('CC0-1.0')!;
-    const lookup = vi.spyOn(assetCards, 'licenseFor').mockReturnValue({
-      ...original,
-      personal_devices: { by: 'kevin', on: '2026-12-12', quote: 'Personal device copies are permitted.' },
-    });
-    try {
-      const asset = entry({ rights: PRIVATE_IN_BUILD });
-      expect(exportBlockers(lock(asset), 'personal')).toEqual([]);
-      expect(exportBlockers(lock(asset), 'shareable')).toEqual([
-        expect.objectContaining({ id: asset.id, code: 'private-audience' }),
-      ]);
-      const restricted = { ...asset, rights: { ...asset.rights, redistribution: 'none' } as const };
-      expect(exportBlockers(lock(restricted), 'personal')).toEqual([
-        expect.objectContaining({ id: asset.id, code: 'no-redistribution' }),
-      ]);
-    } finally {
-      lookup.mockRestore();
-    }
-  });
-
   it.each(MODES)('honors the most restrictive redistribution from the lock, card, and registry in %s mode', (mode) => {
     const asset = entry();
     const restrictedRights = { ...PUBLIC_FREE, redistribution: 'none' } as const;
@@ -229,6 +225,27 @@ describe('exportBlockers', () => {
         expect.objectContaining({ id: locked.id, code: 'no-redistribution' }),
       ]);
     }
+  });
+
+  it.each(MODES)('blocks derivatives of sources that now prohibit redistribution in %s mode', (mode) => {
+    const sourceId = 't1:fixture-vendor/source@1';
+    const asset = entry({ id: 't3:fixture-game/ui/derived', derived_from: [sourceId] });
+    const currentRights = new Map([
+      [asset.id, PUBLIC_FREE],
+      [sourceId, { ...PUBLIC_FREE, redistribution: 'none' } as const],
+    ]);
+    expect(exportBlockers(lock(asset), mode, { currentRights })).toEqual([
+      expect.objectContaining({ id: asset.id, pack: 'fixture-vendor', code: 'no-redistribution' }),
+    ]);
+  });
+
+  it.each(MODES)('blocks placeholder-only rights from the lock or the current card in %s mode', (mode) => {
+    const asset = entry();
+    const placeholder: LockEntry['rights'] = { ...PUBLIC_FREE, uses: ['placeholder'] };
+    const blocker = expect.objectContaining({ id: asset.id, code: 'needs-in-game' });
+    expect(exportBlockers(lock({ ...asset, rights: placeholder }), mode)).toEqual([blocker]);
+    const currentRights = new Map([[asset.id, placeholder]]);
+    expect(exportBlockers(lock(asset), mode, { currentRights })).toEqual([blocker]);
   });
 
   it('sorts blockers by pack, then by asset ID, and names a game-owned asset', () => {

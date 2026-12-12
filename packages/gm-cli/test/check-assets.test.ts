@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { BoundaryVerdict, type AssetsLock } from '@ogm/contracts';
+import { BoundaryVerdict, type AssetCard, type AssetsLock } from '@ogm/contracts';
 
 import { gm, tempDir } from './helpers.js';
 import { ORC, SYNTY, WALL, preparedLibrary, useOrc } from './assets-fixture.js';
@@ -225,6 +225,73 @@ describe('gm check assets', () => {
 
       expect(result.code).toBe(0);
       expect(BoundaryVerdict.parse(JSON.parse(result.out[0]!))).toEqual({ allowed: true, reasons: [] });
+    });
+
+    it('rechecks a derived asset against the current source card even when only the derivative is locked', async () => {
+      const cwd = tempDir();
+      const root = preparedLibrary();
+      writeBlobLock(cwd, 'door-bytes');
+      const lockPath = join(cwd, 'assets.lock.json');
+      const lock = JSON.parse(readFileSync(lockPath, 'utf8')) as AssetsLock;
+      const derivative = lock.assets[0]!;
+      derivative.license = 'CC0-1.0';
+      derivative.derived_from = [ORC];
+      writeFileSync(lockPath, JSON.stringify(lock));
+      const check = () =>
+        gm(['check', 'assets', '--artifact', '--export', 'personal', '--json'], {
+          cwd,
+          env: { OGM_ASSETS_ROOT: root },
+        });
+      expect((await check()).code).toBe(0);
+
+      const collectionPath = join(root, 'packs/kenney-mini-dungeon/collection.card.json');
+      const collection = JSON.parse(readFileSync(collectionPath, 'utf8')) as AssetCard;
+      collection.rights!.redistribution = 'none';
+      collection.rights!.basis[0]!.redistribution = 'none';
+      writeFileSync(collectionPath, JSON.stringify(collection));
+      const result = await check();
+
+      expect(result.code).toBe(1);
+      expect(BoundaryVerdict.parse(JSON.parse(result.out[0]!))).toEqual({
+        allowed: false,
+        reasons: [
+          {
+            code: 'rights',
+            path: derivative.path,
+            detail: `${derivative.id} export kenney-mini-dungeon CC0-1.0: Effective rights prohibit redistribution`,
+          },
+        ],
+      });
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['invalid', { redistribution: 'sometimes' }],
+    ])('names the asset and pack when its lock rights are %s', async (_description, rights) => {
+      const cwd = tempDir();
+      const root = preparedLibrary();
+      expect((await useOrc(cwd, root)).code).toBe(0);
+      const lockPath = join(cwd, 'assets.lock.json');
+      const lock = JSON.parse(readFileSync(lockPath, 'utf8')) as AssetsLock;
+      const [asset] = lock.assets;
+      writeFileSync(lockPath, JSON.stringify({ ...lock, assets: [{ ...asset, rights }] }));
+
+      const result = await gm(['check', 'assets', '--artifact', '--export', 'shareable', '--json'], {
+        cwd,
+        env: { OGM_ASSETS_ROOT: root },
+      });
+
+      expect(result.code).toBe(1);
+      expect(BoundaryVerdict.parse(JSON.parse(result.out[0]!))).toEqual({
+        allowed: false,
+        reasons: [
+          {
+            code: 'rights',
+            path: asset!.path,
+            detail: `${ORC} export kenney-mini-dungeon CC0-1.0: Asset has missing or invalid rights`,
+          },
+        ],
+      });
     });
 
     it('requires an explicit lock for a built export even without web assets', async () => {
