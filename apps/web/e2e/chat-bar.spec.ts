@@ -288,6 +288,7 @@ test('dictates a message and speaks the Executor reply to a pointed live voice t
   expect(captionBox.x + captionBox.width).toBeLessThanOrEqual(viewport.width);
   await page.getByRole('button', { name: 'Comment on this' }).click();
   await expect(dialog.getByText('GlassOrb', { exact: true })).toBeVisible({ timeout: 20_000 });
+  if (hasTouch) await page.setViewportSize({ width: 844, height: 390 });
   const microphone = dialog.getByRole('button', { name: 'Choose voice mode' });
   const twoWay = dialog.getByRole('button', { name: 'Talk live', exact: true });
   if (hasTouch) {
@@ -316,7 +317,25 @@ test('dictates a message and speaks the Executor reply to a pointed live voice t
     ]);
   await expect(dialog.getByRole('button', { name: 'Remove', exact: true })).toHaveCount(0);
   const journal = dialog.getByRole('log', { name: '', exact: true });
-  await expect(journal.getByText(voiceReply, { exact: true })).toBeVisible();
+  const reply = journal.getByText(voiceReply, { exact: true });
+  await expect(reply).toBeVisible();
+  await expect
+    .poll(async () => {
+      const [message, log, composer] = await Promise.all([
+        reply.boundingBox(),
+        journal.boundingBox(),
+        dialog.locator('aiur-composer').boundingBox(),
+      ]);
+      return Boolean(
+        message &&
+        log &&
+        composer &&
+        message.y >= log.y - 1 &&
+        message.y + message.height <= log.y + log.height + 1 &&
+        log.y + log.height <= composer.y + 1,
+      );
+    })
+    .toBe(true);
   await expect(dialog.getByText(voiceReply, { exact: true })).toHaveCount(1);
   await expect
     .poll(() => page.evaluate(() => Reflect.get(window, '__executorSpeech') as string[]))
