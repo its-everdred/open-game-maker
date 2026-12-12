@@ -96,10 +96,13 @@ it.each([false, true])('clears fixed-step gameplay input on arena reset (input m
   bridge.onMessage!(message('hello', { protocol: 1, capabilities: [], mode: 'edit', build: 'draft', playerIndex: 0 }));
   const runtime = await pending;
   if (attachInput) runtime.attachInput({ mapping: { keyboard: {}, touch: 'stick', gamepad: {}, pointerLock: false } });
-  let moving = false;
+  const moving = new Map<number, boolean>();
+  const activePlayers: number[] = [];
   runtime.onStep((_dt, frames) => {
     for (const frame of frames) {
-      if (frame.playerIndex === 0 && typeof frame.actions.go === 'boolean') moving = frame.actions.go;
+      if (typeof frame.actions.go !== 'boolean') continue;
+      moving.set(frame.playerIndex, frame.actions.go);
+      if (frame.actions.go) activePlayers.push(frame.playerIndex);
     }
   });
 
@@ -107,15 +110,40 @@ it.each([false, true])('clears fixed-step gameplay input on arena reset (input m
   bridge.onMessage!(message('editor.arena', { phase: 'play', layout: [] }));
   bridge.onMessage!(message('mode.set', { mode: 'play' }));
   bridge.onMessage!(message('input.frame', { playerIndex: 0, tick: 1, source: 'gamepad', actions: { go: true } }));
+  bridge.onMessage!(message('input.frame', { playerIndex: 1, tick: 1, source: 'gamepad', actions: { go: true } }));
   runtime.hooks.advanceTime(17);
-  expect(moving).toBe(true);
+  expect(moving).toEqual(
+    new Map([
+      [0, true],
+      [1, true],
+    ]),
+  );
+  activePlayers.length = 0;
+  bridge.onMessage!(message('input.frame', { playerIndex: 1, tick: 2, source: 'gamepad', actions: { go: true } }));
   bridge.onMessage!(message('mode.set', { mode: 'edit' }));
+  bridge.onMessage!(
+    message('input.frame', { playerIndex: 1, tick: 2, source: 'gamepad', cancelPending: true, actions: { go: false } }),
+  );
   bridge.onMessage!(message('editor.arena', { phase: 'reset', layout: [] }));
   runtime.hooks.advanceTime(17);
-  expect(moving).toBe(false);
-  bridge.onMessage!(message('input.frame', { playerIndex: 0, tick: 3, source: 'network', actions: { go: true } }));
+  expect(moving).toEqual(
+    new Map([
+      [0, false],
+      [1, false],
+    ]),
+  );
+  expect(activePlayers).toEqual([]);
+  bridge.onMessage!(message('input.frame', { playerIndex: 1, tick: 3, source: 'gamepad', actions: { go: true } }));
   runtime.hooks.advanceTime(17);
-  expect(moving).toBe(true);
+  expect(activePlayers).toEqual([]);
+  bridge.onMessage!(message('input.frame', { playerIndex: 1, tick: 4, source: 'network', actions: { go: true } }));
+  runtime.hooks.advanceTime(17);
+  expect(moving).toEqual(
+    new Map([
+      [0, false],
+      [1, true],
+    ]),
+  );
   runtime.dispose();
 });
 
@@ -394,6 +422,50 @@ it('defers room membership until a failed arena rollback can be retried', async 
     'net.start.cancel',
     'net.event',
   ]);
+  runtime.dispose();
+});
+
+it('discards a deferred room that detaches before arena rollback', async () => {
+  const game = createCounterGame().module;
+  const mount = game.mount;
+  let fail = true;
+  game.manifest = {
+    ...game.manifest,
+    net: { authority: 'per-seat', maxSeats: 2 },
+    editorPanels: [{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }],
+  };
+  game.mount = async (...args) => {
+    const instance = await mount(...args);
+    return {
+      ...instance,
+      net: { ...instance.net, capture: instance.net.snapshot, restore: instance.net.applySnapshot, digest: () => [] },
+      editorArena: ({ phase }) => {
+        if (phase === 'close' && fail) throw new Error('close failed');
+      },
+    };
+  };
+  const pending = boot(game, { hostOrigin: 'https://app.test', headless: true });
+  await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
+  bridge.onMessage!(message('hello', { protocol: 1, capabilities: [], mode: 'edit', build: 'draft', playerIndex: 0 }));
+  const runtime = await pending;
+  runtime.hooks.advanceTime(17);
+  expect(runtime.clock.tick).toBe(1);
+  const received = vi.fn();
+  runtime.onNet(received);
+
+  bridge.onMessage!(message('editor.arena', { phase: 'edit', layout: [] }));
+  bridge.onMessage!(message('net.role', { role: 'host' }));
+  bridge.onMessage!(message('net.room.detached', {}));
+  expect(runtime.clock.tick).toBe(1);
+  expect(runtime.clock.paused).toBe(true);
+  expect(received).not.toHaveBeenCalled();
+
+  fail = false;
+  bridge.onMessage!(message('editor.arena', { phase: 'close', layout: [], operationId: 'retry' }));
+  expect(received).not.toHaveBeenCalled();
+  bridge.onMessage!(message('net.role', { role: 'host' }));
+  bridge.onMessage!(message('net.room.detached', {}));
+  expect(received.mock.calls.map(([type]) => type)).toEqual(['net.role', 'net.room.detached']);
   runtime.dispose();
 });
 

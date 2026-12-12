@@ -36,7 +36,7 @@ export function GlassDevPanelActions({
 type DevPanelProps = Omit<DevPanelActionsProps, 'revertDisabled'> & {
   title: string;
   changed: number;
-  children: ReactNode;
+  children: ReactNode | ((expanded: boolean) => ReactNode);
   saving?: boolean;
   error?: string;
   headerControls?: ReactNode;
@@ -90,7 +90,7 @@ export function GlassDevPanel({
       <div id={bodyId} className="ogm-dev-panel-content" hidden={!expanded}>
         <div className="ogm-dev-panel-body">
           {error && <p role="alert">{error}</p>}
-          {children}
+          {typeof children === 'function' ? children(expanded) : children}
         </div>
         <GlassDevPanelActions {...actions} revertDisabled={inactive} saveDisabled={inactive || saveDisabled} />
       </div>

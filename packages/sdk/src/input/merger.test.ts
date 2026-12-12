@@ -64,6 +64,18 @@ describe('InputMerger', () => {
     );
   });
 
+  it('clears and holds secondary controllers without clearing their network input', () => {
+    const { host, merger } = setup();
+    host({ playerIndex: 1, tick: 0, source: 'gamepad', actions: { jump: true } });
+    host({ playerIndex: 1, tick: 0, source: 'network', actions: { aim: true } });
+    merger.setLocalInputHeld(true, true);
+    host({ playerIndex: 1, tick: 0, source: 'gamepad', actions: { sprint: true } });
+    expect(merger.sample(1)[1]!.actions).toEqual({ aim: true });
+    merger.setLocalInputHeld(false);
+    host({ playerIndex: 1, tick: 2, source: 'gamepad', actions: { jump: true } });
+    expect(merger.sample(2)[1]!.actions).toEqual({ aim: true, jump: true });
+  });
+
   it('does not leak a keyboard tap made while the editor holds gameplay input', () => {
     const { canvas, merger } = setup();
     merger.setLocalInputHeld(true);

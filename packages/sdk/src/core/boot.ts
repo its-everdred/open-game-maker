@@ -103,6 +103,9 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   let reportViewHold: (() => () => void) | undefined;
   let reportInputHeld = false;
   let arenaInputHeld = false;
+  const syncLocalInputHold = (runtime: RuntimeImpl<D, S>) => {
+    runtime.setLocalInputHeld(arenaInputHeld || reportInputHeld, arenaInputHeld);
+  };
   let arenaSessionActive = false;
   let arenaRecoveryRequired = false;
   let arenaRecoveryNeedsResume = false;
@@ -116,7 +119,9 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   let roomAttached = false;
   let roomDisconnecting = false;
   const deferredRoomMessages: HostToGame[] = [];
-  let reportScreenshot: (() => string | undefined) | undefined;
+  let lastArenaCloseAt: number | undefined;
+  let awaitingArenaRestoreFrame = false;
+  let reportScreenshot: ((after?: number) => string | undefined) | undefined;
   let eventCursor = 0;
   let lifecyclePaused = false;
   let menuResumePending = false;
@@ -286,7 +291,14 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
       !scenario && module.manifest.saves && module.manifest.manualSaveSlots
         ? createSaveThumbnailCache({ onFrame })
         : undefined;
-    const reports = createReportFrameRing({ onFrame, snapshot: snapshotReportFrame });
+    const reports = createReportFrameRing({
+      onFrame: (callback) =>
+        onFrame(() => {
+          if (!arenaSessionActive) awaitingArenaRestoreFrame = false;
+          callback();
+        }),
+      snapshot: snapshotReportFrame,
+    });
     reportCache = reports;
     captureCache = {
       pause: () => {
@@ -298,10 +310,11 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
         if (reportCapturesPending === 0) reports.resume();
       },
     };
-    reportScreenshot = () => {
-      if (thumbnails) return thumbnails.current();
-      const frame = reports.atOffset(0)?.image;
-      return frame ? thumbnailFromFrame(frame) : captureSaveThumbnail();
+    reportScreenshot = (after) => {
+      if (thumbnails) return thumbnails.current(after);
+      const frame = reports.atOffset(0);
+      if (frame && (after === undefined || frame.at > after)) return thumbnailFromFrame(frame.image);
+      return after === undefined || !awaitingArenaRestoreFrame ? captureSaveThumbnail() : undefined;
     };
     if (thumbnails) runtime.addCleanup(() => thumbnails.dispose());
     runtime.addCleanup(() => reports.dispose());
@@ -309,7 +322,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
       instance,
       // A scenario run never writes the player's save.
       send: scenario ? () => undefined : send,
-      captureThumbnail: () => thumbnails?.current(),
+      captureThumbnail: () => thumbnails?.current(lastArenaCloseAt),
       isSuspended: () => arenaSessionActive,
     });
     saveMachineState.current = saveMachine;
@@ -450,7 +463,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
                 () => {
                   reportInputHeld = true;
                   try {
-                    active.setLocalInputHeld(true);
+                    syncLocalInputHold(active);
                   } catch (error) {
                     reportInputHeld = false;
                     throw error;
@@ -458,7 +471,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
                 },
                 () => {
                   reportInputHeld = false;
-                  active.setLocalInputHeld(arenaInputHeld);
+                  syncLocalInputHold(active);
                 },
               );
             const capture = reportCache?.atOffset(envelope.payload.offsetMs);
@@ -579,7 +592,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           const holdArenaInput = () => {
             if (arenaInputHeld) return;
             arenaInputHeld = true;
-            active.setLocalInputHeld(true);
+            syncLocalInputHold(active);
             const actions = Object.fromEntries(
               Object.entries(module.manifest.inputs.actions).map(([name, kind]) => [
                 name,
@@ -611,7 +624,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
               }
             } else if (phase !== 'close' && holdInput) holdArenaInput();
             else arenaInputHeld = false;
-            active.setLocalInputHeld(arenaInputHeld || reportInputHeld);
+            syncLocalInputHold(active);
             send(
               'error',
               {
@@ -646,7 +659,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           try {
             if (phase === 'close' && !arenaSessionActive) {
               arenaInputHeld = false;
-              active.setLocalInputHeld(reportInputHeld);
+              syncLocalInputHold(active);
               acknowledge();
               return;
             }
@@ -695,6 +708,9 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
               return;
             }
             if (phase === 'close') {
+              // Save thumbnails must come from frames rendered after rollback.
+              lastArenaCloseAt = performance.now();
+              awaitingArenaRestoreFrame = true;
               arenaSnapshot = undefined;
               arenaRng = undefined;
               arenaDesignPatches = [];
@@ -704,14 +720,14 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
               arenaRecoveryNeedsResume = false;
             }
             arenaInputHeld = phase === 'edit' || phase === 'reset';
-            active.setLocalInputHeld(arenaInputHeld || reportInputHeld);
+            syncLocalInputHold(active);
             if (phase === 'play') active.focusLocalInput();
             acknowledge();
             if (phase === 'close' && deferredRoomMessages.length) {
               for (const pending of deferredRoomMessages.splice(0)) dispatchRuntime(pending);
             }
           } catch (error) {
-            active.setLocalInputHeld(arenaInputHeld || reportInputHeld);
+            syncLocalInputHold(active);
             send('error', { code: 'editor_action_failed', message: String(error) }, envelope.id);
           }
           return;
@@ -770,8 +786,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           return;
         case 'input.frame':
           if (
-            (reportInputHeld || arenaInputHeld) &&
-            envelope.payload.playerIndex === active.localPlayerIndex &&
+            (arenaInputHeld || (reportInputHeld && envelope.payload.playerIndex === active.localPlayerIndex)) &&
             envelope.payload.source !== 'network'
           ) {
             if (replayEnabled && !replayMode)
@@ -816,7 +831,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
             return;
           }
           const save = structuredClone(active.instance.serialize());
-          const thumbnail = save.thumbnail ?? reportScreenshot?.();
+          const thumbnail = save.thumbnail ?? reportScreenshot?.(lastArenaCloseAt);
           send('save.captured', { save: thumbnail ? { ...save, thumbnail } : save }, envelope.id);
           return;
         }
@@ -841,6 +856,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           return;
         }
         case 'net.room.detached': {
+          const attachmentDeferred = roomDisconnecting || deferredRoomMessages.length > 0;
           roomAttached = false;
           roomDisconnecting = false;
           deferredRoomMessages.length = 0;
@@ -852,7 +868,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           if (networkResumeTimer !== undefined) clearTimeout(networkResumeTimer);
           networkResumeTimer = undefined;
           deferredRecoveries.length = 0;
-          active.handleNet(envelope.t, envelope.payload);
+          if (!attachmentDeferred) active.handleNet(envelope.t, envelope.payload);
           if (wasNetworkPaused && !lifecyclePaused && !arenaRecoveryRequired) {
             captureCache?.resume();
             active.discardPendingInput();

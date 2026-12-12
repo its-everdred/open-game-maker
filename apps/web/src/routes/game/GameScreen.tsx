@@ -974,7 +974,15 @@ export function GameScreen({
     if (mode !== 'edit' || !editMenuOpen || !frameController || roomId !== undefined) return;
     frameController.pause();
     return () => {
-      if (isGameRouteRef.current && !awayHold.current) frameController.resume();
+      if (!isGameRouteRef.current || awayHold.current) return;
+      frameController.resume();
+      if (
+        !editMenuOpenRef.current &&
+        roomIdRef.current === undefined &&
+        frameRef.current === frameController &&
+        arenaRef.current.playing
+      )
+        frameController.focusGame?.();
     };
   }, [frameController, editMenuOpen, mode, roomId]);
 

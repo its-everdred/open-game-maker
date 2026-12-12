@@ -34,6 +34,7 @@ const BUTTONS: Record<string, number> = {
   select: 8,
   start: 9,
 };
+const BINDINGS = ['leftStick', 'rightStick', 'dpad', ...Object.keys(BUTTONS)];
 
 export function defaultGamepadMapping(actions: ActionKinds): GamepadMapping {
   const mapping: GamepadMapping = Object.create(null) as GamepadMapping;
@@ -127,9 +128,9 @@ export class GamepadPoller {
           if (held || this.anyButtonPressed(pad)) this.claim(pad.index);
         }
         const blocked = this.blocked.get(pad.index) ?? new Set<string>();
-        for (const action of Object.keys(this.actions)) {
-          const binding = this.mapping[action];
-          if (binding && this.bindingActive(pad, binding)) blocked.add(binding);
+        // The game can publish a new control layout after it receives Play.
+        for (const binding of BINDINGS) {
+          if (this.bindingActive(pad, binding)) blocked.add(binding);
         }
         if (blocked.size) this.blocked.set(pad.index, blocked);
       }

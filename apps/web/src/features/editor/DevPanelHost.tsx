@@ -292,33 +292,37 @@ export function DevPanelHost({
           onSave={() => onSave(changed)}
           compare={savedLook && compareRoot ? { on: split, onChange: setSplit } : undefined}
         >
-          <fieldset className="dev-panel-fields" disabled={readOnly || saving}>
-            <DevPanelControls
-              contexts={active.map(({ context }) => context)}
-              changedIds={new Set(selectedChanged.map(({ context }) => context.control.id))}
-              onReset={(id) => onRevert(selectedChanged.filter(({ context }) => context.control.id === id))}
-              onCommand={onCommand}
-              onInstanceCount={onInstanceCount}
-            />
-          </fieldset>
-          {panel.id === 'arena' && panel.arena && arena ? (
-            <ArenaPanel
-              enemies={panel.arena.enemies}
-              arena={arena}
-              disabled={readOnly || Boolean(arena.focusSuspended)}
-            />
-          ) : null}
-          {[...actionGroups].map(([group, actions]) => (
-            <GlassDevControlGroup label={group} key={group}>
-              <div className="dev-panel-action-row">
-                {actions.map((action) => (
-                  <GlassDevAction key={action.id} disabled={readOnly} onClick={() => onAction(action.id)}>
-                    {action.label}
-                  </GlassDevAction>
-                ))}
-              </div>
-            </GlassDevControlGroup>
-          ))}
+          {(expanded) => (
+            <>
+              <fieldset className="dev-panel-fields" disabled={readOnly || saving}>
+                <DevPanelControls
+                  contexts={active.map(({ context }) => context)}
+                  changedIds={new Set(selectedChanged.map(({ context }) => context.control.id))}
+                  onReset={(id) => onRevert(selectedChanged.filter(({ context }) => context.control.id === id))}
+                  onCommand={onCommand}
+                  onInstanceCount={onInstanceCount}
+                />
+              </fieldset>
+              {panel.id === 'arena' && panel.arena && arena ? (
+                <ArenaPanel
+                  enemies={panel.arena.enemies}
+                  arena={arena}
+                  disabled={!expanded || readOnly || Boolean(arena.focusSuspended)}
+                />
+              ) : null}
+              {[...actionGroups].map(([group, actions]) => (
+                <GlassDevControlGroup label={group} key={group}>
+                  <div className="dev-panel-action-row">
+                    {actions.map((action) => (
+                      <GlassDevAction key={action.id} disabled={readOnly} onClick={() => onAction(action.id)}>
+                        {action.label}
+                      </GlassDevAction>
+                    ))}
+                  </div>
+                </GlassDevControlGroup>
+              ))}
+            </>
+          )}
         </DevPanel>
       ) : null}
       {panel && split && unsaved && savedLook && compareRoot ? (

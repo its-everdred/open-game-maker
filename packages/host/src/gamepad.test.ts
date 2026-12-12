@@ -284,6 +284,32 @@ describe('GamepadPoller', () => {
     expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { jump: true } }));
   });
 
+  it('suppresses editor-held controls added by the gameplay layout after Play', () => {
+    let current = pad(0, [1, 0, 1], [0.8, 0, 0, 0]);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 1 });
+    poller.setMapping({ confirm: 'a' }, { confirm: 'button' });
+    poller.onFrame(frames);
+    poller.setMode('edit');
+    poller.poll();
+    poller.setMode('play');
+    poller.poll(2);
+
+    poller.setMapping({ move: 'leftStick', attack: 'x' }, { move: 'stick', attack: 'button' }, true);
+    poller.poll(3);
+    expect(frames).toHaveBeenLastCalledWith(
+      expect.objectContaining({ actions: { move: { x: 0, y: 0 }, attack: false } }),
+    );
+
+    current = pad(0, []);
+    poller.poll(4);
+    current = pad(0, [0, 0, 1], [0.8, 0, 0, 0]);
+    poller.poll(5);
+    expect(frames).toHaveBeenLastCalledWith(
+      expect.objectContaining({ actions: { move: { x: 0.8, y: 0 }, attack: true } }),
+    );
+  });
+
   it('blocks a held stick on an unclaimed controller when a player slot opens', () => {
     const occupied = Array.from({ length: MAX_PLAYERS }, (_, index) => pad(index + 1, [1]));
     const waitingIndex = MAX_PLAYERS + 1;

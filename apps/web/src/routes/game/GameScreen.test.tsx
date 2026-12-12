@@ -76,6 +76,7 @@ const host = vi.hoisted(() => {
     applyHd2d: vi.fn(),
     editorAction: vi.fn(),
     editorArena: vi.fn(),
+    focusGame: vi.fn(),
     project: vi.fn(),
     back: vi.fn(),
     camera: vi.fn(),
@@ -1931,6 +1932,51 @@ describe('GameScreen', () => {
     await waitFor(() => expect(screen.queryByTestId('catalogue-child')).not.toBeInTheDocument());
     expect(setPlayMode).toHaveBeenLastCalledWith(true);
   }, 15000);
+
+  it('returns keyboard focus to the running arena when the editor menus close', async () => {
+    const { container } = renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    const manifest = {
+      id: 'arena-game',
+      sdk: '^1',
+      title: 'Arena',
+      inputs: { actions: {} },
+      presentation: { orientation: 'any', minLogical: { w: 320, h: 180 }, fit: 'responsive' },
+      view: 'main',
+      dimension: '2d',
+      capabilities: [],
+      palette: { categories: [], items: [] },
+      tools: [],
+      gizmos: {},
+      saves: false,
+      editorPanels: [{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }],
+    };
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({ bridgeState: 'ready', dropped: 0, manifest }));
+    const iframe = document.createElement('iframe');
+    container.querySelector('.game-frame')!.append(iframe);
+    const focus = () => iframe.focus();
+    host.controller.focusGame.mockImplementationOnce(focus).mockImplementationOnce(focus);
+    fireEvent.click(await screen.findByRole('button', { name: 'Arena' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+    fireEvent.click(container.querySelector<HTMLButtonElement>('.editor-play-button')!);
+    expect(iframe).toHaveFocus();
+
+    const menu = screen.getByRole('button', { name: 'Menu' });
+    const globalMenu = screen.getByRole('button', { name: 'Global menu' });
+    menu.focus();
+    fireEvent.click(menu);
+    fireEvent.click(globalMenu);
+    fireEvent.click(menu);
+    expect(menu).toHaveFocus();
+    expect(host.controller.pause).toHaveBeenCalledOnce();
+    expect(host.controller.resume).not.toHaveBeenCalled();
+
+    fireEvent.click(globalMenu);
+    expect(host.controller.resume).toHaveBeenCalledOnce();
+    expect(iframe).toHaveFocus();
+    expect(host.controller.editorArena).toHaveBeenLastCalledWith({ phase: 'play', layout: [] });
+    expect(container.querySelector('.game-screen.is-editing')).toBeVisible();
+  });
 
   it('returns to the editor and blocks play after a failed arena close', async () => {
     let receive!: (failure: {

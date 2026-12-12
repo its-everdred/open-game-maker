@@ -54,7 +54,7 @@ it('places projected enemies, plays and resets the unchanged authored layout, th
   expect(send).toHaveBeenLastCalledWith({ phase: 'edit', layout: [] });
 });
 
-it('opens the Arena, chooses an enemy, places it and starts play using only the controller', async () => {
+it('opens the Arena, places enemies and starts play using the controller, including after a collapse', async () => {
   const frame = {
     editorArena: vi.fn(),
     setMode: vi.fn(),
@@ -131,6 +131,19 @@ it('opens the Arena, chooses an enemy, places it and starts play using only the 
     press(15);
     expect(slime).toHaveFocus();
     press(0);
+
+    const collapse = screen.getByRole('button', { name: 'Collapse panel' });
+    collapse.focus();
+    fireEvent.click(collapse);
+    press(5);
+    expect(view.container.querySelector('[data-focus-zone="editor-tools-test"]')).toHaveFocus();
+    press(5);
+    expect(pick).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand panel' }));
+    press(15);
+    expect(slime).toHaveFocus();
+    press(0);
+
     const surface = screen.getByLabelText('Arena placement');
     press(5);
     press(5);
