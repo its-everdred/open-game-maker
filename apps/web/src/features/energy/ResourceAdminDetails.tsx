@@ -136,7 +136,7 @@ function Sources({
   navigation,
   codingSources,
 }: { desktop: boolean; navigation: ReactNode } & Pick<ResourceAdminContexts, 'codingSources'>) {
-  const admin = useEnergyAdmin();
+  const admin = useEnergyAdmin({ poll: true });
   const resources = admin.data?.resources ?? [];
   const observed = (codingSources ?? []).map(({ id, label, usedPercent, resetsAt, period, basis }) => ({
     id,
@@ -297,6 +297,7 @@ export function ResourceAdminDetails({
                     ref={back}
                     size="sm"
                     aria-label="Back to the list"
+                    data-resource-back
                     onClick={() => {
                       restoreId.current = selectedId;
                       setSelectedId(null);

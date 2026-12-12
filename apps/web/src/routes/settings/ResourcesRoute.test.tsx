@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ResourceContexts } from '@ogm/contracts/browser';
 import { createMemoryRouter, RouterProvider, type InitialEntry } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -14,10 +15,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mountResources(initialEntries: InitialEntry[]) {
+function mountResources(initialEntries: InitialEntry[], resources?: ResourceContexts) {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => Response.json({ error: 'unavailable' }, { status: 503 })),
+    vi.fn(async () =>
+      resources ? Response.json(resources) : Response.json({ error: 'unavailable' }, { status: 503 }),
+    ),
   );
   const router = createMemoryRouter(
     [
@@ -79,5 +82,35 @@ it('returns to the Settings entry without reopening Resources on browser Back', 
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(router.state.location.pathname).toBe('/settings');
   await act(() => router.navigate(-1));
+  expect(router.state.location.pathname).toBe('/all');
+});
+
+it('moves focus with controller arrows and backs through the game drill-down before leaving Resources', async () => {
+  const meter = { usedPercent: null, resetsAt: null, period: null, basis: 'unknown' } as const;
+  const share = { mineralsPercent: null, gasPercent: null };
+  const router = mountResources(['/all'], {
+    meters: { minerals: meter, gas: meter },
+    attribution: {
+      minerals: { basis: 'unknown', startsAt: '2026-12-10T00:00:00Z', resetsAt: '2026-12-17T00:00:00Z' },
+      gas: { basis: 'unknown' },
+      unassigned: share,
+    },
+    games: [{ id: 'road', slug: 'road', title: 'Forest Road', imageUrl: null, active: [], previous: [], ...share }],
+  });
+  await act(() => router.navigate(GAMES_RESOURCES_PATH, { state: { resourcesFrom: '/all' } }));
+  const game = await screen.findByRole('button', { name: /^Forest Road/ });
+  const back = screen.getByRole('button', { name: 'Back' });
+  expect(back).toHaveFocus();
+
+  fireEvent.keyDown(back, { key: 'ArrowDown' });
+  expect(game).toHaveFocus();
+  fireEvent.click(game);
+  const drillBack = screen.getByRole('button', { name: 'All games' });
+  expect(drillBack).toHaveFocus();
+
+  fireEvent.keyDown(drillBack, { key: 'Escape' });
+  const restoredGame = screen.getByRole('button', { name: /^Forest Road/ });
+  expect(restoredGame).toHaveFocus();
+  fireEvent.keyDown(restoredGame, { key: 'Escape' });
   expect(router.state.location.pathname).toBe('/all');
 });

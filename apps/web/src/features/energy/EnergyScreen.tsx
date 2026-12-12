@@ -29,7 +29,14 @@ export function EnergyScreen({
 
 function ResourcesPage({ back, scope, children }: { back: Back; scope: string; children: ReactNode }) {
   return (
-    <SettingsPage title="Resources" subtitle={scope} className="resources-screen" back={back} replaceBack>
+    <SettingsPage
+      title="Resources"
+      subtitle={scope}
+      className="resources-screen"
+      back={back}
+      replaceBack
+      controllerNavigation
+    >
       {children}
     </SettingsPage>
   );

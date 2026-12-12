@@ -325,6 +325,7 @@ function GamePicker({ games, period }: { games: ResourceGame[]; period?: WorkPer
                 size="sm"
                 ref={back}
                 aria-label="All games"
+                data-resource-back
                 onClick={() => {
                   nextFocus.current = { gameId: selected.id };
                   setPickedId(undefined);

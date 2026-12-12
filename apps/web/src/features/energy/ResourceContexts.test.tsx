@@ -70,19 +70,38 @@ const projectedCodexSource = {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 function renderContext(context: ResourcesContext, tracker = false, games = [game]) {
   const requests: string[] = [];
   let unavailable = false;
+  let falUsed = 3;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const path = new URL(input instanceof Request ? input.url : String(input), window.location.origin).pathname;
       requests.push(path);
       if (path === '/api/v1/energy/resources/admin') return Response.json(admin);
-      if (path === '/api/v1/energy/admin') return Response.json({ resources: [projectedCodexSource] });
+      if (path === '/api/v1/energy/admin') {
+        return Response.json({
+          resources: [
+            projectedCodexSource,
+            {
+              id: 'fal/ledger',
+              label: 'fal',
+              provider: 'fal',
+              unit: 'usd',
+              basis: 'estimate',
+              freshness: 'fresh',
+              used: falUsed,
+              limit: 5,
+              left: 5 - falUsed,
+            },
+          ],
+        });
+      }
       if (path === `/api/v1/games/${game.id}/workers`) {
         return Response.json({
           workers: tracker
@@ -136,6 +155,9 @@ function renderContext(context: ResourcesContext, tracker = false, games = [game
   );
   return {
     requests,
+    setFalUsed: (used: number) => {
+      falUsed = used;
+    },
     failRefresh: () => {
       unavailable = true;
       return client.invalidateQueries({ queryKey: ['resource-contexts'] });
@@ -240,6 +262,22 @@ it('keeps focus on the selected Admin tab when entering or leaving Sources', asy
   assets.focus();
   fireEvent.click(assets);
   expect(screen.getByRole('button', { name: 'Assets' })).toHaveFocus();
+});
+
+it('refreshes the Fal source while the Sources tab stays open', async () => {
+  vi.useFakeTimers();
+  const { setFalUsed } = renderContext({ kind: 'admin' });
+  await act(() => vi.advanceTimersByTimeAsync(10));
+  fireEvent.click(screen.getByRole('button', { name: 'Sources' }));
+  await act(() => vi.advanceTimersByTimeAsync(10));
+  const fal = within(screen.getByRole('region', { name: 'Gas sources' })).getByRole('progressbar', {
+    name: 'fal remaining',
+  });
+  expect(fal).toHaveAttribute('aria-valuenow', '40');
+
+  setFalUsed(4);
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(fal).toHaveAttribute('aria-valuenow', '20');
 });
 
 it('keeps expanded work and its last reading if a background refresh fails', async () => {

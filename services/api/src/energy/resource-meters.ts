@@ -54,11 +54,14 @@ function codingWindows(readings: ProviderReading[], now: Date) {
 export function resourceCodingSources(readings: ProviderReading[], now: Date): ResourceCodingSource[] {
   const sources = new Map<string, ResourceCodingSource & { provider: string; account: string }>();
   const counts = new Map<string, number>();
-  for (const window of codingWindows(readings, now)) {
-    const { account, provider, durationMinutes, resetsAt, basis } = window.reading;
-    if (!account || durationMinutes === undefined) continue;
+  // Prefer named windows while preserving the tightest reading within each source.
+  const windows = codingWindows(readings, now).sort(
+    (a, b) => Number(b.reading.durationMinutes !== undefined) - Number(a.reading.durationMinutes !== undefined),
+  );
+  for (const window of windows) {
+    const { account, provider, resetsAt, basis } = window.reading;
+    if (!account) continue;
     const id = readingResourceId({ ...window.reading, id: `${provider}:${account}` });
-    // The first window is the tightest observed window for this account.
     if (sources.has(id)) continue;
     const label = provider === 'codex' ? 'Codex' : 'Claude';
     const source = { id, label, usedPercent: window.used, resetsAt, period: window.period?.name ?? null, basis };
