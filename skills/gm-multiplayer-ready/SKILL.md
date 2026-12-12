@@ -22,13 +22,6 @@ private text; the room enforces that, and the two-client verify proves it.
 8. `tick(seconds)` and `render_game_to_text()` work with `players.length ≥ 2`; under per-seat authority every seat
    runs the step itself, so the same frames must always produce the same state.
 
-## Offline handheld play
-
-Treat `multiplayer` as an optional host capability. Hide online modes and room entry when the necessary host
-capabilities are absent. Declare the local modes in `portable.offlineModes` and keep each playable from boot through
-round end with the network off, including CPU opponents where the game offers them. Use seeded local state and the same
-action map as online play. Verify the declared modes with the [portable profile journey](../gm-core/SKILL.md#portable-verification).
-
 ## Authority modes
 
 The room relays; it never simulates. Which client simulates is the manifest's choice:
@@ -44,7 +37,7 @@ The room relays; it never simulates. Which client simulates is the manifest's ch
 A per-seat manifest must implement three more hooks (`capture`, `restore`, `digest`); declaring the mode without them
 refuses to boot with a mode-mismatch error rather than silently dropping back to host authority. Never describe the
 room or any service as the authority, and never put game rules in a service: if the primary seat leaves, the room
-pauses for it and then ends. Platform rules (server sandbox, netcode layer, seat views, edit mode): [platform-rules.md](references/platform-rules.md).
+pauses for it and then ends. See [platform rules](references/platform-rules.md) for server sandbox, netcode, seat views, edit mode, and [offline handheld play](references/platform-rules.md#offline-handheld-play).
 
 ## What a seat may receive
 

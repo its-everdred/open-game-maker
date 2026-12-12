@@ -43,7 +43,7 @@ suspend, including offline play.
 
 ## Scoreboards
 
-Declare each public board in `gm.manifest.json` with a stable key, a title, an order and a unit. Use `desc` for points
+Declare each board in `gm.manifest.json` with a stable key, a title, an order and a unit. Use `desc` for points
 or counts that reward larger scores, and `asc` for timed runs that reward the fewest milliseconds.
 
 ```json

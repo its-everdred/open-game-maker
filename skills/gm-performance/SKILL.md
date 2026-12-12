@@ -85,7 +85,7 @@ Captures (`gm run`, gm-trailer) pin the tier and turn the governor off (`budget:
 
 ## Portable profile budgets
 
-Use the [portable profile budgets](https://github.com/its-everdred/open-game-maker/blob/main/docs/plans/2026-12-11-handheld-export/portable-game-standard.md#13-budgets-per-profile)
+Use the profile budget table in the portable game standard linked from [gm-core](../gm-core/SKILL.md#load-when)
 to choose the asset tier and surface limits before building a handheld target. Build Mini assets separately with
 `gm build assets --tier mini --no-cache --json`. Keep the emitted tier report with the profile verification results
 so the download, boot and runtime budgets can be checked against measured values.

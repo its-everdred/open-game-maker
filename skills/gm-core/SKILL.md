@@ -120,8 +120,10 @@ Every skill links here and to the index below; `gm help <command>` prints flags.
 ## Portable verification
 
 Run `gm check portable --profile <profile> --json` from the game project. Build the checked target, then run
-`gm verify profile <profile> --game <slug> --out <path> --json` for its authored handheld pad journey. For `web`, run
-the normal `gm qa drive` journey. Record the profile and checked report with the evidence.
+`gm verify profile <profile> --game <slug> --out <path> --json` against its authored journey. Use `--dist` when the
+profile build lives outside the default `dist/`, and keep the report outside the build. For Mini verification in the
+browser, stage `gm-mini-prelude.js` in the build or pass its path with `--mini-shim`. Use `gm qa drive` for the Web
+journey on CLI versions that predate `gm verify profile web`. Record the profile and report with the evidence.
 
 ## Standing preferences
 Run `gm prefs list --scope <your game, role or lane>` before deciding anything a player sees; the active entries are also listed below. They win over every skill line. Cite a preference by id (`preserve-functional-controls`), never restate it. On a conflict the newest wins, or raise both quotes and dates (`preference-conflicts`). A new standing preference goes in `preferences/` (its README: exact words, date, source, a check or why it needs review), never only in a skill or memory.
