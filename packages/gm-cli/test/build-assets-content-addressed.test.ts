@@ -189,7 +189,7 @@ function expectContentAddresses(cwd: string, assetManifest: AssetManifest, cache
 }
 
 describe('gm build assets content addresses', () => {
-  it.each(['glb', 'gltf', 'fbx', 'obj'])(
+  it.each(['glb', 'gltf', 'fbx', 'obj', 'blend', 'dae', '3ds', 'stl', 'ply', 'usd', 'usdz', 'vox'])(
     'builds a Mini-only fixture and budgets its boot files without resolving a %s model',
     async (format) => {
       const cwd = await game();
