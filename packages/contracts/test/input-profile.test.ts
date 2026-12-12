@@ -34,6 +34,12 @@ describe('input profiles', () => {
     expect(inputProfileSchema.safeParse({ ...profile, controls }).success).toBe(true);
   });
 
+  it('keeps Start reserved for pause when a profile has a Back shortcut', () => {
+    const profile = inputProfileSchema.parse(loadJson('fixtures/input-profile/profile/miyoo-mini-flip.json'));
+    const result = inputProfileSchema.safeParse({ ...profile, system: { ...profile.system, back: 'start' } });
+    expect(result.error?.issues[0]?.path).toEqual(['system', 'back']);
+  });
+
   it('registers the profile schema and keeps its emitted file current', () => {
     const stem = 'input-profile.profile.v1';
     expect(Object.keys(inputProfileSchemas)).toEqual([stem]);
