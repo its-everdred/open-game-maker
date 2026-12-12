@@ -1072,6 +1072,9 @@ export function GameScreen({
     },
     [canEdit, room.session, room.snapshot?.role, setMode],
   );
+  useEffect(() => {
+    if (arena.recoveryRequired && mode === 'play') requestMode('edit');
+  }, [arena.recoveryRequired, mode, requestMode]);
   const leaveRoom = useCallback(async () => {
     try {
       await room.session?.leave();
@@ -1264,10 +1267,10 @@ export function GameScreen({
                       id: 'play',
                       label: 'Play',
                       icon: 'play',
-                      disabled: room.snapshot?.role === 'peer' || arena.pending > 0,
+                      disabled: room.snapshot?.role === 'peer' || arena.pending > 0 || arena.recoveryRequired,
                       onSelect: (): void => {
                         const currentArena = arenaRef.current;
-                        if (currentArena.pending > 0) return;
+                        if (currentArena.pending > 0 || currentArena.recoveryRequired) return;
                         if (currentArena.active && !currentArena.playing) currentArena.play();
                         else if (editorPlaying) void requestMode('play');
                         else setEditorPlaying(true);
@@ -1326,10 +1329,10 @@ export function GameScreen({
                 id: 'play',
                 label: 'Play',
                 icon: 'play',
-                disabled: room.snapshot?.role === 'peer' || arena.pending > 0,
+                disabled: room.snapshot?.role === 'peer' || arena.pending > 0 || arena.recoveryRequired,
                 onSelect: (): void => {
                   const currentArena = arenaRef.current;
-                  if (currentArena.pending > 0) return;
+                  if (currentArena.pending > 0 || currentArena.recoveryRequired) return;
                   if (currentArena.active && !currentArena.playing) currentArena.play();
                   else if (editorPlaying) void requestMode('play');
                   else setEditorPlaying(true);
@@ -1362,6 +1365,7 @@ export function GameScreen({
     [
       askForChange,
       arena.pending,
+      arena.recoveryRequired,
       canCreate,
       canEdit,
       captureBugStills,
@@ -1889,7 +1893,7 @@ export function GameScreen({
       >
         {mode === 'edit' ? (
           <EditPlayBar
-            disabled={room.snapshot?.role === 'peer' || arena.pending > 0}
+            disabled={room.snapshot?.role === 'peer' || arena.pending > 0 || arena.recoveryRequired}
             onPlay={() =>
               arena.active && !arena.playing
                 ? arena.play()

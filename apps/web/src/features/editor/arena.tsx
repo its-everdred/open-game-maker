@@ -17,6 +17,7 @@ export type ArenaControls = {
   layout: ArenaPlacement[];
   playing: boolean;
   pending: number;
+  recoveryRequired: boolean;
   error?: string;
   select(enemy: Enemy): void;
   remove(id: string): void;
@@ -38,9 +39,21 @@ export function useArena(
   const [selected, setSelected] = useState<Enemy>();
   const [playing, setArenaPlaying] = useState(false);
   const [pending, setPending] = useState(0);
+  const [recoveryRequired, setRecoveryRequired] = useState(false);
   const [error, setError] = useState<string>();
-  const current = useRef({ active, layout, selected, playing, frame, pending: 0, closing: false, generation: 0 });
+  const current = useRef({
+    active,
+    layout,
+    selected,
+    playing,
+    frame,
+    recoveryRequired,
+    pending: 0,
+    closing: false,
+    generation: 0,
+  });
   const resetRef = useRef<() => void>(() => undefined);
+  const pendingOperations = useRef(new Map<string, 'reset' | 'close'>());
   const operation = useRef<
     | {
         id: string;
@@ -54,6 +67,7 @@ export function useArena(
   current.current.selected = selected;
   current.current.playing = playing;
   current.current.frame = frame;
+  current.current.recoveryRequired = recoveryRequired;
   useEffect(() => {
     current.current.generation += 1;
     operation.current = undefined;
@@ -63,12 +77,15 @@ export function useArena(
     current.current.playing = false;
     current.current.pending = 0;
     current.current.closing = false;
+    current.current.recoveryRequired = false;
+    pendingOperations.current.clear();
     setPending(0);
     setActive(false);
     setError(undefined);
     setLayout([]);
     setSelected(undefined);
     setArenaPlaying(false);
+    setRecoveryRequired(false);
     return () => {
       current.current.generation += 1;
     };
@@ -81,16 +98,48 @@ export function useArena(
     () =>
       frame?.onArenaError?.((failure) => {
         const state = current.current;
+        if (state.frame !== frame || !failure.operationId) return;
+        const tracked = pendingOperations.current.get(failure.operationId) === failure.phase;
+        if (tracked) {
+          pendingOperations.current.delete(failure.operationId);
+          if (operation.current?.id === failure.operationId) operation.current = undefined;
+          else if (operation.current?.beforeClose?.id === failure.operationId) delete operation.current.beforeClose;
+          if (failure.phase === 'reset') {
+            const wasPlaying = state.playing;
+            if (wasPlaying) {
+              state.frame?.setMode('edit');
+              state.playing = false;
+              setArenaPlaying(false);
+              setPlaying(false);
+            }
+            const message = 'Could not reset the arena. Try again.';
+            setError(message);
+            if (!state.active || wasPlaying) pushToast(message);
+            return;
+          }
+          if (failure.phase === 'close') {
+            state.frame?.setMode('edit');
+            state.active = true;
+            state.playing = false;
+            state.recoveryRequired = true;
+            setActive(true);
+            setArenaPlaying(false);
+            setPlaying(false);
+            setRecoveryRequired(true);
+            const message = 'Could not close the arena. Saving is paused; reload the game before continuing.';
+            setError(message);
+            pushToast(message);
+            return;
+          }
+        }
         const closingFailure =
           operation.current?.phase === 'close' &&
           failure.phase === operation.current.beforeClose?.phase &&
           failure.operationId === operation.current.beforeClose?.id &&
           !state.active;
         if (
-          state.frame !== frame ||
-          !failure.operationId ||
-          (!closingFailure &&
-            (failure.operationId !== operation.current?.id || failure.phase !== operation.current.phase))
+          !closingFailure &&
+          (failure.operationId !== operation.current?.id || failure.phase !== operation.current?.phase)
         )
           return;
         if (closingFailure) {
@@ -123,6 +172,11 @@ export function useArena(
   const send = (phase: 'edit' | 'play' | 'reset' | 'close', next: ArenaPlacement[]) => {
     const previous = operation.current;
     const id = current.current.frame?.editorArena?.({ phase, layout: structuredClone(next) });
+    if (id && (phase === 'reset' || phase === 'close')) {
+      pendingOperations.current.set(id, phase);
+      if (pendingOperations.current.size > 64)
+        pendingOperations.current.delete(pendingOperations.current.keys().next().value!);
+    }
     operation.current = id
       ? {
           id,
@@ -133,6 +187,10 @@ export function useArena(
         }
       : undefined;
   };
+  const reportPlacementError = (message: string) => {
+    setError(message);
+    if (current.current.closing) pushToast(message);
+  };
   const commit = (next: ArenaPlacement[]) => {
     // The bridge serializes the whole envelope; reserve both maximum identifier lengths.
     const envelope = {
@@ -142,22 +200,22 @@ export function useArena(
       payload: { phase: 'reset', layout: next, operationId: 'x'.repeat(64) },
     };
     if (JSON.stringify(envelope).length > BRIDGE_MAX_BYTES) {
-      setError('The arena is full. Remove an enemy before placing another.');
+      reportPlacementError('The arena is full. Remove an enemy before placing another.');
       return;
     }
     try {
       send('edit', next);
       current.current.layout = next;
       setLayout(next);
-      setError(undefined);
+      if (!current.current.recoveryRequired) setError(undefined);
     } catch {
-      setError('Could not update the arena. Try again.');
+      reportPlacementError('Could not update the arena. Try again.');
     }
   };
   const resetArena = () => {
     if (!current.current.frame || current.current.pending > 0) return;
     current.current.generation += 1;
-    setError(undefined);
+    if (!current.current.recoveryRequired) setError(undefined);
     current.current.frame.setMode('edit');
     send('reset', current.current.layout);
     current.current.playing = false;
@@ -191,6 +249,7 @@ export function useArena(
     layout,
     playing,
     pending,
+    recoveryRequired,
     error,
     select(enemy) {
       if (!current.current.frame || current.current.playing) return;
@@ -201,7 +260,7 @@ export function useArena(
       setActive(true);
       current.current.selected = enemy;
       setSelected(enemy);
-      setError(undefined);
+      if (!current.current.recoveryRequired) setError(undefined);
       send('edit', current.current.layout);
     },
     remove(id) {
@@ -216,7 +275,13 @@ export function useArena(
       commit(current.current.layout.filter((entry) => entry.id !== id));
     },
     play() {
-      if (!current.current.frame || current.current.playing || current.current.pending > 0) return;
+      if (
+        !current.current.frame ||
+        current.current.playing ||
+        current.current.pending > 0 ||
+        current.current.recoveryRequired
+      )
+        return;
       current.current.generation += 1;
       setError(undefined);
       send('play', current.current.layout);
@@ -282,7 +347,7 @@ export function useArena(
           ]);
         })
         .catch(() => {
-          if (current.current.generation === generation) setError('Could not place the enemy. Try again.');
+          if (current.current.generation === generation) reportPlacementError('Could not place the enemy. Try again.');
         })
         .finally(() => {
           if (current.current.generation !== generation) return;
@@ -346,7 +411,7 @@ export function ArenaPanel({
       <GlassDevControlGroup label="Arena playtest" showLabel={false}>
         <GlassButton
           size="sm"
-          disabled={disabled || arena.playing || !arena.active || arena.pending > 0}
+          disabled={disabled || arena.playing || !arena.active || arena.pending > 0 || arena.recoveryRequired}
           onClick={arena.play}
         >
           Play

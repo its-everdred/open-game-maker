@@ -32,6 +32,8 @@ describe('gm-editor-tuning skill', () => {
     expect(text).toContain('`GameInstance.applyDesign`');
     expect(text).toContain('`GameInstance.editorArena`');
     expect(text).toContain('`GameInstance.screenToWorld`');
+    expect(text).toMatch(/description:.*arena placement and playtests/);
+    expect(text).toContain('JSON-compatible');
     expect(text).toContain("`'live'`");
     expect(text).toContain("`'restart-scene'`");
     expect(text).toContain('Adapters consume those game-owned values');

@@ -593,6 +593,7 @@ it('closes the active arena when the game hides it or editing becomes read-only'
     active: true,
     playing: false,
     pending: 0,
+    recoveryRequired: false,
     select: vi.fn(),
     remove: vi.fn(),
     play: vi.fn(),
