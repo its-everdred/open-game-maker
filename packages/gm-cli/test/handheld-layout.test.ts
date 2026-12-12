@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
+import { loadEnv } from '@ogm/config';
 import { HANDHELD_FIRMWARES, type HandheldGameStamp, type OgmPakManifest } from '@ogm/contracts/handheld';
 
 import { ZipReader } from '../src/assets-export/zip-read.js';
@@ -26,8 +27,10 @@ const gameId = 'g_00000000-0000-4000-8000-000000000000';
 const installedAt = '2026-12-12T00:00:00.000Z';
 const syntheticPair = Buffer.from(JSON.stringify({ fixture: 'synthetic pairing bytes' }));
 const bundleFixture = fileURLToPath(new URL('./fixtures/handheld/bundle-mini/', import.meta.url));
-const armBinary = process.env.OGMRT_ARMHF_BIN;
-const armImage = process.env.OGM_HX21_ARM_IMAGE;
+const { OGMRT_ARMHF_BIN: armBinary, OGM_HX21_ARM_IMAGE: armImage } = loadEnv('handheld layout smoke', {
+  OGMRT_ARMHF_BIN: { kind: 'path', required: false },
+  OGM_HX21_ARM_IMAGE: { kind: 'string', required: false },
+});
 const armSmokeUnavailable =
   !armBinary || !armImage
     ? 'requires OGMRT_ARMHF_BIN and a local OGM_HX21_ARM_IMAGE'
@@ -227,7 +230,7 @@ describe('handheld SD layouts', () => {
   });
 
   it('accepts the producer staged-tree package and verifies its runtime ledger', async () => {
-    const { root, player } = await fixture('ogm');
+    const { player } = await fixture('ogm');
     const originalRuntime = join(player, 'runtime/0.1.0');
     const files = {} as Record<string, { sha256: string; size: number }>;
     for (const path of ['run.sh', 'bin/ogmrt']) {
@@ -335,7 +338,8 @@ describe('handheld SD layouts', () => {
     const bundle = join(root, 'bundle');
     await cp(bundleFixture, bundle, { recursive: true });
     const metadataPath = join(bundle, 'portable.json');
-    const { entry: _entry, ...metadata } = JSON.parse(await readFile(metadataPath, 'utf8')) as Record<string, unknown>;
+    const metadata = JSON.parse(await readFile(metadataPath, 'utf8')) as Record<string, unknown>;
+    delete metadata.entry;
     await rm(join(bundle, 'game'), { recursive: true });
     await writeFile(
       metadataPath,
