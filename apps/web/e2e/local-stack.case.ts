@@ -91,6 +91,11 @@ test('published scores survive a reload and an offline submit syncs on reconnect
       const status = frame.getByLabel('Submission status');
       const best = frame.getByLabel('Personal best');
       const resume = page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Resume' });
+      const run = { durationMs: 2000, difficulty: 'fixture' };
+      const publishedScores = [
+        { value: 300, run },
+        { value: 500, run },
+      ];
       await test.step('store a score and reload it during game mount', async () => {
         await expect(submit).toBeEnabled({ timeout: 60_000 });
         await input.fill('300');
@@ -106,9 +111,9 @@ test('published scores survive a reload and an offline submit syncs on reconnect
         await input.fill('500');
         await submit.click();
         await expect(status).toHaveText('pending');
-        expect(storedScores()).toEqual([300]);
+        expect(storedScores()).toEqual(publishedScores.slice(0, 1));
         await context.setOffline(false);
-        await expect.poll(storedScores).toEqual([300, 500]);
+        await expect.poll(storedScores).toEqual(publishedScores);
         await page.reload({ waitUntil: 'domcontentloaded' });
         await expect(best).toHaveText('500', { timeout: 30_000 });
       });
@@ -119,7 +124,7 @@ test('published scores survive a reload and an offline submit syncs on reconnect
         await input.fill('800');
         await submit.click();
         await expect(status).toHaveText('test');
-        expect(storedScores()).toEqual([300, 500]);
+        expect(storedScores()).toEqual(publishedScores);
       });
     } finally {
       await context.close();

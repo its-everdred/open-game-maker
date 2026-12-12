@@ -5,7 +5,7 @@ import { ensureMainBranch } from '../../src/design/store.js';
 
 export const scoreFixtureBuild = { gameId: 'g_scores_system', buildId: 'build_scores_system' };
 
-export function registerScoreFixture(deps: AppDeps, userId: string, artifactPath: string): () => number[] {
+export function registerScoreFixture(deps: AppDeps, userId: string, artifactPath: string) {
   const { db, sqlite, config } = deps;
   const { gameId, buildId } = scoreFixtureBuild;
   const branchId = 'b_scores_system';
@@ -73,8 +73,12 @@ export function registerScoreFixture(deps: AppDeps, userId: string, artifactPath
     .run();
   sqlite.prepare('UPDATE games SET published_release_id = ? WHERE id = ?').run(releaseId, gameId);
 
-  const values = sqlite.prepare<[string], { value: number }>(
-    'SELECT value FROM game_scores WHERE game_id = ? ORDER BY value',
+  const scores = sqlite.prepare<[string], { value: number; run_json: string | null }>(
+    'SELECT value, run_json FROM game_scores WHERE game_id = ? ORDER BY value',
   );
-  return () => values.all(gameId).map(({ value }) => value);
+  return () =>
+    scores.all(gameId).map(({ value, run_json }) => ({
+      value,
+      run: run_json ? (JSON.parse(run_json) as unknown) : null,
+    }));
 }
