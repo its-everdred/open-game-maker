@@ -8,35 +8,48 @@ export function SceneryThumbnail({ url }: { url: string }) {
   const [image, setImage] = useState<string>();
   useEffect(() => {
     let active = true;
-    let requested = false;
+    let visible = false;
+    let nextAttempt: number | undefined = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
-    const attempt = (n: number) => {
+    let observer: IntersectionObserver | undefined;
+    const startIfVisible = () => {
+      if (!active || !visible || nextAttempt === undefined) return;
+      const attempt = nextAttempt;
+      nextAttempt = undefined;
       void import('./scenery-thumbnail-renderer')
         .then(({ renderSceneryThumbnail }) => renderSceneryThumbnail(url))
         .then((value) => {
-          if (active) setImage(value);
+          if (!active) return;
+          observer?.disconnect();
+          setImage(value);
         })
         .catch(() => {
+          if (!active) return;
+          if (attempt === RETRY_DELAYS_MS.length) {
+            observer?.disconnect();
+            return;
+          }
           // A cold first open can fail transiently; the renderer drops failed results, so a retry refetches.
-          if (active && n < RETRY_DELAYS_MS.length) retry = setTimeout(() => attempt(n + 1), RETRY_DELAYS_MS[n]);
+          retry = setTimeout(() => {
+            retry = undefined;
+            nextAttempt = attempt + 1;
+            startIfVisible();
+          }, RETRY_DELAYS_MS[attempt]);
         });
     };
-    const start = () => {
-      if (requested) return;
-      requested = true;
-      attempt(0);
-    };
     const element = ref.current;
-    let observer: IntersectionObserver | undefined;
     if (element && typeof IntersectionObserver !== 'undefined') {
       observer = new IntersectionObserver((entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          start();
-          observer?.disconnect();
-        }
+        const latest = entries.at(-1);
+        if (!latest) return;
+        visible = latest.isIntersecting;
+        startIfVisible();
       });
       observer.observe(element);
-    } else start();
+    } else {
+      visible = true;
+      startIfVisible();
+    }
     return () => {
       active = false;
       clearTimeout(retry);
