@@ -171,6 +171,7 @@ export async function catalogTaxonomyPage(
             const row = atlasRow(card.id)!;
             assets.push({
               ...toCatalogAsset(card, 'sprite', pack, collection),
+              usedIn: index.usedIn?.get(card.id) ?? [],
               taxonomy: atlasAssignment(base, card.id, summary.monsters.has(row)),
             });
           }

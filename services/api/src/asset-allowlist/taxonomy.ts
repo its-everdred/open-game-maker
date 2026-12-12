@@ -62,7 +62,14 @@ export function taxonomyRoutes(index: () => Promise<CatalogIndex | undefined>, c
       try {
         const page = await catalogTaxonomyPage(catalog, request.options, branch, limit, c.req.query('cursor'));
         c.header('Cache-Control', 'private, no-store');
-        return c.json({ scope: request.scope, ...page });
+        return c.json({
+          scope: request.scope,
+          ...page,
+          assets: page.assets.map((asset) => ({
+            ...asset,
+            usedIn: asset.usedIn.filter((entry) => entry.game === request.gameSlug),
+          })),
+        });
       } catch (error) {
         if (error instanceof TaxonomyCursorExpired) return c.json({ error: 'cursor_expired', restart: true }, 409);
         throw error;

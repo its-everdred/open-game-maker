@@ -48,6 +48,9 @@ it('bounds atlas subject filters to a page while preserving content and cursors'
     });
     const catalogue = buildCatalog(cards, [{ id: 'angais-pixel-art-atlas' }]);
     catalogue.atlas = { root, cards };
+    catalogue.usedIn = new Map([
+      ['t1:angais-pixel-art-atlas/sprites/1@1.4m', [{ game: 'sample', file: 'scene.ts', line: 4 }]],
+    ]);
     const branch = {
       type: 'visual' as const,
       look: 'pixel-art',
@@ -62,6 +65,7 @@ it('bounds atlas subject filters to a page while preserving content and cursors'
     expect([...first.assets, ...next.assets].map((asset) => asset.id)).toEqual(
       [1, 3, 5, 7].map((id) => `t1:angais-pixel-art-atlas/sprites/${id}@1.4m`),
     );
+    expect(first.assets[0]?.usedIn).toEqual([{ game: 'sample', file: 'scene.ts', line: 4 }]);
     expect(observed.calls.length).toBeGreaterThan(0);
     expect(observed.calls.every((call) => !call.allowed || call.allowed.length <= call.limit)).toBe(true);
     observed.calls.length = 0;

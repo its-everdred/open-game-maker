@@ -11,7 +11,7 @@ export type TaxonomyCommitFor = (deps: ApiBindings['Variables']['deps']) => Comm
 export async function taxonomyOptions(
   c: Context<ApiBindings>,
   commitFor?: TaxonomyCommitFor,
-): Promise<{ scope: 'allowed' | 'all'; options: CatalogTaxonomyOptions } | Response> {
+): Promise<{ scope: 'allowed' | 'all'; gameSlug: string; options: CatalogTaxonomyOptions } | Response> {
   const game = authorizedGame(c, 'game.edit');
   const scope = c.req.query('scope') ?? 'allowed';
   const view = c.req.query('view');
@@ -54,5 +54,5 @@ export async function taxonomyOptions(
       .filter((entry) => entry.state === 'disliked')
       .map((entry) => entry.id);
   }
-  return { scope, options };
+  return { scope, gameSlug: game.slug, options };
 }

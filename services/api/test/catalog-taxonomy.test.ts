@@ -49,7 +49,14 @@ it('serves authorized game-scoped taxonomy counts with pack exclusions', async (
   };
   const catalog = {
     assets: [
-      { ...asset, id: 'one' },
+      {
+        ...asset,
+        id: 'one',
+        usedIn: [
+          { game: 'sample', file: 'scene.ts', line: 4 },
+          { game: 'other-game', file: 'private.ts', line: 8 },
+        ],
+      },
       { ...asset, id: 'two' },
       { ...asset, id: 'three', pack: { id: 'other' } },
     ],
@@ -114,8 +121,12 @@ it('serves authorized game-scoped taxonomy counts with pack exclusions', async (
   expect((await app.request(branch, { headers: asUser(other) })).status).toBe(404);
   const firstPage = await app.request(`${branch}&scope=all&limit=1`, { headers: asUser(creator) });
   expect(firstPage.status).toBe(200);
-  const firstBody = (await firstPage.json()) as { assets: { id: string }[]; nextCursor: string };
+  const firstBody = (await firstPage.json()) as {
+    assets: { id: string; usedIn: { game: string; file: string; line: number }[] }[];
+    nextCursor: string;
+  };
   expect(firstBody.assets.map(({ id }) => id)).toEqual(['one']);
+  expect(firstBody.assets[0]?.usedIn).toEqual([{ game: 'sample', file: 'scene.ts', line: 4 }]);
   expect(firstBody.nextCursor).toBeTruthy();
   const secondPage = await app.request(`${branch}&scope=all&limit=1&cursor=${firstBody.nextCursor}`, {
     headers: asUser(creator),
