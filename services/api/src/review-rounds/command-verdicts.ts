@@ -159,6 +159,7 @@ export async function syncCommandVerdicts(
       if (!active.has(key) || elapsed < 0 || elapsed >= VERDICT_FAILURE_BACKOFF_MS) retry.failures.delete(key);
     }
   }
+  const fetched = new Map<string, Decision[]>();
   for (const round of rounds) {
     if (round.track === 'prototype-publish') continue;
     const key = ticketKey(round.gameId, round.ticket);
@@ -171,15 +172,18 @@ export async function syncCommandVerdicts(
     try {
       const game = db.select().from(schema.games).where(eq(schema.games.id, round.gameId)).get();
       if (!game?.ownerId) continue;
-      let decisions: Decision[];
-      try {
-        const client = await clientForGame(round.gameId);
-        decisions = await client.decisions({ ticket: round.ticket, limit: 100 }, AbortSignal.timeout(15000));
-      } catch (error) {
-        if (retry && unavailable(error)) retry.failures.set(key, retry.now());
-        throw error;
+      let decisions = fetched.get(key);
+      if (!decisions) {
+        try {
+          const client = await clientForGame(round.gameId);
+          decisions = await client.decisions({ ticket: round.ticket, limit: 100 }, AbortSignal.timeout(15000));
+        } catch (error) {
+          if (retry && unavailable(error)) retry.failures.set(key, retry.now());
+          throw error;
+        }
+        retry?.failures.delete(key);
+        fetched.set(key, decisions);
       }
-      retry?.failures.delete(key);
       const matching = decisions
         .filter(
           (decision) =>
