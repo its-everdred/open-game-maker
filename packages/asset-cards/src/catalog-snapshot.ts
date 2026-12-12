@@ -24,6 +24,7 @@ import { cardsUnchanged, indexStampsCurrent } from './id-index.js';
 import { catalogSearchState as state, searchCatalog, searchCatalogPage, searchTokens } from './catalog.js';
 import type { CatalogAsset, CatalogIndex, CatalogQuery } from './catalog.js';
 import type { CatalogKind } from './catalog-kind.js';
+import { isPreviewKey } from './catalog-media.js';
 import type { PreparedSearchRank } from './search.js';
 import type { CardIndex, ResolvedCard } from './types.js';
 import { USED_IN_PATH } from './used-in.js';
@@ -387,7 +388,7 @@ function searchSnapshot(
       const [keys, rest, recoveredPreview] = JSON.parse((fullAsset.get(position) as { rest: string }).rest) as FullRow;
       const lean = hit as Record<string, unknown>;
       asset = Object.fromEntries(keys.map((key) => [key, key in rest ? rest[key] : lean[key]])) as CatalogAsset;
-      preview = recoveredPreview;
+      if (isPreviewKey(recoveredPreview)) preview = recoveredPreview;
     }
     const card = fullCard.get(asset.id) as { data: string } | undefined;
     const resolved = card ? (JSON.parse(card.data) as ResolvedCard) : cardById(root, shell, asset.id);

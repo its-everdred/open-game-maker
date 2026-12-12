@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { catalogKind } from './catalog-kind.js';
 import { clipMedia } from './catalog-clip-media.js';
 import { sourceMedia } from './catalog-source-media.js';
-import { catalogMediaRefs, type CatalogMediaRole } from './catalog-media.js';
+import { catalogMediaRefs, isPreviewKey, type CatalogMediaRole } from './catalog-media.js';
 import { addCatalogCounts, registerRecoveredSearch, type CatalogAsset, type CatalogIndex } from './catalog.js';
 import { STYLE_FAMILY_IDS } from './families.js';
 import { intersectRights } from './resolve.js';
@@ -225,6 +225,10 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
       const primary = card.source?.files.find((file) => file.role === 'primary');
       const sourcePath = primary ? join('packs', pack.id, version, 'extracted', primary.path) : undefined;
       const previews = card.previews ?? {};
+      if (kind === 'tool') {
+        if (!isPreviewKey(previews.sheet)) delete previews.sheet;
+        if (!isPreviewKey(previews.thumb)) delete previews.thumb;
+      }
       const clipPreviews = clipMedia(card.id, pack.id, card.anim?.clips ?? [], rights.uses, sourcePath);
       const sourceResources = sourceMedia(card.id, sourcePath, card.source?.files ?? [], rights.uses);
       const asset: CatalogAsset = {
@@ -270,7 +274,7 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
           card.tool?.integration?.npm,
           card.tool?.note,
         ].join(' '),
-        card.kind === 'tool' ? (card.tool?.styles ?? null) : undefined,
+        kind === 'tool' ? (card.tool?.styles ?? null) : undefined,
       );
       catalogue.assets.push(asset);
       catalogue.recovered.set(card.id, {

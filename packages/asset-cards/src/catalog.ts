@@ -531,7 +531,7 @@ export function registerRecoveredSearch(
 ): void {
   searchableStatus.set(asset, statusAllowed(kind, status));
   extraSearchText.set(asset, text);
-  if (kind === 'tool' && styles !== undefined) toolStyles.set(asset, styles);
+  if (asset.kind === 'tool' && styles !== undefined) toolStyles.set(asset, styles);
 }
 const postingsByIndex = new WeakMap<CatalogIndex, Map<string, Uint32Array>>();
 /** The per-asset search state, so the persisted snapshot (catalog-snapshot.ts) can save and restore it. */
@@ -695,11 +695,8 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
     const declaredToolStyles = tool ? toolStyles.get(asset) : undefined;
     if (
       styles &&
-      !(
-        declaredToolStyles !== null &&
-        (styles.includes(asset.style ?? NO_STYLE) ||
-          (declaredToolStyles?.length && styles.some((style) => declaredToolStyles.includes(style))))
-      )
+      !styles.includes(asset.style ?? NO_STYLE) &&
+      !declaredToolStyles?.some((style) => styles.includes(style))
     )
       return false;
     if (types && (asset.cardType === 'collection' || !types.includes(asset.type as string))) return false;
@@ -789,7 +786,7 @@ export function searchCatalogPage(
     add('pack', asset.pack.id);
     const toolStyle = asset.kind === 'tool' ? toolStyles.get(asset) : undefined;
     if (toolStyle?.length) for (const style of new Set([...toolStyle, asset.style ?? NO_STYLE])) add('style', style);
-    else if (toolStyle !== null) add('style', asset.style ?? NO_STYLE);
+    else add('style', asset.style ?? NO_STYLE);
     if (asset.type) add('type', asset.type);
     for (const genre of asset.genres ?? []) add('genre', genre);
     add('license', asset.license);

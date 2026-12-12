@@ -129,6 +129,8 @@ it('recovers tool fields independently when other tool metadata is malformed', a
     expect(searchCatalog(index, { ...query, gameFamily: 'pixel-art' })).toEqual([
       expect.objectContaining({ id: badIntegration.id, toolStyles: ['pixel-art'] }),
     ]);
+    expect(searchCatalog(index, { ...query, style: 'any' }).map(({ id }) => id)).toContain(unknownStyle.id);
+    expect(searchCatalogPage(index, query, 10).facets.style?.any).toBe(2);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -140,10 +142,11 @@ it('keeps recovered tool capabilities and style restrictions in memory and snaps
     const path = join(root, 'packs', 'kenney-mini-dungeon', 'cards', 'character-orc.card.json');
     const card = JSON.parse(readFileSync(path, 'utf8'));
     card.legacy_metadata = true;
-    card.kind = 'tool';
-    card.subkind = 'library';
+    card.kind = 'tool/library';
+    delete card.subkind;
     card.describe.style_family = 'pixel-art';
     card.tool = { capabilities: ['weather.snow'], styles: ['pixel-art', 'flat-cartoon'], runtime: ['browser'] };
+    card.previews = { sheet: 'https://example.test/preview.png', thumb: 'tools/legacy/preview.png' };
     writeFileSync(path, JSON.stringify(card));
     writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon' }] }));
 
@@ -162,7 +165,11 @@ it('keeps recovered tool capabilities and style restrictions in memory and snaps
     expect(facets.any).toBeUndefined();
     expect(searchCatalog(index, { words: 'snow', style: 'any' }).map((asset) => asset.id)).not.toContain(card.id);
     writeCatalogSnapshot(root, index, cards, started);
-    expect((await searchCatalogue(root, matching, 10)).map(({ asset }) => asset.id)).toContain(card.id);
+    const hit = (await searchCatalogue(root, matching, 10)).find(({ asset }) => asset.id === card.id);
+    expect(hit).toMatchObject({
+      recoveredToolPreview: card.previews.thumb,
+    });
+    expect(hit?.asset.previews.sheet).toBeUndefined();
     expect((await searchCatalogue(root, secondStyle, 10)).map(({ asset }) => asset.id)).toContain(card.id);
     expect(
       (await searchCatalogue(root, matching, 10)).find(({ asset }) => asset.id === card.id)?.asset.toolStyles,
@@ -203,6 +210,8 @@ it('keeps recovered tool capabilities and style restrictions in memory and snaps
     expect(searchCatalog(unknown, matching).map((asset) => asset.id)).not.toContain(card.id);
     writeCatalogSnapshot(root, unknown, unknownCards, unknownStarted);
     expect((await searchCatalogue(root, matching, 10)).map(({ asset }) => asset.id)).not.toContain(card.id);
+    const scalarStyle = await searchCatalogue(root, { words: 'snow', style: 'pixel-art' }, 10);
+    expect(scalarStyle.map(({ asset }) => asset.id)).toContain(card.id);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
