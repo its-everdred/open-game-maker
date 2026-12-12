@@ -64,7 +64,12 @@ run_curl() {
 
 choose_curl() {
     curl_wrapper=${OGM_CURL_WRAPPER:-}
-    for curl in "${OGM_CURL:-}" "$OGM_RUNTIME/bin/curl"; do
+    bundled_curl="$OGM_RUNTIME/bin/curl"
+    for curl in "${OGM_CURL:-}" "$bundled_curl"; do
+        # Copying the runtime onto a card can strip the executable bit.
+        if [ "$curl" = "$bundled_curl" ] && [ -f "$curl" ] && [ ! -x "$curl" ]; then
+            chmod +x "$curl" || continue
+        fi
         [ -n "$curl" ] && (run_curl --version) >/dev/null 2>&1 && return 0
     done
     curl_wrapper=

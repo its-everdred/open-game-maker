@@ -83,7 +83,7 @@ function startDaemon(ca?: string, trailingSlashes = '', curl?: string) {
       OGM_RUN: join(scratch, 'run') + trailingSlashes,
       OGM_RUNTIME: scratch,
       OGM_CA_FILE: ca ?? join(pkg, 'cacert.pem'),
-      ...(curl && { OGM_CURL: curl, OGM_CURL_WRAPPER: '' }),
+      ...(curl !== undefined && { OGM_CURL: curl, OGM_CURL_WRAPPER: '' }),
     },
   });
 }
@@ -153,6 +153,28 @@ describe.skipIf(!curlAvailable)('Miyoo request daemon (requires curl)', () => {
     const out = join(net, 'result');
     expect(await request(runtimePath, { out })).toMatchObject({ status: 'done', http: '200' });
     expect(await readFile(out)).toEqual(fileBytes);
+  });
+
+  it('runs the bundled curl after a card copy strips its executable bit', async () => {
+    await setup();
+    await stopDaemon();
+    const bin = join(scratch, 'bin');
+    await mkdir(bin);
+    await writeFile(
+      join(bin, 'curl'),
+      `#!/bin/sh
+set -eu
+[ "$2" != --version ] || exit 0
+while [ "$1" != --output ]; do shift; done
+printf 'bundled curl' > "$2"
+printf '200'
+`,
+      { mode: 0o644 },
+    );
+    startDaemon(undefined, '', '');
+
+    expect(await request(runtimePath)).toMatchObject({ status: 'done', http: '200', bytes: '12' });
+    expect(await readFile(join(root, 'cache', 'result'), 'utf8')).toBe('bundled curl');
   });
 
   it('retries a 500 response and distinguishes 404 and persistent 500', async () => {

@@ -478,6 +478,15 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
     }
   }
 
+  function removeInterruptedExtractions(parent: string, versionPattern: RegExp): void {
+    // The serialized update queue has no unpack request in flight here.
+    for (const name of fs.list(parent)) {
+      if (!name.endsWith('.tmp') || !versionPattern.test(name.slice(0, -4))) continue;
+      const path = `${parent}/${name}`;
+      if (fs.stat(path)?.isDir) fs.remove(path, { recursive: true });
+    }
+  }
+
   function isDeferred(minRuntime?: string): boolean {
     return !!minRuntime && compareVersions(minRuntime, runtimeInUse()) > 0;
   }
@@ -581,6 +590,11 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
     }
     const items = plan(parsed);
     removeObsoleteDownloads(items);
+    removeInterruptedExtractions(runtimes, runtimeVersion);
+    for (const slug of fs.list(staged)) {
+      if (slugPattern.test(slug) && fs.stat(`${staged}/${slug}`)?.isDir)
+        removeInterruptedExtractions(`${staged}/${slug}`, buildIdPattern);
+    }
     library = parsed;
     nextCheckAt = windowAfter(parsed.checkAfterSec);
     change({
@@ -723,6 +737,11 @@ export function createUpdater(platform: UpdatePlatform, settings: Partial<Update
       // last successful library response is still fresh.
       if (error === 'offline' || error === 'timeout') nextCheckAt = -Infinity;
       if (error) setItem(item, { status: 'failed', error });
+    }
+    if (items.some((item) => item.error === 'notfound')) {
+      // A superseded artifact can disappear while the cached library is fresh.
+      library = null;
+      nextCheckAt = Math.min(nextCheckAt, windowAfter(30));
     }
     const failed = state.items.find((item) => item.error);
     if (state.items.some((item) => item.status === 'staged')) change({ phase: 'ready' });

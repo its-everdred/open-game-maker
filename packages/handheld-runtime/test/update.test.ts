@@ -434,6 +434,31 @@ describe('Player updates', () => {
     });
   });
 
+  it.each(['manual', 'background'])('refreshes a superseded download on a %s retry', async (retry) => {
+    const { fs, platform, library, errors, net } = harness();
+    library.runtime = null;
+    const [game] = library.games;
+    const missingUrl = game.url;
+    errors.set(missingUrl, { status: 'error', http: 404, curl: 22, code: 'notfound', bytes: 0 });
+    const updater = createUpdater(platform);
+    await updater.backgroundCheck();
+    expect(updater.state().items[0]).toMatchObject({ status: 'failed', error: 'notfound' });
+
+    const replacement = 'bld_01JF0000000000000000000003';
+    game.url = game.url.replace(game.buildId, replacement);
+    game.buildId = replacement;
+    net.get.mockClear();
+    if (retry === 'manual') {
+      await updater.updateAll();
+      expect(fs.readText(`${gameDir}/current`)).toBe(`${replacement}\n`);
+    } else {
+      platform.nowMs.mockReturnValue(time + 30_000);
+      await updater.backgroundCheck();
+      expect(updater.state().items[0]).toMatchObject({ buildId: replacement, status: 'staged' });
+    }
+    expect(net.get.mock.calls.map(([url]) => url)).toEqual([expect.stringContaining('/library?'), game.url]);
+  });
+
   it('resumes an interrupted download on reconnect before the next scheduled library check', async () => {
     const { fs, platform, library, net } = harness();
     const [game] = library.games;
@@ -572,6 +597,24 @@ describe('Player updates', () => {
     expect(fs.stat(obsolete)).toBeNull();
     expect(fs.stat(`${obsolete}.part`)).toBeNull();
     expect(fs.readText(`${downloads}/readme.txt`)).toBe('keep');
+  });
+
+  it('reclaims interrupted extractions for superseded builds before checking space', async () => {
+    const { fs, platform, library } = harness();
+    const [game] = library.games;
+    const stages = `${root}/cache/staged/${game.slug}`;
+    const obsolete = [`${stages}/${oldBuild}.tmp`, `${runtime}/${oldRuntime}.tmp`];
+    for (const dir of obsolete) fs.put(`${dir}/partial`, 'incomplete extraction');
+    fs.put(`${runtime}/notes.tmp/keep`, 'unrelated directory');
+    fs.free = () => (obsolete.some((dir) => fs.stat(dir)) ? 0 : Infinity);
+
+    const updater = createUpdater(platform);
+    await updater.backgroundCheck();
+
+    expect(updater.state().items.map((item) => item.status)).toEqual(['staged', 'staged']);
+    for (const dir of obsolete) expect(fs.stat(dir)).toBeNull();
+    expect(fs.readText(`${runtime}/notes.tmp/keep`)).toBe('unrelated directory');
+    expect(fs.readText(`${runtime}/${oldRuntime}/run.sh`)).toBe('');
   });
 
   it('installs with one press while a background download is pending', async () => {
