@@ -10,6 +10,7 @@ export const exportTargetSchema = z.enum(EXPORT_TARGETS);
 const nativeIndex = z.string().regex(/^(?:0|[1-9]\d{0,3})$/u);
 const axisNameSchema = z.enum(['leftX', 'leftY', 'rightX', 'rightY', 'l2', 'r2']);
 const faceLabel = z.string().min(1).max(4);
+const systemShortcutButton = hostButtonSchema.exclude(['start']);
 
 export const inputSourceSchema = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -63,8 +64,8 @@ export const inputProfileSchema = z
     /** Start always pauses under standard S4. Home opens the host system menu. */
     system: z.strictObject({
       pause: z.literal('start'),
-      home: hostButtonSchema.optional(),
-      back: hostButtonSchema.optional(),
+      home: systemShortcutButton.optional(),
+      back: systemShortcutButton.optional(),
     }),
     screen: z.strictObject({ w: z.number().int().min(1).max(8192), h: z.number().int().min(1).max(8192) }).optional(),
   })
@@ -84,9 +85,9 @@ export const inputProfileSchema = z
     const [field, table] =
       profile.source.kind === 'evdev'
         ? (['keys', profile.source.keys] as const)
-        : (['buttons', profile.source.buttons ?? {}] as const);
+        : (['buttons', profile.source.buttons] as const);
     const nativeCodes = new Map<HostButton, string>();
-    for (const [code, button] of Object.entries(table)) {
+    for (const [code, button] of Object.entries(table ?? {})) {
       const path = ['source', field, code];
       const firstCode = nativeCodes.get(button);
       if (firstCode === undefined) {
@@ -99,6 +100,16 @@ export const inputProfileSchema = z
       }
     }
 
+    const mappedButtons = new Set(nativeCodes.keys());
+    if (profile.source.kind === 'sdl-joystick') {
+      if (profile.source.hat) {
+        for (const direction of ['up', 'down', 'left', 'right'] as const) mappedButtons.add(direction);
+      }
+      for (const axis of Object.values(profile.source.axes ?? {})) {
+        if (axis === 'l2' || axis === 'r2') mappedButtons.add(axis);
+      }
+    }
+
     const back = profile.confirm === 'east' ? 'south' : 'east';
     const required: [string[], HostButton | undefined][] = [
       [['confirm'], profile.confirm],
@@ -108,12 +119,12 @@ export const inputProfileSchema = z
       [['system', 'back'], profile.system.back],
     ];
     for (const [path, button] of required) {
-      if (button !== undefined && !buttons.has(button)) {
+      if (button === undefined) continue;
+      if (!buttons.has(button)) {
         ctx.addIssue({ code: 'custom', path, message: `${button} is not in controls.buttons` });
+      } else if (table && !mappedButtons.has(button)) {
+        ctx.addIssue({ code: 'custom', path, message: `${button} is not mapped in source.${field}` });
       }
-    }
-    if (profile.system.home === 'start') {
-      ctx.addIssue({ code: 'custom', path: ['system', 'home'], message: 'start is the pause button' });
     }
   });
 export type InputProfile = z.infer<typeof inputProfileSchema>;

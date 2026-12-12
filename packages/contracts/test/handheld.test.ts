@@ -124,6 +124,44 @@ describe('handheld contract', () => {
     expect(exportResponseSchema.parse(response)).toEqual(response);
   });
 
+  it('accepts the stable game ID assigned to a fork in all handheld contracts', () => {
+    const gameId = 'g_01JF8Z9C3E5G7J9K1M3N5P7Q9R';
+    const stamp = { ...loadJson<HandheldGameStamp>('fixtures/handheld/game-stamp.json'), gameId };
+    expect(handheldGameStampSchema.parse(stamp)).toEqual(stamp);
+
+    const response = loadJson<ExportResponse>('fixtures/handheld/export-response.json');
+    response.url = response.url.replace(response.gameId, gameId);
+    response.gameId = gameId;
+    expect(exportResponseSchema.parse(response)).toEqual(response);
+
+    const library = loadJson<HandheldLibrary>('fixtures/handheld/library.json');
+    const game = library.games[0];
+    game.url = game.url.replace(game.gameId, gameId);
+    game.gameId = gameId;
+    expect(handheldLibrarySchema.parse(library)).toEqual(library);
+  });
+
+  it('rejects a registered user ID in a game stamp', () => {
+    const stamp = loadJson<HandheldGameStamp>('fixtures/handheld/game-stamp.json');
+    const result = handheldGameStampSchema.safeParse({ ...stamp, gameId: stamp.gameId.replace(/^g_/u, 'u_') });
+
+    expect(result.error?.issues[0]?.path).toEqual(['gameId']);
+  });
+
+  it.each(['https://ogm.example', ''])('rejects a download URL for a different export (%s)', (origin) => {
+    const response = loadJson<ExportResponse>('fixtures/handheld/export-response.json');
+    response.url = `${origin}/api/v1${exportsPath(response.gameId, 'exp_01JF8Z9C3E5G7J9K1M3N5P7Q9S')}/download`;
+    const result = exportResponseSchema.safeParse(response);
+    expect(result.error?.issues[0]?.path).toEqual(['url']);
+  });
+
+  it('requires HTTP for an absolute export download URL', () => {
+    const response = loadJson<ExportResponse>('fixtures/handheld/export-response.json');
+    response.url = response.url.replace('http:', 'ftp:');
+    const result = exportResponseSchema.safeParse(response);
+    expect(result.error?.issues[0]?.path).toEqual(['url']);
+  });
+
   it('rejects a download filename containing a path', () => {
     const fixture = loadJson<ExportResponse>('fixtures/handheld/export-response.json');
     const result = exportResponseSchema.safeParse({ ...fixture, fileName: '../game.zip' });
@@ -141,6 +179,13 @@ describe('handheld contract', () => {
   });
 
   it.each(['ogmpak.json', 'Game.JSON', 'game.json/nested.txt'])('reserves installed metadata path %s', (path) => {
+    const fixture = loadJson<OgmPakManifest>('fixtures/handheld/pak-manifest/ogm.json');
+    const files = { ...fixture.files, [path]: fixture.files['rights.json'] };
+    const result = ogmPakManifestSchema.safeParse({ ...fixture, files });
+    expect(result.error?.issues[0]?.path).toEqual(['files', path]);
+  });
+
+  it.each(['Assets/JUMP.MP3', 'assets', 'game.js/extra.txt'])('rejects conflicting pak member %s', (path) => {
     const fixture = loadJson<OgmPakManifest>('fixtures/handheld/pak-manifest/ogm.json');
     const files = { ...fixture.files, [path]: fixture.files['rights.json'] };
     const result = ogmPakManifestSchema.safeParse({ ...fixture, files });

@@ -856,7 +856,9 @@ export function GameScreen({
               onState: setFrameState,
               onSaveWrite: () => setLastSaveAt(new Date().toISOString()),
               onFault: reportFault,
-              onPauseRequest: () => setMenuOpen(true),
+              onPauseRequest: () => {
+                if (!menuOpenRef.current) setMenuOpen(true);
+              },
               onRootRequest: () => void returnToRootRef.current(),
               onRoomMessage: room.handleGameMessage,
               onLoadDone: (measurement) => reportGameLoad(measurement, 'ok'),
