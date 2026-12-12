@@ -187,6 +187,7 @@ export function GameDetail({
           <GlassButton
             tone="go"
             size="lg"
+            glow
             className="games-play"
             aria-label={`Play ${game.title}`}
             onClick={onPlay}
@@ -201,6 +202,7 @@ export function GameDetail({
               tone="glassy"
               accent="create"
               size="lg"
+              glow
               className="games-edit"
               aria-label={`Edit ${game.title}`}
               onClick={onEdit}

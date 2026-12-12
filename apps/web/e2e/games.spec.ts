@@ -455,6 +455,8 @@ test('wraps landscape tags without replacing the game actions', async ({ page })
   await expect(edit.locator('svg')).toBeVisible();
   await expect(play.getByText('Play', { exact: true })).toHaveCount(0);
   await expect(edit.getByText('Edit', { exact: true })).toHaveCount(0);
+  await expect(play).toHaveCSS('box-shadow', /0px 12px 30px -10px/);
+  await expect(edit).toHaveCSS('box-shadow', /0px 10px 30px -10px/);
 
   await page.setViewportSize({ width: 844, height: 390 });
   const tags = page.getByRole('list', { name: 'Tags' });
