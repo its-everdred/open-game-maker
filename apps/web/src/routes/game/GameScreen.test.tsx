@@ -1173,6 +1173,22 @@ describe('GameScreen', () => {
     },
   );
 
+  it('explains unsupported runtimes without automatically reloading', async () => {
+    renderGame();
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(1));
+    act(() =>
+      host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
+        bridgeState: 'error',
+        dropped: 0,
+        errorCode: 'runtime-unsupported',
+        error: 'threads',
+      }),
+    );
+    expect(await screen.findByText(/isn.t available to play here yet/i)).toBeVisible();
+    expect(host.mountGameFrame).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
   it('retries a stalled load once, then shows Try again', async () => {
     renderGame();
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(1));

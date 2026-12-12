@@ -26,6 +26,7 @@ import { installQa } from './qa.js';
 import { declaredScenarios, startScenario } from './scenarios.js';
 import { dispatchTest } from '../test/dispatch.js';
 import { SdkHooks } from '../test/hooks.js';
+import { missingWasmRequirement } from './wasm-runtime.js';
 
 declare const __GM_BUILD__: BuildKind | undefined;
 
@@ -179,6 +180,19 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     send('error', { code: 'published_test_mode', message: 'published build cannot enable test mode' });
     bridge.close();
     throw new Error('published build cannot enable test mode');
+  }
+
+  if (module.manifest.wasmRuntime) {
+    const missing = missingWasmRequirement(module.manifest.wasmRuntime);
+    if (missing) {
+      const message = `Required browser feature is unavailable: ${missing}`;
+      try {
+        send('error', { code: 'runtime-unsupported', message });
+      } finally {
+        bridge.close();
+      }
+      throw new Error(message);
+    }
   }
 
   const stopFaults =
