@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, it } from 'vitest';
 
@@ -66,6 +66,10 @@ function fixture(withLibrary = true) {
       errors.length = 0;
       return command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 });
     },
+    checkFrom: async (cwd: string) => {
+      errors.length = 0;
+      return command.run({ ...ctx, cwd } as GmContext, [], { body: join(root, 'pr.md'), base: 'origin/main', pr: 99 });
+    },
   };
 }
 
@@ -91,14 +95,18 @@ it('accepts use of an existing component without penalizing old library colours'
 
 it('accepts a library source modification and checks design exports when one was approved', async () => {
   const f = fixture();
-  f.file('games/cellar/src/ui/kit.css', '.gc-chip { color: #abcdef; }\n.gc-panel { color: #123456; }\n');
+  f.file(
+    'games/cellar/src/ui/kit.css',
+    '.gc-chip { color: #abcdef; }\n:root { --accent: #123456; }\n.gc-panel { color: var(--accent); }\n',
+  );
   f.file('games/cellar/design/screen/export.html', '<div class="gc-chip"></div>');
   f.issue(['role:ui', 'design:approved'], 'Design: games/cellar/design/screen/export.html');
   f.commit();
   expect(await f.check()).toBe(1);
   expect(f.errors.join('\n')).toContain('UI review needs Design:');
   f.file('pr.md', f.body + 'Design: games/cellar/design/screen/export.html\n');
-  expect(await f.check()).toBe(0);
+  const result = await f.check();
+  expect(result, f.errors.join('\n')).toBe(0);
   f.issue(['role:ui', 'design:approved'], 'Design: games/cellar/design/missing/export.html');
   expect(await f.check()).toBe(1);
   expect(f.errors.join('\n')).toContain('design source');
@@ -157,4 +165,150 @@ it('fails closed when linked ticket labels cannot be read for changed game code'
   f.file('bin/gh', '#!/bin/sh\necho unavailable >&2\nexit 1\n');
   expect(await f.check()).toBe(1);
   expect(f.errors.join('\n')).toContain('Could not read linked ticket labels');
+  f.git('rm', 'games/cellar/src/ui/panel.ts');
+  f.file('games/cellar/src/engine.ts', 'export const speed = 2;\n');
+  f.commit();
+  expect(await f.check()).toBe(0);
+  expect(f.errors.join('\n')).toContain('Could not check related work');
+});
+
+it('checks critique and approved exports even if the game has no library', async () => {
+  const f = fixture(false);
+  f.file('games/cellar/src/ui/panel.ts', 'export const panel = "panel";\n');
+  f.commit();
+  f.issue(['role:ui', 'design:approved'], 'Design: games/cellar/design/missing.html');
+  f.file('pr.md', f.body.replace(/\n## UI review[\s\S]*/, ''));
+  expect(await f.check()).toBe(1);
+  expect(f.errors.join('\n')).toContain('Impeccable');
+  expect(f.errors.join('\n')).toContain('design source');
+  expect(f.errors.join('\n')).toContain('no UI library');
+});
+
+it('checks public game UI code and rejects multiline CSS colours', async () => {
+  const f = fixture();
+  f.file(
+    'games/cellar/public/panel.css',
+    "@import '../src/ui/kit.css';\n.panel {\n background: linear-gradient(\n  #123456,\n  #abcdef\n );\n}\n",
+  );
+  f.commit();
+  expect(await f.check()).toBe(1);
+  expect(f.errors.join('\n')).toContain('raw hex colour');
+});
+
+it('rejects new direct colours in declared library sources while allowing token definitions', async () => {
+  const f = fixture();
+  f.file('games/cellar/src/ui/kit.css', '.gc-chip { color: #abcdef; }\n.gc-panel { color: #123456; }\n');
+  f.commit();
+  expect(await f.check()).toBe(1);
+  expect(f.errors.join('\n')).toContain('raw hex colour');
+});
+
+it('ignores fragment links, URL anchors and issue numbers in comments', async () => {
+  const f = fixture();
+  f.file(
+    'games/cellar/src/ui/panel.ts',
+    `import './kit.css';\n// Fix #1709.\nexport const link = '<a href="#bad">Back</a>';\nexport const docs = 'https://example.test/help#bad';\n`,
+  );
+  f.commit();
+  expect(await f.check()).toBe(0);
+  f.file('pr.md', f.body.replace(/\n## UI review[\s\S]*/, ''));
+  expect(await f.check()).toBe(1);
+});
+
+it('does not treat commented imports as library use', async () => {
+  const f = fixture();
+  f.file('games/cellar/src/ui/panel.ts', "// import './kit.css';\nexport const view = 'panel';\n");
+  f.commit();
+  expect(await f.check()).toBe(1);
+  expect(f.errors.join('\n')).toContain('touch or use its declared UI library');
+});
+
+it('requires evidence for a design-only UI round', async () => {
+  const f = fixture();
+  f.file('games/cellar/design/screen/export.html', '<div>Design</div>');
+  f.issue(['role:ui', 'design:approved'], 'Design: games/cellar/design/screen/export.html');
+  f.commit();
+  expect(await f.check()).toBe(1);
+  expect(f.errors.join('\n')).toContain('UI review needs Design:');
+});
+
+it('rejects a symlink masquerading as an approved export', async () => {
+  const f = fixture();
+  f.file('games/cellar/src/ui/kit.css', '.gc-chip { color: #abcdef; }\n');
+  symlinkSync('../../../README.md', join(f.root, 'games/cellar/design/export.html'));
+  f.file('pr.md', f.body + 'Design: games/cellar/design/export.html\n');
+  f.issue(['role:ui', 'design:approved'], 'Design: games/cellar/design/export.html');
+  f.commit();
+  expect(await f.check()).toBe(1);
+  expect(f.errors.join('\n')).toContain('tracked regular design source');
+});
+
+it('does not count an unchanged pre-existing reference as use by new UI', async () => {
+  const f = fixture();
+  f.file('games/cellar/src/ui/panel.ts', `export const existing = '<div class="gc-chip"></div>';\n`);
+  f.commit();
+  f.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  f.file(
+    'games/cellar/src/ui/panel.ts',
+    `export const existing = '<div class="gc-chip"></div>';\nexport const newButton = '<button>OK</button>';\n`,
+  );
+  f.commit();
+  expect(await f.check()).toBe(1);
+  expect(f.errors.join('\n')).toContain('touch or use its declared UI library');
+});
+
+it('recognizes every class in a grouped component declaration', async () => {
+  const f = fixture();
+  f.file(
+    'games/cellar/design/ui-library.json',
+    JSON.stringify({
+      gallery: 'design/ui/gallery.html',
+      sources: ['src/ui/kit.css'],
+      components: ['gc-count + gc-count-tag (counts)'],
+    }),
+  );
+  f.git('add', 'games');
+  f.git('commit', '-qm', 'grouped components');
+  f.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  f.file('games/cellar/src/ui/panel.ts', `export const view = '<span class="gc-count-tag">1</span>';\n`);
+  f.commit();
+  expect(await f.check()).toBe(0);
+  f.file('pr.md', f.body.replace(/\n## UI review[\s\S]*/, ''));
+  expect(await f.check()).toBe(1);
+});
+
+it('does not confuse a JavaScript import with a similarly named stylesheet', async () => {
+  const f = fixture();
+  f.file('games/cellar/src/ui/panel.ts', "import './kit.js';\nexport const view = 'panel';\n");
+  f.commit();
+  expect(await f.check()).toBe(1);
+  expect(f.errors.join('\n')).toContain('touch or use its declared UI library');
+});
+
+it('checks game UI paths from a game subdirectory', async () => {
+  const f = fixture();
+  f.file('games/cellar/src/ui/panel.ts', "export const color = '#123456';\n");
+  f.commit();
+  expect(await f.checkFrom(join(f.root, 'games/cellar'))).toBe(1);
+  expect(f.errors.join('\n')).toContain('raw hex colour');
+});
+
+it('accepts safe dot-relative paths in library declarations', async () => {
+  const f = fixture();
+  f.file(
+    'games/cellar/design/ui-library.json',
+    JSON.stringify({
+      gallery: './design/ui/gallery.html',
+      sources: ['./src/ui/kit.css'],
+      components: ['gc-chip'],
+    }),
+  );
+  f.git('add', 'games');
+  f.git('commit', '-qm', 'relative library paths');
+  f.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  f.file('games/cellar/src/ui/panel.ts', `export const view = '<div class="gc-chip">Health</div>';\n`);
+  f.commit();
+  expect(await f.check()).toBe(0);
+  f.file('pr.md', f.body.replace(/\n## UI review[\s\S]*/, ''));
+  expect(await f.check()).toBe(1);
 });

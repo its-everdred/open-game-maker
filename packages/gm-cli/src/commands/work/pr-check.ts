@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { gameUiPrCheck } from '../../game-ui-pr-check.js';
+import { workspaceRoot } from '../../outbox.js';
 import {
   docsOnly,
   latestReviewerNote,
@@ -47,7 +48,8 @@ export const command: GmCommand = {
     } catch {
       throw new CommandError(`cannot read PR body ${flags.body}`);
     }
-    const changed = (await invoke(ctx, 'git', ['-C', ctx.cwd, 'diff', '--name-only', '-z', `${flags.base}...HEAD`]))
+    const root = workspaceRoot(ctx.cwd);
+    const changed = (await invoke(ctx, 'git', ['-C', root, 'diff', '--name-only', '-z', `${flags.base}...HEAD`]))
       .split('\0')
       .filter(Boolean);
     const problems: string[] = [];
@@ -71,12 +73,21 @@ export const command: GmCommand = {
             ),
           );
         } catch (error) {
-          if (changed.some((file) => /^games\/[^/]+\/(?:src\/|index\.html$)/.test(file)))
+          if (
+            changed.some(
+              (file) =>
+                /^games\/[^/]+\/(?:public\/|design\/|index\.html$)/.test(file) ||
+                (/^games\/[^/]+\/src\//.test(file) &&
+                  /(?:^|\/)(?:ui|hud|menus?|screens?)(?:\/|[.\-_])|(?:button|panel|hud|menu|screen)[^/]*\.[^.]+$|\.(?:css|scss|html)$/i.test(
+                    file,
+                  )),
+            )
+          )
             problems.push('Could not read linked ticket labels to check game UI work');
           throw error;
         }
         try {
-          const ui = await gameUiPrCheck(ctx, flags.base, changed, issues, body);
+          const ui = await gameUiPrCheck({ ...ctx, cwd: root }, flags.base, changed, issues, body);
           problems.push(...ui.problems);
           warnings.push(...ui.warnings);
         } catch (error) {

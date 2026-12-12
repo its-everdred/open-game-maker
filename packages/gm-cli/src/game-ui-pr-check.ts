@@ -2,6 +2,7 @@ import { posix } from 'node:path';
 
 import type { GmContext } from './command.js';
 import { markdownSection } from './decision-inventory.js';
+import { hasAddedRawHex, referencesLibrary } from './game-ui-analysis.js';
 import { designGate } from './look/design-gate.js';
 import { workRead } from './work-io.js';
 
@@ -12,25 +13,23 @@ const code = /\.(?:[cm]?[jt]sx?|css|scss|html)$/i;
 const testFile = /(?:^|\/)(?:tests?|__tests__|fixtures?)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/i;
 const uiFile =
   /(?:^|\/)(?:ui|hud|menus?|screens?)(?:\/|[.\-_])|(?:button|panel|hud|menu|screen)[^/]*\.[^.]+$|\.(?:css|scss|html)$/i;
-const hex =
-  /#[a-f\d]{8}(?![\w-])|#[a-f\d]{6}(?![\w-])|#[a-f\d]{4}(?![\w-])|#[a-f\d]{3}(?![\w-])|\b0x[a-f\d]{6}(?:[a-f\d]{2})?(?![\w-])/i;
-
 /** Only relative paths within the game may identify its library. */
-function libraryPath(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.length > 0 &&
-    !value.includes('\\') &&
-    !value.startsWith('/') &&
-    !value.split('/').some((part) => part === '..' || part === '.' || part === '')
-  );
+function libraryPath(value: unknown): string | null {
+  if (typeof value !== 'string' || !value || value.includes('\\') || value.includes('\0') || value.startsWith('/'))
+    return null;
+  const path = posix.normalize(value);
+  return path === '.' || path === '..' || path.startsWith('../') ? null : path.replace(/\/$/, '');
 }
 
 function parseLibrary(text: string): UiLibrary | null {
   try {
     const value = JSON.parse(text) as { gallery?: unknown; sources?: unknown; components?: unknown } | null;
-    if (!value || !libraryPath(value.gallery)) return null;
-    if (value.sources !== undefined && (!Array.isArray(value.sources) || !value.sources.every(libraryPath)))
+    const gallery = libraryPath(value?.gallery);
+    if (!value || !gallery) return null;
+    if (
+      value.sources !== undefined &&
+      (!Array.isArray(value.sources) || !value.sources.every((item) => libraryPath(item)))
+    )
       return null;
     if (
       value.components !== undefined &&
@@ -38,63 +37,13 @@ function parseLibrary(text: string): UiLibrary | null {
     )
       return null;
     return {
-      gallery: value.gallery,
-      sources: (value.sources ?? []) as string[],
+      gallery,
+      sources: ((value.sources ?? []) as string[]).map((source) => libraryPath(source)!),
       components: (value.components ?? []) as string[],
     };
   } catch {
     return null;
   }
-}
-
-function referencesLibrary(file: string, text: string, sources: string[], components: string[]): boolean {
-  // Component entries start with their class name, e.g. "gc-chip (HUD chip)".
-  for (const component of components) {
-    const name = /^([A-Za-z_][\w-]*)\b/.exec(component)?.[1];
-    if (!name) continue;
-    const token = new RegExp(`(?:^|[^\\w-])${name}(?![\\w-])`);
-    if (
-      text.split('\n').some((line) => {
-        const value = line.trim();
-        return (
-          !/^(?:\/\/|\/\*|\*|<!--)/.test(value) &&
-          token.test(value) &&
-          (/\b(?:class(?:Name|List)?|querySelector(?:All)?|getElementsByClassName)\b/i.test(value) ||
-            (/\.(?:css|scss)$/i.test(file) && value.includes(`.${name}`)))
-        );
-      })
-    )
-      return true;
-  }
-  const imports = text.matchAll(/(?:\bfrom\s*|\bimport\s*|\brequire\s*\(\s*|@import\s+)["'](\.[^"']+)["']/g);
-  for (const match of imports) {
-    const target = posix.normalize(posix.join(posix.dirname(file), match[1]!));
-    if (
-      sources.some((source) => {
-        const stem = (path: string) => path.replace(/\.(?:[cm]?[jt]sx?|css|scss)$/, '');
-        return target === source || stem(target) === stem(source) || target.startsWith(`${source}/`);
-      })
-    )
-      return true;
-  }
-  return false;
-}
-
-/** Check added UI styling only, not legacy values or colours defined in the library itself. */
-function addedHex(diff: string, file: string): boolean {
-  return diff.split('\n').some((line) => {
-    if (!line.startsWith('+') || line.startsWith('+++')) return false;
-    const added = line.slice(1).trim();
-    if (/^(?:\/\/|\/\*|\*|<!--)/.test(added) || !hex.test(added)) return false;
-    // CSS selectors and DOM fragment IDs are not colour declarations.
-    if (/\.(?:css|scss)$/i.test(file)) return /(?:[\w-]+)\s*:[^;{}]*#/i.test(added);
-    if (
-      /\b(?:querySelector(?:All)?|getElementById)\s*\(/.test(added) &&
-      !/\b(?:color|colour|fill|stroke|background|border|shadow|tint)\b/i.test(added)
-    )
-      return false;
-    return true;
-  });
 }
 
 export async function gameUiPrCheck(
@@ -109,10 +58,13 @@ export async function gameUiPrCheck(
   const uiIssues = issues.filter((issue) => issue.labels.some((label) => label.name.toLowerCase() === 'role:ui'));
   if (!uiIssues.length) return { problems, warnings };
   const gameFiles = changed.filter(
-    (file) => /^games\/[^/]+\/(?:src\/.*|index\.html)$/.test(file) && code.test(file) && !testFile.test(file),
+    (file) =>
+      /^games\/[^/]+\/(?:(?:src|public)\/.*|index\.html)$/.test(file) && code.test(file) && !testFile.test(file),
   );
-  const games = [...new Set(gameFiles.map((file) => file.split('/')[1]!))];
-  let gated = false;
+  const pointerFiles = changed.filter((file) => /^games\/[^/]+\/design\/ui-library\.json$/.test(file));
+  const games = [...new Set([...gameFiles, ...pointerFiles].map((file) => file.split('/')[1]!))];
+  const evidenceGames = changed.filter((file) => /^games\/[^/]+\/design\//.test(file));
+  const needsEvidence = games.length > 0 || evidenceGames.length > 0;
   for (const game of games) {
     const prefix = `games/${game}/`;
     const pointer = `${prefix}design/ui-library.json`;
@@ -127,7 +79,6 @@ export async function gameUiPrCheck(
       else warnings.push(`${game}: no UI library declared; game UI library gate could not check this game`);
       continue;
     }
-    gated = true;
     const library = parseLibrary(raw);
     if (!library) {
       problems.push(`${game}: invalid UI library declaration in ${pointer}`);
@@ -147,32 +98,33 @@ export async function gameUiPrCheck(
       libraryPaths.some((entry) => file === entry || file.startsWith(`${entry}/`));
     let used = changed.some(withinLibrary);
     for (const file of gameFiles.filter((entry) => entry.startsWith(prefix))) {
-      if (withinLibrary(file)) continue;
       const content = await show('HEAD', file);
       if (content === null) continue; // A deletion cannot introduce a new colour or use a component.
-      if (referencesLibrary(file, content, sourcePaths, library.components)) used = true;
-      if (uiFile.test(file)) {
-        const diff = await workRead(ctx, 'git', [
-          '-C',
-          ctx.cwd,
-          'diff',
-          '--no-ext-diff',
-          '--no-color',
-          '--unified=0',
-          `${base}...HEAD`,
-          '--',
-          file,
-        ]);
-        if (addedHex(diff, file)) problems.push(`${game}: raw hex colour added outside the UI library in ${file}`);
-      }
+      const diff = await workRead(ctx, 'git', [
+        '-C',
+        ctx.cwd,
+        'diff',
+        '--no-ext-diff',
+        '--no-color',
+        '--unified=0',
+        `${base}...HEAD`,
+        '--',
+        file,
+      ]);
+      if (!withinLibrary(file) && referencesLibrary(file, content, diff, sourcePaths, library.components)) used = true;
+      if (
+        (uiFile.test(file) || file.startsWith(`${prefix}public/`)) &&
+        hasAddedRawHex(file, content, diff, withinLibrary(file))
+      )
+        problems.push(`${game}: raw hex colour added outside UI token definitions in ${file}`);
     }
     if (!used) problems.push(`${game}: UI change must touch or use its declared UI library`);
   }
-  if (gated) {
+  if (needsEvidence) {
     const review = markdownSection(body, 'UI review') ?? '';
     const critique = /^[ \t]*(?:[-*][ \t]*)?Impeccable:[ \t]*(\S.*)$/im.exec(review)?.[1]?.trim();
     if (!critique || /^(?:none|n\/?a|todo|tbd|pending|<.*>)\.?$/i.test(critique))
-      problems.push('UI review needs Impeccable: critique notes');
+      problems.push('Add ## UI review with an Impeccable: critique notes line');
     for (const issue of uiIssues) {
       const result = designGate(
         ctx.cwd,
@@ -182,7 +134,13 @@ export async function gameUiPrCheck(
       if (result.applies && !result.ok) problems.push(`#${issue.number}: ${result.reason}`);
       if (result.applies && result.ok) {
         const design = /^[ \t]*(?:[-*][ \t]*)?Design:[ \t]*(\S.*)$/im.exec(review)?.[1] ?? '';
-        if (!result.sources.some((source) => design.includes(source)))
+        const tracked: string[] = [];
+        for (const source of result.sources) {
+          const listing = await workRead(ctx, 'git', ['-C', ctx.cwd, 'ls-tree', '-r', '-z', 'HEAD', '--', source]);
+          if (listing.split('\0').some((entry) => /^100(?:644|755) blob [a-f0-9]+\t/.test(entry))) tracked.push(source);
+        }
+        if (!tracked.length) problems.push(`#${issue.number}: no tracked regular design source at HEAD`);
+        else if (!tracked.some((source) => design.includes(source)))
           problems.push(`#${issue.number}: UI review needs Design: with an approved design source path`);
       }
     }
