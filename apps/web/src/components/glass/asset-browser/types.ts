@@ -72,6 +72,7 @@ export type AssetBrowserReviewQueue = {
   notes: number;
   count: number;
   destination?: string;
+  disabled?: boolean;
   onSend(): void;
 };
 export type AssetBrowserOpenReview = (review: AssetBrowserReview, anchor: HTMLElement) => void;

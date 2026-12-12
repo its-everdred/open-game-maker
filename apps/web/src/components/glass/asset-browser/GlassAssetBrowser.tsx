@@ -388,6 +388,7 @@ export function GlassAssetBrowser({
                 tone="info"
                 className="asset-browser-send-reviews"
                 aria-label={`Send ${reviewQueue.count} ${reviewQueue.count === 1 ? 'review' : 'reviews'} to ${reviewQueue.destination ?? 'Talk'}`}
+                disabled={reviewQueue.disabled}
                 onClick={reviewQueue.onSend}
               >
                 <CatalogueIcon name="arrowRight" size={20} />

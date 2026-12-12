@@ -37,7 +37,9 @@ export function BrowserCategoryCard({
   onOpen(event: MouseEvent<HTMLButtonElement>): void;
   onReview: AssetBrowserOpenReview;
 }) {
-  const images = category.images ?? [];
+  const samples = category.images ?? [];
+  // Different tracks or sprites may share the same source artwork.
+  const images = category.varied ? [...new Map(samples.map((sample) => [sample.src, sample])).values()] : samples;
   const mosaic = category.varied
     ? images.length > 1
     : !category.thumb && !category.waveform && category.count > 4 && images.length >= 4;

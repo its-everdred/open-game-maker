@@ -35,6 +35,20 @@ describe('shared Glass asset browser', () => {
     );
     expect(category.querySelectorAll('img')).toHaveLength(1);
     expect(category.querySelector('img')).toHaveAttribute('src', '/scene.png');
+    rerender(
+      <GlassAssetBrowser
+        breadcrumbs={assets}
+        categories={[
+          { id: 'visual', label: 'Visual', count: 6, images: [images[0]!, ...images], varied: true, onClick: open },
+        ]}
+        selected={[]}
+        onToggle={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    );
+    expect(Array.from(category.querySelectorAll('img'), (image) => image.getAttribute('src'))).toEqual(
+      images.map(({ src }) => src),
+    );
   });
 
   it('shows the three game states and passes the exact selected assets to the icon actions', () => {

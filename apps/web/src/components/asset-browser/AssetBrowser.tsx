@@ -715,6 +715,7 @@ export function AssetBrowser({
                 notes: pendingReviews.filter(({ note }) => !!note).length,
                 count: pendingReviews.length,
                 destination: 'the agent',
+                disabled: sendingReviews || (!!game && !canRate),
                 onSend: () => void sendLocalReviews(),
               }
             : undefined
