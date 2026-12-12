@@ -65,11 +65,13 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
   private liveFrame: number | undefined;
   private lastFrameMs: number | undefined;
   private inputMerger: InputMerger | undefined;
+  private localInputHeld = false;
   private keyboardBindings: Record<string, string> | undefined;
   private defaultKeyboardBindings: Record<string, string> = {};
   private replayingInput = false;
   private currentLocalPlayerIndex = 0;
   private readonly pendingHostFrames: ActionFrame[] = [];
+  private pendingLocalRelease: ActionFrame | undefined;
   private netController: NetController | undefined;
   private sender: ((type: LoadMessage['t'], payload: LoadMessage['payload']) => void) | undefined;
   private disposed = false;
@@ -109,6 +111,13 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
         const hostFrames = this.pendingHostFrames.splice(0);
         for (const listener of this.hostInputListeners) listener(hostFrames, this.clock.tick, true);
         frames.push(...hostFrames);
+      }
+      if (!this.replayingInput && this.pendingLocalRelease) {
+        const release = this.pendingLocalRelease;
+        this.pendingLocalRelease = undefined;
+        const localFrame = frames.find((frame) => frame.playerIndex === release.playerIndex);
+        if (localFrame) localFrame.actions = { ...release.actions, ...localFrame.actions };
+        else frames.unshift({ ...release, tick: this.clock.tick });
       }
       this.netController?.beforeStep(this.clock.tick, frames);
       if (this.netController && !this.netController.stepLocally) {
@@ -171,6 +180,7 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
       },
     });
     this.inputMerger = merger;
+    if (this.localInputHeld) merger.setLocalInputHeld(true);
     this.defaultKeyboardBindings = { ...options.mapping.keyboard };
     if (this.keyboardBindings) merger.setKeyboardMapping(this.keyboardBindings);
     return merger;
@@ -189,6 +199,7 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
   }
 
   setLocalInputHeld(held: boolean): void {
+    this.localInputHeld = held;
     const discarded: ActionFrame[] = [];
     for (let i = this.pendingHostFrames.length - 1; i >= 0; i--) {
       const frame = this.pendingHostFrames[i]!;
@@ -199,6 +210,21 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
     }
     if (discarded.length) for (const listener of this.hostInputListeners) listener(discarded, this.clock.tick, false);
     this.inputMerger?.setLocalInputHeld(held);
+  }
+
+  releaseLocalActions(actions: ActionFrame['actions']): void {
+    const release: ActionFrame = {
+      playerIndex: this.currentLocalPlayerIndex,
+      tick: this.clock.tick,
+      source: 'keyboard',
+      actions: structuredClone(actions),
+    };
+    this.pendingLocalRelease = release;
+    this.host.dispatchInput([release]);
+  }
+
+  focusLocalInput(): void {
+    this.inputMerger?.focus();
   }
 
   setLocalPlayerIndex(playerIndex: number): void {

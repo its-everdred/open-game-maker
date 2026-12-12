@@ -7,6 +7,7 @@ import type { OgmHost } from '../../app/testHook';
 import { GameMenuProvider, useGameMenu } from '../../app/GameMenu';
 import { App } from '../../app/App';
 import { bugContext } from '../../features/bug-report';
+import * as gamepad from '../../lib/input/gamepad';
 import { GamesScreen } from '../games/GamesScreen';
 import { route as gameRoute } from './route';
 
@@ -74,11 +75,29 @@ const host = vi.hoisted(() => {
     applyDesign: vi.fn(),
     applyHd2d: vi.fn(),
     editorAction: vi.fn(),
+    editorArena: vi.fn(),
+    project: vi.fn(),
     back: vi.fn(),
     camera: vi.fn(),
     captureReplay: vi.fn().mockResolvedValue(undefined),
     dispose: vi.fn(),
     onEvent: vi.fn(() => vi.fn()),
+    onArenaError: vi.fn(
+      (
+        callback: (failure: {
+          phase: 'edit' | 'play' | 'reset' | 'close';
+          operationId: string;
+          message: string;
+        }) => void,
+      ) => {
+        void callback;
+        return vi.fn();
+      },
+    ),
+    onArenaApplied: vi.fn((callback: (result: { phase: 'reset' | 'close'; operationId: string }) => void) => {
+      void callback;
+      return vi.fn();
+    }),
     onPicked: vi.fn(() => vi.fn()),
     onSaveLoadError: vi.fn(() => vi.fn()),
     onSaveWrite: vi.fn((callback: (save: unknown) => void) => {
@@ -195,11 +214,13 @@ import { GameScreen } from './GameScreen';
 
 function GameMenuProbe() {
   const { controls, open, setOpen, globalOpen, setGlobalOpen } = useGameMenu();
+  const navigate = useNavigate();
   return (
     <aside data-testid="game-menu-probe">
       {controls ? <span data-testid="menu-controls">{Object.keys(controls).join(',')}</span> : null}
       <button type="button" aria-label="Menu" onClick={() => setOpen(!open)} />
       <button type="button" aria-label="Global menu" onClick={() => setGlobalOpen(!globalOpen)} />
+      <button type="button" aria-label="Open catalogue" onClick={() => navigate('/g/game/assets?mode=edit')} />
       {open && controls ? (
         <div role="group" aria-label="Menu">
           {controls.actions.map((action) => (
@@ -1470,6 +1491,48 @@ describe('GameScreen', () => {
     expect(host.controller.menuResume).toHaveBeenCalledOnce();
   });
 
+  it('keeps the editor game paused until both the global and game menus are closed', async () => {
+    renderGame('/g/game?mode=edit');
+    await readyPlayFrame(undefined, false, ['select'], false);
+    host.controller.pause.mockClear();
+    host.controller.resume.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+    expect(host.controller.pause).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(host.controller.pause).toHaveBeenCalledOnce();
+    expect(host.controller.resume).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+    expect(host.controller.resume).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(host.controller.resume).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(host.controller.resume).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+    expect(host.controller.pause).toHaveBeenCalledTimes(2);
+    expect(host.controller.resume).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps editor play paused when returning from the catalogue with the global menu open', async () => {
+    renderGame('/g/game?mode=edit');
+    await readyPlayFrame(undefined, false, ['select'], false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open catalogue' }));
+    await screen.findByTestId('catalogue-child');
+    fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+    host.controller.resume.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Return to editor' }));
+    await waitFor(() => expect(screen.queryByTestId('catalogue-child')).not.toBeInTheDocument());
+    expect(host.controller.resume).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+    expect(host.controller.resume).toHaveBeenCalledOnce();
+  });
+
   it('opens the menu without pausing a room game', async () => {
     renderGame('/g/game?room=room-1&test');
     await readyPlayFrame();
@@ -1803,6 +1866,205 @@ describe('GameScreen', () => {
         undefined,
       ),
     );
+  }, 15000);
+
+  it('keeps Play disabled while a placement finishes after closing Arena', async () => {
+    const setPlayMode = vi.spyOn(gamepad, 'setPlayMode');
+    let resolve!: (position: [number, number, number]) => void;
+    host.controller.project.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    host.mountGameFrame.mockImplementationOnce(() => host.controller);
+    editorApi.getDesignSnapshot.mockResolvedValue({
+      rev: 4,
+      buildId: 'build',
+      doc: { schemaVersion: 1, globals: {}, entities: {} },
+    });
+    editorApi.getBuildDesign.mockResolvedValue({
+      rev: 0,
+      buildId: 'build',
+      doc: { schemaVersion: 1, globals: {}, entities: {} },
+    });
+    const { container } = renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    const manifest = {
+      id: 'arena-game',
+      sdk: '^1',
+      title: 'Arena',
+      inputs: { actions: {} },
+      presentation: { orientation: 'any', minLogical: { w: 320, h: 180 }, fit: 'responsive' },
+      view: 'main',
+      dimension: '2d',
+      capabilities: [],
+      palette: { categories: [], items: [] },
+      tools: [],
+      gizmos: {},
+      saves: false,
+      overrides: { aliases: {}, retired: [] },
+      editorPanels: [{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }],
+    };
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({ bridgeState: 'ready', dropped: 0, manifest }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Arena' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+    fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0, clientX: 50, clientY: 50 });
+    fireEvent.click(screen.getByRole('button', { name: 'Arena' }));
+    expect(screen.getByRole('button', { name: 'Play' })).toBeDisabled();
+    await act(async () => resolve([3, 0, 8]));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled());
+    expect(host.controller.editorArena).toHaveBeenLastCalledWith({
+      phase: 'close',
+      layout: [expect.objectContaining({ enemy: 'slime', position: [3, 0, 8] })],
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Arena' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Slime (3, 0, 8)' }));
+    fireEvent.click(container.querySelector<HTMLButtonElement>('.editor-play-button')!);
+    expect(host.controller.editorArena).toHaveBeenLastCalledWith({ phase: 'play', layout: [] });
+    expect(host.controller.setMode).toHaveBeenLastCalledWith('play');
+    expect(setPlayMode).toHaveBeenLastCalledWith(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open catalogue' }));
+    await screen.findByTestId('catalogue-child');
+    expect(setPlayMode).toHaveBeenLastCalledWith(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Return to editor' }));
+    await waitFor(() => expect(screen.queryByTestId('catalogue-child')).not.toBeInTheDocument());
+    expect(setPlayMode).toHaveBeenLastCalledWith(true);
+  }, 15000);
+
+  it('returns to the editor and blocks play after a failed arena close', async () => {
+    let receive!: (failure: {
+      phase: 'edit' | 'play' | 'reset' | 'close';
+      operationId: string;
+      message: string;
+    }) => void;
+    host.controller.onArenaError.mockImplementationOnce((callback) => ((receive = callback), vi.fn()));
+    host.controller.editorArena.mockReturnValueOnce('edit-1').mockReturnValueOnce('close-1');
+    const { container } = renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    const manifest = {
+      id: 'arena-game',
+      sdk: '^1',
+      title: 'Arena',
+      inputs: { actions: {} },
+      presentation: { orientation: 'any', minLogical: { w: 320, h: 180 }, fit: 'responsive' },
+      view: 'main',
+      dimension: '2d',
+      capabilities: [],
+      palette: { categories: [], items: [] },
+      tools: [],
+      gizmos: {},
+      saves: false,
+      overrides: { aliases: {}, retired: [] },
+      editorPanels: [{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }],
+    };
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({ bridgeState: 'ready', dropped: 0, manifest }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Arena' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Arena' }));
+    expect(container.querySelector<HTMLButtonElement>('.editor-play-button')).toBeDisabled();
+    act(() => receive({ phase: 'close', operationId: 'close-1', message: 'restore failed' }));
+    await waitFor(() => expect(container.querySelector('.game-screen.is-editing')).toBeVisible());
+    expect(container.querySelector<HTMLButtonElement>('.editor-play-button')).toBeDisabled();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Arena' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Saving is paused');
+    fireEvent.click(screen.getByRole('button', { name: 'Arena' }));
+    expect(container.querySelector<HTMLButtonElement>('.editor-play-button')).toBeDisabled();
+  }, 15000);
+
+  it('waits for arena close before entering ordinary play', async () => {
+    let applied!: (result: { phase: 'reset' | 'close'; operationId: string }) => void;
+    host.controller.onArenaApplied.mockImplementationOnce((callback) => ((applied = callback), vi.fn()));
+    host.controller.editorArena
+      .mockReturnValueOnce('edit-1')
+      .mockReturnValueOnce('play-1')
+      .mockReturnValueOnce('reset-1')
+      .mockReturnValueOnce('close-1');
+    const { container } = renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    const manifest = {
+      id: 'arena-game',
+      sdk: '^1',
+      title: 'Arena',
+      inputs: { actions: {} },
+      presentation: { orientation: 'any', minLogical: { w: 320, h: 180 }, fit: 'responsive' },
+      view: 'main',
+      dimension: '2d',
+      capabilities: [],
+      palette: { categories: [], items: [] },
+      tools: [],
+      gizmos: {},
+      saves: false,
+      overrides: { aliases: {}, retired: [] },
+      editorPanels: [{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }],
+    };
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({ bridgeState: 'ready', dropped: 0, manifest }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Arena' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+    fireEvent.click(container.querySelector<HTMLButtonElement>('.editor-play-button')!);
+    fireEvent.click(container.querySelector<HTMLButtonElement>('.editor-play-button')!);
+    expect(container.querySelector('.game-screen.is-editing')).toBeVisible();
+    expect(container.querySelector<HTMLButtonElement>('.editor-play-button')).toBeDisabled();
+    act(() => applied({ phase: 'close', operationId: 'close-1' }));
+    await waitFor(() => expect(container.querySelector('.game-screen.is-playing')).toBeVisible());
+  }, 15000);
+
+  it('waits for arena close before following a room into play', async () => {
+    let applied!: (result: { phase: 'reset' | 'close'; operationId: string }) => void;
+    let resolvePlacement!: (position: [number, number, number]) => void;
+    host.controller.onArenaApplied.mockImplementationOnce((callback) => ((applied = callback), vi.fn()));
+    host.controller.editorArena
+      .mockReturnValueOnce('edit-1')
+      .mockReturnValueOnce('edit-2')
+      .mockReturnValueOnce('close-1');
+    host.controller.project.mockReturnValueOnce(new Promise((resolve) => (resolvePlacement = resolve)));
+    window.__ogmHost = {
+      version: 1,
+      route: () => '/g/game',
+      navigate: vi.fn(),
+      register: vi.fn(),
+      get: vi.fn(),
+      snapshot: () => ({ route: '/g/game', registered: [] }),
+    };
+    const { container } = renderGame('/g/game?mode=edit&test');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    const manifest = {
+      id: 'arena-game',
+      sdk: '^1',
+      title: 'Arena',
+      inputs: { actions: {} },
+      presentation: { orientation: 'any', minLogical: { w: 320, h: 180 }, fit: 'responsive' },
+      view: 'main',
+      dimension: '2d',
+      capabilities: [],
+      palette: { categories: [], items: [] },
+      tools: [],
+      gizmos: {},
+      saves: false,
+      overrides: { aliases: {}, retired: [] },
+      editorPanels: [{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }],
+    };
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({ bridgeState: 'ready', dropped: 0, manifest }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Arena' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+    fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0 });
+    const room = await waitFor(() => {
+      const current = (
+        window.__ogmHost as OgmHost & { room?: { fake: { setState(state: object): void; sent(): unknown[] } } }
+      ).room;
+      expect(current).toBeDefined();
+      return current!;
+    });
+    act(() => room.fake.setState({ phase: 'playing', phaseAt: 2_000 }));
+    expect(container.querySelector('.game-screen.is-editing')).toBeVisible();
+    await act(async () => resolvePlacement([1, 0, 2]));
+    await waitFor(() =>
+      expect(host.controller.editorArena).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'close' })),
+    );
+    act(() => applied({ phase: 'close', operationId: 'close-1' }));
+    await waitFor(() => expect(container.querySelector('.game-screen.is-playing')).toBeVisible());
+    expect(room.fake.sent()).not.toContainEqual(expect.objectContaining({ t: 'phase' }));
   }, 15000);
 
   it('renders manifest palette controls only in edit mode', async () => {

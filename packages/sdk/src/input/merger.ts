@@ -129,6 +129,10 @@ export class InputMerger {
     this.resetLocalInput();
   }
 
+  focus(): void {
+    this.options.canvas?.focus({ preventScroll: true });
+  }
+
   setLocalPlayerIndex(playerIndex: number): void {
     if (!this.validPlayer(playerIndex)) throw new RangeError('localPlayerIndex is outside the local player count');
     if (playerIndex === this.localPlayerIndex) return;
@@ -150,7 +154,7 @@ export class InputMerger {
   }
 
   sample(tick: number): ActionFrame[] {
-    const keyboardSample = this.keyboard?.sample();
+    const keyboardSample = this.localInputHeld ? undefined : this.keyboard?.sample();
     const players = new Set<number>([
       this.localPlayerIndex,
       ...this.held.keys(),

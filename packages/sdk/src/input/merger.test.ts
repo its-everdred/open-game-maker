@@ -64,6 +64,18 @@ describe('InputMerger', () => {
     );
   });
 
+  it('does not leak a keyboard tap made while the editor holds gameplay input', () => {
+    const { canvas, merger } = setup();
+    merger.setLocalInputHeld(true);
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+    canvas.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+    expect(merger.sample(1)[0]!.actions).toEqual({});
+    merger.setLocalInputHeld(false);
+    expect(merger.sample(2)[0]!.actions).toEqual({});
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+    expect(merger.sample(3)[0]!.actions).toEqual({ move: { x: 0, y: -1 } });
+  });
+
   it('preserves network input at the local index during the hold', () => {
     const { host, merger } = setup();
     host({ playerIndex: 0, tick: 0, source: 'network', actions: { jump: true } });
