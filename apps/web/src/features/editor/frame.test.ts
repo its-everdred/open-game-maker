@@ -19,6 +19,96 @@ afterEach(() => {
 });
 
 describe('game frame adapter', () => {
+  it('keeps a timed-out continuation stopped and retryable', async () => {
+    vi.useFakeTimers();
+    let options: GameFrameOptions | undefined;
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn(() => vi.fn()),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 1, doc: {} as DesignDoc },
+      create: (value) => {
+        options = value;
+        return frame;
+      },
+      startupRestore: () => new Promise(() => {}),
+      failStartupOnRestoreError: true,
+    });
+    options?.onReady?.({ ...manifest, saves: true }, [], true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(controller.state()).toMatchObject({ bridgeState: 'error', startupSaveError: true });
+    expect(frame.send).not.toHaveBeenCalledWith('lifecycle.resume', {});
+    controller.dispose();
+  });
+
+  it('keeps a failed continuation restore stopped and retryable', async () => {
+    let options: GameFrameOptions | undefined;
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn(() => vi.fn()),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 1, doc: {} as DesignDoc },
+      create: (value) => {
+        options = value;
+        return frame;
+      },
+      startupRestore: async () => {
+        throw new Error('restore unavailable');
+      },
+      failStartupOnRestoreError: true,
+    });
+    options?.onReady?.({ ...manifest, saves: true }, [], true);
+    await vi.waitFor(() => expect(controller.state()).toMatchObject({ bridgeState: 'error', startupSaveError: true }));
+    expect(frame.send).not.toHaveBeenCalledWith('lifecycle.resume', {});
+    controller.dispose();
+  });
+
+  it('holds a capture pause against a menu resume until released', () => {
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn(() => vi.fn()),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 1, doc: {} as DesignDoc },
+      create: () => frame,
+    });
+    const release = controller.holdPause!();
+    controller.resume();
+    expect(frame.send.mock.calls.map(([type]) => type)).toEqual(['lifecycle.pause']);
+    release(true);
+    expect(frame.send.mock.calls.map(([type]) => type)).toEqual(['lifecycle.pause', 'lifecycle.resume']);
+    controller.dispose();
+  });
+
   it('seeks a replay from the nearest prior keyframe using absolute ticks', async () => {
     const request = vi.fn(async (type: string, payload: unknown) => {
       void type;

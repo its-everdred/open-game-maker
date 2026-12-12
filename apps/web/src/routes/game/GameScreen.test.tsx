@@ -33,6 +33,8 @@ type MockMountOptions = {
   onAudioStart?(): void;
   startupRestore?(manifest: unknown): Promise<unknown>;
   onStartupRestored?(): void;
+  resumeAfterStartup?(): boolean;
+  failStartupOnRestoreError?: boolean;
   params?: Record<string, string>;
   replay?: { seed: number; maxEntries?: number };
 };
@@ -774,6 +776,229 @@ describe('GameScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Paused' })).getByRole('button', { name: 'Restart' }));
     await waitFor(() => expect(window.__ogmSnapshot).toBeUndefined());
+  });
+
+  it('preserves snapshot progress when its artifact grant changes', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const original = { saveSchemaVersion: 1, data: { room: 4 } };
+    const progress = { saveSchemaVersion: 1, data: { room: 8 } };
+    editorApi.getPlaySnapshot.mockResolvedValue({ id: 'snap_3', buildId: 'build', save: original });
+    const captureSave = vi.fn(async () => progress);
+    Object.assign(host.controller, { captureSave });
+    try {
+      renderGame('/g/game?mode=play&build=build&snapshot=snap_3', client);
+      await readyPlayFrame(undefined, true);
+      act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onStartupRestored?.());
+      const mounts = host.mountGameFrame.mock.calls.length;
+      editorApi.requestDraftGrant.mockResolvedValue({ grant: 'renewed-grant' });
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: ['draft-grant', 'game', 'build'] });
+      });
+      await waitFor(() => expect(host.mountGameFrame.mock.calls.length).toBeGreaterThan(mounts));
+      expect(host.controller.pause).toHaveBeenCalled();
+      expect(captureSave).toHaveBeenCalled();
+      const next = host.mountGameFrame.mock.calls.at(-1)?.[0];
+      expect(next).toMatchObject({ draftGrant: 'renewed-grant', failStartupOnRestoreError: true });
+      await expect(next?.startupRestore?.({ saves: true })).resolves.toEqual(progress);
+      expect(editorApi.putSave).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(host.controller, 'captureSave');
+    }
+  });
+
+  it('keeps playing when snapshot progress cannot be captured for grant renewal', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const captureSave = vi.fn(async () => {
+      throw new Error('not safe to save now');
+    });
+    Object.assign(host.controller, { captureSave });
+    try {
+      renderGame('/g/game?mode=play&build=build&snapshot=snap_3', client);
+      await readyPlayFrame(undefined, true);
+      const mounts = host.mountGameFrame.mock.calls.length;
+      editorApi.requestDraftGrant.mockResolvedValue({ grant: 'renewed-grant' });
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: ['draft-grant', 'game', 'build'] });
+      });
+      await waitFor(() => expect(captureSave).toHaveBeenCalled());
+      expect(host.mountGameFrame).toHaveBeenCalledTimes(mounts);
+      expect(host.controller.pause).not.toHaveBeenCalled();
+      expect(editorApi.putSave).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(host.controller, 'captureSave');
+    }
+  });
+
+  it.each([
+    ['ready-timeout', false, false],
+    ['first-frame-stalled', true, false],
+    ['startup-restore-failed', false, true],
+  ])('keeps snapshot progress after a renewed frame hits %s', async (errorCode, restored, manualRetry) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const progress = { saveSchemaVersion: 1, data: { room: 8 } };
+    Object.assign(host.controller, { captureSave: vi.fn(async () => progress) });
+    try {
+      renderGame('/g/game?mode=play&build=build&snapshot=snap_3', client);
+      await readyPlayFrame(undefined, true);
+      const mounts = host.mountGameFrame.mock.calls.length;
+      editorApi.requestDraftGrant.mockResolvedValue({ grant: 'renewed-grant' });
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: ['draft-grant', 'game', 'build'] });
+      });
+      await waitFor(() => expect(host.mountGameFrame.mock.calls.length).toBeGreaterThan(mounts));
+      const renewed = host.mountGameFrame.mock.calls.at(-1)?.[0];
+      await expect(renewed?.startupRestore?.({ saves: true })).resolves.toEqual(progress);
+      if (restored) act(() => renewed?.onStartupRestored?.());
+      const beforeRetry = host.mountGameFrame.mock.calls.length;
+      act(() => renewed?.onState?.({ bridgeState: 'error', errorCode, dropped: 0 }));
+      if (manualRetry) fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(host.mountGameFrame.mock.calls.length).toBeGreaterThan(beforeRetry));
+      const retry = host.mountGameFrame.mock.calls.at(-1)?.[0];
+      await expect(retry?.startupRestore?.({ saves: true })).resolves.toEqual(progress);
+      expect(editorApi.putSave).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(host.controller, 'captureSave');
+    }
+  });
+
+  it('keeps a renewed snapshot paused while the global menu is open', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    Object.assign(host.controller, { captureSave: vi.fn(async () => ({ saveSchemaVersion: 1, data: {} })) });
+    try {
+      renderGame('/g/game?mode=play&build=build&snapshot=snap_3', client);
+      await readyPlayFrame(undefined, true);
+      fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+      const mounts = host.mountGameFrame.mock.calls.length;
+      editorApi.requestDraftGrant.mockResolvedValue({ grant: 'renewed-grant' });
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: ['draft-grant', 'game', 'build'] });
+      });
+      await waitFor(() => expect(host.mountGameFrame.mock.calls.length).toBeGreaterThan(mounts));
+      expect(host.mountGameFrame.mock.calls.at(-1)?.[0]?.resumeAfterStartup?.()).toBe(false);
+    } finally {
+      Reflect.deleteProperty(host.controller, 'captureSave');
+    }
+  });
+
+  it('keeps a snapshot paused if its menu closes during grant capture', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const progress = { saveSchemaVersion: 1, data: { room: 8 } };
+    let finishCapture!: (save: typeof progress) => void;
+    const captureSave = vi
+      .fn()
+      .mockResolvedValueOnce(progress)
+      .mockImplementationOnce(() => new Promise((resolve) => (finishCapture = resolve)));
+    let held = false;
+    const effectiveResume = vi.fn();
+    host.controller.resume.mockImplementation(() => {
+      if (!held) effectiveResume();
+    });
+    const holdPause = vi.fn(() => {
+      held = true;
+      host.controller.pause();
+      return (resume: boolean) => {
+        held = false;
+        if (resume) host.controller.resume();
+      };
+    });
+    Object.assign(host.controller, { captureSave, holdPause });
+    try {
+      renderGame('/g/game?mode=play&build=build&snapshot=snap_3', client);
+      await readyPlayFrame(undefined, true);
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      const mounts = host.mountGameFrame.mock.calls.length;
+      editorApi.requestDraftGrant.mockResolvedValue({ grant: 'renewed-grant' });
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: ['draft-grant', 'game', 'build'] });
+      });
+      await waitFor(() => expect(captureSave).toHaveBeenCalledTimes(2));
+      expect(holdPause).toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+      expect(effectiveResume).not.toHaveBeenCalled();
+      await act(async () => finishCapture(progress));
+      await waitFor(() => expect(host.mountGameFrame.mock.calls.length).toBeGreaterThan(mounts));
+      await expect(host.mountGameFrame.mock.calls.at(-1)?.[0]?.startupRestore?.({ saves: true })).resolves.toEqual(
+        progress,
+      );
+    } finally {
+      Reflect.deleteProperty(host.controller, 'captureSave');
+      Reflect.deleteProperty(host.controller, 'holdPause');
+      host.controller.resume.mockReset();
+    }
+  });
+
+  it('resumes a stopped editor after renewing its snapshot frame', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    Object.assign(host.controller, { captureSave: vi.fn(async () => ({ saveSchemaVersion: 1, data: {} })) });
+    try {
+      renderGame('/g/game?mode=edit&build=build&snapshot=snap_3', client);
+      await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+      act(() => {
+        host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
+          bridgeState: 'ready',
+          dropped: 0,
+          manifest: {
+            id: 'cellar',
+            sdk: '^1',
+            title: 'Goblin Cellar',
+            inputs: { actions: {} },
+            presentation: { orientation: 'any', minLogical: { w: 320, h: 180 }, fit: 'responsive' },
+            view: 'main',
+            dimension: '2d',
+            capabilities: [],
+            palette: {
+              categories: [{ id: 'actors', label: 'Actors', kind: 'items' }],
+              items: [{ prefab: 'skeleton', label: 'Skeleton', category: 'actors' }],
+            },
+            tools: ['select', 'place'],
+            gizmos: {},
+            saves: true,
+            overrides: { aliases: {}, retired: [] },
+          },
+        });
+      });
+      fireEvent.click(await screen.findByLabelText('Game editor'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Skeleton' }));
+      await waitFor(() => expect(host.controller.setMode).toHaveBeenLastCalledWith('edit'));
+      const mounts = host.mountGameFrame.mock.calls.length;
+      editorApi.requestDraftGrant.mockResolvedValue({ grant: 'renewed-grant' });
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: ['draft-grant', 'game', 'build'] });
+      });
+      await waitFor(() => expect(host.mountGameFrame.mock.calls.length).toBeGreaterThan(mounts));
+      expect(host.mountGameFrame.mock.calls.at(-1)?.[0]?.resumeAfterStartup?.()).toBe(false);
+      await readyPlayFrame(undefined, true, [], false);
+      host.controller.resume.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+      await waitFor(() => expect(host.controller.resume).toHaveBeenCalled());
+    } finally {
+      Reflect.deleteProperty(host.controller, 'captureSave');
+    }
+  }, 10_000);
+
+  it('resumes a renewed editor snapshot after the tab becomes visible', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    Object.assign(host.controller, { captureSave: vi.fn(async () => ({ saveSchemaVersion: 1, data: {} })) });
+    try {
+      renderGame('/g/game?mode=edit&build=build&snapshot=snap_3', client);
+      await readyPlayFrame(undefined, true, [], false);
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      const mounts = host.mountGameFrame.mock.calls.length;
+      editorApi.requestDraftGrant.mockResolvedValue({ grant: 'renewed-grant' });
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: ['draft-grant', 'game', 'build'] });
+      });
+      await waitFor(() => expect(host.mountGameFrame.mock.calls.length).toBeGreaterThan(mounts));
+      expect(host.mountGameFrame.mock.calls.at(-1)?.[0]?.resumeAfterStartup?.()).toBe(false);
+      await readyPlayFrame(undefined, true, [], false);
+      host.controller.resume.mockClear();
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+      act(() => document.dispatchEvent(new Event('visibilitychange')));
+      await waitFor(() => expect(host.controller.resume).toHaveBeenCalled());
+    } finally {
+      Reflect.deleteProperty(document, 'visibilityState');
+      Reflect.deleteProperty(host.controller, 'captureSave');
+    }
   });
 
   it('clears the review marker when a new frame replaces a restored snapshot', async () => {

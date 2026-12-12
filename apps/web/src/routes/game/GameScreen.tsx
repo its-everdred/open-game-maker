@@ -102,6 +102,7 @@ import {
   snapshotRestoreOptions,
 } from './play-snapshot';
 import { usePlayTelemetry } from './play-telemetry';
+import { useSnapshotGrant } from './use-snapshot-grant';
 import { useReadyBuild } from './use-ready-build';
 import { UpdateIndicator } from './UpdateIndicator';
 import { gameExtras, type GameExtraProps } from './extras';
@@ -287,6 +288,7 @@ export function GameScreen({
   const [frameState, setFrameState] = useState(initialFrameState);
   const [frameAttempt, setFrameAttempt] = useState(0);
   const snapshotGeneration = useRef(0);
+  const snapshotStartupHeld = useRef<number | undefined>(undefined);
   const [audioStartedAttempt, setAudioStartedAttempt] = useState<number | null>(null);
   const skipRestore = useRef(false);
   const menuOpenRef = useRef(menuOpen);
@@ -499,10 +501,25 @@ export function GameScreen({
     refetchIntervalInBackground: true,
   });
   const grantKey = JSON.stringify([launchScope, runningBuildId, frameAttempt, needsGrant, snapshotId]);
-  const mountedGrant = useRef<{ key: string; token?: string }>({ key: grantKey });
-  if (mountedGrant.current.key !== grantKey) mountedGrant.current = { key: grantKey };
-  if (draftGrant.data?.grant) mountedGrant.current.token = draftGrant.data.grant;
-  const frameGrant = needsGrant ? mountedGrant.current.token : undefined;
+  const snapshotKey = JSON.stringify([launchScope, runningBuildId, snapshotId]);
+  const mayResumeSnapshot = useRef<() => boolean>(() => false);
+  mayResumeSnapshot.current = () =>
+    !menuOpenRef.current &&
+    !globalOpen &&
+    !awayHold.current &&
+    document.visibilityState !== 'hidden' &&
+    (mode === 'play' || (isGameRouteRef.current && editorPlaying));
+  const mountedGrant = useSnapshotGrant({
+    grantKey,
+    snapshotKey,
+    grant: draftGrant.data?.grant,
+    preserve: !!snapshotId && !isSlice && roomId === undefined,
+    frame: frameController,
+    frameRef,
+    ready: frameState.bridgeState === 'ready',
+    mayResume: () => mayResumeSnapshot.current(),
+  });
+  const frameGrant = needsGrant ? mountedGrant.token : undefined;
   const grantError = needsGrant && draftGrant.isError && !frameRef.current;
   const nativePalette = frameState.manifest?.palette;
   const nativePaletteEmpty = nativePalette !== undefined && nativePalette.items.length === 0;
@@ -813,6 +830,9 @@ export function GameScreen({
     /* Restart from the pause menu plays the build from its start, not the snapshot again. */
     const openSnapshot =
       !isSlice && roomId === undefined && !framePreview && !skipRestore.current ? snapshotId : undefined;
+    const pendingContinuation = mountedGrant.continuation.current;
+    const continuation =
+      openSnapshot && pendingContinuation?.key === snapshotKey ? pendingContinuation.save : undefined;
     const away = restoreOnStart ? readAway(gameId, snapshot.buildId) : undefined;
     if (away) {
       awayHold.current = true;
@@ -855,14 +875,25 @@ export function GameScreen({
                       gameId,
                       openSnapshot,
                       snapshot.buildId,
-                      () => !menuOpenRef.current && document.visibilityState !== 'hidden',
+                      () => {
+                        const resume = mayResumeSnapshot.current();
+                        if (!resume) snapshotStartupHeld.current = generation;
+                        return resume;
+                      },
                       () => {
                         if (snapshotGeneration.current !== generation) return;
+                        if (
+                          continuation &&
+                          pendingContinuation &&
+                          mountedGrant.continuation.current === pendingContinuation
+                        )
+                          pendingContinuation.restoredGeneration = generation;
                         if (window.__ogmSnapshot?.id === openSnapshot) delete window.__ogmSnapshot;
                         setSnapshotLoaded({ id: openSnapshot, generation });
                       },
                     )
                   : {}),
+              ...(continuation ? { startupRestore: async () => continuation, failStartupOnRestoreError: true } : {}),
               design: framePreview ? previewDesign.data! : snapshot,
               build,
               onState: setFrameState,
@@ -993,6 +1024,18 @@ export function GameScreen({
   useEffect(() => {
     frameController?.setMode(mode === 'edit' && editorPlaying && isGameRoute ? 'play' : mode);
   }, [frameController, mode, editorPlaying, isGameRoute]);
+
+  useEffect(() => {
+    if (!snapshotId || !frameController || frameState.bridgeState !== 'ready') return;
+    const resume = () => {
+      if (snapshotStartupHeld.current !== snapshotGeneration.current || !mayResumeSnapshot.current()) return;
+      snapshotStartupHeld.current = undefined;
+      frameController.resume();
+    };
+    resume();
+    document.addEventListener('visibilitychange', resume);
+    return () => document.removeEventListener('visibilitychange', resume);
+  }, [editorPlaying, frameController, frameState.bridgeState, globalOpen, isGameRoute, menuOpen, mode, snapshotId]);
 
   useEffect(() => {
     if (mode !== 'edit' || isGameRoute || !frameController || roomId !== undefined) return;
@@ -1468,6 +1511,25 @@ export function GameScreen({
       markSnapshotOpen(snapshotId, 'restored');
     }
   }, [snapshotId, snapshotLoaded, snapshotRestored]);
+  useEffect(() => {
+    const pending = mountedGrant.continuation.current;
+    if (
+      pending?.restoredGeneration === snapshotGeneration.current &&
+      snapshotLoaded?.generation === snapshotGeneration.current &&
+      frameState.bridgeState === 'ready' &&
+      frameState.firstFrame &&
+      frameState.load?.done &&
+      !frameState.startupSaveError
+    ) {
+      mountedGrant.continuation.current = undefined;
+    }
+  }, [
+    frameState.bridgeState,
+    frameState.firstFrame,
+    frameState.load?.done,
+    frameState.startupSaveError,
+    snapshotLoaded,
+  ]);
   const { onSavePersisted: onAwaySavePersisted, resetAway } = useAwayPause({
     /* A slice and a snapshot run keep no away save: reopening either starts from its link again. */
     frame: mode === 'play' && !isSlice && !snapshotId ? frameController : undefined,
@@ -1699,6 +1761,7 @@ export function GameScreen({
                     suppressMenuStart.current = true;
                     setMenuOpen(false);
                     resetAway();
+                    mountedGrant.discard();
                     skipRestore.current = true;
                     setFrameAttempt((attempt) => attempt + 1);
                   }

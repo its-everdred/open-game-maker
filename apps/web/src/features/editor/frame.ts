@@ -108,6 +108,8 @@ export type GameFrameController = {
   closeRunOptions?(play: boolean): void;
   pause(): void;
   resume(): void;
+  /** Keep play paused during an asynchronous capture, even if another control requests resume. */
+  holdPause?(): (resume: boolean) => void;
   restoreSave(save: SaveData<unknown>): Promise<SaveData<unknown>>;
   confirmSaveRecovery(): void;
   /**
@@ -164,6 +166,8 @@ export type MountGameFrameOptions = {
   params?: Readonly<Record<string, string>>;
   /** Load an initial save while a compatible SDK holds simulation. */
   startupRestore?(manifest: GameManifest): Promise<SaveData<unknown> | undefined>;
+  /** A failed continuation must not resume play from a different state. */
+  failStartupOnRestoreError?: boolean;
   onStartupRestored?(): void;
   onStartupRestoreError?(error: unknown): void;
   resumeAfterStartup?(): boolean;
@@ -192,6 +196,10 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   const pendingDesigns: Array<{ rev: number; doc: DesignDoc; buildId: string; id?: string }> = [];
   let sentDesignCount = 0;
   let frame!: FrameLike;
+  let pauseHolds = 0;
+  const resumeFrame = () => {
+    if (!disposed && pauseHolds === 0) frame.send('lifecycle.resume', {});
+  };
   const sendDesign = (rev: number, doc: DesignDoc, patches: readonly Patch[]) => {
     const pending: (typeof pendingDesigns)[number] = { rev, doc, buildId: options.buildId };
     pendingDesigns.push(pending);
@@ -394,7 +402,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         sendDesign(options.design.rev, options.design.doc, []);
         const finish = () => {
           if (disposed || current.bridgeState === 'error') return;
-          if (startupHold && (options.resumeAfterStartup?.() ?? true)) frame.send('lifecycle.resume', {});
+          if (startupHold && (options.resumeAfterStartup?.() ?? true)) resumeFrame();
           current = {
             ...current,
             bridgeState: 'ready',
@@ -439,10 +447,14 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
               current = {
                 ...current,
                 startupSaveError: true,
+                ...(options.failStartupOnRestoreError
+                  ? { bridgeState: 'error', error: 'startup-restore-failed', errorCode: 'startup-restore-failed' }
+                  : {}),
                 ...(!startupHold ? { startupRecoveryUnavailable: true } : {}),
               };
               startupWrites.length = 0;
               startupWriteWindow = false;
+              if (options.failStartupOnRestoreError) publish();
               options.onStartupRestoreError?.(error);
             }
           })
@@ -676,7 +688,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
           text: async () => (await request('test.renderGameToText', {})) as { tick: number; state: unknown } | null,
         });
       } finally {
-        frame.send('lifecycle.resume', {});
+        resumeFrame();
       }
     },
     setMode: (mode) => {
@@ -737,8 +749,22 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     pause: () => {
       frame.send('lifecycle.pause', {});
     },
-    resume: () => {
-      frame.send('lifecycle.resume', {});
+    resume: resumeFrame,
+    holdPause: () => {
+      pauseHolds += 1;
+      try {
+        frame.send('lifecycle.pause', {});
+      } catch (error) {
+        pauseHolds -= 1;
+        throw error;
+      }
+      let held = true;
+      return (resume) => {
+        if (!held) return;
+        held = false;
+        pauseHolds -= 1;
+        if (resume) resumeFrame();
+      };
     },
     restoreSave: async (save) => {
       if (!frame.restoreSave) throw new Error('Save restore unavailable');
