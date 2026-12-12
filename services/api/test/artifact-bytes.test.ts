@@ -12,6 +12,13 @@ app.use('*', async (c, next) => {
   c.set('deps', {
     config: { gamesOrigin: 'https://games.example.test', artifactProofSecret: 'test-artifact-proof-secret' },
   } as ApiBindings['Variables']['deps']);
+  c.set('principal', {
+    kind: 'user',
+    userId: 'user',
+    displayName: 'Player',
+    platformRole: 'none',
+    capability: 'player',
+  });
   await next();
 });
 app.on(['GET', 'HEAD'], '/api/v1/artifacts/bytes/*', artifactBytes);

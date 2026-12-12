@@ -6,6 +6,7 @@ import { authorizedGrant } from './authorized-grant.js';
 import { authorizedPreview } from './authorized-preview.js';
 import { authorizedLive } from './authorized-live.js';
 import { allowedAppOrigin } from './app-origin.js';
+import { currentArtifactSession } from './current-session.js';
 
 type Kind = 'build' | 'preview' | 'live';
 type Binding = {
@@ -103,6 +104,7 @@ export async function createFrameBinding(c: Context<ApiBindings>): Promise<Respo
         : await authorizedLive(deps, principal, game, ticket as string, build);
   if (
     !allowed ||
+    !currentArtifactSession(c) ||
     userEpoch !== artifactEpoch(deps.db, 'user', principal.userId) ||
     gameEpoch !== artifactEpoch(deps.db, 'game', game)
   )
@@ -206,7 +208,7 @@ export async function renewFrameBinding(c: Context<ApiBindings>): Promise<Respon
       : entry.kind === 'preview'
         ? await authorizedPreview(deps, principal, entry.game, entry.ticket, entry.build)
         : await authorizedLive(deps, principal, entry.game, entry.ticket, entry.build);
-  if (!allowed || !readFrameBinding(c, RENEW_GRACE_MS)) return c.notFound();
+  if (!allowed || !currentArtifactSession(c) || !readFrameBinding(c, RENEW_GRACE_MS)) return c.notFound();
   const issued = Date.now();
   return bindingResponse(c, { ...entry, issued, expires: issued + TTL_MS }, secret);
 }

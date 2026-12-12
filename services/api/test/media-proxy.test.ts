@@ -6,12 +6,21 @@ import { authorizedGrant } from '../src/artifacts/authorized-grant.js';
 import sharp from 'sharp';
 
 vi.mock('../src/artifacts/authorized-grant.js', () => ({ authorizedGrant: vi.fn() }));
+vi.mock('../src/artifacts/current-session.js', () => ({ currentArtifactSession: () => true }));
+vi.mock('../src/artifacts/session-grants.js', () => ({ artifactEpoch: () => 'unchanged' }));
 
 const app = new Hono<ApiBindings>();
 app.use('*', async (c, next) => {
   c.set('deps', {
     config: { gamesOrigin: 'https://games.example.test', artifactProofSecret: 'fixture-proof' },
   } as ApiBindings['Variables']['deps']);
+  c.set('principal', {
+    kind: 'user',
+    userId: 'user',
+    displayName: 'Player',
+    platformRole: 'none',
+    capability: 'player',
+  });
   await next();
 });
 app.on(['GET', 'HEAD'], '/api/v1/artifacts/media/*', mediaProxy);

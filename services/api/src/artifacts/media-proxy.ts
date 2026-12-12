@@ -5,6 +5,8 @@ import { authorizedPreview } from './authorized-preview.js';
 import { allowedAppOrigin } from './app-origin.js';
 import { createArtifactProof } from '@ogm/games-host/artifact-proof';
 import { loadingFallback } from './loading-fallback.js';
+import { currentArtifactSession } from './current-session.js';
+import { artifactEpoch } from './session-grants.js';
 
 // Only media is exposed on the app origin. Game HTML and scripts must remain on the isolated games origin.
 const MEDIA_FILE = '(.+)';
@@ -33,6 +35,14 @@ export async function mediaProxy(c: Context<ApiBindings>): Promise<Response> {
   const site = c.req.header('sec-fetch-site');
   if ((site && site !== 'same-origin') || !allowedAppOrigin(c.get('deps'), c.req.header('origin'))) return c.notFound();
   const gameId = match[1]!;
+  const principal = c.get('principal');
+  if (principal.kind !== 'user') return c.notFound();
+  const deps = c.get('deps');
+  const userEpoch = artifactEpoch(deps.db, 'user', principal.userId);
+  const gameEpoch = artifactEpoch(deps.db, 'game', gameId);
+  const stillAuthorized = () =>
+    userEpoch === artifactEpoch(deps.db, 'user', principal.userId) &&
+    gameEpoch === artifactEpoch(deps.db, 'game', gameId);
   const ticket = preview ? match[2]! : '';
   const buildId = match[preview ? 3 : 2]!;
   let file: string;
@@ -59,10 +69,12 @@ export async function mediaProxy(c: Context<ApiBindings>): Promise<Response> {
   }
   const loadingPreview = c.req.query('loadingPreview') === '1';
   if (loadingPreview && extension !== 'png') return c.notFound();
-  const allowed = preview
-    ? await authorizedPreview(c.get('deps'), c.get('principal'), gameId, ticket, buildId)
-    : await authorizedGrant(c.get('deps'), c.get('principal'), gameId, buildId, c.req.raw.headers);
-  if (!allowed) return c.notFound();
+  const authorize = () =>
+    preview
+      ? authorizedPreview(c.get('deps'), c.get('principal'), gameId, ticket, buildId)
+      : authorizedGrant(c.get('deps'), c.get('principal'), gameId, buildId, c.req.raw.headers);
+  const allowed = await authorize();
+  if (!allowed || !currentArtifactSession(c) || !stillAuthorized()) return c.notFound();
   const secret = c.get('deps').config.artifactProofSecret;
   if (!secret) return c.text('Media unavailable', 503, { 'Cache-Control': 'no-store' });
   const origin = new URL(c.get('deps').config.gamesOrigin).origin;
@@ -98,6 +110,10 @@ export async function mediaProxy(c: Context<ApiBindings>): Promise<Response> {
     }
     return c.notFound();
   }
+  if (!(await authorize()) || !currentArtifactSession(c) || !stillAuthorized()) {
+    await response.body?.cancel();
+    return c.notFound();
+  }
   const output = new Headers({
     'Content-Type': TYPES[extension]!,
     'Content-Security-Policy': "default-src 'none'; sandbox",
@@ -121,6 +137,7 @@ export async function mediaProxy(c: Context<ApiBindings>): Promise<Response> {
       clearTimeout(bodyTimer);
     }
     if (!image) return c.text('Media unavailable', 503, { 'Cache-Control': 'no-store', 'Retry-After': '1' });
+    if (!(await authorize()) || !currentArtifactSession(c) || !stillAuthorized()) return c.notFound();
     return new Response(new Uint8Array(image), { status: 200, headers: output });
   }
   for (const name of ['content-range', 'accept-ranges']) {

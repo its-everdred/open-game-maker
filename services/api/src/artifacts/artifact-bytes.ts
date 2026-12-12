@@ -5,6 +5,7 @@ import { authorizedPreview } from './authorized-preview.js';
 import { authorizedLive } from './authorized-live.js';
 import { validFrameBinding } from './frame-bindings.js';
 import { allowedAppOrigin } from './app-origin.js';
+import { currentArtifactSession } from './current-session.js';
 import { createArtifactProof } from '@ogm/games-host/artifact-proof';
 
 // The response is always an attachment: untrusted game HTML and scripts must never execute on the app origin.
@@ -53,15 +54,17 @@ async function serveArtifactBytes(c: Context<ApiBindings>, kind: 'build' | 'prev
   } catch {
     return c.notFound();
   }
-  const allowed =
+  const authorize = () =>
     kind === 'preview'
-      ? await authorizedPreview(c.get('deps'), c.get('principal'), gameId, ticket, buildId)
+      ? authorizedPreview(c.get('deps'), c.get('principal'), gameId, ticket, buildId)
       : kind === 'live'
-        ? await authorizedLive(c.get('deps'), c.get('principal'), gameId, ticket, buildId)
-        : await authorizedGrant(c.get('deps'), c.get('principal'), gameId, buildId, c.req.raw.headers, {
+        ? authorizedLive(c.get('deps'), c.get('principal'), gameId, ticket, buildId)
+        : authorizedGrant(c.get('deps'), c.get('principal'), gameId, buildId, c.req.raw.headers, {
             existingFrame: true,
           });
-  if (!allowed || !validFrameBinding(c, kind, gameId, buildId, ticket)) return c.notFound();
+  const allowed = await authorize();
+  if (!allowed || !currentArtifactSession(c) || !validFrameBinding(c, kind, gameId, buildId, ticket))
+    return c.notFound();
   const secret = c.get('deps').config.artifactProofSecret;
   if (!secret) return c.text('Asset unavailable', 503, { 'Cache-Control': 'no-store' });
   const hostPath =
@@ -98,6 +101,11 @@ async function serveArtifactBytes(c: Context<ApiBindings>, kind: 'build' | 'prev
     return response.status === 503
       ? c.text('Asset unavailable', 503, { 'Cache-Control': 'no-store', 'Retry-After': '1' })
       : c.notFound();
+  }
+  const stillAllowed = await authorize();
+  if (stillAllowed !== allowed || !currentArtifactSession(c) || !validFrameBinding(c, kind, gameId, buildId, ticket)) {
+    await response.body?.cancel();
+    return c.notFound();
   }
   const output = new Headers({
     'Content-Type': 'application/octet-stream',
