@@ -1,3 +1,4 @@
+import { hasDeclaredUiLibrary } from '../builds/ui-library.js';
 import { access, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { schema } from '@ogm/db';
@@ -104,7 +105,8 @@ async function manifestMedia(
       /^media\/[a-zA-Z0-9_-]+\.mp3$/u.test(loadingMusic) &&
       (await exists(join(directory, loadingMusic)));
     const uiLibrary = uiLibraryPathSchema.safeParse(manifest.uiLibrary);
-    const uiLibraryValid = includeUiLibrary && uiLibrary.success && (await exists(join(directory, uiLibrary.data)));
+    const uiLibraryValid =
+      includeUiLibrary && uiLibrary.success && (await hasDeclaredUiLibrary(directory, uiLibrary.data));
     const images =
       sidecar?.pending === true
         ? undefined

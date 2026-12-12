@@ -140,7 +140,10 @@ export const editorPanelSchema = z.looseObject({
   actions: z.array(editorActionSchema).max(100).optional(),
 });
 
-export const uiLibraryPathSchema = z.string().regex(/^ui-library\/[a-zA-Z0-9_][a-zA-Z0-9_.-]*\.html$/u);
+export const uiLibraryPathSchema = z
+  .string()
+  .max(1024)
+  .regex(/^ui-library\/(?!\.)[^/\\?#%\p{Cc}]+\.html$/u);
 
 export const gameManifestSchema = z.looseObject({
   /** Optional game-declared developer panels; unsupported panels stay hidden. */

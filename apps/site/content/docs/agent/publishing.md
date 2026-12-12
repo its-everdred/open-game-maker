@@ -21,9 +21,11 @@ pair: play
 - No inspiration images, source maps or raw asset files.
 
 A game may declare a component gallery in `design/ui-library.json` with a `gallery` path, for example
-`design/ui/States.dc.html`. Keep the HTML and everything it needs together in a dedicated design subdirectory. The
-build publishes that directory under `ui-library/`; include only files and assets you can redistribute with the game.
-Hidden files and source maps are omitted, and missing galleries or links fail the build. The gallery is not loaded at game startup.
+`design/ui/States.dc.html`. Keep the HTML and everything it needs together in a dedicated directory inside the game. The
+build publishes that directory under `ui-library/` as part of the game build. Everyone who can access that build can
+access its gallery files. Register gallery media in `assets.lock.json` with matching bytes, credits and redistributable
+in-game rights; do not embed media in HTML, CSS or scripts. If media cannot be verified, the build warns and omits the
+gallery while keeping the game build usable. Hidden files, Markdown and source maps are omitted, and missing galleries or symbolic links fail the build. The gallery is not loaded at game startup. Use mobile-safe assets, and manually review the provenance of inline SVG and dynamically constructed content: automated checks cover separate media and recognizable data URLs. A starter with registered assets also needs the regular `gm build assets` output; the template-only Vite build does not create it.
 
 ## Releases
 

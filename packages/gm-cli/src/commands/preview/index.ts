@@ -18,6 +18,7 @@ import { printJson } from '../../context.js';
 import { readLock } from '../../lock.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
 import { scanReferences, unlisted } from '../../references.js';
+import { stageGameManifest } from '../../stage-game-manifest.js';
 
 export const command: GmCommand = {
   name: 'preview',
@@ -111,10 +112,11 @@ export const command: GmCommand = {
     try {
       const stage = join(scratch, 'stage');
       cpSync(dist, stage, { recursive: true, verbatimSymlinks: true });
-      for (const file of ['manifest.json', 'achievements.json']) {
+      for (const file of ['manifest.json', 'achievements.json', 'assets.lock.json']) {
         if (!existsSync(join(game, file))) continue;
         mkdirSync(dirname(join(stage, file)), { recursive: true });
-        cpSync(join(game, file), join(stage, file));
+        if (file === 'manifest.json') stageGameManifest(join(game, file), join(stage, file));
+        else cpSync(join(game, file), join(stage, file));
       }
       const archive = join(scratch, 'build.tgz');
       const tar = spawnSync('tar', ['--format=ustar', '-czf', archive, '-C', stage, '.'], { encoding: 'utf8' });

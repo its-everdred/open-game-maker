@@ -107,7 +107,8 @@
     },
     "uiLibrary": {
       "type": "string",
-      "pattern": "^ui-library\\/[a-zA-Z0-9_][a-zA-Z0-9_.-]*\\.html$"
+      "maxLength": 1024,
+      "pattern": "^ui-library\\/(?!\\.)[^/\\\\?#%\\p{Cc}]+\\.html$"
     },
     "logoInArt": {
       "type": "boolean"

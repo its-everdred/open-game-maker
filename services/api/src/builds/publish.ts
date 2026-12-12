@@ -1,3 +1,4 @@
+import { hasDeclaredUiLibrary, verifyUiLibraryContents } from './ui-library.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { access, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -149,7 +150,8 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
     const staged = stagedDir(deps, jobId);
     const files = join(staged, 'build');
     const manifest = gameManifestSchema.safeParse(await readJson(join(files, 'manifest.json')));
-    if (!manifest.success) throw new PublishFailure('manifest_invalid');
+    if (!manifest.success || !(await hasDeclaredUiLibrary(files, manifest.data.uiLibrary)))
+      throw new PublishFailure('manifest_invalid');
     if (manifest.data.description !== undefined && !gameDescriptionSchema.safeParse(manifest.data.description).success)
       throw new PublishFailure('manifest_invalid');
     if (!DesignDocSchema.safeParse(await readJson(join(files, 'design', 'design.json'))).success) {
@@ -158,6 +160,7 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
     if (!creditsDocumentSchema.safeParse(await readJson(join(files, 'credits.json'))).success) {
       throw new PublishFailure('credits_invalid');
     }
+    if (!(await verifyUiLibraryContents(files, manifest.data.uiLibrary))) throw new PublishFailure('manifest_invalid');
     const integrations = await scanBuild(files);
     if (integrations.credentials.length > 0) throw new PublishFailure('provider_credential');
     if (integrations.paid.length > 0 && !paidApisDuringGameplay(deps.db)) throw new PublishFailure('paid_integration');

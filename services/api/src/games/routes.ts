@@ -43,6 +43,12 @@ import { gameAccesses, playGrants } from './access-batch.js';
 
 export const prefix = '/api/v1';
 
+function editorGallery(media: { uiLibrary?: string; uiLibraryBuildId?: string } | undefined) {
+  return media?.uiLibrary && media.uiLibraryBuildId
+    ? { uiLibrary: media.uiLibrary, uiLibraryBuildId: media.uiLibraryBuildId }
+    : {};
+}
+
 async function commitAuditIds(deps: AppDeps): Promise<string[]> {
   try {
     const response = await fetch(
@@ -286,7 +292,7 @@ const routes = new Hono<ApiBindings>()
               }).ok),
           canPlay,
           ...(game.releaseState === 'coming_soon'
-            ? publicCardMedia(game.id, cardMedia.get(game.id))
+            ? { ...publicCardMedia(game.id, cardMedia.get(game.id)), ...editorGallery(media.get(game.id)) }
             : media.get(game.id)),
           stats: stats.get(game.id),
           lastPlayedAt: playedAt.get(game.id) ?? null,
@@ -309,10 +315,16 @@ const routes = new Hono<ApiBindings>()
         gameAccess,
       }),
     );
+    const viewerMedia = (await gameMedia(c.get('deps'), [game.id], { principal, headers: c.req.raw.headers })).get(
+      game.id,
+    );
     const media =
       game.releaseState === 'coming_soon'
-        ? publicCardMedia(game.id, (await gameMedia(c.get('deps'), [game.id])).get(game.id))
-        : (await gameMedia(c.get('deps'), [game.id], { principal, headers: c.req.raw.headers })).get(game.id);
+        ? {
+            ...publicCardMedia(game.id, (await gameMedia(c.get('deps'), [game.id])).get(game.id)),
+            ...editorGallery(viewerMedia),
+          }
+        : viewerMedia;
     const stats = gameStats(c.get('deps').db, [game]);
     return c.json({
       ...gameResponse(game),

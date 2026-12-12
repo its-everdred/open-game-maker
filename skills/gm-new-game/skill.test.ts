@@ -50,6 +50,11 @@ describe('UI library ticket', () => {
     expect(plan).toContain('one UI ticket (`role:ui`, blocked on the flow diagram)');
     expect(plan).toContain('a few very different options');
     expect(plan).toContain('`games/<slug>/design/ui-library.json`');
+    expect(plan).toContain('dedicated gallery directory');
+    expect(plan).toContain('anyone who can access the build');
+    expect(read('../gm-design-implement/SKILL.md')).toContain('anyone who can access the build');
+    expect(read('../gm-ui-hud/SKILL.md')).toContain('anyone who can access the build');
+    expect(read('../gm-ui-hud/SKILL.md')).toContain('assets.lock.json');
     expect(read('./references/build-order-template.md')).toContain('| UI library |');
   });
 });

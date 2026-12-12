@@ -1,5 +1,6 @@
+import { hasDeclaredUiLibrary, verifyUiLibraryContents } from '../builds/ui-library.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { creditsDocumentSchema, DesignDocSchema, gameManifestSchema } from '@ogm/contracts';
@@ -22,8 +23,23 @@ export async function installStarterBuild(
   if (!/^[0-9a-f]{40}$/.test(gitSha)) throw new Error('starter_sha_invalid');
   const readJson = async (...path: string[]) => JSON.parse(await readFile(join(source, ...path), 'utf8')) as unknown;
   const manifest = gameManifestSchema.parse(await readJson('manifest.json'));
+  const localLock = join(source, 'assets.lock.json');
+  const templateLock = join(source, '..', '..', 'assets.lock.json');
+  const localLockStat = await lstat(localLock).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  const templateLockStat = localLockStat
+    ? undefined
+    : await lstat(templateLock).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      });
+  if (!(await hasDeclaredUiLibrary(source, manifest.uiLibrary))) throw new Error('starter_manifest_invalid');
   DesignDocSchema.parse(await readJson('design', 'design.json'));
   creditsDocumentSchema.parse(await readJson('credits.json'));
+  if (!(await verifyUiLibraryContents(source, manifest.uiLibrary, localLockStat ? localLock : templateLock)))
+    throw new Error('starter_manifest_invalid');
   // Drafts are served under /d/<game>/<build>/<grant>/, so a root-based asset path would load nothing.
   if ((await readFile(join(source, 'index.html'), 'utf8')).includes('="/assets/'))
     throw new Error('starter_root_assets');
@@ -38,6 +54,8 @@ export async function installStarterBuild(
   try {
     await mkdir(staging, { recursive: true });
     await cp(source, staging, { recursive: true });
+    if (manifest.uiLibrary && !localLockStat && templateLockStat?.isFile())
+      await cp(templateLock, join(staging, 'assets.lock.json'));
     // The built-in templates have no locked assets; gm build normally writes this manifest for game builds.
     await mkdir(join(staging, 'assets'), { recursive: true });
     const assetManifest = join(staging, 'assets', 'manifest.json');

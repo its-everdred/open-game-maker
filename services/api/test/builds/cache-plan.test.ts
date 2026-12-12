@@ -121,7 +121,7 @@ describe('draft cache plans', () => {
     mkdirSync(join(dir, 'ui-library/assets'), { recursive: true });
     writeFileSync(join(dir, 'ui-library/index.html'), '<link href="gallery.css">');
     writeFileSync(join(dir, 'ui-library/gallery.css'), '.chip { color: red }');
-    writeFileSync(join(dir, 'ui-library/assets/chip.png'), 'image');
+    writeFileSync(join(dir, 'ui-library/assets/chip.css'), '.chip { color: red }');
     const buildId = await publishFixture(deps, ids.job, dir, SHA);
     expect(existsSync(join(deps.config.gamesRoot, ids.game, buildId, 'ui-library/index.html'))).toBe(true);
     expect(plan(deps, ids.game, buildId).entries.some((entry) => entry.sourcePath?.startsWith('ui-library/'))).toBe(

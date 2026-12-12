@@ -1,8 +1,10 @@
 // @vitest-environment node
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { build as viteBuild } from 'vite';
 import type { GameManifest } from '@ogm/contracts';
 import { gmBuildArtifacts } from './index.js';
 
@@ -22,6 +24,31 @@ function game() {
     readFileSync(join(process.cwd(), '../contracts/fixtures/game.v1.json'), 'utf8'),
   ) as GameManifest;
   return { root, design, manifest };
+}
+
+function registerAsset(
+  root: string,
+  path: string,
+  data: Uint8Array,
+  rights = { uses: ['in-game'], audience: 'public', redistribution: 'free', attribution: null },
+) {
+  const lock = JSON.parse(readFileSync(join(root, 'assets.lock.json'), 'utf8'));
+  lock.assets.push({
+    id: 't3:ui/chip',
+    path,
+    sha256: createHash('sha256').update(data).digest('hex'),
+    license: 'CC0',
+    rights,
+    credit: {
+      pack: 'fixture',
+      title: 'Fixture',
+      licenseSource: 'LICENSE',
+      attribution: 'Creator',
+      source: { label: 'Fixture' },
+    },
+    added: '2026-11-01',
+  });
+  writeFileSync(join(root, 'assets.lock.json'), JSON.stringify(lock));
 }
 
 function build(input: ReturnType<typeof game>) {
@@ -51,7 +78,11 @@ describe('published game UI library', () => {
     writeFileSync(join(input.design, 'ui/States.dc.html'), '<link href="cellar.css"><img src="assets/chip.png">');
     writeFileSync(join(input.design, 'ui/cellar.css'), '.chip { color: red }');
     writeFileSync(join(input.design, 'ui/cellar.css.map'), 'source map');
-    writeFileSync(join(input.design, 'ui/assets/chip.png'), Buffer.from([0, 255, 35, 128]));
+    writeFileSync(join(input.design, 'ui/upper.MAP'), 'source map');
+    writeFileSync(join(input.design, 'ui/README.md'), 'design notes');
+    const chip = Buffer.from([0, 255, 35, 128]);
+    writeFileSync(join(input.design, 'ui/assets/chip.png'), chip);
+    registerAsset(input.root, 'design/ui/assets/chip.png', chip);
     const files = build(input);
     expect(JSON.parse(String(files.get('manifest.json'))).uiLibrary).toBe('ui-library/States.dc.html');
     expect(String(files.get('ui-library/States.dc.html'))).toContain('cellar.css');
@@ -59,9 +90,241 @@ describe('published game UI library', () => {
     expect(Buffer.from(files.get('ui-library/assets/chip.png')!)).toEqual(Buffer.from([0, 255, 35, 128]));
     expect(files.has('ui-library/ui-library.json')).toBe(false);
     expect(files.has('ui-library/cellar.css.map')).toBe(false);
+    expect(files.has('ui-library/upper.MAP')).toBe(false);
+    expect(files.has('ui-library/README.md')).toBe(false);
     const unchanged = build(game());
     expect(JSON.parse(String(unchanged.get('manifest.json')))).not.toHaveProperty('uiLibrary');
     expect([...unchanged.keys()].some((name) => name.startsWith('ui-library/'))).toBe(false);
+  });
+
+  it('omits a gallery with unregistered media while allowing the game build to succeed', () => {
+    const input = game();
+    mkdirSync(join(input.design, 'ui'));
+    pointer(input.design, 'design/ui/index.html');
+    writeFileSync(join(input.design, 'ui/index.html'), '<img src="unlisted.png">');
+    writeFileSync(join(input.design, 'ui/unlisted.png'), Buffer.from([1, 2, 3]));
+    const files = new Map<string, string | Uint8Array>();
+    const warnings: string[] = [];
+    gmBuildArtifacts({ manifest: input.manifest, designDir: input.design }).generateBundle.call({
+      emitFile(file) {
+        files.set(file.fileName, file.source);
+        return file.fileName;
+      },
+      warn(message: string) {
+        warnings.push(message);
+      },
+    });
+    expect(JSON.parse(String(files.get('manifest.json')))).not.toHaveProperty('uiLibrary');
+    expect([...files.keys()].some((name) => name.startsWith('ui-library/'))).toBe(false);
+    expect(warnings.join(' ')).toContain('unlisted.png');
+  });
+
+  it.each([
+    'data:image/png;base64,AQID',
+    'data:application/font-woff2;base64,AQID',
+    'data:;charset=UTF-8;base64,AQID',
+    'data&#58;image/png;base64,AQID',
+    'd&#97;ta&#x3a;image/png;base64,AQID',
+    'data&#9;:image/png;base64,AQID',
+    'data&Tab;:image/png;base64,AQID',
+    String.raw`data\u{3a}image/png;base64,AQID`,
+  ])('omits a gallery with embedded media: %s', (embedded) => {
+    const input = game();
+    mkdirSync(join(input.design, 'ui'));
+    pointer(input.design, 'design/ui/index.html');
+    writeFileSync(join(input.design, 'ui/index.html'), `<img src="${embedded}">`);
+    const files = new Map<string, string | Uint8Array>();
+    const warnings: string[] = [];
+    gmBuildArtifacts({ manifest: input.manifest, designDir: input.design }).generateBundle.call({
+      emitFile(file) {
+        files.set(file.fileName, file.source);
+        return file.fileName;
+      },
+      warn(message: string) {
+        warnings.push(message);
+      },
+    });
+    expect(JSON.parse(String(files.get('manifest.json')))).not.toHaveProperty('uiLibrary');
+    expect(warnings.join(' ')).toContain('index.html');
+  });
+
+  it('omits a gallery when the matching asset does not allow redistribution', () => {
+    const input = game();
+    mkdirSync(join(input.design, 'ui'));
+    pointer(input.design, 'design/ui/index.html');
+    writeFileSync(join(input.design, 'ui/index.html'), 'gallery');
+    const image = Buffer.from([4, 5, 6]);
+    writeFileSync(join(input.design, 'ui/image.png'), image);
+    registerAsset(input.root, 'design/ui/image.png', image, {
+      uses: ['in-game'],
+      audience: 'private',
+      redistribution: 'none',
+      attribution: null,
+    });
+    const files = new Map<string, string | Uint8Array>();
+    const warnings: string[] = [];
+    gmBuildArtifacts({ manifest: input.manifest, designDir: input.design }).generateBundle.call({
+      emitFile(file) {
+        files.set(file.fileName, file.source);
+        return file.fileName;
+      },
+      warn(message: string) {
+        warnings.push(message);
+      },
+    });
+    expect(JSON.parse(String(files.get('manifest.json')))).not.toHaveProperty('uiLibrary');
+    expect(warnings.join(' ')).toContain('image.png');
+  });
+
+  it('accepts safe game-relative gallery paths with spaces and Unicode', () => {
+    const input = game();
+    mkdirSync(join(input.root, 'docs/ui'), { recursive: true });
+    pointer(input.design, 'docs/ui/Component Gallery.html');
+    writeFileSync(join(input.root, 'docs/ui/Component Gallery.html'), '<img src="é.png">');
+    const picture = Buffer.from([1, 2, 255]);
+    writeFileSync(join(input.root, 'docs/ui/é.png'), picture);
+    registerAsset(input.root, 'docs/ui/é.png', picture);
+    const files = build(input);
+    expect(JSON.parse(String(files.get('manifest.json'))).uiLibrary).toBe('ui-library/Component Gallery.html');
+    expect(Buffer.from(files.get('ui-library/é.png')!)).toEqual(Buffer.from([1, 2, 255]));
+  });
+
+  it('finds the library when the folded design documents live in a nested directory', async () => {
+    const input = game();
+    const nested = join(input.design, 'game');
+    mkdirSync(nested);
+    writeFileSync(join(nested, 'level.json'), JSON.stringify({ schemaVersion: 1, globals: {}, entities: {} }));
+    mkdirSync(join(input.design, 'ui'));
+    pointer(input.design, 'design/ui/index.html');
+    writeFileSync(join(input.design, 'ui/index.html'), 'nested game gallery');
+    const files = new Map<string, string | Uint8Array>();
+    gmBuildArtifacts({
+      manifest: input.manifest,
+      designDir: nested,
+      assetsLockFile: join(input.root, 'assets.lock.json'),
+      creditsFile: join(input.root, 'CREDITS.md'),
+    }).generateBundle.call({
+      emitFile(file) {
+        files.set(file.fileName, file.source);
+        return file.fileName;
+      },
+    });
+    expect(JSON.parse(String(files.get('manifest.json'))).uiLibrary).toBe('ui-library/index.html');
+    expect(String(files.get('ui-library/index.html'))).toBe('nested game gallery');
+    const frontend = join(input.root, 'frontend');
+    mkdirSync(frontend);
+    writeFileSync(join(frontend, 'index.html'), '<!doctype html><title>fixture</title>');
+    await viteBuild({
+      root: frontend,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [
+        gmBuildArtifacts({
+          manifest: input.manifest,
+          designDir: nested,
+          assetsLockFile: join(input.root, 'assets.lock.json'),
+          creditsFile: join(input.root, 'CREDITS.md'),
+        }),
+      ],
+    });
+    expect(JSON.parse(readFileSync(join(frontend, 'dist/manifest.json'), 'utf8')).uiLibrary).toBe(
+      'ui-library/index.html',
+    );
+    expect(readFileSync(join(frontend, 'dist/ui-library/index.html'), 'utf8')).toBe('nested game gallery');
+  });
+
+  it('omits external-lock media until the game-root lock matches', () => {
+    const input = game();
+    const external = game();
+    mkdirSync(join(input.design, 'ui'));
+    pointer(input.design, 'design/ui/index.html');
+    writeFileSync(join(input.design, 'ui/index.html'), 'gallery');
+    const image = Buffer.from([7, 8, 9]);
+    writeFileSync(join(input.design, 'ui/image.png'), image);
+    registerAsset(external.root, 'design/ui/image.png', image);
+    const files = new Map<string, string | Uint8Array>();
+    const warnings: string[] = [];
+    const plugin = gmBuildArtifacts({
+      manifest: input.manifest,
+      designDir: input.design,
+      assetsLockFile: join(external.root, 'assets.lock.json'),
+      creditsFile: join(input.root, 'CREDITS.md'),
+    });
+    plugin.generateBundle.call({
+      emitFile(file) {
+        files.set(file.fileName, file.source);
+        return file.fileName;
+      },
+      warn(message: string) {
+        warnings.push(message);
+      },
+    });
+    expect(JSON.parse(String(files.get('manifest.json')))).not.toHaveProperty('uiLibrary');
+    expect(warnings.join(' ')).toContain('assets.lock.json');
+    writeFileSync(join(input.root, 'assets.lock.json'), readFileSync(join(external.root, 'assets.lock.json')));
+    files.clear();
+    plugin.generateBundle.call({
+      emitFile(file) {
+        files.set(file.fileName, file.source);
+        return file.fileName;
+      },
+      warn(message: string) {
+        warnings.push(message);
+      },
+    });
+    expect(JSON.parse(String(files.get('manifest.json'))).uiLibrary).toBe('ui-library/index.html');
+  });
+
+  it('finds the gallery when the asset lock is stored outside the game root', () => {
+    const input = game();
+    const shared = game();
+    mkdirSync(join(input.design, 'ui'));
+    pointer(input.design, 'design/ui/index.html');
+    writeFileSync(join(input.design, 'ui/index.html'), 'gallery');
+    const files = new Map<string, string | Uint8Array>();
+    gmBuildArtifacts({
+      manifest: input.manifest,
+      designDir: input.design,
+      assetsLockFile: join(shared.root, 'assets.lock.json'),
+      creditsFile: join(input.root, 'CREDITS.md'),
+    }).generateBundle.call({
+      emitFile(file) {
+        files.set(file.fileName, file.source);
+        return file.fileName;
+      },
+    });
+    expect(JSON.parse(String(files.get('manifest.json'))).uiLibrary).toBe('ui-library/index.html');
+  });
+
+  it('rejects an existing Vite public directory at the gallery output path', async () => {
+    const input = game();
+    mkdirSync(join(input.design, 'ui'));
+    mkdirSync(join(input.root, 'public/ui-library'), { recursive: true });
+    pointer(input.design, 'design/ui/index.html');
+    writeFileSync(join(input.design, 'ui/index.html'), 'gallery');
+    writeFileSync(join(input.root, 'public/ui-library/index.html'), 'existing');
+    writeFileSync(join(input.root, 'index.html'), '<!doctype html><title>fixture</title>');
+    await expect(
+      viteBuild({
+        root: input.root,
+        configFile: false,
+        logLevel: 'silent',
+        plugins: [gmBuildArtifacts({ manifest: input.manifest, designDir: input.design })],
+      }),
+    ).rejects.toThrow(/ui.library/i);
+  });
+
+  it('rejects generated game assets anywhere in the reserved gallery directory', () => {
+    const input = game();
+    mkdirSync(join(input.design, 'ui'));
+    pointer(input.design, 'design/ui/index.html');
+    writeFileSync(join(input.design, 'ui/index.html'), 'gallery');
+    const plugin = gmBuildArtifacts({ manifest: input.manifest, designDir: input.design });
+    expect(() =>
+      plugin.generateBundle.call({ emitFile: () => '' }, undefined, {
+        'ui-library/game.js': { fileName: 'ui-library/game.js', type: 'asset', source: 'game code' },
+      }),
+    ).toThrow(/ui.library/i);
   });
 
   it.each([
@@ -80,6 +343,16 @@ describe('published game UI library', () => {
     const input = game();
     writeFileSync(join(input.design, 'ui-library.json'), '{');
     expect(() => build(input)).toThrow(/ui.library/i);
+  });
+
+  it('rejects an individual gallery file above the live-build size limit', () => {
+    const input = game();
+    mkdirSync(join(input.design, 'ui'));
+    pointer(input.design, 'design/ui/index.html');
+    writeFileSync(join(input.design, 'ui/index.html'), 'gallery');
+    writeFileSync(join(input.design, 'ui/large.png'), '');
+    truncateSync(join(input.design, 'ui/large.png'), 64 * 1024 * 1024 + 1);
+    expect(() => build(input)).toThrow(/too large/i);
   });
 
   it('does not copy linked files or folders from outside the gallery', () => {
