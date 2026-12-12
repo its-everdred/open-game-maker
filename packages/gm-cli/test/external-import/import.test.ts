@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { artifactDigest, copyArtifact } from '../../src/external-import/artifact.js';
+import { removePrivateTree } from '../../src/external-import/cleanup.js';
 import { buildImport, forkImport, inspectImportStatus, readImportStatus } from '../../src/external-import/import.js';
 import { parseRecipe } from '../../src/external-import/recipe.js';
 import { createImportSandbox } from '../../src/external-import/sandbox.js';
@@ -533,6 +534,37 @@ it('marks an artifact stale when its directory becomes writable by other users',
   await buildImport(f.destination, f.env, f.options);
   chmodSync(join(f.destination, 'dist'), 0o777);
   expect(inspectImportStatus(f.destination, f.env).freshness).toBe('stale');
+});
+
+it('cleans the private build after producing a read-only output directory', async () => {
+  const f = fixture();
+  const code =
+    "const fs=require('fs'); fs.mkdirSync('dist'); fs.writeFileSync('dist/result.txt','built'); fs.chmodSync('dist',0o555)";
+  const recipe = {
+    ...f.recipe,
+    build: { ...f.recipe.build, build: [{ command: process.execPath, args: ['-e', code] }] },
+  };
+  await forkImport(recipe, 'maker', f.destination, f);
+  try {
+    expect((await buildImport(f.destination, f.env, f.options)).status).toBe('built');
+    expect(inspectImportStatus(f.destination, f.env).freshness).toBe('current');
+  } finally {
+    if (existsSync(join(f.destination, 'dist'))) chmodSync(join(f.destination, 'dist'), 0o755);
+  }
+});
+
+it('does not follow symlinks while removing a private build tree', () => {
+  const root = tempDir('ogm-import-cleanup-');
+  const scratch = join(root, 'scratch');
+  const outside = join(root, 'outside');
+  mkdirSync(scratch);
+  mkdirSync(outside);
+  writeFileSync(join(outside, 'keep'), 'safe');
+  symlinkSync(outside, join(scratch, 'link'));
+  chmodSync(scratch, 0o555);
+  removePrivateTree(scratch);
+  expect(existsSync(scratch)).toBe(false);
+  expect(readFileSync(join(outside, 'keep'), 'utf8')).toBe('safe');
 });
 
 it.each([

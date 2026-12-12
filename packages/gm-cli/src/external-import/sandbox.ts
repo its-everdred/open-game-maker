@@ -11,7 +11,6 @@ import {
   openSync,
   readSync,
   realpathSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -20,6 +19,7 @@ import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 
 import { CommandError } from '../command.js';
 import { publishSandboxEnv } from '../publish-sandbox.js';
+import { removePrivateTree } from './cleanup.js';
 
 type Environment = Record<string, string | undefined>;
 export type SandboxOptions = {
@@ -167,13 +167,13 @@ export function createImportSandbox(checkout: string, env: Environment, options:
       binary: runner,
       env: childEnv,
       cleanup() {
-        rmSync(scratch!, { recursive: true, force: true });
-        rmSync(profile, { recursive: true, force: true });
+        removePrivateTree(scratch!);
+        removePrivateTree(profile);
       },
     };
   } catch (error) {
-    if (scratch) rmSync(scratch, { recursive: true, force: true });
-    rmSync(profile, { recursive: true, force: true });
+    if (scratch) removePrivateTree(scratch);
+    removePrivateTree(profile);
     throw error;
   }
 }

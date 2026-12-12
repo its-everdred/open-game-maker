@@ -10,7 +10,6 @@ import {
   readdirSync,
   realpathSync,
   renameSync,
-  rmSync,
   rmdirSync,
   unlinkSync,
   writeFileSync,
@@ -21,6 +20,7 @@ import { z } from 'zod';
 import { CommandError, UsageError } from '../command.js';
 import { artifactDigest, copyArtifact } from './artifact.js';
 import { rejectCheckoutFilters } from './checkout-filters.js';
+import { removePrivateTree } from './cleanup.js';
 import { expandIgnoredInputs } from './ignored-inputs.js';
 import { runRecipeStep } from './process.js';
 import { createImportSandbox, type SandboxOptions } from './sandbox.js';
@@ -584,6 +584,7 @@ export async function buildImport(
         throw new CommandError('artifact path already exists; remove the old output before building');
       if (!options.sandboxBinary) throw new CommandError('an installed native sandbox binary is required');
       const buildRoot = mkdtempSync(join(dirname(checkout), '.ogm-import-build-'));
+      let built: ImportStatus;
       try {
         const snapshot = join(buildRoot, 'checkout');
         execFileSync(
@@ -654,18 +655,18 @@ export async function buildImport(
         copyArtifact(snapshot, checkout, previous.build.artifact);
         if (artifactDigest(checkout, previous.build.artifact) !== sha256)
           throw new CommandError('copied artifact does not match the verified build');
-        const built: ImportStatus = {
+        built = {
           ...building,
           status: 'built',
           fork: { ...building.fork, head: sourceRevision },
           sourceRevision,
           artifact: { path: previous.build.artifact, algorithm: 'sha256-tree-v2', sha256 },
         };
-        writeStatus(checkout, built);
-        return built;
       } finally {
-        rmSync(buildRoot, { recursive: true, force: true });
+        removePrivateTree(buildRoot);
       }
+      writeStatus(checkout, built);
+      return built;
     } catch (error) {
       const failure = error instanceof CommandError ? error.message : 'build, source, or artifact verification failed';
       writeStatus(checkout, { ...building, status: 'failed', failure });
