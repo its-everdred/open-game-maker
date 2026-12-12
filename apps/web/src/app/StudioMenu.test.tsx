@@ -817,6 +817,30 @@ describe('StudioMenu', () => {
     expect(screen.getByTitle('Game frame')).toHaveFocus();
   });
 
+  it('opens and closes the editor menu when the game requests a pause', async () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    function GamePauseRequest() {
+      const { setOpen } = useGameMenu();
+      const controls = useMemo(() => ({ actions: [], extras: [], editorGameId: 'game-1' }), []);
+      useGameMenuControls(controls);
+      return <button onClick={() => setOpen(true)}>Request pause</button>;
+    }
+    render(
+      <MemoryRouter initialEntries={['/g/game-1?mode=edit']}>
+        <QueryClientProvider client={queryClient}>
+          <GameMenuProvider>
+            <StudioMenu />
+            <GamePauseRequest />
+          </GameMenuProvider>
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Request pause' }));
+    expect(await screen.findByRole('dialog', { name: 'Menu' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument());
+  });
+
   it('keeps the game iframe focused when a pause action closes its panel', () => {
     function PausePanel() {
       const { setPausePanelVisible } = useGameMenu();

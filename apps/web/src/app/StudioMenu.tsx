@@ -101,6 +101,7 @@ export function StudioMenu() {
   });
   const location = useLocation();
   const menu = useGameMenu();
+  const previousGameMenuOpen = useRef(menu.open);
   const { controls, setOpen: setGameMenuOpen, setGlobalOpen, moreHost, pausePanelVisible, hostsPlayMenu } = menu;
   const [open, setOpen] = useState(false);
   const lastPathname = useRef(location.pathname);
@@ -275,6 +276,10 @@ export function StudioMenu() {
     admin.attested !== false &&
     admin.data?.capability === 'creator' &&
     (controls?.editorGameId === gameId || ownedGames.some((game) => game.id === gameId));
+  useEffect(() => {
+    if (isEdit && menu.open && !previousGameMenuOpen.current) setOpen(true);
+    previousGameMenuOpen.current = menu.open;
+  }, [isEdit, menu.open]);
   useEffect(() => {
     if (isEdit) setGameMenuOpen(open);
   }, [isEdit, open, setGameMenuOpen]);
