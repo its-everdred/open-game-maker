@@ -1,5 +1,5 @@
+import { gameTagColor } from '../../components/glass/game-tag-colors';
 import records from './showcase-data.json';
-import { knownTagColor } from './tag-presentation';
 import type { GameSummary } from './types';
 
 export type Showcase = {
@@ -32,7 +32,7 @@ export function mergeShowcase(games: GameSummary[]): GameSummary[] {
     if (!record) return game;
     const displayTags = record.displayTags.map((tag) => ({
       ...tag,
-      color: knownTagColor(tag.key) ?? 'var(--aqua-b)',
+      color: gameTagColor(tag.key) ?? 'var(--aqua-b)',
     }));
     return { ...game, showcase: { ...record, displayTags } };
   });

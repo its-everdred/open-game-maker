@@ -3,13 +3,13 @@ import { CommandsInbox } from '../../features/commands-inbox/CommandsInbox';
 import { openConversation } from '../../features/build-chat/conversation';
 import { Icon } from '../../components/Icon';
 import { GlassButton, GlassOrb, GlassTag } from '../../components/glass';
+import { gameTagColor } from '../../components/glass/game-tag-colors';
 import { Cover } from './Cover';
 import { DisplayImage } from './DisplayImage';
 import { Ambient } from './Ambient';
 import { CogGlyph } from './CogGlyph';
 import { CogTools } from '../../features/game-menu/family/GameTools';
 import { GameTrailer } from './GameTrailer';
-import { knownTagColor } from './tag-presentation';
 import { gameGenres, gameTags, genreIcon, type GameSummary } from './types';
 import { STATIC_STEPS } from '../new/options';
 
@@ -22,7 +22,7 @@ const playModeKeys = new Set(['coop', 'versus', 'online', 'bots', 'pass']);
 const tagPalette = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple'].map((name) => `var(--${name}-b)`);
 
 function tagColor(key: string): string {
-  const known = knownTagColor(key);
+  const known = gameTagColor(key);
   if (known) return known;
   const index = [...key].reduce((value, character) => (value * 31 + character.charCodeAt(0)) % tagPalette.length, 7);
   return tagPalette[index]!;

@@ -2,8 +2,8 @@ import { DisplayImage } from './DisplayImage';
 import type { CSSProperties } from 'react';
 import { Icon } from '../../components/Icon';
 import { GlassTag } from '../../components/glass';
+import { gameTagColor } from '../../components/glass/game-tag-colors';
 import { Cover } from './Cover';
-import { knownTagColor } from './tag-presentation';
 import { tiltHandlers } from './tilt';
 import { gameGenres, genreIcon, type GameSummary, type JobView } from './types';
 
@@ -143,7 +143,7 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
               {tags.map((tag) => (
                 <span
                   key={tag}
-                  style={{ '--tag-color': knownTagColor(genreIcon(tag)) ?? 'var(--aqua-b)' } as CSSProperties}
+                  style={{ '--tag-color': gameTagColor(genreIcon(tag)) ?? 'var(--aqua-b)' } as CSSProperties}
                 >
                   <Icon name={genreIcon(tag)} />
                 </span>

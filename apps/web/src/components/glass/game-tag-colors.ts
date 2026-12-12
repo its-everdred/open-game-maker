@@ -1,4 +1,4 @@
-const tagHues = new Map<string, number>([
+const gameTagHues = new Map<string, number>([
   ['adventure', 24],
   ['battle', 165],
   ['bit16', 66],
@@ -25,7 +25,7 @@ const tagHues = new Map<string, number>([
   ['versus', 94],
 ]);
 
-export function knownTagColor(key: string): string | undefined {
-  const hue = tagHues.get(key);
+export function gameTagColor(key: string): string | undefined {
+  const hue = gameTagHues.get(key);
   return hue === undefined ? undefined : `hsl(${hue} 72% 66%)`;
 }
