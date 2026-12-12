@@ -19,7 +19,7 @@ a{color:#74c8ed}a:hover{color:#f2ead6}
 /* Menu rows as prod's GlassMenuItem (.ogm-glass-row, chrome.css studio-library-places): 56px, radius 18, flat fill,
    1px hairline edge; canvas icons kept (Kevin 2026-12-11). */
 .mrows{padding:14px;border-radius:26px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.rim .mrows .row{min-height:56px;padding:10px 14px;border:1px solid rgba(242,234,214,.08);border-radius:18px;background:rgba(57,54,67,.5)}
+.rim .mrows .row{min-height:56px;padding:10px 14px;border:1px solid rgba(242,234,214,.08);border-radius:18px;background:var(--card-fill)}
 .rim .mrows .row::after{content:none}
 .mrows .row .t{font:600 16px/1 var(--display)}
 /* Game cover in place on the games list: prod's GlassCover (badges top left, name over the shade) under the top bar. */
@@ -141,14 +141,14 @@ a{color:#74c8ed}a:hover{color:#f2ead6}
 <div class="step"><span class="pulse" style="width:8px;height:8px;background:#74c8ed;box-shadow:none"></span>Trying two warmer tints</div>
 <div class="msg a">Which one?<img src="/_blob/1f72e615416034c1804c3659c388f6d7" alt="Warmer torch preview" style="height:110px"></div>
 </div>
-<div class="chat" style="display:flex;flex-direction:column;gap:10px;padding-top:122px">
-<dc-import name="ChatComposer" placeholder="Ask for a change" mode="mic" hint-size="100%,52px"></dc-import>
+<div class="chat" style="display:flex;flex-direction:column;gap:10px">
+<dc-import name="ChatComposer" placeholder="Ask for a change" mode="idle" hint-size="100%,52px"></dc-import>
 <dc-import name="ChatComposer" placeholder="Ask for a change" mode="text" text="Make the bend wider" hint-size="100%,52px"></dc-import>
-<dc-import name="ChatComposer" placeholder="Ask for a change" mode="dictate" hint-size="100%,52px"></dc-import>
-<dc-import name="ChatComposer" placeholder="Ask for a change" mode="live" hint-size="100%,52px"></dc-import>
+<dc-import name="ChatComposer" placeholder="Ask for a change" mode="dictate" hint-size="100%,124px"></dc-import>
+<dc-import name="ChatComposer" placeholder="Ask for a change" mode="live" hint-size="100%,124px"></dc-import>
 </div>
 </div>
-<p class="spec" style="margin:0">One composer everywhere (prod AiurComposer, ChatComposer artboard): attach, type, one mic that offers Dictate or Talk live; send replaces the mic once there is text.</p>
+<p class="spec" style="margin:0">One composer everywhere (prod AiurComposer, ChatComposer artboard): attach, type, tap the mic and voice starts: the mic slides left (tap again to mute), Talk live and Send slide in, the plus turns into an X that closes voice, and the words fill the box. Typing slides Send in the same way.</p>
 </section>
 
 <section class="grp" style="position:relative">
