@@ -178,9 +178,21 @@ describe('handheld contract', () => {
     expect(result.error?.issues[0]?.path).toEqual(['files', path]);
   });
 
-  it.each(['Assets/JUMP.MP3', 'assets', 'game.js/extra.txt'])('rejects conflicting pak member %s', (path) => {
+  it.each(['Assets/JUMP.MP3', 'Assets/other.mp3', 'assets', 'game.js/extra.txt'])(
+    'rejects conflicting pak member %s',
+    (path) => {
+      const fixture = loadJson<OgmPakManifest>('fixtures/handheld/pak-manifest/ogm.json');
+      const member = fixture.files['rights.json'];
+      const files = { ...fixture.files, [path]: member };
+      const result = ogmPakManifestSchema.safeParse({ ...fixture, files, sizeBytes: fixture.sizeBytes + member.size });
+      expect(result.error?.issues[0]?.path).toEqual(['files', path]);
+    },
+  );
+
+  it('rejects a reserved record key before it can disappear from the pak file list', () => {
     const fixture = loadJson<OgmPakManifest>('fixtures/handheld/pak-manifest/ogm.json');
-    const files = { ...fixture.files, [path]: fixture.files['rights.json'] };
+    const path = '__proto__';
+    const files = { ...fixture.files, [path]: { ...fixture.files['rights.json'], size: 0 } };
     const result = ogmPakManifestSchema.safeParse({ ...fixture, files });
     expect(result.error?.issues[0]?.path).toEqual(['files', path]);
   });
