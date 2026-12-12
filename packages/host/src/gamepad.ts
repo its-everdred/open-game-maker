@@ -34,7 +34,14 @@ const BUTTONS: Record<string, number> = {
   select: 8,
   start: 9,
 };
-const BINDINGS = ['leftStick', 'rightStick', 'dpad', ...Object.keys(BUTTONS)];
+// A stick's base binding is its horizontal axis. Track vertical release separately so it survives layout changes.
+const STICK_AXES = new Map([
+  ['leftStick', 0],
+  ['leftStickY', 1],
+  ['rightStick', 2],
+  ['rightStickY', 3],
+]);
+const BINDINGS = [...STICK_AXES.keys(), 'dpad', ...Object.keys(BUTTONS)];
 
 export function defaultGamepadMapping(actions: ActionKinds): GamepadMapping {
   const mapping: GamepadMapping = Object.create(null) as GamepadMapping;
@@ -95,7 +102,11 @@ export class GamepadPoller {
       const blocked = this.blocked.get(deviceIndex) ?? new Set<string>();
       for (const [action, value] of Object.entries(previous.actions)) {
         const binding = this.mapping[action];
-        if (binding && this.active(value)) blocked.add(binding);
+        if (!binding) continue;
+        if ((binding === 'leftStick' || binding === 'rightStick') && typeof value === 'object') {
+          if (value.x !== 0) blocked.add(binding);
+          if (value.y !== 0) blocked.add(`${binding}Y`);
+        } else if (this.active(value)) blocked.add(binding);
       }
       if (blocked.size) this.blocked.set(deviceIndex, blocked);
       if (this.mode === 'play') {
@@ -223,7 +234,7 @@ export class GamepadPoller {
       const binding = this.mapping[action];
       if (!binding) continue;
       const value = this.readBinding(pad, binding, kind);
-      if (blocked?.has(binding)) {
+      if (blocked?.has(binding) || (typeof value === 'object' && blocked?.has(`${binding}Y`))) {
         values[action] = this.neutralActions({ [action]: value })[action]!;
       } else values[action] = value;
     }
@@ -240,14 +251,9 @@ export class GamepadPoller {
   }
 
   private bindingActive(pad: Gamepad, binding: string): boolean {
-    if (binding === 'leftStick' || binding === 'rightStick' || binding === 'dpad') {
-      const kinds = Object.entries(this.actions).flatMap(([action, kind]) =>
-        this.mapping[action] === binding ? [kind] : [],
-      );
-      return kinds.length
-        ? kinds.some((kind) => this.active(this.readBinding(pad, binding, kind)))
-        : this.active(this.readBinding(pad, binding, 'stick'));
-    }
+    const axis = STICK_AXES.get(binding);
+    if (axis !== undefined) return this.deadZone(pad.axes[axis] ?? 0) !== 0;
+    if (binding === 'dpad') return pad.buttons.slice(12, 16).some((button) => button.pressed);
     const button = pad.buttons[BUTTONS[binding] ?? -1];
     return button !== undefined && (button.pressed || button.value !== 0);
   }

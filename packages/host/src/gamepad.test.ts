@@ -310,6 +310,54 @@ describe('GamepadPoller', () => {
     );
   });
 
+  it('waits for both stick axes to return to neutral across a layout change', () => {
+    let current = pad(0, [1]);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 1 });
+    poller.setMapping({ steer: 'leftStick' }, { steer: 'axis' });
+    poller.onFrame(frames);
+    poller.setMode('edit');
+    poller.poll();
+
+    current = pad(0, [], [0, 0.8, 0, 0]);
+    poller.setMode('play');
+    poller.poll(2);
+    poller.setMapping({ move: 'leftStick' }, { move: 'stick' }, true);
+    poller.poll(3);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: 0 } } }));
+
+    current = pad(0, []);
+    poller.poll(4);
+    current = pad(0, [], [0, 0.8, 0, 0]);
+    poller.poll(5);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: 0.8 } } }));
+  });
+
+  it('keeps opposing D-pad buttons blocked until both are released', () => {
+    const directions = Array<number>(16).fill(0);
+    directions[12] = 1;
+    directions[13] = 1;
+    let current = pad(0, directions);
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [current], now: () => 1 });
+    poller.setMapping({ move: 'dpad' }, { move: 'stick' });
+    poller.onFrame(frames);
+    poller.setMode('edit');
+    poller.poll();
+
+    poller.setMode('play');
+    directions[12] = 0;
+    current = pad(0, directions);
+    poller.poll(2);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: 0 } } }));
+
+    current = pad(0, []);
+    poller.poll(3);
+    current = pad(0, directions);
+    poller.poll(4);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: 1 } } }));
+  });
+
   it('blocks a held stick on an unclaimed controller when a player slot opens', () => {
     const occupied = Array.from({ length: MAX_PLAYERS }, (_, index) => pad(index + 1, [1]));
     const waitingIndex = MAX_PLAYERS + 1;

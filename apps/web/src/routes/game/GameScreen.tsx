@@ -957,34 +957,39 @@ export function GameScreen({
     return () => frameController.setEditorMusicMuted?.(false, loadSettings());
   }, [frameController, mode]);
 
+  const arenaMenuHeld = arena.playing && editMenuOpen && roomId === undefined;
   useEffect(() => {
-    frameController?.setMode(mode === 'edit' && editorPlaying && isGameRoute ? 'play' : mode);
-  }, [frameController, mode, editorPlaying, isGameRoute]);
+    frameController?.setMode(mode === 'edit' && editorPlaying && isGameRoute && !arenaMenuHeld ? 'play' : mode);
+  }, [frameController, mode, editorPlaying, isGameRoute, arenaMenuHeld]);
+
+  const resumeEditorFrame = useCallback((frame: GameFrameController) => {
+    frame.resume();
+    if (
+      isGameRouteRef.current &&
+      !editMenuOpenRef.current &&
+      roomIdRef.current === undefined &&
+      frameRef.current === frame &&
+      arenaRef.current.playing
+    )
+      frame.focusGame?.();
+  }, []);
 
   useEffect(() => {
     if (mode !== 'edit' || isGameRoute || !frameController || roomId !== undefined) return;
     frameController.pause();
     return () => {
-      if (!editMenuOpenRef.current && !awayHold.current) frameController.resume();
+      if (!editMenuOpenRef.current && !awayHold.current) resumeEditorFrame(frameController);
     };
-  }, [frameController, isGameRoute, mode, roomId]);
+  }, [frameController, isGameRoute, mode, roomId, resumeEditorFrame]);
 
   // Both editor menus pause a solo game; a room pauses through the match instead.
   useEffect(() => {
     if (mode !== 'edit' || !editMenuOpen || !frameController || roomId !== undefined) return;
     frameController.pause();
     return () => {
-      if (!isGameRouteRef.current || awayHold.current) return;
-      frameController.resume();
-      if (
-        !editMenuOpenRef.current &&
-        roomIdRef.current === undefined &&
-        frameRef.current === frameController &&
-        arenaRef.current.playing
-      )
-        frameController.focusGame?.();
+      if (isGameRouteRef.current && !awayHold.current) resumeEditorFrame(frameController);
     };
-  }, [frameController, editMenuOpen, mode, roomId]);
+  }, [frameController, editMenuOpen, mode, roomId, resumeEditorFrame]);
 
   useEffect(() => {
     if (mode !== 'play' || !globalOpen || !frameController || roomId !== undefined) return;

@@ -34,6 +34,8 @@ it('places projected enemies, plays and resets the unchanged authored layout, th
   const surface = screen.getByLabelText('Arena placement');
   vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 10, top: 20, width: 100, height: 200 } as DOMRect);
   fireEvent.pointerUp(surface, { button: 0, clientX: 35, clientY: 120 });
+  expect(frame.project).not.toHaveBeenCalled();
+  fireEvent.click(surface, { clientX: 35, clientY: 120 });
   await waitFor(() => expect(frame.project).toHaveBeenCalledWith(0.25, 0.5, 'slime'));
   await screen.findByRole('button', { name: 'Remove Slime (12, 0, -4)' });
   const received = send.mock.lastCall![0].layout;
@@ -242,7 +244,7 @@ it('waits for a selected position to project before starting play', async () => 
   }
   render(<Harness />);
   fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
-  fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0 });
+  fireEvent.click(screen.getByLabelText('Arena placement'));
   expect(screen.getByRole('button', { name: 'Play' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Reset' })).toBeDisabled();
   await act(async () => resolve([1, 2, 3]));
@@ -282,7 +284,7 @@ it('rejects an oversized placement before updating the game or authored layout',
   }
   render(<Harness />);
   fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
-  fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0 });
+  fireEvent.click(screen.getByLabelText('Arena placement'));
   expect(await screen.findByRole('alert')).toHaveTextContent('The arena is full');
   expect(send).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('button', { name: /Remove Slime/ })).not.toBeInTheDocument();
@@ -307,7 +309,7 @@ it.each([false, true])('reports a failed projection and permits another attempt 
   }
   render(<Harness />);
   fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
-  fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0 });
+  fireEvent.click(screen.getByLabelText('Arena placement'));
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not place the enemy');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled());
 });
@@ -336,7 +338,7 @@ it('finishes a pending placement before closing the arena', async () => {
   }
   render(<Harness />);
   fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
-  fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0 });
+  fireEvent.click(screen.getByLabelText('Arena placement'));
   act(() => close());
   await act(async () => resolve([3, 0, 8]));
   expect(send).toHaveBeenLastCalledWith({
@@ -366,7 +368,7 @@ it('notifies when a pending projection fails after the arena is closed', async (
   }
   render(<Harness />);
   fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
-  fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0 });
+  fireEvent.click(screen.getByLabelText('Arena placement'));
   act(() => close());
   await act(async () => reject(new Error('projection failed')));
   expect(toast).toHaveBeenCalledWith('Could not place the enemy. Try again.');
@@ -397,9 +399,9 @@ it('keeps the arena open when a retained placement is removed before a pending c
   }
   render(<Harness />);
   fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
-  fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0 });
+  fireEvent.click(screen.getByLabelText('Arena placement'));
   await screen.findByRole('button', { name: 'Remove Slime (1, 0, 2)' });
-  fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0 });
+  fireEvent.click(screen.getByLabelText('Arena placement'));
   act(() => close());
   fireEvent.click(screen.getByRole('button', { name: 'Remove Slime (1, 0, 2)' }));
   await act(async () => resolve([3, 0, 8]));
@@ -436,7 +438,7 @@ it('enters and closes arena editing when removing a retained placement without a
   }
   render(<Harness />);
   fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
-  fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0 });
+  fireEvent.click(screen.getByLabelText('Arena placement'));
   await screen.findByRole('button', { name: 'Remove Slime (3, 0, 8)' });
   act(() => close());
   setMode.mockClear();
@@ -499,6 +501,59 @@ it('restores app gamepad controls when an active arena closes or unmounts', () =
   setPlayMode.mockRestore();
 });
 
+it('closes a disappearing panel but retires the arena when the whole game unmounts', () => {
+  vi.useFakeTimers();
+  const toast = vi.spyOn(notify, 'pushToast').mockImplementation(() => undefined);
+  let applied!: (result: { phase: 'reset' | 'close'; operationId: string }) => void;
+  let sequence = 0;
+  const send = vi.fn(() => `arena-${++sequence}`);
+  const frame = {
+    editorArena: send,
+    onArenaApplied: (callback: typeof applied) => ((applied = callback), vi.fn()),
+    setMode: vi.fn(),
+  } as unknown as GameFrameController;
+  const doc = { schemaVersion: 1 as const, globals: {}, entities: {} };
+  function Harness({ showPanel }: { showPanel: boolean }) {
+    const arena = useArena(frame, 'game', vi.fn());
+    return showPanel ? (
+      <DevPanelHost
+        panels={[{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }]}
+        controls={[]}
+        doc={doc}
+        shipped={doc}
+        selectedIds={[]}
+        readOnly={false}
+        onCommand={vi.fn()}
+        onAction={vi.fn()}
+        onRevert={vi.fn()}
+        onSave={vi.fn()}
+        arena={arena}
+      />
+    ) : null;
+  }
+  const selectSlime = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Arena' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+  };
+  try {
+    const view = render(<Harness showPanel />);
+    selectSlime();
+    view.rerender(<Harness showPanel={false} />);
+    expect(send).toHaveBeenLastCalledWith({ phase: 'close', layout: [] });
+    act(() => applied({ phase: 'close', operationId: send.mock.results.at(-1)!.value }));
+
+    view.rerender(<Harness showPanel />);
+    selectSlime();
+    view.unmount();
+    act(() => vi.advanceTimersByTime(5_001));
+    expect(toast).not.toHaveBeenCalled();
+    expect(send).toHaveBeenLastCalledWith({ phase: 'edit', layout: [] });
+  } finally {
+    toast.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 it('recovers a failed play, ignores stale failures, and reports a failed reset without losing the layout', async () => {
   let receive!: (failure: { phase: 'edit' | 'play' | 'reset' | 'close'; operationId: string; message: string }) => void;
   let sequence = 0;
@@ -525,7 +580,7 @@ it('recovers a failed play, ignores stale failures, and reports a failed reset w
   }
   render(<Harness />);
   fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
-  fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0 });
+  fireEvent.click(screen.getByLabelText('Arena placement'));
   await screen.findByRole('button', { name: 'Remove Slime (3, 0, 8)' });
   fireEvent.click(screen.getByRole('button', { name: 'Play' }));
   const firstPlay = send.mock.results.at(-1)!.value as string;
@@ -867,7 +922,7 @@ it('reports a failed final placement update after a pending close', async () => 
   }
   render(<Harness />);
   fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
-  fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0 });
+  fireEvent.click(screen.getByLabelText('Arena placement'));
   act(() => close());
   await act(async () => resolve([3, 0, 8]));
   const edit = send.mock.results.at(-2)!.value as string;

@@ -677,8 +677,8 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
                 return;
               }
             }
-            if (phase === 'edit' || phase === 'reset') holdArenaInput();
             try {
+              if (phase !== 'play') holdArenaInput();
               arenaLayout = structuredClone(layout);
               if (phase !== 'close' || !arenaCloseCompleted) {
                 active.instance.editorArena(structuredClone({ phase, layout }));
@@ -836,6 +836,14 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           return;
         }
         case 'save.restore': {
+          if (arenaSessionActive) {
+            send(
+              'error',
+              { code: 'save_unsupported', message: 'close the arena before restoring a save' },
+              envelope.id,
+            );
+            return;
+          }
           let save = envelope.payload as SaveData<unknown>;
           const currentVersion = active.instance.serialize().saveSchemaVersion;
           if (save.saveSchemaVersion !== currentVersion) {

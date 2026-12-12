@@ -131,7 +131,10 @@ export function useArena(
     setRecoveryRequired(false);
     return () => {
       current.current.generation += 1;
+      current.current.active = false;
+      current.current.closing = false;
       for (const entry of pendingOperations.current.values()) if (entry.timer) clearTimeout(entry.timer);
+      pendingOperations.current.clear();
     };
   }, [session, frame]);
   useEffect(() => {
@@ -641,10 +644,9 @@ function ArenaPlacementSurface({ arena }: { arena: ArenaControls }) {
           arena.place(cursor);
         }
       }}
-      onPointerUp={(event) => {
-        if (event.button !== 0) return;
-        arena.place(normalizeFramePoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect()));
-      }}
+      onClick={(event) =>
+        arena.place(normalizeFramePoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect()))
+      }
     >
       {focused ? (
         <div

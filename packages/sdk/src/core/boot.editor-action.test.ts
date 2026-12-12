@@ -185,6 +185,16 @@ it('keeps transient arena state out of saved games and the last safe snapshot', 
       payload: expect.objectContaining({ code: 'save_unavailable' }),
     }),
   );
+  const restore = message('save.restore', { saveSchemaVersion: 1, data: { counter: 42 } });
+  bridge.onMessage!(restore);
+  expect(bridge.send).toHaveBeenCalledWith(
+    expect.objectContaining({
+      t: 'error',
+      replyTo: restore.id,
+      payload: expect.objectContaining({ code: 'save_unsupported' }),
+    }),
+  );
+  expect(value).toBe(99);
   bridge.onMessage!(message('lifecycle.resume', {}));
 
   bridge.onMessage!(message('mode.set', { mode: 'edit' }));
@@ -211,6 +221,12 @@ it('keeps transient arena state out of saved games and the last safe snapshot', 
       t: 'save.write',
       payload: expect.objectContaining({ data: expect.objectContaining({ counter: 0 }) }),
     }),
+  );
+  const restoreAfterArena = message('save.restore', restore.payload);
+  bridge.onMessage!(restoreAfterArena);
+  expect(value).toBe(42);
+  expect(bridge.send).toHaveBeenCalledWith(
+    expect.objectContaining({ t: 'save.restored', replyTo: restoreAfterArena.id }),
   );
   runtime.dispose();
 });
@@ -422,6 +438,30 @@ it('defers room membership until a failed arena rollback can be retried', async 
     'net.start.cancel',
     'net.event',
   ]);
+  runtime.dispose();
+});
+
+it('clears queued local controller input when a room interrupts arena play', async () => {
+  const game = createCounterGame().module;
+  const mount = game.mount;
+  game.manifest.editorPanels = [{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }];
+  game.mount = async (...args) => ({ ...(await mount(...args)), editorArena: vi.fn() });
+  const pending = boot(game, { hostOrigin: 'https://app.test', headless: true });
+  await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
+  bridge.onMessage!(message('hello', { protocol: 1, capabilities: [], mode: 'edit', build: 'draft', playerIndex: 0 }));
+  const runtime = await pending;
+  const steps = vi.fn();
+  runtime.onStep(steps);
+
+  bridge.onMessage!(message('editor.arena', { phase: 'play', layout: [] }));
+  bridge.onMessage!(message('input.frame', { playerIndex: 1, tick: 0, source: 'gamepad', actions: { go: true } }));
+  bridge.onMessage!(message('net.role', { role: 'host' }));
+  runtime.hooks.advanceTime(17);
+
+  expect(steps).toHaveBeenCalledWith(
+    expect.any(Number),
+    expect.arrayContaining([expect.objectContaining({ playerIndex: 1, actions: { go: false } })]),
+  );
   runtime.dispose();
 });
 

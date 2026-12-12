@@ -1909,7 +1909,7 @@ describe('GameScreen', () => {
     act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({ bridgeState: 'ready', dropped: 0, manifest }));
     fireEvent.click(await screen.findByRole('button', { name: 'Arena' }));
     fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
-    fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0, clientX: 50, clientY: 50 });
+    fireEvent.click(screen.getByLabelText('Arena placement'), { clientX: 50, clientY: 50 });
     fireEvent.click(screen.getByRole('button', { name: 'Arena' }));
     expect(screen.getByRole('button', { name: 'Play' })).toBeDisabled();
     await act(async () => resolve([3, 0, 8]));
@@ -1918,19 +1918,27 @@ describe('GameScreen', () => {
       phase: 'close',
       layout: [expect.objectContaining({ enemy: 'slime', position: [3, 0, 8] })],
     });
+    const iframe = document.createElement('iframe');
+    container.querySelector('.game-frame')!.append(iframe);
+    const focus = () => iframe.focus();
+    host.controller.focusGame.mockImplementationOnce(focus).mockImplementationOnce(focus);
     fireEvent.click(screen.getByRole('button', { name: 'Arena' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove Slime (3, 0, 8)' }));
     fireEvent.click(container.querySelector<HTMLButtonElement>('.editor-play-button')!);
     expect(host.controller.editorArena).toHaveBeenLastCalledWith({ phase: 'play', layout: [] });
     expect(host.controller.setMode).toHaveBeenLastCalledWith('play');
     expect(setPlayMode).toHaveBeenLastCalledWith(true);
+    expect(iframe).toHaveFocus();
 
     fireEvent.click(screen.getByRole('button', { name: 'Open catalogue' }));
     await screen.findByTestId('catalogue-child');
     expect(setPlayMode).toHaveBeenLastCalledWith(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Return to editor' }));
+    const returnToEditor = screen.getByRole('button', { name: 'Return to editor' });
+    returnToEditor.focus();
+    fireEvent.click(returnToEditor);
     await waitFor(() => expect(screen.queryByTestId('catalogue-child')).not.toBeInTheDocument());
     expect(setPlayMode).toHaveBeenLastCalledWith(true);
+    expect(iframe).toHaveFocus();
   }, 15000);
 
   it('returns keyboard focus to the running arena when the editor menus close', async () => {
@@ -1965,6 +1973,7 @@ describe('GameScreen', () => {
     const globalMenu = screen.getByRole('button', { name: 'Global menu' });
     menu.focus();
     fireEvent.click(menu);
+    expect(host.controller.setMode).toHaveBeenLastCalledWith('edit');
     fireEvent.click(globalMenu);
     fireEvent.click(menu);
     expect(menu).toHaveFocus();
@@ -1973,6 +1982,7 @@ describe('GameScreen', () => {
 
     fireEvent.click(globalMenu);
     expect(host.controller.resume).toHaveBeenCalledOnce();
+    expect(host.controller.setMode).toHaveBeenLastCalledWith('play');
     expect(iframe).toHaveFocus();
     expect(host.controller.editorArena).toHaveBeenLastCalledWith({ phase: 'play', layout: [] });
     expect(container.querySelector('.game-screen.is-editing')).toBeVisible();
@@ -2094,7 +2104,7 @@ describe('GameScreen', () => {
     act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({ bridgeState: 'ready', dropped: 0, manifest }));
     fireEvent.click(await screen.findByRole('button', { name: 'Arena' }));
     fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
-    fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0 });
+    fireEvent.click(screen.getByLabelText('Arena placement'));
     const room = await waitFor(() => {
       const current = (
         window.__ogmHost as OgmHost & { room?: { fake: { setState(state: object): void; sent(): unknown[] } } }
