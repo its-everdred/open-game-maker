@@ -112,6 +112,18 @@ it('keeps unrelated standalone docs independent of label lookup while checking U
   git('add', 'design');
   git('commit', '-qm', 'ui design');
   expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(1);
+  git('rm', '-r', 'design');
+  mkdirSync(join(root, 'docs', 'design'), { recursive: true });
+  writeFileSync(join(root, 'docs', 'design', 'hud.md'), 'HUD design');
+  git('add', 'docs');
+  git('commit', '-qm', 'move design docs');
+  expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(1);
+  git('rm', '-r', 'docs');
+  mkdirSync(join(root, 'src', 'ui'), { recursive: true });
+  writeFileSync(join(root, 'src', 'ui', 'hud.md'), 'HUD design');
+  git('add', 'src');
+  git('commit', '-qm', 'move ui docs');
+  expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(1);
 });
 
 it('checks direct ticket PR overlap when the linked ticket has no feature label', async () => {

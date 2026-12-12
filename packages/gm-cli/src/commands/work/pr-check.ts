@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { gameUiPrCheck } from '../../game-ui-pr-check.js';
-import { isStandaloneGame } from '../../game-workspace.js';
+import { isStandaloneGame, isUiDocumentPath } from '../../game-workspace.js';
 import { workspaceRoot } from '../../outbox.js';
 import {
   docsOnly,
@@ -27,7 +27,7 @@ function mightBeGameUi(file: string, standalone: boolean): boolean {
   const prefix = /^games\/[^/]+\//.exec(file)?.[0];
   if (!prefix && !standalone) return false;
   const local = prefix ? file.slice(prefix.length) : file;
-  if (prefix) return /^(?:src\/|public\/|design\/|index\.html$)/.test(local);
+  if (prefix) return /^(?:src\/|public\/|design\/|index\.html$)/.test(local) || isUiDocumentPath(local);
   return !file.startsWith('games/');
 }
 
@@ -67,10 +67,10 @@ export const command: GmCommand = {
     const warnings = relatedWorkProblems(body, changed);
     const ticketIds = [...new Set(refs(body))];
     if (!ticketIds.length) problems.push('PR must link its ticket with Closes or Refs to check feature overlap');
-    const gameDesign = changed.some(
-      (file) =>
-        /^games\/[^/]+\/design\//.test(file) || (standalone && /^(?:design|ui|hud|menus?|screens?)\//i.test(file)),
-    );
+    const gameDesign = changed.some((file) => {
+      const prefix = /^games\/[^/]+\//.exec(file)?.[0];
+      return (Boolean(prefix) || standalone) && isUiDocumentPath(prefix ? file.slice(prefix.length) : file);
+    });
     if ((!docsOnly(changed) || gameDesign) && ticketIds.length) {
       try {
         if (ticketIds.length)

@@ -3,7 +3,7 @@ import { posix } from 'node:path';
 import type { GmContext } from './command.js';
 import { markdownSection } from './decision-inventory.js';
 import { hasAddedRawHex, referencesLibrary } from './game-ui-analysis.js';
-import { isStandaloneGame } from './game-workspace.js';
+import { isStandaloneGame, isUiDocumentPath } from './game-workspace.js';
 import { designGate } from './look/design-gate.js';
 import { workRead } from './work-io.js';
 
@@ -61,6 +61,7 @@ export async function gameUiPrCheck(
     (file) =>
       !testFile.test(file) &&
       (/^games\/[^/]+\/(?:(?:src|public|design)\/|index\.html$)/.test(file) ||
+        (/^games\/[^/]+\//.test(file) && isUiDocumentPath(file.replace(/^games\/[^/]+\//, ''))) ||
         (standalone && !file.startsWith('games/'))),
   );
   const prefixes = [...new Set(relevant.map((file) => /^games\/([^/]+)\//.exec(file)?.[0] ?? ''))];
