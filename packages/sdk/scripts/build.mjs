@@ -14,6 +14,7 @@ await build({
     achievements: 'src/achievements.ts',
     debug: 'src/test/image-draws.ts',
     analytics: 'src/analytics.ts',
+    scores: 'src/scores.ts',
     'assets/index': 'src/assets/index.ts',
     'audio/index': 'src/audio/index.ts',
     'camera/index': 'src/camera/index.ts',

@@ -100,6 +100,10 @@
       "types": "./dist/achievements.d.ts",
       "import": "./dist/achievements.js"
     },
+    "./scores": {
+      "types": "./dist/scores.d.ts",
+      "import": "./dist/scores.js"
+    },
     "./analytics": {
       "types": "./dist/analytics.d.ts",
       "import": "./dist/analytics.js"
