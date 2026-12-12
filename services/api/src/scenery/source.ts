@@ -16,7 +16,7 @@ import {
   type SceneRevision,
   type Scenery,
 } from '@ogm/contracts';
-import { migrateScene } from '@ogm/design-log';
+import { migrateScene, sha256Canonical } from '@ogm/design-log';
 
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
 const runFile = promisify(execFile);
@@ -153,6 +153,8 @@ export type SceneSummary = {
   ticket?: string;
   /** Each agent ticket that wrote a revision, with the latest revision it wrote: what its review card opens. */
   agents: Record<string, number>;
+  /** Content identity for a repository head, used by runtime enumeration. */
+  hash?: string;
 };
 
 /** A scene's list entry from its committed log (revisions 1..rev in order). */
@@ -242,16 +244,24 @@ export async function sceneFilesExist(checkout: string, gamePath: string, id: st
  * read the way `gm scene pull` reads it: the head holds a valid document for that scene, and its log holds revisions
  * 1..rev in order (lines after `rev` never committed). A scene that `gm scene pull` would refuse is left out.
  */
-export async function listSceneDocs(checkout: string, gamePath: string, game?: string): Promise<SceneSummary[]> {
+export async function listSceneDocs(
+  checkout: string,
+  gamePath: string,
+  game?: string,
+  exclude: ReadonlySet<string> = new Set(),
+  withHash = false,
+): Promise<SceneSummary[]> {
   const dir = await scenesDir(checkout, gamePath);
   if (!dir) return [];
   const scenes: SceneSummary[] = [];
   for (const name of (await readdir(dir)).sort()) {
     if (!name.endsWith('.scene.json')) continue;
     const id = name.slice(0, -'.scene.json'.length);
+    if (exclude.has(id)) continue;
     const files = await readSceneIn(dir, id, game);
     if (!files) continue;
-    scenes.push(sceneSummary(id, files.log));
+    const summary = sceneSummary(id, files.log);
+    scenes.push(withHash ? { ...summary, hash: sha256Canonical(files.head.doc) } : summary);
   }
   return scenes;
 }

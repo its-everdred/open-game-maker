@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { DesignDoc, SceneDoc } from '@ogm/contracts/browser';
 
+const hash = 'a'.repeat(64);
 const api = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/api/client', () => ({ api, apiFetch: vi.fn(), sse: vi.fn(), ApiError: class extends Error {} }));
 import { mountGameFrame } from './frame';
@@ -34,21 +35,25 @@ it('forwards scene requests for the mounted game and returns unavailable reads',
     design: { rev: 0, doc: {} as DesignDoc },
     create: () => frame,
   });
-  api.mockResolvedValueOnce({ scenes: [{ scene: 'room', rev: 3 }] });
+  api.mockResolvedValueOnce({ scenes: [{ scene: 'room', rev: 3, hash }], grant: 'opaque-grant' });
   listeners.get('scenes.request')!({ requestId: 'one', kind: 'list' } as never);
   await vi.waitFor(() =>
     expect(frame.send).toHaveBeenCalledWith('scenes.result', {
       requestId: 'one',
       ok: true,
       kind: 'list',
-      scenes: [{ scene: 'room', rev: 3 }],
+      scenes: [{ scene: 'room', rev: 3, hash }],
     }),
   );
-  expect(api.mock.calls[0]?.[0]).toBe('/games/game/scenes');
+  expect(api.mock.calls[0]?.[0]).toBe('/games/game/scenes?build=build');
   api.mockRejectedValueOnce(new Error('missing'));
-  listeners.get('scenes.request')!({ requestId: 'two', kind: 'read', ref: { scene: 'room', rev: 3 } } as never);
+  listeners.get('scenes.request')!({ requestId: 'two', kind: 'read', ref: { scene: 'room', rev: 3, hash } } as never);
   await vi.waitFor(() => expect(frame.send).toHaveBeenCalledWith('scenes.result', { requestId: 'two', ok: false }));
-  expect(api.mock.calls[1]?.[0]).toBe('/games/game/scenes/room?rev=3');
+  expect(api.mock.calls[1]?.[0]).toBe(`/games/game/scenes/room?build=build&rev=3&hash=${hash}`);
+  expect(api.mock.calls[1]?.[1]).toMatchObject({
+    headers: { 'x-ogm-scene-grant': 'opaque-grant' },
+    maxResponseBytes: expect.any(Number),
+  });
   const release: ((value: { scenes: never[] }) => void)[] = [];
   api.mockImplementation(() => new Promise((resolve) => release.push(resolve)));
   for (let index = 0; index < 9; index++) {
@@ -175,7 +180,7 @@ it('forwards the same saved editor revision to the running game', async () => {
   };
   api.mockImplementation(async (path: string) => {
     if (path.endsWith('/revisions')) return { rev: 3, doc, saved: true };
-    if (path.endsWith('/scenes/room?rev=3')) return { head: { rev: 3, doc } };
+    if (path.endsWith(`/scenes/room?build=build&rev=3&hash=${hash}`)) return { head: { rev: 3, doc } };
     throw new Error('unavailable');
   });
   const saved = await saveEditorScene('game', 'room', { baseRev: 2, doc });
@@ -203,7 +208,7 @@ it('forwards the same saved editor revision to the running game', async () => {
   listeners.get('scenes.request')!({
     requestId: 'read',
     kind: 'read',
-    ref: { scene: 'room', rev: saved.rev },
+    ref: { scene: 'room', rev: saved.rev, hash },
   } as never);
   await vi.waitFor(() =>
     expect(frame.send).toHaveBeenCalledWith('scenes.result', {

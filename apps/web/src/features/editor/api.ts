@@ -34,6 +34,27 @@ export function requestDraftGrant(gameId: string, buildId: string): Promise<{ gr
   return api('/artifacts/grant', { method: 'POST', json: { gameId, buildId } });
 }
 
+export async function requestSceneGrant(gameId: string, buildId: string): Promise<{ grant: string }> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error('scene access timed out'));
+    }, 3_000);
+  });
+  try {
+    return await Promise.race([
+      api<{ grant: string }>(`/games/${encodeURIComponent(gameId)}/scene-access?build=${encodeURIComponent(buildId)}`, {
+        signal: controller.signal,
+      }),
+      deadline,
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export type GameMetadata = {
   id: string;
   ownerId: string;

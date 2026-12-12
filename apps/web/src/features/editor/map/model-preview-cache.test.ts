@@ -66,3 +66,25 @@ it('cancels a pending retry when the canvas closes', async () => {
     vi.useRealTimers();
   }
 });
+
+it('releases removed previews and cancels their pending work', async () => {
+  let resolve!: (value: typeof preview) => void;
+  let pendingSignal: AbortSignal | undefined;
+  const release = vi.fn();
+  const cache = createModelPreviewCache(vi.fn(), release);
+  cache.get('visible', async () => preview);
+  cache.get('removed', (_active, signal) => {
+    pendingSignal = signal;
+    return new Promise((done) => {
+      resolve = done;
+    });
+  });
+  await vi.waitFor(() => expect(cache.get('visible')).toEqual(preview));
+  cache.retain(new Set());
+  expect(release).toHaveBeenCalledWith(preview);
+  expect(pendingSignal?.aborted).toBe(true);
+  resolve(preview);
+  await Promise.resolve();
+  expect(cache.get('removed')).toBeUndefined();
+  cache.dispose();
+});

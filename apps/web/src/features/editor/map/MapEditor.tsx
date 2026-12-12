@@ -13,6 +13,7 @@ import {
   erase,
   historyOf,
   move,
+  parseCell,
   paint,
   record,
   redo,
@@ -24,7 +25,7 @@ import {
   type TileRef,
 } from './edit';
 import { MapCanvas, type MapPointer, type PressResult } from './MapCanvas';
-import { assetLabels, packFor, type Sprites } from './pack';
+import { assetLabels, packFor, type Point, type Sprites } from './pack';
 import './map-editor.css';
 
 type Tool = 'select' | 'paint' | 'erase';
@@ -125,7 +126,15 @@ function MapEditorReady({
   const [hover, setHover] = useState<Cell>();
   const [saving, setSaving] = useState(false);
   /** A stroke or drag in progress: the document it started from, and where a dragged piece would land. */
-  const stroke = useRef<{ start: SceneDoc; doc: SceneDoc; last?: string; dragging?: TileRef; to?: Cell }>(undefined);
+  const stroke = useRef<{
+    start: SceneDoc;
+    doc: SceneDoc;
+    last?: string;
+    dragging?: TileRef;
+    dragStart?: Point;
+    dragAnchor?: Point;
+    to?: Cell;
+  }>(undefined);
   const [dragTo, setDragTo] = useState<Cell>();
   const [strokeDoc, setStrokeDoc] = useState<SceneDoc>();
   const tray = useRef<HTMLDivElement>(null);
@@ -143,7 +152,9 @@ function MapEditorReady({
     if (!pack) return {};
     const byGroup: Record<string, string[]> = {};
     for (const asset of Object.keys(draft.sprites).sort()) {
-      if (pack.adapter.id === SCENE_MODEL_PACK_ADAPTER && !draft.sprites[asset]?.model) continue;
+      const sprite = draft.sprites[asset]!;
+      if (pack.adapter.id === SCENE_MODEL_PACK_ADAPTER ? !sprite.model : Object.keys(sprite.facings).length === 0)
+        continue;
       (byGroup[pack.layerFor(asset)] ??= []).push(asset);
     }
     return byGroup;
@@ -152,6 +163,7 @@ function MapEditorReady({
   const labels = useMemo(() => assetLabels(Object.keys(draft.sprites)), [draft.sprites]);
 
   if (!pack) return null;
+  const activePack = pack;
   const adapter = pack.adapter;
   const shown = strokeDoc ?? doc;
   const view: SceneDoc = {
@@ -176,7 +188,13 @@ function MapEditorReady({
       }
       setSelected(at.pick);
       editorSfx('pickup');
-      stroke.current = { start: doc, doc, dragging: at.pick };
+      stroke.current = {
+        start: doc,
+        doc,
+        dragging: at.pick,
+        dragStart: at.point,
+        dragAnchor: activePack.cellCenter(doc, parseCell(at.pick.cell)),
+      };
       return 'drag';
     }
     if (!at.cell) return 'pan';
@@ -185,14 +203,23 @@ function MapEditorReady({
     return 'drag';
   }
 
+  function dragCell(current: NonNullable<typeof stroke.current>, at: MapPointer): Cell | undefined {
+    if (!current.dragStart || !current.dragAnchor) return undefined;
+    const dx = at.point.x - current.dragStart.x;
+    const dy = at.point.y - current.dragStart.y;
+    if (Math.hypot(dx, dy) < 3) return undefined;
+    return activePack.cellAt(doc, { x: current.dragAnchor.x + dx, y: current.dragAnchor.y + dy });
+  }
+
   function applyStroke(at: MapPointer) {
     const current = stroke.current;
-    if (!current || !at.cell) return;
+    if (!current) return;
     if (current.dragging) {
-      current.to = at.cell;
-      setDragTo(cellKey(at.cell) === current.dragging.cell ? undefined : at.cell);
+      current.to = dragCell(current, at);
+      setDragTo(current.to && cellKey(current.to) !== current.dragging.cell ? current.to : undefined);
       return;
     }
+    if (!at.cell) return;
     const cellId = cellKey(at.cell);
     if (current.last === cellId) return;
     current.last = cellId;
@@ -217,7 +244,7 @@ function MapEditorReady({
     setDragTo(undefined);
     if (!current) return;
     if (current.dragging) {
-      const to = at.cell ?? current.to;
+      const to = dragCell(current, at);
       if (!to || cellKey(to) === current.dragging.cell) return;
       const next = move(doc, adapter, current.dragging, to);
       if (next !== doc) {

@@ -86,9 +86,19 @@ game, the existing New scene control creates a blank scene at revision 1. The ma
 world scale and preserves their rotation on scene objects. Games remain responsible for loading and validating models
 and applying scene content to their generators.
 
-The optional `host.scenes` API lists scene IDs with their saved head revisions and reads a specific listed revision.
+The optional `host.scenes` API lists scene IDs, revisions and content hashes; `read(ref)` returns that exact head.
 A missing, changed, oversized or unavailable head rejects; games may retry the listing or use their own fallback.
-Access currently requires the signed-in user to be an editor of the game. It does not grant the game edit authority.
+An editor's game receives the current saved heads. Other players receive only the scenes explicitly included in the
+published build they are playing. Neither path grants the game edit authority.
+
+To approve scenes for a published game, include `scene-pool.v1.json` at the root of its built artifact. Its shape is
+`{ "version": 1, "scenes": [{ "rev": 1, "doc": { ... } }] }`, validated by `ScenePoolSchema` from
+`@ogm/contracts/browser`. In the game's daemon context, pull each approved saved scene with
+`gm scene pull <game> <scene>` and use the working
+copy's `baseRev` as `rev` and its `doc` as `doc`. The scene's `game` must match the game's slug, each scene ID must be
+unique, each revision must be positive, and the whole file is limited to 2 MiB and 1,000 scenes. Publish a new build
+to change the player pool; later editor saves do not alter an already published pool. A build with no pool file has an
+empty pool. Games remain responsible for validating scene content and handling missing or unavailable pools.
 
 ## Storage
 

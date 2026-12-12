@@ -16,6 +16,7 @@ import { modelFrame } from './map/model-projection';
 
 const cache = new Map<string, Promise<string>>();
 let queue = Promise.resolve();
+let sceneQueue = Promise.resolve();
 let thumbnailRenderer: WebGLRenderer | undefined;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -40,23 +41,34 @@ export function renderSceneryThumbnail(url: string, rotation = 0): Promise<strin
 export type SceneModelPreview = { image: string; anchorX: number; anchorY: number; scale: number };
 
 /** Render with a shared world scale and preserve the model's origin for the map canvas. */
-export function renderSceneModel(url: string, rotation: number, isActive: () => boolean): Promise<SceneModelPreview> {
-  const result = queue.then(() => {
+export function renderSceneModel(
+  url: string,
+  rotation: number,
+  isActive: () => boolean,
+  signal?: AbortSignal,
+): Promise<SceneModelPreview> {
+  const result = sceneQueue.then(() => {
     if (!isActive()) throw new Error('scene closed');
-    return render(url, rotation, true);
+    return render(url, rotation, true, signal);
   });
-  queue = result.then(
+  sceneQueue = result.then(
     () => undefined,
     () => undefined,
   );
   return result;
 }
 
-async function render(url: string, rotation: number, worldScale: boolean): Promise<SceneModelPreview> {
+async function render(
+  url: string,
+  rotation: number,
+  worldScale: boolean,
+  signal?: AbortSignal,
+): Promise<SceneModelPreview> {
   const manager = new LoadingManager();
   const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
   let expired = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let abort: (() => void) | undefined;
   const loading = loader.loadAsync(url).then((gltf) => {
     if (expired) disposeModel(gltf.scene);
     return gltf;
@@ -66,6 +78,13 @@ async function render(url: string, rotation: number, worldScale: boolean): Promi
     gltf = await Promise.race([
       loading,
       new Promise<never>((_, reject) => {
+        abort = () => {
+          expired = true;
+          manager.abort();
+          reject(new Error('scene closed'));
+        };
+        if (signal?.aborted) abort();
+        else signal?.addEventListener('abort', abort, { once: true });
         timer = setTimeout(() => {
           expired = true;
           manager.abort();
@@ -75,6 +94,7 @@ async function render(url: string, rotation: number, worldScale: boolean): Promi
     ]);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
+    if (abort) signal?.removeEventListener('abort', abort);
   }
   const model = gltf.scene;
   model.rotation.y = (rotation * Math.PI) / 180;
@@ -109,7 +129,9 @@ async function render(url: string, rotation: number, worldScale: boolean): Promi
     idleTimer = undefined;
     renderer = thumbnailRenderer ??= new WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
     renderer.setSize(frame?.width ?? 128, frame?.height ?? 128, false);
+    if (renderer.getContext().isContextLost()) throw new Error('graphics context lost');
     renderer.render(scene, camera);
+    if (renderer.getContext().isContextLost()) throw new Error('graphics context lost');
     return {
       image: renderer.domElement.toDataURL('image/png'),
       anchorX: frame?.anchorX ?? 64,

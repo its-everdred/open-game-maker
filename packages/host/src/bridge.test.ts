@@ -487,6 +487,21 @@ describe('HostBridge', () => {
     expect(onFatal).toHaveBeenCalledWith(expect.objectContaining({ code: 'ready-timeout' }));
   });
 
+  it('keeps waiting while successful scene reads make progress during startup', () => {
+    vi.useFakeTimers();
+    const onFatal = vi.fn();
+    const { bridge, inbound } = harness(() => 'owner', { readyTimeoutMs: 10, onFatal });
+    for (let index = 1; index <= 5; index++) {
+      vi.advanceTimersByTime(8);
+      bridge.send('scenes.result', { requestId: `scene-${index}`, ok: true, kind: 'list', scenes: [] });
+    }
+    expect(onFatal).not.toHaveBeenCalled();
+    inbound(ready());
+    vi.advanceTimersByTime(20);
+    expect(onFatal).not.toHaveBeenCalled();
+    bridge.close();
+  });
+
   it('still disposes after an error callback throws', () => {
     vi.useFakeTimers();
     const onFatal = vi.fn();

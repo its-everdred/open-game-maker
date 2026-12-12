@@ -129,8 +129,19 @@ export type SceneRevision = z.infer<typeof SceneRevisionSchema>;
 
 export const SceneHeadSchema = z.strictObject({ rev: z.number().int().nonnegative(), doc: SceneDocSchema });
 export type SceneHead = z.infer<typeof SceneHeadSchema>;
-export const SceneRefSchema = z.strictObject({ scene: SceneIdSchema, rev: z.number().int().positive() });
+export const SceneRefSchema = z.strictObject({
+  scene: SceneIdSchema,
+  rev: z.number().int().positive(),
+  hash: z.string().regex(/^[0-9a-f]{64}$/),
+});
 export type SceneRef = z.infer<typeof SceneRefSchema>;
+
+/** The scene heads a game explicitly includes in a published build for players. */
+export const ScenePoolSchema = z.strictObject({
+  version: z.literal(1),
+  scenes: z.array(SceneHeadSchema).max(1000),
+});
+export type ScenePool = z.infer<typeof ScenePoolSchema>;
 
 export const SceneConflictSchema = z.strictObject({
   unit: SceneUnitSchema,

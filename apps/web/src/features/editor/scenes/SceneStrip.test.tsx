@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, useLocation } from 'react-router';
 
+import { ApiError } from '../../../lib/api/client';
+
 const getEditorScenes = vi.hoisted(() => vi.fn());
 const createEditorScene = vi.hoisted(() => vi.fn());
 vi.mock('../api', () => ({ getEditorScenes, createEditorScene }));
@@ -92,18 +94,6 @@ describe('scene source', () => {
 });
 
 describe('SceneStrip', () => {
-  it('does not create scenes when the existing scene list is unavailable', async () => {
-    render(
-      <MemoryRouter initialEntries={['/g/game?mode=edit']}>
-        <SceneStrip gameId="game" dimension="3d" panelOpen />
-      </MemoryRouter>,
-    );
-    await act(async () => {});
-    const button = screen.getByRole('button', { name: 'New scene' });
-    expect(button).toBeDisabled();
-    fireEvent.click(button);
-    expect(createEditorScene).not.toHaveBeenCalled();
-  });
   it('allows creation when an unavailable scene list recovers', async () => {
     vi.useFakeTimers();
     getEditorScenes.mockRejectedValueOnce(new Error('unavailable')).mockResolvedValue({ scenes: [] });
@@ -114,6 +104,8 @@ describe('SceneStrip', () => {
     );
     await act(async () => {});
     expect(screen.getByRole('button', { name: 'New scene' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'New scene' }));
+    expect(createEditorScene).not.toHaveBeenCalled();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5_000);
     });
@@ -160,6 +152,28 @@ describe('SceneStrip', () => {
     expect(createEditorScene).toHaveBeenCalledWith('game', 'scene-1');
     expect(new URLSearchParams(search).get('scene')).toBe('scene-1');
     expect(screen.getByRole('button', { name: 'Scene 1, changed by you, revision 1' })).toBeInTheDocument();
+  });
+  it('chooses another id when a scene was reserved after the list loaded', async () => {
+    getEditorScenes.mockResolvedValue({ scenes: [] });
+    createEditorScene
+      .mockRejectedValueOnce(new ApiError(409, { error: 'scene_conflict' }))
+      .mockResolvedValue({ rev: 1 });
+    render(
+      <MemoryRouter initialEntries={['/g/game?mode=edit']}>
+        <SceneStrip gameId="game" dimension="3d" panelOpen />
+        <Probe />
+      </MemoryRouter>,
+    );
+    await act(async () => {});
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'New scene' }));
+    });
+    expect(createEditorScene.mock.calls).toEqual([
+      ['game', 'scene-1'],
+      ['game', 'scene-2'],
+    ]);
+    expect(new URLSearchParams(search).get('scene')).toBe('scene-2');
+    expect(screen.getByRole('button', { name: 'Scene 2, changed by you, revision 1' })).toBeInTheDocument();
   });
   it('stays out of the edit page when the game has no scenes to list', async () => {
     await renderStrip('/g/dusk-helm?mode=edit');

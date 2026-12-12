@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 
 import { Icon } from '../../../components/Icon';
 import { GlassOrb, GlassPane } from '../../../components/glass';
+import { ApiError } from '../../../lib/api/client';
 import { pushToast } from '../../../lib/notify/slice';
 import { createEditorScene } from '../api';
 import { canCreateScene, isAgent, loadScenes, newScene, scenarioCards, type SceneCard } from './scene-source';
@@ -51,6 +52,7 @@ export function SceneStrip({
     setSearchParams(next, { replace: true });
   };
   const [loaded, setScenes] = useState<SceneCard[]>([]);
+  const reserved = useRef<SceneCard[]>([]);
   const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
@@ -73,6 +75,7 @@ export function SceneStrip({
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let request: AbortController | undefined;
     setCreating(false);
+    reserved.current = [];
     setLoading(true);
     setUnavailable(false);
     const refresh = () => {
@@ -134,16 +137,28 @@ export function SceneStrip({
           aria-label="New scene"
           disabled={!canCreateScene(dimension) || source === 'fixture' || creating || loading || unavailable}
           onClick={() => {
-            const card = newScene(scenes);
             const started = { ...latest.current };
             setCreating(true);
-            void createEditorScene(gameId, card.id)
-              .then(({ rev }) => {
+            const create = async () => {
+              for (let attempt = 0; attempt < 8; attempt++) {
                 if (!mounted.current || latest.current.gameId !== started.gameId) return;
-                const created = { ...card, rev };
-                setScenes((current) => [...current, created]);
-                if (latest.current.search === started.search) onOpen(created);
-              })
+                const card = newScene([...scenes, ...reserved.current]);
+                try {
+                  const { rev } = await createEditorScene(gameId, card.id);
+                  if (!mounted.current || latest.current.gameId !== started.gameId) return;
+                  const created = { ...card, rev };
+                  setScenes((current) => [...current, created]);
+                  if (latest.current.search === started.search) onOpen(created);
+                  return;
+                } catch (error) {
+                  if (!(error instanceof ApiError) || error.status !== 409) throw error;
+                  if (!mounted.current || latest.current.gameId !== started.gameId) return;
+                  reserved.current.push(card);
+                }
+              }
+              throw new Error('No scene id available');
+            };
+            void create()
               .catch(() => {
                 if (mounted.current && latest.current.gameId === started.gameId) pushToast('Scene not created');
               })

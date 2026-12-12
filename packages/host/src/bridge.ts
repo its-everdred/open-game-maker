@@ -122,6 +122,8 @@ export class HostBridge {
       this.queued.push(parsed.data);
       return true;
     }
+    // Successful scene reads are startup progress when a game builds its pool before sending ready.
+    if (!this.readyPayload && parsed.data.t === 'scenes.result' && parsed.data.payload.ok) this.armReadyTimer();
     this.transport.send(parsed.data);
     return true;
   }

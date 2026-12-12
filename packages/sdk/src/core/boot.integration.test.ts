@@ -58,7 +58,7 @@ describe('boot bridge integration', () => {
             v: 1,
             id: 'scene-answer',
             t: 'scenes.result',
-            payload: { requestId, ok: true, kind: 'list', scenes: [{ scene: 'room', rev: 1 }] },
+            payload: { requestId, ok: true, kind: 'list', scenes: [{ scene: 'room', rev: 1, hash: 'a'.repeat(64) }] },
           });
         }
       },
@@ -74,7 +74,7 @@ describe('boot bridge integration', () => {
     const { module } = createCounterGame();
     const mount = module.mount;
     module.mount = async (hostApi, design, save) => {
-      expect(await hostApi.scenes!.list()).toEqual([{ scene: 'room', rev: 1 }]);
+      expect(await hostApi.scenes!.list()).toEqual([{ scene: 'room', rev: 1, hash: 'a'.repeat(64) }]);
       return mount(hostApi, design, save);
     };
     const runtime = await boot(module, { hostOrigin: 'https://app.test', build: 'test', headless: true });

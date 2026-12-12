@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SdkHostApi } from './host-api.js';
 
+const hash = 'a'.repeat(64);
+
 describe('host scene pool', () => {
   it('correlates requests and rejects an unavailable pool', async () => {
     const send = vi.fn();
@@ -14,15 +16,15 @@ describe('host scene pool', () => {
     await expect(second).rejects.toThrow('unavailable');
     host.receiveScenes({ requestId: 'scene-1', ok: true, kind: 'list', scenes: [] });
     await expect(first).resolves.toEqual([]);
-    const read = host.scenes.read({ scene: 'room', rev: 2 });
+    const read = host.scenes.read({ scene: 'room', rev: 2, hash });
     expect(send).toHaveBeenCalledWith('scenes.request', {
       requestId: 'scene-3',
       kind: 'read',
-      ref: { scene: 'room', rev: 2 },
+      ref: { scene: 'room', rev: 2, hash },
     });
     host.receiveScenes({ requestId: 'scene-3', ok: false });
     await expect(read).rejects.toThrow('unavailable');
-    const next = host.scenes.read({ scene: 'room', rev: 2 });
+    const next = host.scenes.read({ scene: 'room', rev: 2, hash });
     const head = {
       rev: 2,
       doc: {
@@ -49,7 +51,9 @@ describe('host scene pool', () => {
       const send = vi.fn();
       const host = new SdkHostApi(send, vi.fn());
       host.setCapabilities(['scenes']);
-      const reads = Array.from({ length: 14 }, (_, index) => host.scenes.read({ scene: `room-${index}`, rev: 1 }));
+      const reads = Array.from({ length: 14 }, (_, index) =>
+        host.scenes.read({ scene: `room-${index}`, rev: 1, hash }),
+      );
       expect(send).toHaveBeenCalledTimes(4);
       const finish = (index: number) => {
         const [, request] = send.mock.calls[index]!;
@@ -86,7 +90,7 @@ describe('host scene pool', () => {
     const send = vi.fn();
     const host = new SdkHostApi(send, vi.fn());
     host.setCapabilities(['scenes']);
-    const reads = Array.from({ length: 5 }, (_, index) => host.scenes.read({ scene: `room-${index}`, rev: 1 }));
+    const reads = Array.from({ length: 5 }, (_, index) => host.scenes.read({ scene: `room-${index}`, rev: 1, hash }));
     const settled = Promise.allSettled(reads);
     expect(send).toHaveBeenCalledTimes(4);
     host.dispose();

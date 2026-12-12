@@ -20,9 +20,11 @@ export function tileAt(doc: SceneDoc, ref: TileRef): SceneTile | SceneObject | u
 }
 
 function nextObjectId(doc: SceneDoc): string {
-  let n = 1;
-  while (doc.objects[`object-${n}`]) n++;
-  return `object-${n}`;
+  let id: string;
+  do {
+    id = `object-${crypto.randomUUID()}`;
+  } while (doc.objects[id]);
+  return id;
 }
 
 function inBounds(doc: SceneDoc, cell: Cell): boolean {
@@ -162,21 +164,21 @@ export function duplicate(doc: SceneDoc, adapter: ScenePackAdapter, ref: TileRef
         const cell = { x: from.x + dx, y: from.y + dy };
         if (ref.objectId) {
           const object = doc.objects[ref.objectId];
+          if (!object) continue;
+          const point = adapter.snap(cell, adapter.placement(object.asset));
           if (
-            !object ||
-            !inBounds(doc, cell) ||
+            !inBounds(doc, point) ||
             Object.values(doc.objects).some(
-              (entry) => entry.layer === ref.layer && entry.pose.x === cell.x && entry.pose.y === cell.y,
+              (entry) => entry.layer === ref.layer && entry.pose.x === point.x && entry.pose.y === point.y,
             )
           )
             continue;
           const id = nextObjectId(doc);
-          const point = adapter.snap(cell, adapter.placement(object.asset));
           const copy = { ...object, pose: { ...object.pose, ...point } };
           delete copy.lockedBy;
           return {
             doc: { ...doc, objects: { ...doc.objects, [id]: copy } },
-            ref: { layer: ref.layer, cell: cellKey(cell), objectId: id },
+            ref: { layer: ref.layer, cell: cellKey(point), objectId: id },
           };
         }
         if (!inBounds(doc, cell) || tileAt(doc, { layer: ref.layer, cell: cellKey(cell) })) continue;

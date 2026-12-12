@@ -152,6 +152,7 @@ export type MountGameFrameOptions = {
   /** Back had no handler in the game: reload it at its root screen. */
   onRootRequest?: () => void;
   draftGrant?: string;
+  sceneGrant?: string;
   mode: 'play' | 'edit';
   gateEntryAudio?: boolean;
   design: { rev: number; doc: DesignDoc };
@@ -509,6 +510,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   const recentSceneRequests: number[] = [];
   const queuedSceneRequests: Extract<GameToHost, { t: 'scenes.request' }>['payload'][] = [];
   const sceneControllers = new Set<AbortController>();
+  let sceneGrant = options.sceneGrant ?? options.draftGrant;
   let sceneRateTimer: ReturnType<typeof setTimeout> | undefined;
   function startSceneRequest(request: Extract<GameToHost, { t: 'scenes.request' }>['payload']) {
     const { requestId } = request;
@@ -519,13 +521,25 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     const root = `/games/${encodeURIComponent(options.gameId)}/scenes`;
     const result =
       request.kind === 'list'
-        ? api<{ scenes: SceneRef[] }>(root, { signal: controller.signal }).then(({ scenes }) => ({
-            kind: 'list' as const,
-            scenes,
-          }))
-        : api<{ head: SceneHead }>(`${root}/${encodeURIComponent(request.ref.scene)}?rev=${request.ref.rev}`, {
+        ? api<{ scenes: SceneRef[]; grant?: string }>(`${root}?build=${encodeURIComponent(options.buildId)}`, {
             signal: controller.signal,
-          }).then(({ head }) => ({ kind: 'read' as const, head }));
+            maxResponseBytes: BRIDGE_MAX_BYTES - 1024,
+            ...(sceneGrant ? { headers: { 'x-ogm-scene-grant': sceneGrant } } : {}),
+          }).then(({ scenes, grant }) => {
+            if (grant) sceneGrant = grant;
+            return { kind: 'list' as const, scenes };
+          })
+        : api<{ head: SceneHead; grant?: string }>(
+            `${root}/${encodeURIComponent(request.ref.scene)}?build=${encodeURIComponent(options.buildId)}&rev=${request.ref.rev}&hash=${request.ref.hash}`,
+            {
+              signal: controller.signal,
+              maxResponseBytes: BRIDGE_MAX_BYTES - 1024,
+              ...(sceneGrant ? { headers: { 'x-ogm-scene-grant': sceneGrant } } : {}),
+            },
+          ).then(({ head, grant }) => {
+            if (grant) sceneGrant = grant;
+            return { kind: 'read' as const, head };
+          });
     void result
       .then((payload) => {
         if (disposed) return;

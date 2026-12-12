@@ -84,9 +84,9 @@ function previewOf(
   return cache?.get(
     key,
     load
-      ? (isActive) =>
+      ? (isActive, signal) =>
           import('../scenery-thumbnail-renderer').then(({ renderSceneModel }) =>
-            renderSceneModel(asset.model!, rotation, isActive),
+            renderSceneModel(asset.model!, rotation, isActive, signal),
           )
       : undefined,
   );
@@ -219,6 +219,15 @@ export function MapCanvas({
     const element = canvas.current;
     const context = element?.getContext('2d');
     if (!element || !context || !view) return;
+    const activeModels = new Set<string>();
+    for (const piece of [...pieces, ...(ghost ? [ghost] : [])]) {
+      const asset = sprites[piece.asset];
+      const drawn = asset?.facings[piece.facing] ?? (asset ? Object.values(asset.facings)[0] : undefined);
+      if (!asset?.model || drawn) continue;
+      const rotation = piece.rotation ?? ({ E: 0, N: 90, W: 180, S: 270 } as Record<string, number>)[piece.facing] ?? 0;
+      activeModels.add(`${asset.model}#${rotation}`);
+    }
+    modelCache.current?.retain(activeModels);
     const ratio = window.devicePixelRatio || 1;
     element.width = Math.round(size.width * ratio);
     element.height = Math.round(size.height * ratio);
