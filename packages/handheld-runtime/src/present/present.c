@@ -17,14 +17,18 @@ int present_rotation(int default_rotation) {
 ogm_present *present_open(const char *kind) {
   if (kind && strcmp(kind, "sdl2") == 0) {
     ogm_present *present = present_sdl2_open();
-    if (present)
+    if (present) {
+      present->kind = "sdl2";
       return present;
+    }
     kind = "fbdev";
   }
   if (kind && strcmp(kind, "fbdev") == 0) {
     ogm_present *present = present_fbdev_open();
-    if (present)
+    if (present) {
+      present->kind = "fbdev";
       return present;
+    }
     fprintf(stderr, "present: fbdev unavailable (%s), using none\n",
             strerror(errno));
     kind = "none";
@@ -33,6 +37,10 @@ ogm_present *present_open(const char *kind) {
     return present_none_open();
   errno = EINVAL;
   return NULL;
+}
+
+const char *present_kind(const ogm_present *present) {
+  return present && present->kind ? present->kind : "none";
 }
 
 void present_info(const ogm_present *present, int *w, int *h, int *rotate180) {

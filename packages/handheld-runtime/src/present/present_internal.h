@@ -5,6 +5,7 @@
 
 struct ogm_present {
   int w, h, rotate180;
+  const char *kind;
   int (*frame)(ogm_present *, const uint16_t *);
   void (*close)(ogm_present *);
 };

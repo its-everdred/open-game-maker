@@ -2,11 +2,13 @@
 
 #include "device.h"
 #include "runtime.h"
+#include "sink.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <math.h>
 #include <net/if.h>
 #include <poll.h>
 #include <signal.h>
@@ -345,6 +347,105 @@ static JSValue clock_synced(JSContext *ctx, JSValueConst this_val, int argc,
                              !strcmp(source, "ntp"));
 }
 
+static JSValue mem_available(JSContext *ctx) {
+  char path[PATH_MAX], line[128];
+  if (!device_path(ctx, path, "/proc/meminfo"))
+    return JS_NULL;
+  FILE *f = fopen(path, "r");
+  if (!f)
+    return JS_NULL;
+  unsigned kb = 0;
+  while (fgets(line, sizeof(line), f) &&
+         sscanf(line, "MemAvailable: %u", &kb) != 1) {
+  }
+  fclose(f);
+  return kb ? JS_NewUint32(ctx, kb) : JS_NULL;
+}
+
+static JSValue current_clock(JSContext *ctx) {
+  char path[PATH_MAX], line[32];
+  const char *pinned = getenv("OGM_BRINGUP_BLOBS_CPU");
+  const char *frequency =
+      pinned && !strcmp(pinned, "1")
+          ? "/sys/devices/system/cpu/cpu1/cpufreq/scaling_cur_freq"
+          : "/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq";
+  unsigned khz;
+  if (!device_path(ctx, path, frequency) ||
+      !read_line(path, line, sizeof(line)) || sscanf(line, "%u", &khz) != 1 ||
+      !khz)
+    return JS_NULL;
+  return JS_NewFloat64(ctx, (double)khz / 1000);
+}
+
+static JSValue bringup_metrics(JSContext *ctx, JSValueConst this_val, int argc,
+                               JSValueConst *argv) {
+  (void)this_val;
+  (void)argc;
+  (void)argv;
+  ogm_rt_t *rt = JS_GetContextOpaque(ctx);
+  if (!rt->bringup.started_ms)
+    return JS_NULL;
+  JSValue metrics = JS_NewObject(ctx);
+  if (JS_IsException(metrics))
+    return metrics;
+  const char *presenter =
+      rt->bringup.presenter ? rt->bringup.presenter : "none";
+  bool oss = rt->audio_out && rt->audio_out != ogm_audio_null();
+  if (ogm_set_js_prop(ctx, metrics, "workUnits",
+                      JS_NewFloat64(ctx, (double)rt->work_units)) < 0 ||
+      ogm_set_js_prop(ctx, metrics, "memAvailableKb", mem_available(ctx)) < 0 ||
+      ogm_set_js_prop(ctx, metrics, "clockMHz", current_clock(ctx)) < 0 ||
+      ogm_set_js_prop(ctx, metrics, "presenter", JS_NewString(ctx, presenter)) <
+          0 ||
+      ogm_set_js_prop(ctx, metrics, "width",
+                      JS_NewInt32(ctx, rt->bringup.width)) < 0 ||
+      ogm_set_js_prop(ctx, metrics, "height",
+                      JS_NewInt32(ctx, rt->bringup.height)) < 0 ||
+      ogm_set_js_prop(ctx, metrics, "scale",
+                      JS_NewInt32(ctx, rt->bringup.scale)) < 0 ||
+      ogm_set_js_prop(ctx, metrics, "rotate180",
+                      JS_NewBool(ctx, rt->bringup.rotate180)) < 0 ||
+      ogm_set_js_prop(ctx, metrics, "firstFrameMs",
+                      rt->bringup.first_frame_ms
+                          ? JS_NewFloat64(ctx, rt->bringup.first_frame_ms)
+                          : JS_NULL) < 0 ||
+      ogm_set_js_prop(ctx, metrics, "audioSink",
+                      JS_NewString(ctx, oss ? "oss" : "null")) < 0) {
+    JS_FreeValue(ctx, metrics);
+    return JS_EXCEPTION;
+  }
+  return metrics;
+}
+
+static void pull_test_tone(void *user, int16_t *samples, int frames) {
+  ogm_rt_t *rt = user;
+  for (int frame = 0; frame < frames; frame++) {
+    int16_t sample = 0;
+    if (rt->bringup.tone_sample < rt->audio_sample_rate) {
+      double angle =
+          (2 * M_PI * 440 * rt->bringup.tone_sample) / rt->audio_sample_rate;
+      sample = (int16_t)(2800 * sin(angle));
+      rt->bringup.tone_sample++;
+    }
+    samples[2 * frame] = samples[2 * frame + 1] = sample;
+  }
+}
+
+static JSValue bringup_tone(JSContext *ctx, JSValueConst this_val, int argc,
+                            JSValueConst *argv) {
+  (void)this_val;
+  (void)argc;
+  (void)argv;
+  ogm_rt_t *rt = JS_GetContextOpaque(ctx);
+  if (!rt->bringup.started_ms || !rt->audio_out ||
+      rt->audio_out == ogm_audio_null())
+    return JS_FALSE;
+  if (!rt->bringup.tone_started)
+    rt->bringup.tone_started =
+        ogm_audio_out_start(rt->audio_out, pull_test_tone, rt);
+  return JS_NewBool(ctx, rt->bringup.tone_started);
+}
+
 int ogm_bind_sys(JSContext *ctx, JSValueConst ogm) {
   static const JSCFunctionListEntry methods[] = {
       JS_CFUNC_DEF("lid", 0, lid),
@@ -355,6 +456,8 @@ int ogm_bind_sys(JSContext *ctx, JSValueConst ogm) {
       JS_CFUNC_DEF("nowMs", 0, now_ms),
       JS_CFUNC_DEF("random", 1, random_bytes),
       JS_CFUNC_DEF("clockSynced", 0, clock_synced),
+      JS_CFUNC_DEF("bringupMetrics", 0, bringup_metrics),
+      JS_CFUNC_DEF("bringupTone", 0, bringup_tone),
   };
   JSValue sys = JS_NewObject(ctx);
   if (JS_IsException(sys))

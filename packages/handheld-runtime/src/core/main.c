@@ -42,6 +42,7 @@ typedef struct {
   bool explicit_size;
   bool quiet;
   bool version;
+  bool uncapped;
   ogm_opts_t runtime;
 } cli_t;
 
@@ -62,7 +63,7 @@ static void usage(void) {
         "  --dump-screen <T>:<path.png|.ppm>  --screen 640x480|752x560  --rotate180\n"
         "  --logical <W>x<H>  --seed <u32>  --pad-id <profile>\n"
         "  --presenter fbdev|sdl2|none  --input <device>  --input-replay <file>\n"
-        "  --test-api  --real-time  --quiet  --version\n",
+        "  --test-api  --real-time [--uncapped]  --quiet  --version\n",
         stderr);
 }
 
@@ -135,6 +136,7 @@ static const char *parse_args(cli_t *cli, int argc, char **argv) {
       {"--quiet", &cli->quiet},
       {"--test-api", &cli->runtime.test_api},
       {"--real-time", &cli->runtime.real_time},
+      {"--uncapped", &cli->uncapped},
       {"--rotate180", &cli->rotate180},
       {"--version", &cli->version},
   };
@@ -193,6 +195,8 @@ static const char *parse_args(cli_t *cli, int argc, char **argv) {
   }
   if (cli->version)
     return argc == 2 ? NULL : "--version";
+  if (cli->uncapped && !cli->runtime.real_time)
+    return "--uncapped requires --real-time";
   if ((cli->bundle != NULL) == (cli->game_dir != NULL))
     return "specify a bundle path or --game";
   if (!cli->presenter)
@@ -259,14 +263,15 @@ static int run_ticks(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
   uint64_t last_window = 0;
   size_t next_dump = 0;
   struct timespec start;
-  if (cli->runtime.real_time && clock_gettime(CLOCK_MONOTONIC, &start) != 0) {
+  bool paced = cli->runtime.real_time && !cli->uncapped;
+  if (paced && clock_gettime(CLOCK_MONOTONIC, &start) != 0) {
     perror("ogmrt: tick clock");
     return OGM_ERROR;
   }
   for (uint32_t tick = 0; tick < limit; tick++) {
     if (ogm_rt_exit_requested(rt, NULL))
       break;
-    if (cli->runtime.real_time && !pace_tick(&start, tick))
+    if (paced && !pace_tick(&start, tick))
       return OGM_ERROR;
     if (cli->replay)
       ogm_rt_set_pad(rt, ogm_replay_mask(replay, tick));
@@ -331,12 +336,23 @@ static int run_game(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
     else
       status = ogm_replay_load(&replay, cli->replay);
   }
+  const char *bringup_step = getenv("OGM_BRINGUP_STEP");
+  bool measure_host =
+      bringup_step && !strcmp(bringup_step, "host") && cli->host;
+  bool measure_player = bringup_step && !strcmp(bringup_step, "player");
+  double eval_started =
+      (measure_host || measure_player) ? ogm_monotonic_ms() : 0;
   if (!status && cli->host)
     status = ogm_rt_eval_host(rt, cli->host);
+  double eval_ms = measure_host ? ogm_monotonic_ms() - eval_started : 0;
+  if (measure_player)
+    eval_started = ogm_monotonic_ms();
   // A host bootstrapping a game directory loads ogm.entry in its realm.
   if (!status && !(cli->game_dir && cli->host) &&
       !ogm_rt_exit_requested(rt, NULL))
     status = ogm_rt_eval_bundle(rt, entry);
+  if (measure_player)
+    eval_ms = ogm_monotonic_ms() - eval_started;
   stats->boot = ogm_rt_work_units(rt);
   FILE *trace = NULL;
   if (!status && cli->trace) {
@@ -361,6 +377,9 @@ static int run_game(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
     status = ogm_rt_get_state_json(rt, stats->ticks, false, &state);
   stats->peak_heap = ogm_rt_peak_heap_bytes(rt);
   if (!status) {
+    if (measure_host || measure_player)
+      printf("bringup startup eval_ms=%.6f first_frame_ms=%.6f\n", eval_ms,
+             rt->bringup.first_frame_ms);
     printf("summary ticks=%" PRIu32 " boot_work_units=%" PRIu64
            " work_units=%" PRIu64 " max_wu_per60=%" PRIu64
            " heap_peak_kb=%zu\n",
@@ -381,6 +400,7 @@ static int run_game(const cli_t *cli, stats_t *stats, ogm_rt_t *rt,
 }
 
 int main(int argc, char **argv) {
+  double bringup_started = getenv("OGM_BRINGUP_STEP") ? ogm_monotonic_ms() : 0;
   if (argc > 1 && !strcmp(argv[1], "--tool"))
     return ogm_tool(argc, argv);
   cli_t cli = {
@@ -422,6 +442,7 @@ int main(int argc, char **argv) {
     qsort(cli.dumps, cli.dump_count, sizeof(*cli.dumps), compare_dumps);
     ogm_rt_t *rt = ogm_rt_new(&cli.runtime);
     if (rt) {
+      rt->bringup.started_ms = bringup_started;
       status = run_game(&cli, &stats, rt, game.entry);
       ogm_rt_free(rt);
     } else {

@@ -4,5 +4,6 @@
     "composite": false,
     "noEmit": true
   },
-  "include": ["test/**/*.test.ts"]
+  "include": ["js/bringup/**/*.ts", "test/**/*.test.ts"],
+  "exclude": ["js/bringup/bench/blobs-*.ts"]
 }

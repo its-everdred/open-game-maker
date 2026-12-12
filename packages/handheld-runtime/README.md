@@ -44,7 +44,7 @@ OGMR v1 replays hold standard-gamepad button masks until the next record. Each t
 - `--dump <tick>:<path>` can be repeated. Use `.png` or `.ppm` and zero-based tick indices.
 - `--dump-screen <tick>:<path>` dumps the 2× RGB565 output as a PNG or PPM. Use `--screen 640x480` (the default) or `--screen 752x560`. Add `--rotate180` to turn the output by 180°.
 - `--state-json` prints the final state and its fingerprint. `--trace <file>` writes one fingerprint per tick, including its calculation in the tick's work units. `--stats-json <file>` writes the run summary. `--quiet` suppresses per-window performance lines.
-- `--seed <u32>` defaults to 1. `OGM_EPOCH_MS` overrides the virtual Date epoch. `--real-time` uses the host clock and QuickJS's default random generator.
+- `--seed <u32>` defaults to 1. `OGM_EPOCH_MS` overrides the virtual Date epoch. `--real-time` uses the host clock and QuickJS's default random generator. Add `--uncapped` to keep wall-clock timestamps while removing the 60 Hz tick pacing for diagnostics.
 - `OGM_MEM_KB` sets the JavaScript heap cap in KiB. An uncaught out-of-memory error exits with status 3.
 
 ## Mini canvas
@@ -135,3 +135,23 @@ sh test/update/docker-smoke.sh build/arm/ogmrt /path/to/qemu-arm-static out/bin/
 The flow uses a loopback fake API, the headless Player fixture, and the real
 launcher and pak tools. The Docker smoke uses the same flow in an armv7
 container with a 128 MiB limit.
+
+### Mini Flip bring-up
+
+Build the diagnostic ZIP with the Miyoo ARM runtime, ARM curl and an authorized
+open-games checkout containing the pinned Blobs spike revision.
+
+```sh
+OGM_BLOBS_SOURCE=/path/to/open-games ./scripts/make-bringup-zip.sh \
+  --ogmrt build/arm/ogmrt --curl out/bin/curl --out build/ogm-bringup-0.1.0.zip
+./test/bringup/emulated.sh build/ogm-bringup-0.1.0.zip /path/to/qemu-arm-static "$OGM_MIYOO_SYSROOT"
+node js/bringup/report.ts --check /path/to/report.json
+```
+
+The ZIP contains private Blobs source in bundled form. Transfer it privately.
+Use `--js <directory>` to include real Player and Host startup measurements,
+or `--api <HTTPS origin>` to add a TLS probe to its health endpoint. The
+diagnostic has its own app, versioned runtime and report folder.
+
+See the [Flip checklist](../../docs/plans/2026-12-11-handheld-export/evidence/bring-up.md)
+for the device run and evidence collection.

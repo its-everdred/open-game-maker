@@ -49,6 +49,15 @@ struct ogm_rt {
   struct ogm_input *input;
   struct ogm_audio_out *audio_out;
   unsigned audio_sample_rate;
+  struct {
+    const char *presenter;
+    double started_ms;
+    double first_frame_ms;
+    int width, height, scale;
+    bool rotate180;
+    bool tone_started;
+    unsigned tone_sample;
+  } bringup;
   double battery_until;
   int battery_percent;
   bool battery_charging;
