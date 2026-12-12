@@ -38,7 +38,7 @@ it.each([
   expect(response.status).toBe(200);
   expect(response.headers.get('cache-control')).toBe('private, no-store');
   const { buildUrl } = (await response.json()) as { buildUrl: string };
-  expect(buildUrl).toBe(new URL(`/g/${ids.game}`, deps.config.appOrigin).href);
+  expect(buildUrl).toBe(new URL(`/g/${ids.game}?build=${buildId}&mode=play&slice=1`, deps.config.appOrigin).href);
   deps.db.update(schema.branches).set({ latestBuildId: null }).where(eq(schema.branches.id, ids.main)).run();
   const unavailable = await app.request(`/api/v1/games/${ids.game}/published`, {
     headers: { cookie: 'session=owner' },
@@ -85,7 +85,7 @@ it('checks access to a private release for an invited player', async () => {
   const response = await app.request(`/api/v1/games/${ids.game}/published`, { headers: { cookie: 'session=player' } });
   expect(response.status).toBe(200);
   const { buildUrl } = (await response.json()) as { buildUrl: string };
-  expect(buildUrl).toBe(new URL(`/g/${ids.game}`, deps.config.appOrigin).href);
+  expect(buildUrl).toBe(new URL(`/g/${ids.game}?build=${buildId}&mode=play&slice=1`, deps.config.appOrigin).href);
   deps.config.allowLegacyFrameAssets = true;
   const legacy = await app.request(`/api/v1/games/${ids.game}/published`, { headers: { cookie: 'session=player' } });
   expect(legacy.status).toBe(200);
@@ -115,7 +115,7 @@ it('requires a real authenticated session for the release play URL', async () =>
   const response = await app.request(`/api/v1/games/${ids.game}/published`, { headers: { cookie: session } });
   expect(response.status).toBe(200);
   const { buildUrl } = (await response.json()) as { buildUrl: string };
-  expect(buildUrl).toBe(new URL(`/g/${ids.game}`, deps.config.appOrigin).href);
+  expect(buildUrl).toBe(new URL(`/g/${ids.game}?build=${buildId}&mode=play&slice=1`, deps.config.appOrigin).href);
   deps.db.delete(schema.session).where(eq(schema.session.userId, user.id)).run();
   expect((await app.request(`/api/v1/games/${ids.game}/published`, { headers: { cookie: session } })).status).toBe(401);
 });

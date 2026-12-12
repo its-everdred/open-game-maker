@@ -273,7 +273,9 @@ const routes = new Hono<ApiBindings>()
         )
       )
         throw new HttpError(404, 'published_build_unavailable');
-      let buildUrl = new URL(`/g/${encodeURIComponent(release.gameId)}`, deps.config.appOrigin).href;
+      const playUrl = new URL(`/g/${encodeURIComponent(release.gameId)}`, deps.config.appOrigin);
+      playUrl.search = new URLSearchParams({ build: release.buildId, mode: 'play', slice: '1' }).toString();
+      let buildUrl = playUrl.href;
       if (scoped) {
         c.header('Cache-Control', 'private, no-store');
         if (legacy) {

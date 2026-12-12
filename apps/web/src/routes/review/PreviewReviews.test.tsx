@@ -121,10 +121,7 @@ it('reports a pending play check as loading', async () => {
   gate.pending = true;
   render(
     <QueryClientProvider client={queryClient}>
-      <PreviewCard
-        gameId="g"
-        preview={{ ticket: '12', buildId: 'preview-1', accessId: 'access', createdAt: '2026-01-01' }}
-      />
+      <PreviewCard gameId="g" preview={{ ticket: '12', buildId: 'preview-1', createdAt: '2026-01-01' }} />
     </QueryClientProvider>,
   );
   await screen.findByText('Not checked on iPhone');
@@ -139,10 +136,7 @@ it('reports preview loading, first frame and failure to the QA check', async () 
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <PreviewCard
-        gameId="g"
-        preview={{ ticket: '12', buildId: 'preview-1', accessId: 'access', createdAt: '2026-01-01' }}
-      />
+      <PreviewCard gameId="g" preview={{ ticket: '12', buildId: 'preview-1', createdAt: '2026-01-01' }} />
     </QueryClientProvider>,
   );
   await waitFor(() => expect(frame.mount).toHaveBeenCalled());
