@@ -56,11 +56,11 @@ export function GlassButton({
         `ogm-size-${size}`,
         block && 'ogm-block',
         embedded && 'ogm-embedded',
-        textStyle === 'body' && 'ogm-button-body-text',
         glow && 'ogm-action-glow',
         shape === 'card' && 'ogm-shape-card',
         tone === 'glassy' && accent && `ogm-accent-${accent}`,
         pressed !== undefined && 'ogm-toggle',
+        textStyle === 'body' && 'ogm-button-body-text',
         className,
       )}
     />

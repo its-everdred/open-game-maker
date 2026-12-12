@@ -95,9 +95,6 @@
   font: var(--ogm-component-button-font-lg);
   padding: 0 32px;
 }
-.ogm-glass-button.ogm-button-body-text {
-  font: var(--ogm-component-button-body-font);
-}
 .ogm-glass-button.ogm-shape-card {
   border-radius: var(--ogm-radius-lg);
   text-align: start;
@@ -105,6 +102,9 @@
 .ogm-glass-button.ogm-block {
   display: flex;
   width: 100%;
+}
+.ogm-glass-button.ogm-button-body-text {
+  font: var(--ogm-component-button-body-font);
 }
 
 .ogm-tone-go,

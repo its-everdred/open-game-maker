@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ActivityScreen } from './ActivityScreen';
@@ -128,6 +128,23 @@ vi.mock('@tanstack/react-query', () => ({
 }));
 
 describe('Activity', () => {
+  it('keeps a view change when the game is also changed before the router rerenders', () => {
+    render(
+      <MemoryRouter initialEntries={['/all/activity?game=own&view=kanban']}>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    const list = screen.getByRole('button', { name: 'List' });
+    const game = screen.getByRole('combobox', { name: 'Game', exact: true });
+    expect(game).toHaveValue('own');
+    act(() => {
+      fireEvent.click(list);
+      fireEvent.change(game, { target: { value: 'all' } });
+    });
+    expect(list).toHaveAttribute('aria-pressed', 'true');
+    expect(game).toHaveValue('all');
+  });
+
   it('switches between the list and board without losing access to a ticket', () => {
     render(
       <MemoryRouter>

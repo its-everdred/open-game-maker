@@ -207,6 +207,7 @@ test('switches Activity views and opens a scheduled ticket’s conversation', as
   await expect(page.getByRole('region', { name: 'Build order', exact: true })).toContainText('Forest backdrop');
   await list.click();
   await scope.selectOption('all');
+  await expect(list).toHaveAttribute('aria-pressed', 'true');
   await expect(scope).toHaveValue('all');
   await expect(page.getByText('Forest backdrop', { exact: true }).first()).toBeVisible();
 });

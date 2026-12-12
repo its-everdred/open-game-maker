@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useQueries, useQueryClient, type Query } from '@tanstack/react-query';
 import { api } from '../../lib/api/client';
 import { blobUrl } from '../../lib/blob-url';
@@ -35,16 +35,22 @@ export function ActivityScreen() {
   const requestedView = params.get('view');
   const view =
     requestedView === 'kanban' || requestedView === 'gantt' || requestedView === 'build' ? requestedView : 'list';
+  const pendingParams = useRef(params);
+  useLayoutEffect(() => {
+    pendingParams.current = params;
+  }, [params]);
+  const updateParams = (change: (next: URLSearchParams) => void) => {
+    // The view and the native game picker can both change before the router commits its next render.
+    const next = new URLSearchParams(pendingParams.current);
+    change(next);
+    pendingParams.current = next;
+    setParams(next, { replace: true });
+  };
   const changeParam = (key: 'game' | 'view', value: string) => {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        if ((key === 'game' && value === 'all') || (key === 'view' && value === 'list')) next.delete(key);
-        else next.set(key, value);
-        return next;
-      },
-      { replace: true },
-    );
+    updateParams((next) => {
+      if ((key === 'game' && value === 'all') || (key === 'view' && value === 'list')) next.delete(key);
+      else next.set(key, value);
+    });
   };
   const scopeReady = !jobs.isLoading && !(admin && allGames.isLoading);
   const effectiveScope = scope !== 'all' && scopeReady && !games.some((game) => game.id === scope) ? 'all' : scope;
@@ -115,15 +121,7 @@ export function ActivityScreen() {
       : undefined);
   const closeConversation = () => {
     setConversation(undefined);
-    if (link)
-      setParams(
-        (current) => {
-          const next = new URLSearchParams(current);
-          next.delete('ticket');
-          return next;
-        },
-        { replace: true },
-      );
+    if (link) updateParams((next) => next.delete('ticket'));
   };
   const openTicket = (gameId: string, ticket: string, title: string) => {
     if (creatorId) setConversation({ owner: creatorId, target: { gameId, ticket, title } });
