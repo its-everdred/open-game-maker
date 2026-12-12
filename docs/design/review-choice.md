@@ -1,54 +1,58 @@
-# Per-request review choice: brief for the Claude Design pass (#2159)
+# Per-request workflow choice (#2159)
 
-Input for the Executor's Claude Design pass on the approved OGM Glass canvas. Nothing here is built.
-The engine behaviour comes from aiur's design note
-([aiur#8762](https://github.com/aiur-team/aiur/issues/8762),
-`docs/plans/2026-12-08-001-per-request-review-choice-design.md` in aiur, merged in aiur#8778).
+Use the [approved round 2 design](https://claude.ai/artifact/6Nzcdw1BwVajqb8tCJ311c) and the follow-up notes in
+[#2159](https://github.com/its-everdred/open-game-maker/issues/2159).
 
-## What the engine gives OGM
+## Workflow picker
 
-- One field, chosen when a request starts: `review: stages` (default) or `review: final`.
-- `stages`: the creator reviews the mock, the prototype and the result, with one card per gate.
-- `final`: the creator reviews only the result. The Executor reviews the mock and prototype, and the final card links
-  each earlier artifact with the Executor's verdict and reason.
+- The agent sizes each request. A quick fix goes straight to implementation. A larger change goes through mock,
+  prototype and implementation. Usage (#2158) keeps model and effort defaults.
+- Place an icon-only button between the agent chat thread and composer. Use a sparkle for Quick fix and stepped bars
+  for Full workflow. Give the button an `aria-label`. Tapping it opens the diagram with a Quick fix / Full workflow
+  toggle and shows what the creator reviews and what the agent does.
+- Changing the workflow posts the choice in chat. The agent updates its tickets and plan, then replies in the thread.
+- Show the creator with a human player icon and the agent with a robot. Stagger the review eyes between or after the
+  steps they review. Draw a line from each eye through the agent's track to show that review gates the next step.
+  Centre icons in circle buttons through the shared UI library.
+
+## Review gates within a workflow
+
+The aiur `review` field assigns gate reviewers while the selected workflow retains its stage sequence.
+[aiur's review-mode design](https://github.com/aiur-team/aiur/issues/8762)
+
+- At workflow start, `review` defaults to `stages` and can be set to `final`.
+- In the `request-ladder` workflow, `stages` has the creator review the mock, prototype and result with one card per gate.
+- With `final`, the Executor reviews the earlier product gates and the creator reviews the result. The result card links
+  each earlier artifact with the Executor's verdict and reason. Spend, security and external publication gates stay with
+  the creator in both modes.
 - The workflow instance carries `review` and the reviewer of each gate (`requester` or `agent`), so OGM reads it and
   never derives it.
-- The creator can switch to `stages` at any time for gates not yet completed; stages already approved stay approved.
-  Only the creator can switch to `final` (later, after aiur's actor check).
-- If the field is left out, the mode is `stages`, so leaving it out never reduces review.
-- `final` is separate from review intensity (#1393, #2158). Intensity decides how often agents ask anything. This choice
-  decides who judges stage gates. An account default from #2158 may preset the choice.
+- Once aiur supports changing review mid-flight, switching to `stages` applies to gates that have yet to complete.
+  Switching to `final` requires an aiur actor check that confirms the requester made the change.
 
-## Where the choice appears (existing artboards only, no new screens)
+## Existing artboards
 
 | Surface | Artboard | Where the control sits |
 |---|---|---|
-| Game chat request | AgentChat | In the `composer pane`, beside Attach, Dictate and Talk live |
+| Game chat request | AgentChat | Between the chat thread and composer |
 | New Game | NewGameChat | At the end of the interview, before the build starts |
-| Ticket in flight | TicketChat | Shows the current mode and lets the creator switch to `stages` |
+| Ticket in flight | TicketChat | Shows the current review mode. Offer switching to `stages` when aiur supports it. |
 
-## Per-mode preview to design
+## Product gate preview
 
-Show what the creator will review and what the agent will do, as stage pictograms (mock, prototype, result), not
-sentences. The creator's gates are marked as theirs and agent-reviewed gates are marked differently. Use shape or
-opacity, not a second colour (preference `context-accent-colour`).
+Show mock, prototype and result as pictograms. Use shape or opacity to distinguish creator gates from agent gates
+within the single context accent (`context-accent-colour`). Match the OGM Glass canvas in `prototypes/ogm-glass/`
+and `docs/design/ogm-glass/`.
 
 | | `stages` | `final` |
 |---|---|---|
 | Before starting | Mock, prototype and result all marked yours | Only the result is marked yours; mock and prototype are marked agent |
 | Reviews list | One card per gate | One card at the end |
-| Final review card | Result and its evidence | Result, plus each earlier artifact with the agent's verdict |
+| Final review card | Result and its evidence | Result and its evidence, plus earlier artifacts with the Executor's verdicts and reasons |
 
-## Constraints for the canvas
+## Build dependency
 
-- Match OGM Glass (`prototypes/ogm-glass/`, `docs/design/ogm-glass/`), use one accent per context, and add no helper
-  text. Put the words in `aria-label`.
-- The control is not a step-count slider (#1393's slider was not taken forward). The ticket leaves the control's form
-  open, so about ten variations should cover the form: toggle, two icon chips, a pictogram strip that is also the
-  control, and a long-press option on Send.
-- Keep the full design workflow (`stages`) as the default and keep it one tap away.
-
-## After the pass
-
-Export to `prototypes/ogm-glass/`, then post one review card for Kevin with the variations. Build tickets follow his pick.
-The OGM build waits on aiur's engine ticket 1 (`review` at start), which is filed after aiur#8761 merges.
+The ticket holds the OGM build for workflow discovery (`GET /api/v1/workflows`) and `workflow_id` on ticket creation.
+The current aiur API documents discovery via `GET /api/v1/workflows/types` and starting an instance for an existing
+ticket via `POST /api/v1/workflows/instances`.
+[aiur Workflows API](https://github.com/aiur-team/aiur/blob/main/website/docs-app/concepts/workflows.md#run-stages-through-the-api)
