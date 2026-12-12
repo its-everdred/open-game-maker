@@ -199,9 +199,9 @@ export const command: GmCommand = {
         `gm assets search <words> --family ${q.family} --reason "<why>"`,
       );
     }
-    if (lock && gameFamily && !anyFamily && !q.family) {
+    if (lock && gameFamily && !leaves) {
       q.gameFamily = gameFamily;
-      if (lock.sets.length > 0) {
+      if (!q.family && lock.sets.length > 0) {
         q.gameSets = lock.sets;
         q.gamePacks = lock.packs;
       }

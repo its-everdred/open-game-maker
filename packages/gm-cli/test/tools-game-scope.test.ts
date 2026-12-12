@@ -127,6 +127,7 @@ async function setup() {
   // Imported cards can declare several tool styles while keeping one scalar catalogue family.
   const otherPath = join(assets, 'packs', 'ogm-tools', 'cards', 'other-snow.card.json');
   const imported = JSON.parse(readFileSync(otherPath, 'utf8'));
+  imported.describe.style_family = 'chunky-low-poly';
   imported.tool.styles = ['pixel-art', 'flat-cartoon'];
   writeFileSync(otherPath, JSON.stringify(imported));
   const indexed = await gm(['packs', 'index'], { cwd: root, env });
@@ -265,6 +266,16 @@ describe('tool discovery inside a game', () => {
     expect((await gm(['assets', 'scope', 'drop', 'subpack', 'ogm-tools/xprite-phase'], { cwd: game, env })).code).toBe(
       0,
     );
+    writeFileSync(join(game, 'assets.lock.json'), JSON.stringify({ family: 'chunky-low-poly', assets: [] }));
+    const familySearch = ['assets', 'search', 'snow', '--family', 'chunky-low-poly'];
+    const sameFamily = await gm(familySearch, { cwd: game, env });
+    expect(sameFamily.code, sameFamily.err.join('\n')).toBe(0);
+    expect(sameFamily.out.join('\n')).not.toContain(OTHER_TOOL);
+    const lineup = await gm([...familySearch, '--any-family', '--reason', 'compare tool styles'], { cwd: game, env });
+    expect(lineup.code, lineup.err.join('\n')).toBe(0);
+    expect(lineup.out.join('\n')).toContain(OTHER_TOOL);
+
+    writeFileSync(join(game, 'assets.lock.json'), JSON.stringify({ family: 'pixel-art', assets: [] }));
     const automaticWithoutCatalogue = await gm(['assets', 'search', 'snow'], { cwd: game, env });
     expect(automaticWithoutCatalogue.code, automaticWithoutCatalogue.err.join('\n')).toBe(0);
     expect(automaticWithoutCatalogue.out.join('\n')).toContain(TOOL);

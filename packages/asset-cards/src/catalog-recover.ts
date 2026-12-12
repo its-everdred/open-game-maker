@@ -17,17 +17,18 @@ const path = z
   .string()
   .min(1)
   .refine((value) => !value.startsWith('/') && !value.includes('\\') && !value.split('/').includes('..'));
-const preview = z
-  .object({
-    thumb: path.optional(),
-    sheet: path.optional(),
-    waveform: path.optional(),
-    clip: path.optional(),
-    specimen: path.optional(),
-    diorama: path.optional(),
-    loop: path.optional(),
-  })
-  .optional();
+const previewFields = z.object({
+  thumb: path.optional(),
+  sheet: path.optional(),
+  waveform: path.optional(),
+  clip: path.optional(),
+  specimen: path.optional(),
+  diorama: path.optional(),
+  loop: path.optional(),
+});
+const preview = previewFields.optional();
+const toolPreviewKey = z.custom<string>(isPreviewKey).optional().catch(undefined);
+const toolPreview = previewFields.extend({ thumb: toolPreviewKey, sheet: toolPreviewKey }).optional();
 const status = z.enum(['draft', 'measured', 'tagged', 'reviewed', 'quarantined', 'rejected']);
 const describe = z.object({ style_family: z.enum([...STYLE_FAMILY_IDS, 'photoreal', 'any']).optional() }).optional();
 const font = z.object({
@@ -58,7 +59,7 @@ const cardSchema = z.object({
   describe,
   rights: z.unknown().optional(),
   license: z.string().optional(),
-  previews: preview,
+  previews: z.unknown().optional(),
   source: z.object({ files: z.array(z.object({ path, role: z.string() })) }).optional(),
   generation: z.object({ method: z.literal('ai') }).optional(),
   tool: z
@@ -224,11 +225,9 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
       if (!kind || !version || version === '.' || version === '..') continue;
       const primary = card.source?.files.find((file) => file.role === 'primary');
       const sourcePath = primary ? join('packs', pack.id, version, 'extracted', primary.path) : undefined;
-      const previews = card.previews ?? {};
-      if (kind === 'tool') {
-        if (!isPreviewKey(previews.sheet)) delete previews.sheet;
-        if (!isPreviewKey(previews.thumb)) delete previews.thumb;
-      }
+      const parsedPreviews = (kind === 'tool' ? toolPreview : preview).safeParse(card.previews);
+      if (!parsedPreviews.success) continue;
+      const previews = parsedPreviews.data ?? {};
       const clipPreviews = clipMedia(card.id, pack.id, card.anim?.clips ?? [], rights.uses, sourcePath);
       const sourceResources = sourceMedia(card.id, sourcePath, card.source?.files ?? [], rights.uses);
       const asset: CatalogAsset = {

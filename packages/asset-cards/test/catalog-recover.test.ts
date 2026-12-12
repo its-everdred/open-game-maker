@@ -116,6 +116,7 @@ it('recovers tool fields independently when other tool metadata is malformed', a
       ...card,
       id: `t1:${pack}/legacy-tool@2.0`,
       tool: { capabilities: ['weather.snow'], styles: ['pixel-art'], integration: 'legacy entry point' },
+      previews: { sheet: '../invalid.png', thumb: 'tools/legacy/preview.png' },
     };
     writeFileSync(path, JSON.stringify(unknownStyle));
     writeFileSync(join(root, 'packs', pack, 'cards', 'legacy-tool.card.json'), JSON.stringify(badIntegration));
@@ -127,7 +128,11 @@ it('recovers tool fields independently when other tool metadata is malformed', a
       expect.arrayContaining([unknownStyle.id, badIntegration.id]),
     );
     expect(searchCatalog(index, { ...query, gameFamily: 'pixel-art' })).toEqual([
-      expect.objectContaining({ id: badIntegration.id, toolStyles: ['pixel-art'] }),
+      expect.objectContaining({
+        id: badIntegration.id,
+        toolStyles: ['pixel-art'],
+        previews: expect.objectContaining({ thumb: expect.stringContaining('/media/thumb') }),
+      }),
     ]);
     expect(searchCatalog(index, { ...query, style: 'any' }).map(({ id }) => id)).toContain(unknownStyle.id);
     expect(searchCatalogPage(index, query, 10).facets.style?.any).toBe(2);
