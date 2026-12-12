@@ -199,6 +199,7 @@ export function hasAddedRawHex(file: string, text: string, diff: string, library
   if (librarySource && /\/(?:tokens?|palette|colou?rs?)\.[cm]?[jt]sx?$/i.test(file)) return false;
   let property = '';
   let inStyle = false;
+  let drawingDepth = 0;
   for (const [index, original] of lines.entries()) {
     let line = original.replace(/url\(\s*(['"]?)#[a-f\d]{3,8}\1\s*\)/gi, '');
     const opensStyle = html && /<style\b[^>]*>/i.test(line);
@@ -214,13 +215,18 @@ export function hasAddedRawHex(file: string, text: string, diff: string, library
       line = line.replace(/\b(?:querySelector(?:All)?|getElementById)\s*\(\s*(?:"[^"]*"|'[^']*')/gi, '');
       line = line.replace(/https?:\/\/[^\s'"`<>]*#[a-f\d]{3,8}(?![\w-])/gi, '');
       if (html && !/\b(?:style|fill|stroke|color|colour|stop-color)\s*=/i.test(line)) continue;
+      const drawing =
+        /\b(?:rectangle|circle|ellipse|polygon|triangle|lineStyle|fillStyle|setFillStyle|setTint)\s*\(/i.exec(line);
+      const inDrawing = drawingDepth > 0 || drawing !== null;
+      const scan = drawingDepth > 0 ? line : drawing ? line.slice(drawing.index) : '';
+      for (const char of scan) {
+        if (char === '(') drawingDepth++;
+        else if (char === ')') drawingDepth = Math.max(0, drawingDepth - 1);
+      }
       if (
         added.has(index + 1) &&
         (hashHex.test(line) ||
-          (numericHex.test(line) &&
-            /colou?r|tint|fill|stroke|background|shadow|palette|\b(?:rectangle|circle|ellipse|polygon|triangle|lineStyle)\s*\(/i.test(
-              line,
-            )))
+          (numericHex.test(line) && (inDrawing || /colou?r|tint|fill|stroke|background|shadow|palette/i.test(line))))
       )
         return true;
       continue;

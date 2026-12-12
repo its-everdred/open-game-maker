@@ -527,6 +527,17 @@ it('detects numeric colours passed to common drawing APIs', async () => {
   expect(f.errors.join('\n')).toContain('raw hex colour');
 });
 
+it('detects numeric colours in multiline drawing calls', async () => {
+  const f = fixture();
+  f.file(
+    'games/cellar/src/ui/panel.ts',
+    "import './kit.css';\nthis.add.rectangle(\n  10, 10, 30, 20,\n  0xff0000,\n);\n",
+  );
+  f.commit();
+  expect(await f.check()).toBe(1);
+  expect(f.errors.join('\n')).toContain('raw hex colour');
+});
+
 it('recognizes updates to existing elements bound to declared components', async () => {
   const f = fixture();
   f.file('games/cellar/src/ui/panel.ts', "const chip = document.querySelector('.gc-chip');\n");
