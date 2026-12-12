@@ -1,4 +1,5 @@
 import type { GameToHost, HostToGame, ScoreSubmitResult, WebScoreSubmit } from '@ogm/contracts';
+import { WebScoreSubmitSchema } from '@ogm/contracts/scores';
 
 import { ApiError } from '../../../lib/api/client';
 import { createStableId } from '../transactions';
@@ -16,6 +17,7 @@ type ScoresApi = {
   post(gameId: string, accountId: string, body: WebScoreSubmit, signal: AbortSignal): Promise<ScoreSubmitResult>;
   get(
     gameId: string,
+    accountId: string,
     query: { board: string; scope: 'mine' | 'household'; limit?: number },
     signal: AbortSignal,
   ): Promise<{ entries: NonNullable<ScoreResult['rows']> }>;
@@ -130,6 +132,7 @@ export function createWebScoreHost(options: {
         const { board, scope, limit, kind } = request.payload;
         const result = await options.api.get(
           options.gameId,
+          options.accountId,
           { board, scope: scope === 'household' ? scope : 'mine', limit: kind === 'best' ? 1 : limit },
           signal,
         );
@@ -139,8 +142,10 @@ export function createWebScoreHost(options: {
       // The game supplies a board and value. The mounted, authenticated host supplies identity and build.
       const id = createStableId('web_');
       const { board, value, player, run } = request.payload;
+      const body = WebScoreSubmitSchema.safeParse({ id, board, value, player, run, buildId: options.buildId });
+      if (!body.success) return { ok: false, error: 'invalid_score' };
       const entry: PendingScore = {
-        body: { id, board, value, player, run, buildId: options.buildId },
+        body: body.data,
         gameId: options.gameId,
         createdAt: Date.now(),
         attempts: 0,

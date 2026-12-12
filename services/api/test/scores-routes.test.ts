@@ -152,6 +152,13 @@ it('gates writes on published builds and game access and permits the recent prev
   expect((await submit(body, other)).status).toBe(404);
   expect((await app.request(`${path}?board=high`)).status).toBe(401);
   expect((await submit(body, ids.user, other)).status).toBe(409);
+  expect(
+    (
+      await app.request(`${path}?board=high`, {
+        headers: { ...asUser(ids.user), 'x-ogm-score-account': other },
+      })
+    ).status,
+  ).toBe(409);
   expect((await submit({ ...body, board: 'unknown' })).status).toBe(422);
   expect(deps.db.select().from(schema.gameScores).all()).toHaveLength(0);
   publish(ids.build2, 2);

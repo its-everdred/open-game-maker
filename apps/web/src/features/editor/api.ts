@@ -52,12 +52,18 @@ export async function postScore(gameId: string, accountId: string, body: WebScor
 
 export async function getScores(
   gameId: string,
+  accountId: string,
   { board, scope, limit }: { board: string; scope: 'mine' | 'household'; limit?: number },
   signal: AbortSignal,
 ) {
   const query = new URLSearchParams({ board, scope });
   if (limit !== undefined) query.set('limit', String(limit));
-  return ScoreListResponseSchema.parse(await api<unknown>(`${scoresPath(gameId)}?${query}`, { signal }));
+  return ScoreListResponseSchema.parse(
+    await api<unknown>(`${scoresPath(gameId)}?${query}`, {
+      headers: { 'x-ogm-score-account': accountId },
+      signal,
+    }),
+  );
 }
 
 export type GameMetadata = {

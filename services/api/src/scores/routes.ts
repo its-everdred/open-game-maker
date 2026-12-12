@@ -38,6 +38,8 @@ type WebScoreResult = ScoreSubmitResult & { flags: string[] };
 
 function playableGame(c: Parameters<typeof requirePrincipal>[0]): { principal: UserPrincipal; game: GameRow } {
   const principal = requirePrincipal(c, ['user']);
+  const expectedAccount = c.req.header('x-ogm-score-account');
+  if (expectedAccount && expectedAccount !== principal.userId) throw new HttpError(409, 'account_changed');
   const actor = actorFromPrincipal(principal);
   const { db } = c.get('deps');
   const gameId = c.req.param('gameId');
@@ -147,8 +149,6 @@ const routes = new Hono<ApiBindings>()
   .post('/games/:gameId/scores', bodyLimit({ maxSize: 4096 }), async (c) => {
     c.header('Cache-Control', 'no-store');
     const { principal, game } = playableGame(c);
-    const expectedAccount = c.req.header('x-ogm-score-account');
-    if (expectedAccount && expectedAccount !== principal.userId) throw new HttpError(409, 'account_changed');
     const deps = c.get('deps');
     if (limitByApp.get(deps)?.(`${principal.userId}:${game.id}`) === false) throw new HttpError(429, 'rate_limited');
     return c.json(persistScore(deps, game, principal, await parseBody(c, WebScoreSubmitSchema)));

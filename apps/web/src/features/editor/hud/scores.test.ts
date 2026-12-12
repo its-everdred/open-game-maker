@@ -36,6 +36,12 @@ it('durably queues offline and drains the same identifier when the connection co
     openOutbox: () => ScoresOutbox.open(accountId, dbName),
   });
   try {
+    const invalid = await host.handle({
+      t: 'score.submit',
+      payload: { ...submission.payload, run: { invalid: {} } },
+    });
+    expect(invalid).toEqual({ ok: false, error: 'invalid_score' });
+    expect(await outbox.pending()).toEqual([]);
     const message = await host.handle(submission);
     expect(message).toMatchObject({ ok: true, submit: { status: 'pending' } });
     const id = message.submit!.id;
@@ -97,7 +103,12 @@ it('keeps a score pending after a transient rate limit and maps device queries t
         payload: { requestId: 's2', kind: 'best', board: 'high', scope: 'device' },
       }),
     ).resolves.toEqual({ ok: true, rows: [{ player: 'Mia', value: 500 }] });
-    expect(api.get).toHaveBeenCalledWith('g-real', { board: 'high', scope: 'mine', limit: 1 }, expect.any(AbortSignal));
+    expect(api.get).toHaveBeenCalledWith(
+      'g-real',
+      accountId,
+      { board: 'high', scope: 'mine', limit: 1 },
+      expect.any(AbortSignal),
+    );
   } finally {
     host.dispose();
     outbox.close();
