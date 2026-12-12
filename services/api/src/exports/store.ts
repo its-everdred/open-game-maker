@@ -10,6 +10,8 @@ import {
   Sha256Schema,
   type PlayerRelease,
 } from '@ogm/contracts';
+import { schema, type Db } from '@ogm/db';
+import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { HttpError } from '../app/errors.js';
@@ -26,6 +28,7 @@ const exportRecordSchema = z.strictObject({
   layoutKey: Sha256Schema,
 });
 export const layoutSourceSchema = z.strictObject({ gameId: z.string().min(1), buildId: z.string().min(1) });
+export const personalSourceSchema = z.strictObject({ exportId: exportIdSchema, userId: z.string().min(1).max(200) });
 
 export type ExportRecord = z.infer<typeof exportRecordSchema>;
 export type InstalledPlayer = { release: PlayerRelease; archive: string; directory: string };
@@ -214,6 +217,13 @@ export function layoutDirectory(gamesRoot: string, layoutKey: string): string {
 
 export function exportDirectory(gamesRoot: string, exportId: string): string {
   return join(exportsRoot(gamesRoot), 'personal', exportIdSchema.parse(exportId));
+}
+
+export function discardExportPairing(db: Db, exportId: string, userId: string): void {
+  const pairings = schema.devicePairings;
+  db.delete(pairings)
+    .where(and(eq(pairings.exportId, exportId), eq(pairings.userId, userId), isNull(pairings.consumedAt)))
+    .run();
 }
 
 function recordsDirectory(gamesRoot: string): string {

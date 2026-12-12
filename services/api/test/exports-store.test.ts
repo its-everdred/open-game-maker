@@ -235,4 +235,19 @@ describe('handheld export storage', () => {
     await expect(sweepExports(gamesRoot, expiry + 1)).resolves.toBe(1);
     await expect(readdir(layout)).rejects.toMatchObject({ code: 'ENOENT' });
   });
+
+  it('recovers aged personal directories left before record publication', async () => {
+    const orphan = exportDirectory(gamesRoot, exportId);
+    await mkdir(orphan, { recursive: true });
+    await writeFile(join(orphan, 'source.json'), JSON.stringify({ exportId, userId }));
+    await writeFile(join(orphan, 'personal.zip'), 'private fixture');
+    const restorePairingScope = vi.fn();
+    const now = Date.now();
+
+    await expect(sweepExports(gamesRoot, now, restorePairingScope)).resolves.toBe(0);
+    expect(restorePairingScope).not.toHaveBeenCalled();
+    await expect(sweepExports(gamesRoot, now + 25 * 60 * 60_000, restorePairingScope)).resolves.toBe(1);
+    expect(restorePairingScope).toHaveBeenCalledExactlyOnceWith({ exportId, userId });
+    await expect(readdir(orphan)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
 });

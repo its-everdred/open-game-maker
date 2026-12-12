@@ -33,6 +33,7 @@ import {
   type PublishedExport,
 } from './artifact.js';
 import {
+  discardExportPairing,
   exportDirectory,
   layoutDirectory,
   layoutSourceSchema,
@@ -240,6 +241,10 @@ async function personalArchive(input: {
   await mkdir(parent, { recursive: true, mode: 0o700 });
   const stage = await mkdtemp(join(parent, '.personal-'));
   try {
+    await writeFile(join(stage, 'source.json'), `${JSON.stringify({ exportId, userId })}\n`, {
+      mode: 0o600,
+      flush: true,
+    });
     const { pairJson } = mintClaimToken(deps, { userId, gameIds: [gameId], exportId, ttlDays: 30 }, now.getTime());
     const pairing = join(stage, 'pending-pair.json');
     await writeFile(pairing, `${JSON.stringify(pairJson)}\n`, { flag: 'wx', mode: 0o600 });
@@ -311,10 +316,12 @@ export async function assemble(
 
   const exportId = stableId('exp', now);
   const includesPairing = mode === 'personal';
-  const prepared = includesPairing
-    ? await personalArchive({ deps, gameId: game.id, userId, exportId, layout, firmware, run, now })
-    : await shareableArchive(layout, firmware, run);
+  let personalFilesReady = false;
   try {
+    const prepared = includesPairing
+      ? await personalArchive({ deps, gameId: game.id, userId, exportId, layout, firmware, run, now })
+      : await shareableArchive(layout, firmware, run);
+    personalFilesReady = includesPairing;
     const { sha256, bytes } = await fileReceipt(prepared.archive);
     const displayVersion = (build.release?.version ?? build.buildId).replace(/[^A-Za-z0-9._+-]/gu, '-');
     const response = exportResponseSchema.parse({
@@ -338,7 +345,10 @@ export async function assemble(
     await writeRecord(gamesRoot, { response, userId, layoutKey });
     return response;
   } catch (error) {
-    if (includesPairing) await rm(exportDirectory(gamesRoot, exportId), { recursive: true, force: true });
+    if (includesPairing) {
+      discardExportPairing(deps.db, exportId, userId);
+      if (personalFilesReady) await rm(exportDirectory(gamesRoot, exportId), { recursive: true, force: true });
+    }
     throw error;
   }
 }

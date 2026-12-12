@@ -16,8 +16,11 @@ import { ZipReader } from '../../../packages/gm-cli/src/assets-export/zip-read.j
 import { PAIR_FILE, SD_MANIFEST, zipLayout } from '../../../packages/gm-cli/src/handheld/layout.js';
 import { packPak } from '../../../packages/gm-cli/src/handheld/pack.js';
 import { writeTar } from '../../../packages/gm-cli/src/handheld/tar.js';
-import { playerArchiveName, playerRelease, readRecord } from '../src/exports/store.js';
-import { createGmRunner, gmBin } from '../src/releases/rights.js';
+import { mintClaimToken } from '../src/devices/pairing.js';
+import { gameIdsForUser } from '../src/devices/store.js';
+import { assemble } from '../src/exports/assemble.js';
+import { playerArchiveName, playerRelease, putPlayerRelease, readRecord } from '../src/exports/store.js';
+import { createGmRunner, gmBin, type RightsRunner } from '../src/releases/rights.js';
 import { asUser, INTERNAL_TOKEN, installUsers, makeApp, makeDeps, seedAccounts, type TestUser } from './helpers.js';
 
 const owner: TestUser = {
@@ -309,6 +312,45 @@ describe('handheld export API', () => {
     expect(await playerRelease(deps.config.gamesRoot)).toBeUndefined();
   });
 
+  it('retracts the unclaimed pairing and removes staged artifacts when personal layout is refused', async () => {
+    const { deps } = await fixture();
+    const gamesRoot = deps.config.gamesRoot;
+    await seedMini(seedRelease(deps));
+    const playerPackage = await playerUpload(gamesRoot, '0.1.0');
+    await putPlayerRelease(gamesRoot, '0.1.0', playerPackage, digest(playerPackage), async ({ cwd }) => {
+      await mkdir(join(cwd, 'pkg'));
+      return { code: 0, stdout: '{"ok":true}', stderr: '' };
+    });
+    mintClaimToken(deps, {
+      userId: player.userId,
+      gameIds: [parentGameId],
+      exportId: 'exp_01JF0000000000000000000001',
+    });
+    const previousPairings = deps.db.select().from(schema.devicePairings).all();
+    const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get()!;
+    let personalLayoutAttempted = false;
+    const run: RightsRunner = async ({ args }) => {
+      if (args[0] === 'check') return { code: 0, stdout: '{"allowed":true,"reasons":[],"blockers":[]}', stderr: '' };
+      if (args.includes('--pair')) {
+        personalLayoutAttempted = true;
+        // The runner may leave partial output in scratch before refusing the request.
+        await put(args[args.indexOf('--out') + 1]!, 'partial.txt', 'incomplete');
+        return { code: 1, stdout: '{"ok":false}', stderr: '' };
+      }
+      if (args.includes('--pak')) await put(args[args.indexOf('--out') + 1]!, SD_MANIFEST, '{}');
+      return { code: 0, stdout: '{"ok":true}', stderr: '' };
+    };
+
+    await expect(
+      assemble(deps, game, player.userId, { target: 'miyoo-mini', mode: 'personal', firmware: 'spruce' }, run),
+    ).rejects.toMatchObject({ status: 503, code: 'export_layout_unavailable' });
+    expect(personalLayoutAttempted).toBe(true);
+    expect(deps.db.select().from(schema.devicePairings).all()).toEqual(previousPairings);
+    expect(gameIdsForUser(deps.db, player.userId)).toEqual([parentGameId]);
+    expect(await readdir(join(gamesRoot, '.exports', 'personal'))).toEqual([]);
+    expect(existsSync(join(gamesRoot, '.exports', 'records'))).toBe(false);
+  });
+
   it.skipIf(!existsSync(gmBin))(
     'assembles and validates real shareable and personal exports from a published fork',
     async () => {
@@ -363,6 +405,22 @@ describe('handheld export API', () => {
       expect(firstPair.account).toBe(player.displayName);
       expect(firstPair.claimToken).not.toBe(secondPair.claimToken);
 
+      const claim = (deviceId: string) =>
+        app.request('/api/v1/devices/pair/claim', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            claimToken: firstPair.claimToken,
+            deviceId,
+            publicKey: Buffer.alloc(32, 8).toString('base64url'),
+            name: 'Test handheld',
+            kind: 'miyoo',
+            runtime: '0.1.0',
+          }),
+        });
+      expect((await claim('dev_01JF0000000000000000000000')).status).toBe(200);
+      await expectError(await claim('dev_01JF0000000000000000000001'), 409, 'claim_token_used');
+
       const files = (record: ExportResponse, path: string, userId: string) =>
         app.request(`${api}/${record.exportId}/files/${path}`, { headers: asUser(userId) });
       const pair = await files(first, PAIR_FILE, player.userId);
@@ -408,6 +466,6 @@ describe('handheld export API', () => {
       await expectError(await download(first, player.userId), 410, 'export_expired');
       await expectError(await files(first, PAIR_FILE, player.userId), 410, 'export_expired');
     },
-    60_000,
+    180_000,
   );
 });
