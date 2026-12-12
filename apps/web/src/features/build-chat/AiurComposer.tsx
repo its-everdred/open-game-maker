@@ -20,6 +20,7 @@ import {
 import { attachmentType, uploadChatAttachment, type UploadAttachment } from './attachments';
 import { bindComposerAttachments } from './composer-attachments';
 import { GlassChatMessage, GlassComposerChrome, GlassMenu, GlassMenuItem } from '../../components/glass';
+import { ApiError } from '../../lib/api/client';
 import { composerLayout } from './composer-layout';
 import { bindComposerVoiceControls, handleComposerKey, type VoiceMenu } from './composer-voice-controls';
 import { codedError, describeComposerError, reportComposerError } from './composer-errors';
@@ -106,6 +107,7 @@ export function AiurComposer({
   const voiceAvailability = useRef<VoiceAvailability>({ available: false });
   const pendingAdmission = useRef<{ text: string; jobId: string } | undefined>(undefined);
   const admissionInFlight = useRef(false);
+  const pastedText = useRef(new WeakSet<File>());
   const uploadedFiles = useRef(new WeakMap<ComposerAttachment, { target: string; uploaded: ChatAttachment }>());
   const lastAdmittedJob = useRef<string | undefined>(undefined);
   const lastVoiceSession = useRef<string | undefined>(undefined);
@@ -242,7 +244,9 @@ export function AiurComposer({
     };
     element.addEventListener('keydown', draftKey, true);
     const disposeAttachments =
-      !draftOnly && attachmentsEnabled && input ? bindComposerAttachments(element, input) : undefined;
+      !draftOnly && attachmentsEnabled && input
+        ? bindComposerAttachments(element, input, pastedText.current)
+        : undefined;
     element.adapters = {
       ...(attachmentsEnabled && !draftOnly
         ? {
@@ -328,11 +332,22 @@ export function AiurComposer({
                     voiceTarget.job_id !== lastAdmittedJob.current)
                 )
                   throw codedError('starting', 'The conversation is starting');
-                const available = voiceAvailability.current;
+                const executor = voiceTarget.kind === 'executor';
+                let available = voiceAvailability.current;
+                if (executor && !available.available && available.code === 'api_401') {
+                  voiceStarting.current = true;
+                  try {
+                    available = await probeVoice(voiceTarget, { reauthenticate: true });
+                    voiceAvailability.current = available;
+                  } finally {
+                    voiceStarting.current = false;
+                  }
+                  // A sign-in restored in another tab still needs a new gesture for Safari's microphone and audio.
+                  if (available.available) throw codedError('starting', 'Tap again to start voice.');
+                }
                 if (!available.available)
                   throw codedError(available.code ?? 'voice_unavailable', 'Voice is unavailable');
                 setError('');
-                const executor = voiceTarget.kind === 'executor';
                 if (executor) unlockSpeech();
                 const target = executor ? { ...voiceTarget, session_id: crypto.randomUUID() } : voiceTarget;
                 const executorSession = executor
@@ -347,7 +362,7 @@ export function AiurComposer({
                 const sessionToken = async () => {
                   try {
                     const point = await executorSession?.point();
-                    const value = await probeVoice(target, { executor_point: point });
+                    const value = await probeVoice(target, { executor_point: point, reauthenticate: true });
                     if (!value.available) throw codedError(value.code ?? 'voice_unavailable', 'Voice is unavailable');
                     return value.token;
                   } catch (error) {
@@ -498,7 +513,10 @@ export function AiurComposer({
       if (!element.isConnected) throw codedError('cancelled', 'The conversation was closed');
       const { startJob, postText, onPosted, onOptimistic, onFailed, uploadAttachment, wasAdmissionReused } =
         callbacks.current;
-      const instruction = text.trim();
+      const hasPastedText =
+        startJob && attachments.some(({ file }) => file instanceof File && pastedText.current.has(file));
+      const instruction = text.trim() || (hasPastedText ? 'Pasted text attached.' : '');
+      if (startJob && !instruction) throw codedError('instruction_required', 'Write a message to start the build.');
       const initial =
         startJob && instruction && attachments.length === 0 ? optimisticMessage(jobId, instruction, []) : undefined;
       const opening = initial ? { ...initial, job_id: `pending:${initial.id}`, awaitingAdmission: true } : undefined;
@@ -560,6 +578,13 @@ export function AiurComposer({
             onPosted?.(posted as Parameters<NonNullable<Props['onPosted']>>[0]);
           }
         } catch (error) {
+          // A refused attachment id cannot be posted again. Keep the cached uploads for transient failures.
+          if (
+            error instanceof ApiError &&
+            error.status === 422 &&
+            (error.body as { error?: unknown } | null)?.error === 'attachment_not_found'
+          )
+            for (const attachment of attachments) uploadedFiles.current.delete(attachment);
           onFailed?.(optimistic.id);
           throw error;
         }

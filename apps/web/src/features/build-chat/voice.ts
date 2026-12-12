@@ -22,11 +22,12 @@ type VoiceTokenResponse = { token: string; url: string; expires_at: string };
 
 export async function probeVoice(
   target: VoiceTarget,
-  options: Omit<VoiceTokenRequest, 'target'> = {},
+  { reauthenticate, ...options }: Omit<VoiceTokenRequest, 'target'> & { reauthenticate?: boolean } = {},
 ): Promise<VoiceAvailability> {
   try {
     const response = await api<VoiceTokenResponse>('/voice/token', {
       method: 'POST',
+      reauthenticate,
       json: { target, ...options },
     });
     return { available: true, token: response.token, url: response.url, expiresAt: response.expires_at };

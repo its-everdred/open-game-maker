@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import type { AiurComposer as ComposerElement } from '@aiur/conversation';
 import { MAX_CHAT_ATTACHMENTS } from '@ogm/contracts/browser';
 import type { VoiceClientOptions } from '@ogm/voice-client';
+import { ApiError } from '../../lib/api/client';
 import { AiurComposer } from './AiurComposer';
 
 const fake = vi.hoisted(() => ({
@@ -187,6 +188,58 @@ it('posts a text instruction separately when admission reused an existing voice 
   expect(postText).toHaveBeenCalledWith('job-1', 'Add a bridge', undefined);
 });
 
+it('starts a draft build from a large text paste', async () => {
+  const startJob = vi.fn().mockResolvedValue('job-1');
+  const postText = vi.fn().mockResolvedValue(undefined);
+  const uploadAttachment = vi.fn().mockResolvedValue({ id: 'paste-1' });
+  const { container } = render(
+    <AiurComposer jobId="draft" startJob={startJob} postText={postText} uploadAttachment={uploadAttachment} />,
+  );
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  const input = composer.shadowRoot!.querySelector('textarea')!;
+  const picker = composer.shadowRoot!.querySelector('input[type="file"]')!;
+  Object.defineProperty(picker, 'files', { writable: true, value: [] });
+  vi.stubGlobal(
+    'DataTransfer',
+    class {
+      files: File[] = [];
+      items = { add: (file: File) => this.files.push(file) };
+    },
+  );
+  try {
+    fireEvent.paste(input, { clipboardData: { items: [], getData: () => 'a'.repeat(1_501) } });
+    await waitFor(() => expect(composer.attachments).toHaveLength(1));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+
+  await act(async () => expect(await composer.send()).toBe(true));
+  expect(startJob).toHaveBeenCalledWith('Pasted text attached.');
+  expect(uploadAttachment).toHaveBeenCalledWith(
+    'job-1',
+    expect.objectContaining({ name: 'pasted-text.txt' }),
+    'text/plain',
+  );
+  expect(postText).toHaveBeenCalledWith('job-1', '', ['paste-1']);
+});
+
+it('requires an instruction before starting a draft build with a picked file', async () => {
+  const startJob = vi.fn().mockResolvedValue('job-1');
+  const postText = vi.fn();
+  const { container } = render(<AiurComposer jobId="draft" startJob={startJob} postText={postText} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  const picker = composer.shadowRoot!.querySelector('input[type="file"]')!;
+  const files = [new File(['picked file'], 'pasted-text.txt', { type: 'text/plain' })];
+  fireEvent.change(picker, { target: { files } });
+  await waitFor(() => expect(composer.attachments).toHaveLength(1));
+
+  await act(async () => expect(await composer.send()).toBe(false));
+  expect(screen.getByRole('alert')).toHaveTextContent('Write a message to start the build.');
+  expect(startJob).not.toHaveBeenCalled();
+  expect(postText).not.toHaveBeenCalled();
+  expect(composer.attachments).toHaveLength(1);
+});
+
 it('uses a custom attachment uploader instead of the default uploader', async () => {
   fake.defaultUpload.mockReset();
   const file = new File(['hello'], 'note.txt', { type: 'text/plain' });
@@ -265,6 +318,28 @@ it('limits the file picker and reuses uploaded attachments after a failed send',
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it('uploads the file again after a post refuses its attachment id', async () => {
+  const file = new File(['note'], 'note.txt', { type: 'text/plain' });
+  const uploadAttachment = vi.fn().mockResolvedValueOnce({ id: 'refused' }).mockResolvedValueOnce({ id: 'fresh' });
+  const postText = vi
+    .fn()
+    .mockRejectedValueOnce(new ApiError(422, { error: 'attachment_not_found' }))
+    .mockResolvedValue(undefined);
+  const { container } = render(<AiurComposer jobId="job-1" postText={postText} uploadAttachment={uploadAttachment} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  const picker = composer.shadowRoot!.querySelector('input[type="file"]')!;
+  fireEvent.change(picker, { target: { files: [file] } });
+  await waitFor(() => expect(composer.attachments).toHaveLength(1));
+
+  await act(async () => expect(await composer.send()).toBe(false));
+  await act(async () => expect(await composer.send()).toBe(true));
+  expect(postText.mock.calls).toEqual([
+    ['job-1', '', ['refused']],
+    ['job-1', '', ['fresh']],
+  ]);
+  expect(uploadAttachment).toHaveBeenCalledTimes(2);
 });
 
 it('emits an optimistic message before the post resolves', async () => {
@@ -461,7 +536,7 @@ it('starts Executor voice with a stable session target and captions the thread r
   expect(options.target).toEqual({ ...executorTarget, session_id: expect.stringMatching(/^[a-f0-9-]{36}$/) });
   expect(options.playAgentAudio).toBe(false);
   expect(typeof options.token === 'function' && (await options.token())).toBe('token');
-  expect(probeVoice).toHaveBeenLastCalledWith(options.target, { executor_point: point });
+  expect(probeVoice).toHaveBeenLastCalledWith(options.target, { executor_point: point, reauthenticate: true });
   expect(fake.listeners.has('voice:agent_text')).toBe(false);
   const receipt = { type: 'delivery', draft_id: 'turn-1', status: 'queued', request_id: 4, input: 'text' };
   const listening = { state: 'listening', capabilities: { text: true } };
@@ -479,6 +554,34 @@ it('starts Executor voice with a stable session target and captions the thread r
   expect(close).toHaveBeenCalledOnce();
   expect(composer.value).toBe('');
 });
+
+it.each([false, true])(
+  'reauthenticates after an unauthorized Executor probe (session refreshed: %s)',
+  async (refreshed) => {
+    const { probeVoice } = await import('./voice');
+    const probe = vi.mocked(probeVoice).mockResolvedValueOnce({ available: false, code: 'api_401' });
+    if (refreshed)
+      probe.mockResolvedValueOnce({ available: true, token: 'new', url: 'wss://example.test', expiresAt: '' });
+    else probe.mockRejectedValueOnce(new ApiError(401, { error: 'fresh_sign_in_required' }));
+    fake.start.mockClear();
+    const { container, findByRole } = render(
+      <AiurComposer jobId="executor-thread" voiceTarget={executorTarget} postText={vi.fn()} />,
+    );
+    const composer = container.querySelector('aiur-composer') as ComposerElement;
+    await act(async () => expect(composer.adapters.voice).toBeDefined());
+    composer.value = 'Adjust the button.';
+    chooseVoiceMode(composer, 'Two-way voice');
+
+    expect(await findByRole('alert')).toHaveTextContent(refreshed ? '(voice: starting)' : '(voice: api_401)');
+    expect(probeVoice).toHaveBeenLastCalledWith(executorTarget, { reauthenticate: true });
+    expect(fake.start).not.toHaveBeenCalled();
+    expect(composer.value).toBe('Adjust the button.');
+    if (refreshed) {
+      chooseVoiceMode(composer, 'Two-way voice');
+      await waitFor(() => expect(fake.start).toHaveBeenCalledOnce());
+    }
+  },
+);
 
 it('ends a failed pointed Executor call without automatically restoring an attempted message', async () => {
   fake.end.mockClear();

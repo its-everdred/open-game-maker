@@ -2,7 +2,7 @@ import type { AiurComposer } from '@aiur/conversation';
 import { MAX_CHAT_ATTACHMENTS } from '@ogm/contracts/browser';
 import { attachmentType, isLargeTextPaste } from './attachments';
 
-export function bindComposerAttachments(element: AiurComposer, input: HTMLTextAreaElement) {
+export function bindComposerAttachments(element: AiurComposer, input: HTMLTextAreaElement, pastedText: WeakSet<File>) {
   const picker = element.shadowRoot?.querySelector<HTMLInputElement>('input[type="file"]');
   if (!picker) return;
   const accepted = (files: File[]) =>
@@ -31,16 +31,13 @@ export function bindComposerAttachments(element: AiurComposer, input: HTMLTextAr
       .map((item) => (item.kind === 'file' ? item.getAsFile() : null))
       .filter((file): file is File => file !== null);
     const text = clipboard.getData('text/plain');
-    const files = accepted(
-      pastedFiles.length > 0
-        ? pastedFiles
-        : text && isLargeTextPaste(text)
-          ? [new File([text], 'pasted-text.txt', { type: 'text/plain' })]
-          : [],
-    );
+    const largeText = pastedFiles.length === 0 && isLargeTextPaste(text);
+    const files = accepted(largeText ? [new File([text], 'pasted-text.txt', { type: 'text/plain' })] : pastedFiles);
     if (files.length === 0) return;
     event.preventDefault();
     assign(files);
+    const assignedText = largeText ? picker.files?.[0] : undefined;
+    if (assignedText) pastedText.add(assignedText);
     picker.dispatchEvent(new Event('change', { bubbles: true }));
   };
   // Trim the native file selection before the vendor handles the change.
