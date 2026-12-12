@@ -40,4 +40,11 @@ it('requires a distinct storage state for each authenticated hosted room client'
   await expect(command.run(context, [], { ...flags, 'storage-states': 'same.json,./same.json' })).rejects.toThrow(
     'distinct authorized storage state per client',
   );
+  await expect(
+    command.run(context, [], {
+      ...flags,
+      url: 'https://app.example.test/g/game',
+      'storage-states': 'same.json,./same.json',
+    }),
+  ).rejects.toThrow('distinct authorized storage state per client');
 });

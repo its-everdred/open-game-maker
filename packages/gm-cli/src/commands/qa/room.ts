@@ -122,7 +122,7 @@ export const command: GmCommand = {
       throw new UsageError('provide one storage state per client', 'gm help qa room');
     const resolvedStates = storageStates?.map((path) => resolve(ctx.cwd, path));
     const app = hostedBuild(ctx, url, true);
-    if (app && (!resolvedStates || new Set(resolvedStates).size !== clients))
+    if ((app && !resolvedStates) || (resolvedStates && new Set(resolvedStates).size !== clients))
       throw new UsageError('provide a distinct authorized storage state per client', 'gm help qa room');
     const result = await withBrowser(ctx, (browser) =>
       qaRoom(browser, app?.url ?? url, journey, {
