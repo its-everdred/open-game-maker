@@ -24,6 +24,7 @@
     "./handheld": "./dist/handheld.js",
     "./devices": "./dist/devices.js",
     "./scores": "./dist/scores.js",
+    "./portable": "./dist/portable.js",
     "./input-profile": "./dist/input-profile.js",
     "./touch-icons": "./dist/touch-icons.js",
     "./transport": {

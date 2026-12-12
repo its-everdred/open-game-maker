@@ -9,47 +9,119 @@
   "deterministic": true,
   "maxPlayers": 1,
   "inputs": {
-    "actions": { "move": "stick", "pulse": "button", "confirm": "button", "back": "button" },
+    "actions": {
+      "move": "stick",
+      "pulse": "button",
+      "confirm": "button",
+      "back": "button"
+    },
     "controls": {
       "gameplay": {
         "layout": "dpad",
         "stick": "move",
-        "buttons": [{ "action": "pulse", "icon": "use", "label": "Light relay", "behavior": "tap" }]
+        "buttons": [
+          {
+            "action": "pulse",
+            "icon": "use",
+            "label": "Light relay",
+            "behavior": "tap"
+          }
+        ]
       },
       "menu": {
         "layout": "dpad",
         "stick": "move",
         "buttons": [
-          { "action": "confirm", "icon": "confirm", "label": "Confirm", "behavior": "tap" },
-          { "action": "back", "icon": "back", "label": "Back", "behavior": "tap" }
+          {
+            "action": "confirm",
+            "icon": "confirm",
+            "label": "Confirm",
+            "behavior": "tap"
+          },
+          {
+            "action": "back",
+            "icon": "back",
+            "label": "Back",
+            "behavior": "tap"
+          }
         ]
       }
     }
   },
-  "presentation": { "orientation": "landscape", "minLogical": { "w": 320, "h": 240 }, "fit": "fixed" },
+  "presentation": {
+    "orientation": "landscape",
+    "minLogical": {
+      "w": 320,
+      "h": 240
+    },
+    "fit": "fixed"
+  },
   "capabilities": [],
-  "palette": { "categories": [], "items": [] },
+  "palette": {
+    "categories": [],
+    "items": []
+  },
   "tools": [],
   "gizmos": {},
-  "overrides": { "aliases": {}, "retired": [] },
+  "overrides": {
+    "aliases": {},
+    "retired": []
+  },
   "saves": true,
   "saveSchema": 1,
-  "scoreboards": [{ "key": "relay", "title": "Relay scores", "order": "desc", "unit": "points" }],
+  "scoreboards": [
+    {
+      "key": "relay",
+      "title": "Relay scores",
+      "order": "desc",
+      "unit": "points"
+    }
+  ],
   "portable": {
     "standard": 1,
     "targets": ["web", "mini", "handheld-linux", "handheld-android", "deck"],
     "requires": ["canvas2d", "dom"],
     "entries": {
-      "mini": { "entry": "src/main.mini.ts", "requires": ["canvas2d-subset"] },
-      "handheld-linux": { "entry": "src/main.mini.ts", "requires": ["canvas2d-subset"] }
+      "mini": {
+        "entry": "src/main.mini.ts",
+        "requires": ["canvas2d-subset"]
+      },
+      "handheld-linux": {
+        "entry": "src/main.mini.ts",
+        "requires": ["canvas2d-subset"]
+      }
     },
     "render": {
-      "default": { "api": "canvas2d", "logical": { "w": 320, "h": 240 }, "fit": "integer" },
-      "mini": { "api": "canvas2d-subset", "logical": { "w": 320, "h": 240 }, "fit": "integer" },
-      "handheld-linux": { "api": "canvas2d-subset", "logical": { "w": 320, "h": 240 }, "fit": "integer" }
+      "default": {
+        "api": "canvas2d",
+        "logical": {
+          "w": 320,
+          "h": 240
+        },
+        "fit": "integer"
+      },
+      "mini": {
+        "api": "canvas2d-subset",
+        "logical": {
+          "w": 320,
+          "h": 240
+        },
+        "fit": "integer"
+      },
+      "handheld-linux": {
+        "api": "canvas2d-subset",
+        "logical": {
+          "w": 320,
+          "h": 240
+        },
+        "fit": "integer"
+      }
     },
-    "pad": { "pulse": "r1" },
-    "budgets": { "mini": { "bundle": 2000000 } },
+    "budgets": {
+      "mini": {
+        "bundle": 2000000
+      }
+    },
     "offlineModes": ["solo"]
   }
 }

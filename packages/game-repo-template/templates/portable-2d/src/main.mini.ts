@@ -9,7 +9,8 @@ type NativeAudio = {
 };
 
 type Realm = { canvas: MiniCanvas; audio?: NativeAudio };
-const realm = (globalThis as typeof globalThis & { ogm?: Realm }).ogm;
+const native = globalThis as typeof globalThis & Partial<Realm> & { ogm?: Realm };
+const realm = native.canvas ? native : native.ogm;
 if (!realm?.canvas) throw new Error('The Mini host must supply its Canvas2D subset');
 const canvas = bitmapCanvas(realm.canvas);
 

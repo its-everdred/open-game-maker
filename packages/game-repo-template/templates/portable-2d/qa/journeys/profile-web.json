@@ -21,7 +21,7 @@
     },
     {
       "do": "pad",
-      "buttons": ["r1"]
+      "buttons": ["south"]
     },
     {
       "do": "pad",
@@ -37,7 +37,7 @@
     },
     {
       "do": "pad",
-      "buttons": ["r1"]
+      "buttons": ["south"]
     },
     {
       "do": "pad",
@@ -45,7 +45,7 @@
     },
     {
       "do": "pad",
-      "buttons": ["r1"]
+      "buttons": ["south"]
     },
     {
       "do": "expect",
