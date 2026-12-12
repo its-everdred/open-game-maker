@@ -40,6 +40,10 @@ export function createSaveMachine<S>(options: {
   let inFlight = false;
   let restoring = false;
   let pendingReason: SaveWriteReason | undefined;
+  let pendingSave: SaveData<S> | undefined;
+  let pendingSaveVersion = 0;
+  let afterMigration: SaveWriteReason | undefined;
+  let failedMigration: SaveData<S> | undefined;
   let lastSafe = structuredClone(options.instance.serialize());
 
   const transition = (state: SaveState) => {
@@ -48,8 +52,26 @@ export function createSaveMachine<S>(options: {
   };
   const write = (reason: SaveWriteReason, supplied?: SaveData<S>) => {
     if (disposed || restoring || (!dirty && supplied === undefined)) return;
+    if (!inFlight && failedMigration && supplied === undefined) {
+      const retry = failedMigration;
+      const wasDirty = dirty;
+      failedMigration = undefined;
+      try {
+        write('migration', retry);
+      } catch (error) {
+        failedMigration = retry;
+        throw error;
+      }
+      dirty = wasDirty;
+    }
     if (inFlight) {
-      pendingReason = reason;
+      if (supplied !== undefined) {
+        pendingSave = structuredClone(supplied);
+        pendingSaveVersion = dirtyVersion;
+        afterMigration = undefined;
+        pendingReason = reason;
+      } else if (pendingSave) afterMigration = reason;
+      else pendingReason = reason;
       return;
     }
     if (supplied === undefined && options.instance.serializeAsync && options.instance.canSaveNow?.() !== false) {
@@ -67,7 +89,7 @@ export function createSaveMachine<S>(options: {
       }
       void snapshot
         .then((snapshot) => {
-          if (disposed || startedCapture !== captureId) return;
+          if (disposed || startedCapture !== captureId || pendingSave) return;
           const save = structuredClone(snapshot);
           options.send('save.write', { ...save, reason });
           lastSafe = structuredClone(save);
@@ -81,8 +103,23 @@ export function createSaveMachine<S>(options: {
           if (startedCapture !== captureId) return;
           inFlight = false;
           const next = pendingReason;
+          const supplied = pendingSave;
+          const suppliedVersion = pendingSaveVersion;
+          const followup = afterMigration;
           pendingReason = undefined;
-          if (next && dirty) write(next);
+          pendingSave = undefined;
+          afterMigration = undefined;
+          try {
+            if (next && (dirty || supplied)) write(next, supplied);
+            if (supplied && dirtyVersion !== suppliedVersion) {
+              dirty = true;
+              if (followup) write(followup);
+            }
+          } catch (error) {
+            if (supplied) failedMigration = supplied;
+            dirty = true;
+            options.onError?.(error);
+          }
         });
       return;
     }
@@ -128,6 +165,9 @@ export function createSaveMachine<S>(options: {
       captureId += 1;
       inFlight = false;
       pendingReason = undefined;
+      pendingSave = undefined;
+      afterMigration = undefined;
+      failedMigration = undefined;
       restoring = true;
       dirty = false;
     },
@@ -135,6 +175,9 @@ export function createSaveMachine<S>(options: {
       captureId += 1;
       inFlight = false;
       pendingReason = undefined;
+      pendingSave = undefined;
+      afterMigration = undefined;
+      failedMigration = undefined;
       restoring = false;
       lastSafe = structuredClone(save);
       dirty = false;

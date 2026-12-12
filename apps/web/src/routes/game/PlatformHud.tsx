@@ -237,8 +237,8 @@ export function PlatformHud({
   useEffect(() => {
     if (!manualSaveSlots) setSelectedSlot('auto');
   }, [manualSaveSlots]);
-
   useEffect(() => {
+    const request = ++saveRefreshRef.current;
     if (!saves) {
       setSavesAvailable(false);
       setSlots(undefined);
@@ -248,18 +248,18 @@ export function PlatformHud({
     void saveApi
       .list(gameId, listQuery(saveSchema, migratesFrom))
       .then((result) => {
-        if (!active) return;
+        if (!active || request !== saveRefreshRef.current) return;
         setSavesAvailable(result.available);
-        setSlots(result.available ? result.value.slots : undefined);
+        slotsRef.current = result.available ? result.value.slots : undefined;
+        setSlots(slotsRef.current);
       })
       .catch(() => {
-        if (active) toast('Saves unavailable');
+        if (active && request === saveRefreshRef.current) toast('Saves unavailable');
       });
     return () => {
       active = false;
     };
   }, [gameId, migratesFrom, saveApi, saveSchema, saves, toast]);
-
   useEffect(() => {
     setOptionValues(loadGameOptions(gameId, gameOptions ?? []));
   }, [gameId, gameOptions]);

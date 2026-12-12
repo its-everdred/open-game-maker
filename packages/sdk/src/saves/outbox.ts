@@ -2,6 +2,7 @@ import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
 export type SaveSlotId = 'auto' | '1' | '2' | '3';
 export type OutboxScope = { userId: string; gameId: string; branchId: string };
+const MAX_PENDING_BYTES_PER_BRANCH = 32 * 1024 * 1024;
 
 export type OutboxEntry = {
   key: string;
@@ -105,6 +106,19 @@ export class Outbox {
     await this.database.put('pending', entry);
   }
 
+  /** A late failure must not resurrect an entry acknowledged by another tab. */
+  async reschedule(key: string, nextAttemptAt: number, incrementAttempts = false): Promise<boolean> {
+    const transaction = this.database.transaction('pending', 'readwrite');
+    const current = await transaction.store.get(key);
+    if (current) {
+      current.attempts += Number(incrementAttempts);
+      current.nextAttemptAt = nextAttemptAt;
+      await transaction.store.put(current);
+    }
+    await transaction.done;
+    return current !== undefined;
+  }
+
   /** Queue a snapshot atomically with any acknowledgement from another client. */
   async queue(
     entry: OutboxEntry,
@@ -131,32 +145,40 @@ export class Outbox {
       if (entry.headers['x-save-reason'] === 'migration') entry.headers['x-save-migrated-from'] = String(revision);
       acknowledgedRevision = revision;
     }
-    const prior = (await pending.index('scope').getAll([scope.userId, scope.gameId, scope.branchId]))
-      .filter((candidate) => candidate.slotId === entry.slotId)
-      .sort((left, right) => left.createdAt - right.createdAt)
-      .at(-1);
-    if (prior && entry.createdAt <= prior.createdAt) entry.createdAt = prior.createdAt + 1;
+    let prior: OutboxEntry | undefined;
+    let pendingBytes = 0;
+    let cursor = await pending.index('scope').openCursor([scope.userId, scope.gameId, scope.branchId]);
+    while (cursor) {
+      const candidate = cursor.value;
+      pendingBytes += candidate.body.byteLength;
+      if (candidate.slotId === entry.slotId && (!prior || candidate.createdAt > prior.createdAt)) prior = candidate;
+      cursor = await cursor.continue();
+    }
+    const previous = prior;
+    if (previous && entry.createdAt <= previous.createdAt) entry.createdAt = previous.createdAt + 1;
     const sameChain =
-      prior &&
-      (prior.writerId === entry.writerId || restoredKey === prior.key) &&
-      prior.headers['if-match'] === entry.headers['if-match'];
-    if (sameChain) entry.predecessorKey = prior.key;
+      previous &&
+      (previous.writerId === entry.writerId || restoredKey === previous.key) &&
+      previous.headers['if-match'] === entry.headers['if-match'];
+    if (sameChain) entry.predecessorKey = previous.key;
     const replace =
       sameChain &&
-      prior.predecessorKey &&
-      prior.attempts === 0 &&
-      !sending.has(prior.key) &&
-      prior.headers['x-save-reason'] !== 'migration' &&
+      previous.predecessorKey &&
+      previous.attempts === 0 &&
+      !sending.has(previous.key) &&
+      previous.headers['x-save-reason'] !== 'migration' &&
       entry.headers['x-save-reason'] !== 'migration' &&
-      ['x-save-schema', 'x-save-build', 'x-save-format'].every((key) => prior.headers[key] === entry.headers[key]) &&
-      (await pending.index('predecessor').count(prior.key)) === 0;
-    if (replace) entry.predecessorKey = prior.predecessorKey;
+      ['x-save-schema', 'x-save-build', 'x-save-format'].every((key) => previous.headers[key] === entry.headers[key]) &&
+      (await pending.index('predecessor').count(previous.key)) === 0;
+    if (pendingBytes + entry.body.byteLength - (replace ? previous.body.byteLength : 0) > MAX_PENDING_BYTES_PER_BRANCH)
+      throw new DOMException('Offline save storage is full', 'QuotaExceededError');
+    if (replace) entry.predecessorKey = previous.predecessorKey;
     await pending.put(entry);
-    if (replace) await pending.delete(prior.key);
+    if (replace) await pending.delete(previous.key);
     await transaction.done;
     return {
-      prior: prior !== undefined,
-      ...(replace ? { replacedKey: prior.key } : {}),
+      prior: previous !== undefined,
+      ...(replace ? { replacedKey: previous.key } : {}),
       ...(acknowledgedRevision === undefined ? {} : { acknowledgedRevision }),
     };
   }
@@ -242,11 +264,18 @@ export class Outbox {
     await transaction.done;
   }
 
-  async recordConflict(entryKey: string, copy: LocalSaveCopy): Promise<void> {
+  async recordConflict(entryKey: string, copy: LocalSaveCopy): Promise<boolean> {
     const transaction = this.database.transaction(['pending', 'copies'], 'readwrite');
-    await transaction.objectStore('copies').put(copy);
-    await transaction.objectStore('pending').delete(entryKey);
+    const pending = transaction.objectStore('pending');
+    const current = await pending.get(entryKey);
+    if (!current || current.headers['if-match'] !== copy.headers['if-match']) {
+      await transaction.done;
+      return false;
+    }
+    await transaction.objectStore('copies').put({ ...copy, headers: current.headers, body: current.body });
+    await pending.delete(entryKey);
     await transaction.done;
+    return true;
   }
 
   async remove(key: string): Promise<void> {

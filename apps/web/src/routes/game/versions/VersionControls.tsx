@@ -14,7 +14,7 @@ export function VersionControls({ gameId, branchId, mode, onNavigate, canEdit, c
       <GlassOrb
         aria-label="Versions"
         onClick={() => {
-          onNavigate?.();
+          if (onNavigate?.() === false) return;
           void navigate(`/g/${encodeURIComponent(gameId)}/versions${query}`);
         }}
       >
@@ -23,7 +23,7 @@ export function VersionControls({ gameId, branchId, mode, onNavigate, canEdit, c
       <GlassOrb
         aria-label="Releases"
         onClick={() => {
-          onNavigate?.();
+          if (onNavigate?.() === false) return;
           void navigate(`/g/${encodeURIComponent(gameId)}/releases${query}`);
         }}
       >

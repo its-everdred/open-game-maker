@@ -410,7 +410,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
           try {
             if (!frame.restoreSave) throw new Error('Save restore unavailable');
             await frame.restoreSave(save);
-            await options.onStartupRestoreSuccess?.();
+            if (restoring && !timedOut && !disposed) await options.onStartupRestoreSuccess?.();
           } finally {
             startupRestoreInFlight = false;
           }
@@ -420,8 +420,8 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
             if (!disposed) {
               if (
                 nativeRestoreDispatched &&
-                ((manifest.asyncSaves && (timedOut || (error instanceof Error && error.message === 'timeout'))) ||
-                  (error instanceof Error && error.message === 'room changed during save restore'))
+                (timedOut ||
+                  (error instanceof Error && ['timeout', 'room changed during save restore'].includes(error.message)))
               ) {
                 const roomChanged = error instanceof Error && error.message === 'room changed during save restore';
                 current = {

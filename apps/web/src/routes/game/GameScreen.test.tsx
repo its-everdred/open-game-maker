@@ -106,17 +106,14 @@ const host = vi.hoisted(() => {
   };
 });
 
-const playerSaveLifecycle = vi.hoisted(() => ({
-  start: vi.fn(async () => undefined),
-  dispose: vi.fn(),
-}));
 vi.mock('../../features/editor/api', () => editorApi);
 vi.mock('./player-saves', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./player-saves')>()),
   PlayerSaves: class {
     constructor(private scope: { userId: string; gameId: string }) {}
-    start = playerSaveLifecycle.start;
-    dispose = playerSaveLifecycle.dispose;
+    start = async () => undefined;
+    suspend = () => undefined;
+    dispose = () => undefined;
     forManifest = () => this;
     local = async () => undefined;
     cloudList = (query: unknown) => editorApi.getOptionalSaves(this.scope.gameId, query, this.scope.userId);
@@ -359,16 +356,6 @@ function mockPublishedBuild() {
 }
 
 describe('GameScreen', () => {
-  it('starts player saves for play but not for the editor preview', async () => {
-    const editor = renderGame('/g/game?mode=edit');
-    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
-    expect(playerSaveLifecycle.start).not.toHaveBeenCalled();
-    editor.unmount();
-
-    renderGame('/g/game?mode=play');
-    await waitFor(() => expect(playerSaveLifecycle.start).toHaveBeenCalledOnce());
-  });
-
   it('sets the menu report context for the mounted build and clears it on exit', async () => {
     const view = renderGame();
     await waitFor(() => expect(bugContext()).toMatchObject({ gameId: 'game', buildHash: 'build' }));
@@ -979,13 +966,13 @@ describe('GameScreen', () => {
     renderGame();
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-
     fireEvent.click(screen.getByRole('button', { name: 'Ask for a change' }));
-
-    expect(useDock.getState()).toMatchObject({
-      view: 'chat',
-      draft: { gameId: 'game', branchId: 'main', title: 'Goblin Cellar' },
-    });
+    await waitFor(() =>
+      expect(useDock.getState()).toMatchObject({
+        view: 'chat',
+        draft: { gameId: 'game', branchId: 'main', title: 'Goblin Cellar' },
+      }),
+    );
   });
 
   it('asks for the change on main when the editor opened the main branch by its id', async () => {
@@ -1000,7 +987,7 @@ describe('GameScreen', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Ask for a change' }));
 
-    expect(useDock.getState().draft).toMatchObject({ gameId: 'game', branchId: 'main' });
+    await waitFor(() => expect(useDock.getState().draft).toMatchObject({ gameId: 'game', branchId: 'main' }));
   });
 
   it('detects a finished main build when the editor opened main by id', async () => {
@@ -1429,7 +1416,7 @@ describe('GameScreen', () => {
     expect(edit).toBeEnabled();
     roomOverride.session.send.mockClear();
     fireEvent.click(edit);
-    expect(roomOverride.session.send).toHaveBeenCalledWith({ t: 'match.resume.request' });
+    await waitFor(() => expect(roomOverride.session.send).toHaveBeenCalledWith({ t: 'match.resume.request' }));
     expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
     act(() => roomOverride.update(false));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Paused' })).not.toBeInTheDocument());

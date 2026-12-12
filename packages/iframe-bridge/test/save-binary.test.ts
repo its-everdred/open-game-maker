@@ -105,6 +105,32 @@ it('correlates binary capture and restore replies over actual ports', async () =
   closePorts(left, right);
 });
 
+it('delivers every correlated binary reply in a capture burst', async () => {
+  const [left, right] = ports();
+  const host = attachPort(left, { validate, onMessage: vi.fn(), now: () => 0 });
+  const game = attachPort(right, {
+    validate,
+    onMessage: (request) => {
+      game.send({
+        v: 1,
+        id: `reply-${request.id}`,
+        t: 'save.captured',
+        replyTo: request.id,
+        payload: { save: { saveSchemaVersion: 1, data: bundle(16) } },
+      });
+    },
+  });
+  const captures = Array.from({ length: 5 }, (_, index) =>
+    host.request({ v: 1, id: `capture-${index}`, t: 'save.capture', payload: {} }, 100),
+  );
+  expect(await Promise.allSettled(captures)).toEqual(
+    Array.from({ length: 5 }, () => expect.objectContaining({ status: 'fulfilled' })),
+  );
+  host.close();
+  game.close();
+  closePorts(left, right);
+});
+
 it('keeps a migration ahead of later checkpoints in a transfer burst', async () => {
   const [left, right] = ports();
   const received = vi.fn();

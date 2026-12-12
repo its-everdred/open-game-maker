@@ -12,6 +12,8 @@ import {
 
 import { cachedSaveKey, Outbox, type LocalSaveCopy, type OutboxEntry, type SaveSlotId } from './outbox.js';
 import type { SaveState } from './machine.js';
+import { decodeJson, gzipJson, sameSave } from './codec.js';
+import { withSaveDeadline } from './deadline.js';
 
 const KEEPALIVE_LIMIT = 60 * 1024;
 const MAX_RETRY_MS = 60_000;
@@ -56,32 +58,11 @@ export type LoadResult<S> =
   | { status: 'needs_migration'; save: SaveData<S>; revision: number }
   | { status: 'unsupported_old' | 'incompatible_after_rollback'; olderCompatible: number[] };
 
-async function gzipJson(value: unknown): Promise<Uint8Array> {
-  const data = (value as SaveData<unknown>).data;
-  const source = isSaveBytes(data) ? new Uint8Array(data).buffer : JSON.stringify(value);
-  const stream = new Response(source).body!.pipeThrough(new CompressionStream('gzip'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
-function decodeJson<S>(bytes: Uint8Array): SaveData<S> {
-  return JSON.parse(new TextDecoder().decode(bytes)) as SaveData<S>;
-}
-
-function sameSave(left: SaveData<unknown>, right: SaveData<unknown>): boolean {
-  if (left.saveSchemaVersion !== right.saveSchemaVersion) return false;
-  if (isSaveBytes(left.data) || isSaveBytes(right.data)) {
-    if (!isSaveBytes(left.data) || !isSaveBytes(right.data) || left.data.byteLength !== right.data.byteLength)
-      return false;
-    const rightBytes = right.data;
-    return left.data.every((value, index) => value === rightBytes[index]);
-  }
-  return JSON.stringify(left.data) === JSON.stringify(right.data);
-}
-
 export class SaveClient<S> {
   private readonly states = new Map<SaveSlotId, SaveState>();
   private readonly heads = new Map<SaveSlotId, number>();
   private readonly conflictHeads = new Map<SaveSlotId, number>();
+  private readonly blockedEntries = new Map<SaveSlotId, string>();
   private readonly restoredKeys = new Map<SaveSlotId, string>();
   private readonly lineageKeys = new Map<SaveSlotId, Set<string>>();
   private readonly writerId = crypto.randomUUID();
@@ -93,12 +74,14 @@ export class SaveClient<S> {
   private enqueueOperation: Promise<void> = Promise.resolve();
   private readonly localWrites = new Set<Promise<unknown>>();
   private readonly sending = new Set<string>();
+  private readonly activeRequests = new Set<AbortController>();
   private drainAgain = false;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryAt = Infinity;
   private heartbeatTimer: ReturnType<typeof setInterval> | undefined;
   private heartbeatRunning = false;
   private disposed = false;
+  private suspended = false;
   private lastCreatedAt = 0;
 
   constructor(
@@ -147,6 +130,7 @@ export class SaveClient<S> {
   }
 
   private transition(slotId: SaveSlotId, state: SaveState): void {
+    if (state !== 'read_only' && state !== 'quota' && state !== 'invalid') this.blockedEntries.delete(slotId);
     if (this.states.get(slotId) === state) return;
     this.states.set(slotId, state);
     this.options.onState?.(slotId, state);
@@ -334,6 +318,8 @@ export class SaveClient<S> {
     if (queued.replacedKey) lineage.delete(queued.replacedKey);
     lineage.add(entry.key);
     this.restoredKeys.set(slotId, entry.key);
+    const blockedKey = this.blockedEntries.get(slotId);
+    if (blockedKey && !(await this.options.outbox.getPending(blockedKey))) this.transition(slotId, 'idle');
     const state = this.state(slotId);
     let blocked: PutResult | undefined;
     if (state === 'conflict') blocked = { state: 'conflict', headRevision: this.conflictHeads.get(slotId) ?? 0 };
@@ -344,7 +330,7 @@ export class SaveClient<S> {
   }
 
   private requestDrain(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.suspended) return;
     if (this.draining) {
       this.drainAgain = true;
       return;
@@ -352,12 +338,9 @@ export class SaveClient<S> {
     void this.drain(true).catch(() => undefined);
   }
 
-  private readonly onOnline = () => {
-    this.requestDrain();
-  };
-
+  private readonly onOnline = () => this.requestDrain();
   private scheduleRetry(delay: number): void {
-    if (this.disposed) return;
+    if (this.disposed || this.suspended) return;
     const at = this.now() + delay;
     if (this.retryTimer !== undefined && this.retryAt <= at) return;
     if (this.retryTimer !== undefined) clearTimeout(this.retryTimer);
@@ -368,23 +351,8 @@ export class SaveClient<S> {
       void this.drain();
     }, delay);
   }
-
   private async withDeadline<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        work(controller.signal),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => {
-            controller.abort();
-            reject(new Error('save request timed out'));
-          }, this.options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS);
-        }),
-      ]);
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
-    }
+    return withSaveDeadline(work, this.options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS, this.activeRequests);
   }
 
   private async upload(entry: OutboxEntry, body: ArrayBuffer): Promise<{ response: Response; result: unknown }> {
@@ -432,37 +400,48 @@ export class SaveClient<S> {
       }
       if (response.status === 409) {
         const result = payload as { headRevision: number };
-        await this.enqueueExclusive(async () => {
-          await this.options.outbox.recordConflict(entry.key, {
-            key: `${entry.key}:conflict`,
-            userId: entry.userId,
-            branchId: this.options.branchId,
-            headers: entry.headers,
-            gameId: entry.gameId,
-            slotId: entry.slotId,
-            label: `Copy from ${this.options.deviceId}`,
-            body: entry.body,
-            createdAt: entry.createdAt,
-          });
+        const recorded = await this.enqueueExclusive(async () => {
+          if (
+            !(await this.options.outbox.recordConflict(entry.key, {
+              key: `${entry.key}:conflict`,
+              userId: entry.userId,
+              branchId: this.options.branchId,
+              headers: entry.headers,
+              gameId: entry.gameId,
+              slotId: entry.slotId,
+              label: `Copy from ${this.options.deviceId}`,
+              body: entry.body,
+              createdAt: entry.createdAt,
+            }))
+          )
+            return false;
           this.conflictHeads.set(entry.slotId, result.headRevision);
           this.transition(entry.slotId, 'conflict');
+          return true;
         });
-        return { state: 'conflict', headRevision: result.headRevision };
+        if (recorded) return { state: 'conflict', headRevision: result.headRevision };
+        this.requestDrain();
+        return { state: 'queued' };
       }
       if (response.status === 423) {
         const result = payload as { heldBy: string | null };
         const delay = this.options.leaseRetryMs ?? LEASE_RETRY_MS;
-        await this.options.outbox.enqueue({ ...entry, nextAttemptAt: this.now() + delay });
+        if (!(await this.options.outbox.reschedule(entry.key, this.now() + delay))) return { state: 'queued' };
+        this.blockedEntries.set(entry.slotId, entry.key);
         this.scheduleRetry(delay);
         this.transition(entry.slotId, 'read_only');
         return { state: 'read_only', heldBy: result.heldBy };
       }
       if (response.status === 413 || response.status === 422) {
+        if (!(await this.options.outbox.getPending(entry.key))) return { state: 'queued' };
+        this.blockedEntries.set(entry.slotId, entry.key);
         const state = response.status === 413 ? 'quota' : 'invalid';
         this.transition(entry.slotId, state);
         return { state };
       }
       if (response.status === 401 || response.status === 403) {
+        if (!(await this.options.outbox.getPending(entry.key))) return { state: 'queued' };
+        this.blockedEntries.set(entry.slotId, entry.key);
         this.transition(entry.slotId, 'read_only');
         return { state: 'read_only', heldBy: null };
       }
@@ -472,19 +451,25 @@ export class SaveClient<S> {
 
     const attempts = entry.attempts + 1;
     const delay = Math.min(1_000 * 2 ** (attempts - 1), MAX_RETRY_MS);
-    await this.options.outbox.enqueue({ ...entry, attempts, nextAttemptAt: this.now() + delay });
+    if (!(await this.options.outbox.reschedule(entry.key, this.now() + delay, true))) return { state: 'queued' };
     this.transition(entry.slotId, 'queued');
     this.scheduleRetry(delay);
     return { state: 'queued' };
   }
 
   async drain(force = false): Promise<void> {
+    if (this.suspended || this.disposed) return;
     if (this.draining) return this.draining;
     this.draining = this.exclusive(async () => {
       const blocked = new Set<SaveSlotId>();
       for (const queued of await this.options.outbox.pending(this.scope())) {
+        if (this.suspended || this.disposed) break;
         const entry = await this.options.outbox.getPending(queued.key);
+        if (this.suspended || this.disposed) break;
         if (!entry) continue;
+        const blockedKey = this.blockedEntries.get(entry.slotId);
+        if (blockedKey && !(await this.options.outbox.getPending(blockedKey))) this.transition(entry.slotId, 'idle');
+        if (this.suspended || this.disposed) break;
         // Old, unscoped entries cannot be safely attributed to the signed-in account.
         if (
           entry.userId !== this.options.userId ||
@@ -715,12 +700,14 @@ export class SaveClient<S> {
   /** Read a retained revision without changing the head or authorizing an overwrite. */
   async loadRevision(slotId: SaveSlotId, revision: number): Promise<SaveData<S>> {
     if (!Number.isSafeInteger(revision) || revision <= 0) throw new Error('invalid save revision');
-    const response = await this.fetcher(
-      `${this.options.baseUrl}${savesPath(this.options.gameId, slotId)}?revision=${revision}`,
-      { headers: { 'x-save-user': this.options.userId, 'x-save-branch': this.options.branchId } },
-    );
-    if (!response.ok) throw new Error(`save load failed with ${response.status}`);
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    const { response, bytes } = await this.withDeadline(async (signal) => {
+      const response = await this.fetcher(
+        `${this.options.baseUrl}${savesPath(this.options.gameId, slotId)}?revision=${revision}`,
+        { headers: { 'x-save-user': this.options.userId, 'x-save-branch': this.options.branchId }, signal },
+      );
+      if (!response.ok) throw new Error(`save load failed with ${response.status}`);
+      return { response, bytes: new Uint8Array(await response.arrayBuffer()) };
+    });
     if (response.headers.get('x-save-format') !== 'ogm-imported-v1') return decodeJson<S>(bytes);
     const bundle = await unpackImportedSave(bytes);
     if (String(bundle.saveSchemaVersion) !== response.headers.get('x-save-schema'))
@@ -808,14 +795,13 @@ export class SaveClient<S> {
       };
     });
     if (!response.ok) throw new Error(`play lease failed with ${response.status}`);
-    if (this.disposed) return result!;
+    if (this.disposed || this.suspended) return result!;
     for (const [slotId, state] of this.states) if (state === 'read_only') this.transition(slotId, 'idle');
     await this.drain(true);
     return result!;
   }
-
   private async heartbeat(): Promise<void> {
-    if (this.disposed) return;
+    if (this.disposed || this.suspended) return;
     const response = await this.withDeadline((signal) =>
       this.fetcher(`${this.options.baseUrl}${savesPath(this.options.gameId)}/lease/heartbeat`, {
         method: 'POST',
@@ -824,15 +810,29 @@ export class SaveClient<S> {
         signal,
       }),
     );
-    if (!this.disposed && !response.ok) await this.lease(false);
+    if (!this.disposed && !this.suspended && !response.ok) await this.lease(false);
   }
 
-  dispose(): void {
-    if (this.disposed) return;
-    this.disposed = true;
+  /** Pause background sync without losing the baseline of the live game. */
+  suspend(): void {
+    if (this.suspended || this.disposed) return;
+    this.suspended = true;
+    for (const request of this.activeRequests) request.abort();
     this.onlineTarget.removeEventListener('online', this.onOnline);
     if (this.retryTimer !== undefined) clearTimeout(this.retryTimer);
     if (this.heartbeatTimer !== undefined) clearInterval(this.heartbeatTimer);
+    this.retryTimer = this.heartbeatTimer = undefined;
+    this.retryAt = Infinity;
+  }
+  resume(): void {
+    if (!this.suspended || this.disposed) return;
+    this.suspended = false;
+    this.onlineTarget.addEventListener('online', this.onOnline);
+  }
+  dispose(): void {
+    if (this.disposed) return;
+    this.suspend();
+    this.disposed = true;
     void Promise.allSettled([this.operation, this.enqueueOperation, ...this.localWrites]).then(() =>
       this.options.outbox.close(),
     );

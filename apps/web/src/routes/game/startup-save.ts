@@ -7,6 +7,20 @@ import { pushToast } from '../../lib/notify/slice';
 import { ApiError } from '../../lib/api/client';
 import { assertImportedSaveCompatible, type PlayerSaves } from './player-saves';
 
+/** Play can still start without saves if a branch cannot be safely identified. */
+export function unavailableSaveOptions(onRestoreError?: (error: unknown) => void) {
+  return {
+    startupRestore: async (manifest: GameManifest) => {
+      if (manifest.saves) throw new Error('save branch unavailable');
+      return undefined;
+    },
+    onStartupRestoreError: (error: unknown) => {
+      pushToast('Could not restore save; saving is off');
+      onRestoreError?.(error);
+    },
+  };
+}
+
 export function saveOptions(
   gameId: string,
   room: { current: string | undefined },

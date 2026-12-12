@@ -151,7 +151,7 @@ export class PortBridge implements Bridge {
         this.scheduleInboundSave();
         return;
       }
-    } else if (!this.saveReplyBucket.take(this.now())) return this.drop('rateLimited');
+    } else if (data.type === 'save.restore' && !this.saveReplyBucket.take(this.now())) return this.drop('rateLimited');
     this.dispatchBinary(data);
   }
   private dispatchBinary(data: unknown): void {

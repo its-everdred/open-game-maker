@@ -29,6 +29,13 @@ class MemoryOutbox {
   async enqueue(entry: OutboxEntry) {
     this.entries.set(entry.key, structuredClone(entry));
   }
+  async reschedule(key: string, nextAttemptAt: number, incrementAttempts = false) {
+    const entry = this.entries.get(key);
+    if (!entry) return false;
+    entry.nextAttemptAt = nextAttemptAt;
+    entry.attempts += Number(incrementAttempts);
+    return true;
+  }
   async queue(entry: OutboxEntry) {
     const prior = (await this.pending()).filter((candidate) => candidate.slotId === entry.slotId).at(-1);
     if (prior && prior.writerId === entry.writerId && prior.headers['if-match'] === entry.headers['if-match'])
@@ -56,8 +63,11 @@ class MemoryOutbox {
     await this.remove(entry.key);
   }
   async recordConflict(key: string, copy: LocalSaveCopy) {
+    const entry = this.entries.get(key);
+    if (!entry || entry.headers['if-match'] !== copy.headers['if-match']) return false;
     await this.keepLocalCopy(copy);
     await this.remove(key);
+    return true;
   }
   async remove(key: string) {
     this.entries.delete(key);

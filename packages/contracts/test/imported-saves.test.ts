@@ -13,6 +13,13 @@ const compatibility = {
 };
 
 describe('imported save bundles', () => {
+  it('captures file bytes before an adapter reuses its buffers', async () => {
+    const bytes = new Uint8Array([1, 2]);
+    const pending = packImportedSave({ saveSchemaVersion: 1, compatibility, files: [{ path: 'world', bytes }] });
+    bytes[0] = 9;
+    expect((await unpackImportedSave(await pending)).files[0]?.bytes).toEqual(new Uint8Array([1, 2]));
+  });
+
   it('round trips opaque binary files and compatibility metadata', async () => {
     const input = {
       saveSchemaVersion: 2,

@@ -90,11 +90,13 @@ import { useEditConversation } from './useEditConversation';
 import { gameLoadActivity } from './load-analytics';
 import { readAway, useAwayPause, useEarlyAwayHold } from './away-pause';
 import { PlatformHud } from './PlatformHud';
-import { PlayerSaves } from './player-saves';
-import { persistBeforeLeave } from './leave-save';
+import { useSaveBranchScope } from './save-branch';
+import { useSaveAwareMode } from './save-mode';
+import { usePlayerSaves } from './use-player-saves';
+import { useFinalNativeCheckpoint, useLeaveRoom, useReloadWhenSolo, useReturnToRoot } from './leave-save';
 import { roomFacts } from './room-facts';
 import { recordPlay } from './recordPlay';
-import { saveOptions } from './startup-save';
+import { saveOptions, unavailableSaveOptions } from './startup-save';
 import {
   captureSnapshot,
   deliverSnapshotLink,
@@ -258,7 +260,20 @@ export function GameScreen({
       me.attested !== false &&
       !me.isError,
   });
-  const branches = useBranches(gameId === '' || !canEdit ? null : gameId);
+  const branches = useBranches(gameId === '' || !verified ? null : gameId);
+  const {
+    branch: saveBranch,
+    unavailable: saveBranchUnavailable,
+    freeze: freezeSaveScope,
+    reset: resetSaveScope,
+  } = useSaveBranchScope({
+    gameId,
+    userId: session?.user?.id,
+    branch,
+    canInspect,
+    branches: branches.data,
+    isError: branches.isError,
+  });
   // Games open with the branch id in `v`; job admission only takes the canonical name of the main branch.
   const jobBranch = branches.data?.find(({ id }) => id === branch)?.name === 'main' ? 'main' : branch;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -352,18 +367,17 @@ export function GameScreen({
   const linkedSnapshot = otherBuild ? linkedDesign.data : undefined;
   /* The build the frame runs: saves, away state, extras and thumbnails belong to it, not to the branch head. */
   const runningBuildId = linkedSnapshot?.buildId ?? activeSnapshot?.buildId;
-  const playerSaves = useMemo(
-    () =>
-      mode === 'play' && !wantsEdit && session?.user?.id && runningBuildId && runningBuildId !== NO_BUILD_ID
-        ? new PlayerSaves({ userId: session.user.id, gameId, branch, buildId: runningBuildId })
-        : undefined,
-    [mode, wantsEdit, session?.user?.id, gameId, branch, runningBuildId],
-  );
-  useEffect(() => {
-    if (!playerSaves) return;
-    void playerSaves.start().catch(() => pushToast('Saves unavailable'));
-    return () => playerSaves.dispose();
-  }, [playerSaves]);
+  const playerSaves = usePlayerSaves({
+    userId: session?.user?.id,
+    gameId,
+    branch: saveBranch,
+    buildId: runningBuildId,
+    mode,
+    wantsEdit,
+    isSlice,
+    snapshotId,
+    scenario,
+  });
   const shippedDesign = useQuery({
     queryKey: ['build-design', gameId, runningBuildId],
     queryFn: () => getBuildDesign(gameId, runningBuildId!),
@@ -698,57 +712,35 @@ export function GameScreen({
   const roomSessionRef = useRef(room.session);
   roomSessionRef.current = room.session;
   /* Leaving a room for the title remounts only once the URL has dropped the room, so the new game is a solo one. */
-  const reloadWhenSolo = useRef(false);
-  useEffect(() => {
-    if (!reloadWhenSolo.current || roomId !== undefined) return;
-    reloadWhenSolo.current = false;
-    setFrameAttempt((attempt) => attempt + 1);
-  }, [roomId]);
-  const persistNativeBeforeClose = useCallback(async () => {
-    if (
-      roomId !== undefined ||
-      mode !== 'play' ||
-      isSlice ||
-      snapshotId ||
-      scenario ||
-      freshStart ||
-      frameState.bridgeState !== 'ready' ||
-      frameState.startupSaveError ||
-      !frameState.manifest?.saves ||
-      !frameState.manifest.asyncSaves ||
-      !frameRef.current ||
-      !playerSaves
-    )
-      return;
-    try {
-      await persistBeforeLeave(frameRef.current, playerSaves);
-    } catch {
-      pushToast('Could not save before leaving');
-    }
-  }, [roomId, mode, isSlice, snapshotId, scenario, freshStart, frameState, playerSaves]);
-  /* Back with no handler in the game: leave any room cleanly, then reload the game at its title. */
-  const returnToRoot = useCallback(async () => {
-    await persistNativeBeforeClose();
-    if (roomIdRef.current !== undefined) {
-      try {
-        await roomSessionRef.current?.leave();
-      } catch {
-        pushToast('Could not close room cleanly');
-      }
-      clearRoomGrant();
-      reloadWhenSolo.current = true;
-      setSearchParams(
-        (current) => {
-          const next = new URLSearchParams(current);
-          next.delete('room');
-          return next;
-        },
-        { replace: true },
-      );
-      return;
-    }
-    setFrameAttempt((attempt) => attempt + 1);
-  }, [persistNativeBeforeClose, setSearchParams]);
+  const reloadWhenSolo = useReloadWhenSolo(roomId, setFrameAttempt);
+  const {
+    checkpoint: persistNativeBeforeClose,
+    checkpointing,
+    inProgress: checkpointInProgress,
+  } = useFinalNativeCheckpoint({
+    frame: frameRef,
+    frameState,
+    saves: playerSaves,
+    mode,
+    roomId,
+    isSlice,
+    snapshotId,
+    scenario,
+    freshStart,
+    openMenu: setMenuOpen,
+    lockMenu: setCloseLocked,
+  });
+  const returnToRoot = useReturnToRoot({
+    checkpoint: persistNativeBeforeClose,
+    suppressMenuStart,
+    setMenuOpen,
+    resetSaveScope,
+    roomId: roomIdRef,
+    roomSession: roomSessionRef,
+    reloadWhenSolo,
+    setSearchParams,
+    setFrameAttempt,
+  });
   const returnToRootRef = useRef(returnToRoot);
   returnToRootRef.current = returnToRoot;
   const wasMatchPaused = useRef(false);
@@ -768,17 +760,25 @@ export function GameScreen({
     },
     [gameId],
   );
-
   useEffect(() => {
     setPendingBuild(undefined);
     setLastSaveAt(undefined);
   }, [branch, gameId]);
-
   useReadyBuild({ gameId, branch, jobBranch, activeSnapshot, jobs: jobs.data?.jobs, setAdopted, setPendingBuild });
-
   useEffect(() => {
     const container = containerRef.current;
     if (container === null || activeSnapshot === undefined || gameId === '') return;
+    if (
+      mode === 'play' &&
+      !wantsEdit &&
+      session?.user?.id &&
+      !isSlice &&
+      !snapshotId &&
+      !scenario &&
+      !saveBranch &&
+      !saveBranchUnavailable
+    )
+      return;
     if (unavailableSliceBuild) {
       setFrameState({ bridgeState: 'error', dropped: 0 });
       return;
@@ -806,10 +806,23 @@ export function GameScreen({
         return;
       }
     }
+    if (
+      mode === 'play' &&
+      !isSlice &&
+      !snapshotId &&
+      !scenario &&
+      !frameStage &&
+      !framePreview &&
+      snapshot.buildId !== NO_BUILD_ID &&
+      saveBranchUnavailable &&
+      !saveBranch
+    )
+      freezeSaveScope();
     setFrameState(initialFrameState);
     const restoreOnStart =
       mode === 'play' &&
       !isSlice &&
+      scenario === null &&
       snapshotId === undefined &&
       roomId === undefined &&
       !framePreview &&
@@ -821,7 +834,7 @@ export function GameScreen({
         ? snapshotId
         : undefined;
     const away = restoreOnStart
-      ? readAway(gameId, snapshot.buildId, { userId: session?.user?.id ?? '', branch })
+      ? readAway(gameId, snapshot.buildId, { userId: session?.user?.id ?? '', branch: saveBranch ?? branch })
       : undefined;
     if (away) {
       awayHold.current = true;
@@ -858,7 +871,9 @@ export function GameScreen({
                     },
                   }),
               ...(restoreOnStart
-                ? saveOptions(gameId, roomIdRef, menuOpenRef, away, awayHold, reportRestoreError, playerSaves)
+                ? saveBranchUnavailable
+                  ? unavailableSaveOptions(reportRestoreError)
+                  : saveOptions(gameId, roomIdRef, menuOpenRef, away, awayHold, reportRestoreError, playerSaves)
                 : openSnapshot !== undefined
                   ? snapshotRestoreOptions(
                       gameId,
@@ -929,8 +944,10 @@ export function GameScreen({
     grantError,
     playerSaves,
     session?.user?.id,
+    saveBranch,
+    saveBranchUnavailable,
+    freezeSaveScope,
   ]);
-
   /*
    * Loading music (#1668): the game's own loading track, or the title music, plays while the game loads. Where the app
    * plays the game's sound (iPhone, iPad) it crossfades into the game's first sound; elsewhere, or when the game stays
@@ -979,18 +996,15 @@ export function GameScreen({
     loadingMusicUrl,
   ]);
   useEffect(() => () => setMusic('off'), []);
-
   useEffect(() => {
     if (mode !== 'edit' || !frameController) return;
     // Keep game effects audible while the editor soundtrack owns the music bus.
     frameController.setEditorMusicMuted?.(true, loadSettings());
     return () => frameController.setEditorMusicMuted?.(false, loadSettings());
   }, [frameController, mode]);
-
   useEffect(() => {
     frameController?.setMode(mode === 'edit' && editorPlaying ? 'play' : mode);
   }, [frameController, mode, editorPlaying]);
-
   // The editor's menu pauses a solo game like the play menu does (#1326); a room pauses through the match instead.
   useEffect(() => {
     if (mode !== 'edit' || !menuOpen || !frameController || roomId !== undefined) return;
@@ -1002,7 +1016,7 @@ export function GameScreen({
     if (mode !== 'play' || !globalOpen || !frameController || roomId !== undefined) return;
     frameController.pause();
     return () => {
-      if (!menuOpenRef.current && !awayHold.current) frameController.resume();
+      if (!menuOpenRef.current && !awayHold.current && !checkpointInProgress.current) frameController.resume();
     };
   }, [frameController, globalOpen, mode, roomId]);
 
@@ -1068,44 +1082,24 @@ export function GameScreen({
       delete host.game;
     };
   }, [searchParams]);
-
-  const setMode = useCallback(
-    (nextMode: 'play' | 'edit') => {
-      if (mode === nextMode) return;
-      /* A room starts in its editing phase and the room layer follows the phase, but only an account that can open
-         edit mode (as `mode` below decides) may follow it there. `?mode=edit` is a creator page: a player who hosted
-         or joined a room was sent to the games list by the router; a creator hosting a game it cannot edit swapped
-         `mode=edit` and `mode=play` with the access effect thousands of times (open-games #1528, 2026-12-10). */
-      if (nextMode === 'edit' && !(canCreate && (canEdit || roomPeer))) return;
-      const next = new URLSearchParams(searchParams);
-      next.set('mode', nextMode);
-      setSearchParams(next, { replace: true });
-    },
-    [canCreate, canEdit, mode, roomPeer, searchParams, setSearchParams],
-  );
-  const requestMode = useCallback(
-    (nextMode: 'play' | 'edit') => {
-      if (room.snapshot?.role === 'peer') return;
-      if (nextMode === 'edit' && !canEdit) return;
-      if (room.snapshot?.role === 'host') {
-        room.session?.send({ t: 'phase', to: nextMode === 'play' ? 'playing' : 'editing' });
-      }
-      setMode(nextMode);
-    },
-    [canEdit, room.session, room.snapshot?.role, setMode],
-  );
-  const leaveRoom = useCallback(async () => {
-    try {
-      await persistNativeBeforeClose();
-      await room.session?.leave();
-    } catch {
-      pushToast('Could not close room cleanly');
-    } finally {
-      clearRoomGrant();
-      frameRef.current?.dispose();
-      void navigate('/all');
-    }
-  }, [navigate, persistNativeBeforeClose, room.session]);
+  const freezeUnscopedPlay = useCallback(() => {
+    if (!saveBranch) freezeSaveScope();
+  }, [saveBranch, freezeSaveScope]);
+  const { setMode, requestMode } = useSaveAwareMode({
+    mode,
+    canCreate,
+    canEdit,
+    roomPeer,
+    role: room.snapshot?.role,
+    session: room.session,
+    checkpoint: persistNativeBeforeClose,
+    searchParams,
+    setSearchParams,
+    setMenuOpen,
+    suppressMenuStart,
+    onPlay: freezeUnscopedPlay,
+  });
+  const leaveRoom = useLeaveRoom(persistNativeBeforeClose, room.session, frameRef, navigate);
   const ownsGame = Boolean(canCreate && session && game.data && game.data.ownerId === session.user?.id);
   const signedIn = session?.user?.id !== undefined;
   /** Keeps this moment of play as a named snapshot (#2330) and returns its link; rejects when it cannot. */
@@ -1159,12 +1153,15 @@ export function GameScreen({
   );
   const askForChange = useCallback(() => {
     if (room.snapshot?.role === 'peer' || !canEdit) return;
-    requestMode('edit');
-    useDock.getState().startEdit({ gameId, branchId: jobBranch, title: game.data?.title ?? '' });
+    void requestMode('edit').then((changed) => {
+      if (changed) useDock.getState().startEdit({ gameId, branchId: jobBranch, title: game.data?.title ?? '' });
+    });
   }, [canEdit, game.data?.title, gameId, jobBranch, requestMode, room.snapshot?.role]);
   const closeMenu = useCallback(() => {
+    if (checkpointInProgress.current) return false;
     suppressMenuStart.current = menuOpenRef.current;
     setMenuOpen(false);
+    return true;
   }, [setMenuOpen]);
   const extraProps: GameExtraProps = useMemo(
     () => ({
@@ -1421,8 +1418,8 @@ export function GameScreen({
     gameId: isSlice || snapshotId ? '' : gameId,
     buildId: isSlice || snapshotId ? undefined : runningBuildId,
     solo: roomId === undefined,
-    captureSaves: hudShown && !isSlice && !snapshotId,
-    scope: { userId: session?.user?.id ?? '', branch },
+    captureSaves: hudShown && !isSlice && !snapshotId && !scenario,
+    scope: { userId: session?.user?.id ?? '', branch: saveBranch ?? branch },
     menuOpen,
     requestRoomPause: () => requestRoomPause(true),
     openMenu: () => {
@@ -1627,15 +1624,15 @@ export function GameScreen({
                 ? menuOpen
                 : room.snapshot?.matchPause !== undefined || (menuOpen && awayHold.current)
             }
-            resumeDisabled={roomHeld}
+            resumeDisabled={roomHeld || checkpointing}
             pauseName={room.snapshot?.matchPause?.name}
             resumeAt={room.snapshot?.matchPause?.resumeAt}
             serverOffsetMs={room.snapshot?.serverOffsetMs}
-            saveContext={{ branch, buildId: runningBuildId ?? activeSnapshot.buildId }}
+            saveContext={{ branch: saveBranch ?? branch, buildId: runningBuildId ?? activeSnapshot.buildId }}
             saveApi={playerSaves?.forManifest(frameState.manifest)}
-            saves={!isSlice && !snapshotId && frameState.manifest.saves}
-            saveWritesDisabled={frameState.startupSaveError}
-            manualLoadDisabled={frameState.startupRecoveryUnavailable}
+            saves={!isSlice && !snapshotId && !scenario && frameState.manifest.saves}
+            saveWritesDisabled={frameState.startupSaveError || saveBranchUnavailable}
+            manualLoadDisabled={frameState.startupRecoveryUnavailable || saveBranchUnavailable}
             setCloseLocked={setCloseLocked}
             onSavePersisted={onAwaySavePersisted}
             manualSaveSlots={frameState.manifest.manualSaveSlots}
@@ -1645,24 +1642,27 @@ export function GameScreen({
             onRestart={
               roomId === undefined
                 ? () =>
-                    void persistNativeBeforeClose().then(() => {
+                    void persistNativeBeforeClose().then((saved) => {
+                      if (!saved) return;
                       suppressMenuStart.current = true;
                       setMenuOpen(false);
                       resetAway();
                       skipRestore.current = true;
+                      resetSaveScope();
                       setFrameAttempt((attempt) => attempt + 1);
                     })
                 : undefined
             }
             onEdit={
               canEdit
-                ? () => {
-                    suppressMenuStart.current = true;
-                    if (roomId !== undefined && awayHold.current) room.session?.send({ t: 'match.resume.request' });
-                    setCloseLocked(false);
-                    setMenuOpen(false);
-                    void requestMode('edit');
-                  }
+                ? () =>
+                    void requestMode('edit').then((changed) => {
+                      if (!changed) return;
+                      suppressMenuStart.current = true;
+                      if (roomId !== undefined && awayHold.current) room.session?.send({ t: 'match.resume.request' });
+                      setCloseLocked(false);
+                      setMenuOpen(false);
+                    })
                 : undefined
             }
             editDisabled={
@@ -1684,7 +1684,7 @@ export function GameScreen({
             captureBugReplay={captureBugReplay}
             bugLog={readBugLog}
             onResume={() => {
-              if (roomHeld) return;
+              if (roomHeld || checkpointInProgress.current) return;
               setCloseLocked(false);
               if (roomId !== undefined && (room.snapshot?.matchPause || awayHold.current))
                 room.session?.send({ t: 'match.resume.request' });

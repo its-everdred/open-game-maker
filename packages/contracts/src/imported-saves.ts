@@ -89,7 +89,8 @@ function assertUniquePaths(paths: string[]): void {
 /** Captures only the files the adapter explicitly supplies; never include game data or caches. */
 export async function packImportedSave(input: ImportedSave): Promise<Uint8Array> {
   const compatibility = ImportedSaveCompatibilitySchema.parse(input.compatibility);
-  if (!Number.isSafeInteger(input.saveSchemaVersion) || input.saveSchemaVersion < 0) throw new Error('invalid schema');
+  const saveSchemaVersion = input.saveSchemaVersion;
+  if (!Number.isSafeInteger(saveSchemaVersion) || saveSchemaVersion < 0) throw new Error('invalid schema');
   if (input.files.length > IMPORTED_SAVE_MAX_FILES) throw new Error('too many save files');
   let bytesTotal = 0;
   for (const file of input.files) {
@@ -99,14 +100,15 @@ export async function packImportedSave(input: ImportedSave): Promise<Uint8Array>
     if (bytesTotal > IMPORTED_SAVE_MAX_BYTES) throw new Error('save too large');
   }
   assertUniquePaths(input.files.map((file) => file.path));
+  const snapshots = input.files.map((file) => ({ path: file.path, bytes: new Uint8Array(file.bytes) }));
   const files = await Promise.all(
-    input.files.map(async (file) => ({
+    snapshots.map(async (file) => ({
       path: file.path,
       size: file.bytes.byteLength,
       sha256: await digest(file.bytes),
     })),
   );
-  const manifest = { saveSchemaVersion: input.saveSchemaVersion, compatibility, files };
+  const manifest = { saveSchemaVersion, compatibility, files };
   const manifestDigest = await digest(new TextEncoder().encode(JSON.stringify(manifest)));
   const header = new TextEncoder().encode(JSON.stringify({ ...manifest, sha256: manifestDigest }));
   const length = MAGIC.length + 4 + header.byteLength + bytesTotal;
@@ -116,7 +118,7 @@ export async function packImportedSave(input: ImportedSave): Promise<Uint8Array>
   new DataView(result.buffer).setUint32(MAGIC.length, header.byteLength);
   result.set(header, MAGIC.length + 4);
   let offset = MAGIC.length + 4 + header.byteLength;
-  for (const file of input.files) {
+  for (const file of snapshots) {
     result.set(file.bytes, offset);
     offset += file.bytes.byteLength;
   }

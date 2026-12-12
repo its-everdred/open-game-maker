@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { packImportedSave } from '@ogm/contracts/browser';
+import { Outbox } from '@gm/sdk/saves';
 
 const mocks = vi.hoisted(() => ({
   options: undefined as
@@ -13,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   cacheCloud: vi.fn(),
   start: vi.fn(),
   lease: vi.fn().mockResolvedValue({ expiresAt: 'later' }),
+  suspend: vi.fn(),
+  resume: vi.fn(),
   dispose: vi.fn(),
   close: vi.fn(),
   getOptionalSaves: vi.fn(),
@@ -34,6 +37,8 @@ vi.mock('@gm/sdk/saves', () => ({
     cacheCloud = mocks.cacheCloud;
     start = mocks.start;
     lease = mocks.lease;
+    suspend = mocks.suspend;
+    resume = mocks.resume;
     dispose = mocks.dispose;
   },
 }));
@@ -53,6 +58,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   mocks.options = undefined;
   mocks.reason.mockReturnValue('checkpoint');
+  mocks.loadLocalSlots.mockResolvedValue([]);
 });
 
 it('queues player writes under their account and reports that they are waiting to sync', async () => {
@@ -72,6 +78,17 @@ it('queues player writes under their account and reports that they are waiting t
     advanceOwnHead: true,
   });
   expect(mocks.pushToast).toHaveBeenCalledWith('Saved on this device; waiting to sync');
+  saves.dispose();
+});
+
+it('keeps its durable client when suspending and returning to play', async () => {
+  mocks.start.mockResolvedValue(undefined);
+  const saves = new PlayerSaves({ userId: 'user_one', gameId: 'game_one', branch: 'main', buildId: 'build_one' });
+  await saves.start();
+  saves.suspend();
+  await vi.waitFor(() => expect(mocks.suspend).toHaveBeenCalledOnce());
+  await saves.start();
+  expect(Outbox.open).toHaveBeenCalledOnce();
   saves.dispose();
 });
 
@@ -104,6 +121,18 @@ it('rejects a write from an obsolete build instead of assigning it to the new bu
   saves.dispose();
 });
 
+it.each(['conflict', 'read_only', 'quota', 'invalid'] as const)(
+  'accepts a durable final checkpoint when cloud sync is %s',
+  async (state) => {
+    mocks.loadLocal.mockResolvedValue(undefined);
+    mocks.put.mockResolvedValue({ state });
+    const saves = new PlayerSaves({ userId: 'user_one', gameId: 'game_one', branch: 'main', buildId: 'build_one' });
+    await expect(saves.checkpoint({ saveSchemaVersion: 1, data: { level: 9 } })).resolves.toBeUndefined();
+    expect(mocks.put).toHaveBeenCalledOnce();
+    saves.dispose();
+  },
+);
+
 it('lists the locally queued slot when the cloud is offline', async () => {
   mocks.getOptionalSaves.mockRejectedValue(new TypeError('offline'));
   mocks.loadLocalSlots.mockResolvedValue([
@@ -121,6 +150,29 @@ it('lists the locally queued slot when the cloud is offline', async () => {
           headRevision: 3,
           status: 'ok',
         }),
+      ],
+    },
+  });
+  saves.dispose();
+});
+
+it('shows unsynced local slots alongside cloud slots when the network is available', async () => {
+  mocks.getOptionalSaves.mockResolvedValue({
+    available: true,
+    value: { slots: [{ slotId: '1', headRevision: 8, status: 'unsupported_old' }] },
+  });
+  mocks.loadLocalSlots.mockResolvedValue([
+    { slotId: '1', state: 'queued', headRevision: 7, save: { saveSchemaVersion: 2, data: {} } },
+    { slotId: '2', state: 'conflict', headRevision: 0, save: { saveSchemaVersion: 2, data: {} } },
+  ]);
+  const saves = new PlayerSaves({ userId: 'user_one', gameId: 'game_one', branch: 'main', buildId: 'build_one' });
+  const result = await saves.list('game_one', { schema: 2 });
+  expect(result).toMatchObject({
+    available: true,
+    value: {
+      slots: [
+        { slotId: '1', headRevision: 8, status: 'ok' },
+        { slotId: '2', headRevision: 0, status: 'ok' },
       ],
     },
   });

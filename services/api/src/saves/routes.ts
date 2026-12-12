@@ -15,13 +15,14 @@ import { authorize } from '@ogm/policy';
 import { actorFromPrincipal, requireAuthorization } from '../accounts/actor.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
-import { readBoundedBody } from '../app/read-body.js';
 import type { ApiBindings } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
 import { resolveBranch } from '../design/store.js';
 import { findVisibleGame, getGameAccess, hasGameGrant } from '../games/games.js';
-import { LeaseHeld, LeaseMismatch, acquirePlayLease, heartbeatPlayLease } from './lease.js';
+import { LeaseHeld, LeaseMismatch, acquirePlayLease, assertPlayLease, heartbeatPlayLease } from './lease.js';
 import { decodeImportedGzip, encodeImportedGzip, isImportedGzip } from './imported-gzip.js';
+import { acquireImportedSavePermit } from './imported-permits.js';
+import { readSaveBody } from './read-save-body.js';
 import { deriveSaveStatus } from './status.js';
 import {
   SaveNotFound,
@@ -208,82 +209,94 @@ saves.put('/:slotId', async (c) => {
   }
 
   const key = idempotencyKey(c);
-  let payload = await readBoundedBody(c.req.raw, maxBytes, 'payload_too_large');
-  const saveSchemaVersion = nonnegativeHeader(c, 'x-save-schema');
-  const branchId = branchHeader(c, gameId);
-  let imported: ImportedSave | undefined;
-  if (format === IMPORTED_FORMAT) {
-    try {
-      const bytes = await decodeImportedGzip(payload);
-      imported = await unpackImportedSave(bytes);
-      if (imported.saveSchemaVersion !== saveSchemaVersion) throw new Error('save schema mismatch');
-      payload = await encodeImportedGzip(bytes);
-    } catch {
-      throw new HttpError(422, 'invalid_save');
-    }
-  }
-  const reason = reasonSchema.safeParse(requiredHeader(c, 'x-save-reason'));
-  if (!reason.success) throw new HttpError(422, 'invalid_save', undefined, { header: 'x-save-reason' });
-  const migratedFrom = c.req.header('x-save-migrated-from');
-  const migratedFromRevision = migratedFrom === undefined ? undefined : Number(migratedFrom);
-  if (migratedFrom !== undefined && (!/^\d+$/.test(migratedFrom) || !Number.isSafeInteger(migratedFromRevision))) {
-    throw new HttpError(422, 'invalid_save', undefined, { header: 'x-save-migrated-from' });
-  }
-
   try {
-    const replayInput = { userId: principal.userId, gameId, slotId, ...key };
-    const replay = findSaveReplay(c.get('deps').sqlite, replayInput);
-    if (replay !== undefined) return c.json({ revision: replay });
-    let head: ReturnType<typeof getSaveRevision> | undefined;
-    try {
-      head = getSaveRevision(c.get('deps').sqlite, principal.userId, gameId, slotId);
-    } catch (error) {
-      if (!(error instanceof SaveNotFound)) throw error;
-    }
-    if (head) {
-      let previous: ImportedSave | undefined;
-      if (isImportedGzip(head.payload)) {
-        try {
-          previous = await unpackImportedSave(await decodeImportedGzip(head.payload));
-        } catch {
-          throw new HttpError(422, 'invalid_save');
-        }
-      }
-      const incompatible =
-        Boolean(previous) !== Boolean(imported) ||
-        (!!previous &&
-          !!imported &&
-          (head.branchId !== branchId ||
-            !sameImportedSaveCompatibility(previous.compatibility, imported.compatibility)));
-      const migration = reason.data === 'migration' && migratedFromRevision === head.revision;
-      if (incompatible && !migration) {
-        const laterReplay = findSaveReplay(c.get('deps').sqlite, replayInput);
-        if (laterReplay !== undefined) return c.json({ revision: laterReplay });
-        throw new StaleRevision(head.revision);
-      }
-    }
-    const result = putSaveRevision(c.get('deps').sqlite, {
-      userId: principal.userId,
-      gameId,
-      slotId,
-      ifMatch: nonnegativeHeader(c, 'if-match'),
-      payload,
-      branchId,
-      buildId: stableHeader(c, 'x-save-build'),
-      releaseId: optionalStableHeader(c, 'x-save-release'),
-      saveSchemaVersion,
-      deviceId: key.deviceId,
-      clientSeq: key.clientSeq,
-      reason: reason.data,
-      label: c.req.header('x-save-label')?.slice(0, 80),
-      migratedFromRevision,
-    });
-    return c.json({ revision: result.revision });
+    assertPlayLease(c.get('deps').sqlite, { userId: principal.userId, gameId, deviceId: key.deviceId });
   } catch (error) {
     if (error instanceof LeaseMismatch) return c.json({ heldBy: error.heldBy }, 423);
-    if (error instanceof StaleRevision) return c.json({ headRevision: error.headRevision }, 409);
-    if (error instanceof SaveQuotaExceeded) return c.json({ error: 'save_quota_exceeded' }, 413);
     throw error;
+  }
+  const release = acquireImportedSavePermit(c.get('deps'), principal.userId);
+  if (!release) return c.json({ error: 'save_busy' }, 429);
+  try {
+    let payload = await readSaveBody(c.req.raw, maxBytes);
+    const saveSchemaVersion = nonnegativeHeader(c, 'x-save-schema');
+    const branchId = branchHeader(c, gameId);
+    let imported: ImportedSave | undefined;
+    if (format === IMPORTED_FORMAT) {
+      try {
+        const bytes = await decodeImportedGzip(payload);
+        imported = await unpackImportedSave(bytes);
+        if (imported.saveSchemaVersion !== saveSchemaVersion) throw new Error('save schema mismatch');
+        payload = await encodeImportedGzip(bytes);
+      } catch {
+        throw new HttpError(422, 'invalid_save');
+      }
+    }
+    const reason = reasonSchema.safeParse(requiredHeader(c, 'x-save-reason'));
+    if (!reason.success) throw new HttpError(422, 'invalid_save', undefined, { header: 'x-save-reason' });
+    const migratedFrom = c.req.header('x-save-migrated-from');
+    const migratedFromRevision = migratedFrom === undefined ? undefined : Number(migratedFrom);
+    if (migratedFrom !== undefined && (!/^\d+$/.test(migratedFrom) || !Number.isSafeInteger(migratedFromRevision))) {
+      throw new HttpError(422, 'invalid_save', undefined, { header: 'x-save-migrated-from' });
+    }
+
+    try {
+      const replayInput = { userId: principal.userId, gameId, slotId, ...key };
+      const replay = findSaveReplay(c.get('deps').sqlite, replayInput);
+      if (replay !== undefined) return c.json({ revision: replay });
+      let head: ReturnType<typeof getSaveRevision> | undefined;
+      try {
+        head = getSaveRevision(c.get('deps').sqlite, principal.userId, gameId, slotId);
+      } catch (error) {
+        if (!(error instanceof SaveNotFound)) throw error;
+      }
+      if (head) {
+        let previous: ImportedSave | undefined;
+        if (isImportedGzip(head.payload)) {
+          try {
+            previous = await unpackImportedSave(await decodeImportedGzip(head.payload));
+          } catch {
+            throw new HttpError(422, 'invalid_save');
+          }
+        }
+        const incompatible =
+          Boolean(previous) !== Boolean(imported) ||
+          (!!previous &&
+            !!imported &&
+            (head.branchId !== branchId ||
+              !sameImportedSaveCompatibility(previous.compatibility, imported.compatibility)));
+        const migration = reason.data === 'migration' && migratedFromRevision === head.revision;
+        if (incompatible && !migration) {
+          const laterReplay = findSaveReplay(c.get('deps').sqlite, replayInput);
+          if (laterReplay !== undefined) return c.json({ revision: laterReplay });
+          throw new StaleRevision(head.revision);
+        }
+      }
+      const result = putSaveRevision(c.get('deps').sqlite, {
+        userId: principal.userId,
+        gameId,
+        slotId,
+        ifMatch: nonnegativeHeader(c, 'if-match'),
+        payload,
+        branchId,
+        buildId: stableHeader(c, 'x-save-build'),
+        releaseId: optionalStableHeader(c, 'x-save-release'),
+        saveSchemaVersion,
+        deviceId: key.deviceId,
+        clientSeq: key.clientSeq,
+        reason: reason.data,
+        label: c.req.header('x-save-label')?.slice(0, 80),
+        migratedFromRevision,
+      });
+      return c.json({ revision: result.revision });
+    } catch (error) {
+      if (error instanceof LeaseMismatch) return c.json({ heldBy: error.heldBy }, 423);
+      if (error instanceof StaleRevision) return c.json({ headRevision: error.headRevision }, 409);
+      if (error instanceof SaveQuotaExceeded) return c.json({ error: 'save_quota_exceeded' }, 413);
+      throw error;
+    }
+  } finally {
+    release?.();
   }
 });
 

@@ -64,6 +64,8 @@ export class PlayerSaves {
   readonly localFirst = true;
   private clientPromise?: Promise<SaveClient<unknown>>;
   private closed = false;
+  private suspended = false;
+  private activation = 0;
   private pendingWrites = 0;
   private notifiedOffline = false;
   private manifest?: GameManifest;
@@ -120,8 +122,12 @@ export class PlayerSaves {
   };
 
   async start(): Promise<void> {
-    this.closed = false;
+    if (this.closed) throw new Error('save client closed');
+    const activation = ++this.activation;
+    this.suspended = false;
     const client = await this.client();
+    if (this.closed || this.suspended || activation !== this.activation) return;
+    client.resume();
     void client.lease(false).catch(() => undefined);
     await client.start();
   }
@@ -162,7 +168,9 @@ export class PlayerSaves {
 
   async cloudList(query?: SaveListQuery): Promise<OptionalCapability<{ slots: SaveSlot[] }>> {
     const result = await boundedRead((signal) => getOptionalSaves(this.scope.gameId, query, this.scope.userId, signal));
-    if (result.available) for (const slot of result.value.slots) this.cloudHeads.set(slot.slotId, slot.headRevision);
+    if (result.available)
+      for (const slot of result.value.slots)
+        this.cloudHeads.set(slot.slotId, Math.max(this.cloudHeads.get(slot.slotId) ?? 0, slot.headRevision));
     return result;
   }
 
@@ -170,12 +178,19 @@ export class PlayerSaves {
     _gameId: string,
     query?: SaveListQuery,
   ): Promise<OptionalCapability<{ slots: SaveSlot[] }>> => {
+    let result: OptionalCapability<{ slots: SaveSlot[] }>;
+    let offline = false;
     try {
-      return await this.cloudList(query);
+      result = await this.cloudList(query);
     } catch (error) {
       if (error instanceof ApiError && error.status < 500) throw error;
-      const slots: SaveSlot[] = [];
-      for (const local of await (await this.client()).loadLocalSlots()) {
+      offline = true;
+      result = { available: true, value: { slots: [] } };
+    }
+    if (!result.available) return result;
+    const slots = new Map(result.value.slots.map((slot) => [slot.slotId, slot]));
+    for (const local of await (await this.client()).loadLocalSlots()) {
+      if (offline || local.state !== 'cached') {
         const { slotId } = local;
         const schema = local.save.saveSchemaVersion;
         const status =
@@ -186,17 +201,19 @@ export class PlayerSaves {
               : query.schema < schema
                 ? 'incompatible_after_rollback'
                 : 'unsupported_old';
-        slots.push({
+        const cloud = slots.get(slotId);
+        slots.set(slotId, {
+          ...cloud,
           userId: this.scope.userId,
           gameId: this.scope.gameId,
           slotId,
           kind: slotId === 'auto' ? 'auto' : 'manual',
-          headRevision: local.headRevision,
+          headRevision: cloud?.headRevision ?? local.headRevision,
           status,
         });
       }
-      return { available: true, value: { slots } };
     }
+    return { available: true, value: { slots: [...slots.values()] } };
   };
 
   readonly read = async (_gameId: string, slotId: SaveSlotId): Promise<SaveData<unknown>> => {
@@ -240,8 +257,9 @@ export class PlayerSaves {
     save: SaveData<unknown>,
     headRevision: number | undefined,
     context: SaveContext,
+    acceptDurableLocal = false,
   ): Promise<unknown> => {
-    if (this.closed) throw new Error('save client closed');
+    if (this.closed || this.suspended) throw new Error('save client closed');
     if (gameId !== this.scope.gameId || context.branch !== this.scope.branch || context.buildId !== this.scope.buildId)
       throw new Error('save context changed');
     if (isSaveBytes(save.data)) {
@@ -265,10 +283,11 @@ export class PlayerSaves {
         },
       );
       if (
-        result.state === 'conflict' ||
-        result.state === 'read_only' ||
-        result.state === 'quota' ||
-        result.state === 'invalid'
+        !acceptDurableLocal &&
+        (result.state === 'conflict' ||
+          result.state === 'read_only' ||
+          result.state === 'quota' ||
+          result.state === 'invalid')
       )
         throw new Error(`save ${result.state}`);
       return result;
@@ -281,18 +300,36 @@ export class PlayerSaves {
   /** Persist a final native snapshot before the frame is explicitly closed. */
   async checkpoint(save: SaveData<unknown>): Promise<void> {
     const local = await this.local('auto');
-    await this.write(this.scope.gameId, 'auto', save, this.cloudHeads.get('auto') ?? local?.headRevision, {
-      branch: this.scope.branch,
-      buildId: this.scope.buildId,
-    });
+    await this.write(
+      this.scope.gameId,
+      'auto',
+      save,
+      this.cloudHeads.get('auto') ?? local?.headRevision,
+      { branch: this.scope.branch, buildId: this.scope.buildId },
+      true,
+    );
   }
 
   private closeIfIdle(): void {
-    if (this.closed && this.pendingWrites === 0)
-      void this.clientPromise?.then((client) => client.dispose()).catch(() => undefined);
+    if (this.closed && this.pendingWrites === 0) {
+      const previous = this.clientPromise;
+      this.clientPromise = undefined;
+      void previous?.then((client) => client.dispose()).catch(() => undefined);
+    }
+  }
+
+  suspend(): void {
+    this.activation += 1;
+    this.suspended = true;
+    void this.clientPromise
+      ?.then((client) => {
+        if (this.suspended) client.suspend();
+      })
+      .catch(() => undefined);
   }
 
   dispose(): void {
+    this.activation += 1;
     this.closed = true;
     queueMicrotask(() => this.closeIfIdle());
   }

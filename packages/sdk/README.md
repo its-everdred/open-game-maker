@@ -74,6 +74,10 @@ previous schema. A successful migration retains its source revision for rollback
 formats cannot silently overwrite one another; a migration must name the revision it replaces.
 
 The player saves to an account-, game-, and branch-scoped local outbox first and retries uploads when it reconnects.
+A branch can hold up to 32 MiB of pending compressed snapshots. When it is full, new writes fail with
+`QuotaExceededError` and existing snapshots remain intact until they synchronize or are explicitly resolved.
+Hosts can suspend background sync with `SaveClient.suspend()` while retaining the live game's revision baseline;
+call `resume()` and reacquire the play lease before resuming synchronization.
 A local legacy JSON save may expand to at most 64 MiB when read; imported bundles use their 8 MiB decoded limit.
 A conflict keeps the cloud head and a local copy. Hosts integrating their own import/export controls can use
 `SaveClient.conflictCopies`, `loadLocal(slot, key)`, `discardConflict`, `retry`, and `lease(true)`; `loadLocal` returns
