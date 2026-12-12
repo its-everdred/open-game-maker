@@ -198,6 +198,31 @@ describe.skipIf(process.platform !== 'linux')('Deck shortcuts.vdf writer', () =>
     expect(readFileSync(portrait, 'utf8')).toBe('prior portrait');
   });
 
+  it('restores published artwork even when removing the staged VDF fails', () => {
+    const grid = join(config, 'grid');
+    const portrait = join(grid, `${appId}p.png`);
+    mkdirSync(grid);
+    writeFileSync(portrait, 'prior portrait');
+    writeFileSync(vdf, originalVdf);
+    const tools = join(home, 'bin');
+    mkdirSync(tools);
+    for (const [command, pattern] of [
+      ['mv', '*/shortcuts.vdf'],
+      ['rm', '*/.ogm-shortcuts.*'],
+    ]) {
+      writeFileSync(
+        join(tools, command),
+        `#!/usr/bin/env bash\ncase "\${!#}" in ${pattern}) exit 1;; esac\nexec /usr/bin/${command} "$@"\n`,
+        { mode: 0o700 },
+      );
+    }
+
+    expect(install(url, { PATH: `${tools}:/usr/bin:/bin` })).toMatchObject({ status: 1 });
+    expect(readFileSync(vdf)).toEqual(originalVdf);
+    expect(readFileSync(portrait, 'utf8')).toBe('prior portrait');
+    expect(existsSync(join(grid, `${appId}.png`))).toBe(false);
+  });
+
   it('preserves a large library with long emulation shortcut options byte for byte', () => {
     const entries = Array.from({ length: 500 }, (_, index) =>
       Buffer.from(

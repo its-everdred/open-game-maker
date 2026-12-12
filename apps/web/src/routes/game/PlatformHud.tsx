@@ -432,6 +432,19 @@ export function PlatformHud({
     if (loadingSaveRef.current) return;
     setPage(page === 'pause' || page === 'more' || page === 'bug' ? 'pause' : 'more');
   };
+  const handleMenuKeyDown = (event: KeyboardEvent | React.KeyboardEvent<HTMLDivElement>) => {
+    if (page === 'pause' || page === 'more') moveMenuFocus(event);
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    event.preventDefault();
+    if (page !== 'pause') back();
+    else if (!resumeAt && !resumeDisabled) onResume();
+  };
+  const listenForMoreKeys = (shade: HTMLDivElement | null) => {
+    if (!shade) return;
+    // The game's extras are portaled here from StudioMenu, outside this React subtree.
+    shade.addEventListener('keydown', handleMenuKeyDown);
+    return () => shade.removeEventListener('keydown', handleMenuKeyDown);
+  };
   const store = (key: string, value: object | null) => {
     try {
       if (value) localStorage.setItem(key, JSON.stringify(value));
@@ -619,6 +632,7 @@ export function PlatformHud({
         </div>
       ) : visible ? (
         <div
+          ref={page === 'more' ? listenForMoreKeys : undefined}
           className="platform-pause-shade mf mf-shade"
           data-gm-overlay-allowed
           onPointerDown={(event) => {
@@ -632,13 +646,7 @@ export function PlatformHud({
             onBack={page === 'pause' || page === 'bug' ? undefined : back}
             backRef={backRef}
             bare={page === 'bug'}
-            onKeyDown={(event) => {
-              if (page === 'pause' || page === 'more') moveMenuFocus(event);
-              if (event.key !== 'Escape' || event.defaultPrevented) return;
-              event.preventDefault();
-              if (page !== 'pause') back();
-              else if (!resumeAt && !resumeDisabled) onResume();
-            }}
+            onKeyDown={page === 'more' ? undefined : handleMenuKeyDown}
           >
             {page === 'bug' && onFileBug ? (
               <BugComposer

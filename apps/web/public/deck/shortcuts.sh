@@ -375,11 +375,12 @@ declare -A pending_art=()
 published_art=()
 cleanup() {
   local path filename
-  if [[ $pending_file ]]; then rm -f -- "$pending_file"; fi
+  # Continue to restore live artwork if removing a staged file fails.
+  if [[ $pending_file ]]; then rm -f -- "$pending_file" || :; fi
   pending_file=''
-  if [[ $pending_vdf ]]; then rm -f -- "$pending_vdf"; fi
-  if [[ $pending_backup ]]; then rm -rf -- "$pending_backup"; fi
-  for path in "${pending_art[@]}"; do rm -f -- "$path"; done
+  if [[ $pending_vdf ]]; then rm -f -- "$pending_vdf" || :; fi
+  if [[ $pending_backup ]]; then rm -rf -- "$pending_backup" || :; fi
+  for path in "${pending_art[@]}"; do rm -f -- "$path" || :; done
   for filename in "${published_art[@]}"; do
     restore_art "$filename" || printf 'Could not restore %s. The backup is at %s.\n' "$grid/$filename" "$original" >&2
   done

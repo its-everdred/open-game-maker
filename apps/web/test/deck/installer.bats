@@ -195,6 +195,25 @@ assert_same_bytes() {
   [ ! -e "$config/grid" ]
 }
 
+@test "a failed Flatpak receipt write restores the prior override before exiting" {
+  mkdir -p -- "${OVERRIDE%/*}"
+  printf '[Context]\nfilesystems=home;!/run/udev;\n\n[Environment]\nEXISTING=value\n' > "$OVERRIDE"
+  cp "$OVERRIDE" "$BATS_TEST_TMPDIR/original.override"
+  cat > "$BATS_TEST_TMPDIR/bin/mv" <<'EOF'
+#!/usr/bin/env bash
+case "${!#}" in */flatpak/installed) exit 1 ;; esac
+exec /usr/bin/mv "$@"
+EOF
+  chmod +x "$BATS_TEST_TMPDIR/bin/mv"
+
+  run bash "$deck/install.sh" https://maker.example
+  [ "$status" -ne 0 ]
+  wait_for_steam
+  assert_same_bytes "$BATS_TEST_TMPDIR/original.override" "$OVERRIDE"
+  assert_same_bytes "$BATS_TEST_TMPDIR/original.vdf" "$config/shortcuts.vdf"
+  [ ! -e "$state/flatpak" ]
+}
+
 @test "a failed reinstall after a reset rolls back the grant without losing the Steam backup" {
   run bash "$deck/install.sh" https://maker.example
   [ "$status" -eq 0 ]

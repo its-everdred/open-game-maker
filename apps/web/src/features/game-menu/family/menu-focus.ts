@@ -1,14 +1,15 @@
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 
-export function moveMenuFocus(event: KeyboardEvent<HTMLElement>, trapTab = false) {
-  if (event.defaultPrevented) return;
+export function moveMenuFocus(event: KeyboardEvent | ReactKeyboardEvent<HTMLElement>, trapTab = false) {
+  const menu = event.currentTarget;
+  if (event.defaultPrevented || !(menu instanceof HTMLElement)) return;
   const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
   const backward = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
   const tab = trapTab && event.key === 'Tab';
   if (!forward && !backward && !tab) return;
 
   const controls = [
-    ...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled, [aria-disabled="true"]), a[href]'),
+    ...menu.querySelectorAll<HTMLElement>('button:not(:disabled, [aria-disabled="true"]), a[href]'),
   ].filter((control) => !control.closest('[hidden]'));
   const current = controls.findIndex((control) => control === document.activeElement);
   const step = forward || (tab && !event.shiftKey) ? 1 : -1;

@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -152,6 +154,48 @@ describe('PlatformHud pause panel', () => {
     fireEvent.keyDown(back, { key: 'Escape' });
     expect(signal?.aborted).toBe(true);
     expect(screen.getByRole('dialog', { name: 'More' })).toBeVisible();
+  });
+
+  it('handles arrows and Escape on the game extras portaled into More', () => {
+    const frame = fakeFrame();
+    function PauseWithExtras() {
+      const [host, setHost] = useState<HTMLElement | null>(null);
+      return (
+        <>
+          <Extras />
+          <PlatformHud
+            build="published"
+            frame={frame}
+            gameId="game"
+            paused
+            saveContext={saveContext}
+            saves={false}
+            onMoreHost={setHost}
+            onResume={vi.fn()}
+          />
+          {host && createPortal(EXTRAS.extras, host)}
+        </>
+      );
+    }
+    render(
+      <GameMenuProvider>
+        <PauseWithExtras />
+      </GameMenuProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    const panel = screen.getByRole('dialog', { name: 'More' });
+    const back = within(panel).getByRole('button', { name: 'Back' });
+    const invite = within(panel).getByRole('button', { name: 'Invite' });
+
+    fireEvent.keyDown(back, { key: 'ArrowUp' });
+    expect(invite).toHaveFocus();
+    fireEvent.keyDown(invite, { key: 'ArrowDown' });
+    expect(back).toHaveFocus();
+
+    fireEvent.keyDown(back, { key: 'ArrowUp' });
+    fireEvent.keyDown(invite, { key: 'Escape' });
+    expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
   });
 
   // Ticket 2155 (approved design): a player gets the same menu; only the edit pencil needs edit access.
