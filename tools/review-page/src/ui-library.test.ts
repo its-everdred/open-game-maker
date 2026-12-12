@@ -6,6 +6,8 @@ const diff = [
   '+++ b/apps/web/src/routes/shop/Shop.tsx',
   '+      <GlassButton tone="go">Buy</GlassButton>',
   '+      <GlassPane>',
+  '+      <AssetTile title="Dungeon" />',
+  '+      <EditorPicker />',
   '+++ b/apps/web/src/routes/shop/shop.css',
   '+.shop { display: grid; gap: var(--gap); } /* core #2424 */',
   '+.shop-card { box-shadow: 0 2px 8px var(--shade); }',
@@ -18,16 +20,26 @@ const diff = [
 
 it('lists library components a UI PR adds and files that style outside the library', () => {
   expect(uiLibraryUse(diff)).toEqual({
-    used: ['GlassButton', 'GlassOrb', 'GlassPane'],
+    used: ['AssetTile', 'EditorPicker', 'GlassButton', 'GlassOrb', 'GlassPane'],
     outside: ['apps/web/src/routes/shop/shop.css'],
   });
   expect(
     uiLibraryUse(
-      '+++ b/apps/web/src/a.css\n+.a { border-radius: 12px; }\n+++ b/apps/web/src/b.tsx\n+style={{ borderRadius: 4 }}',
+      [
+        '+++ b/apps/web/src/a.css',
+        '+.a { border-radius: 12px; }',
+        '+.b { color: oklch(70% 0.1 200); }',
+        '+.c { color: hwb(30 0% 0%); }',
+        '+.d { color: color(srgb 1 0 0); }',
+        '+++ b/apps/web/src/b.tsx',
+        '+style={{ borderRadius: 4 }}',
+        '+style={{ color: "lab(60% 20 30)" }}',
+      ].join('\n'),
     ).outside,
-  ).toEqual([]);
+  ).toEqual(['apps/web/src/a.css', 'apps/web/src/b.tsx']);
   expect(uiLibraryUse('+++ b/apps/web/src/a.tsx\n+<button className="x">')).toEqual({
     used: [],
     outside: ['apps/web/src/a.tsx'],
   });
+  expect(uiLibraryUse('+++ b/apps/web/src/a.tsx\n+<GlassMadeUp />')).toEqual({ used: [], outside: [] });
 });

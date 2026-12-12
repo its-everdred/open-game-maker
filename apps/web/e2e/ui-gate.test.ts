@@ -35,6 +35,27 @@ describe('UI library gate', () => {
     expect(lineRules('a.tsx', '<GlassButton tone="go">')).toEqual([]);
   });
 
+  it('checks compact selectors, factory markup, and style assignments in the host', () => {
+    expect(lineRules('a.css', '.screen button { padding: 4px; }')).toEqual(['element-styling']);
+    expect(lineRules('a.tsx', '  .send button:disabled { opacity: 1; }')).toEqual(['element-styling']);
+    expect(lineRules('a.tsx', `  button[aria-pressed='true'] { opacity: 1; }`)).toEqual(['element-styling']);
+    expect(lineRules('a.ts', '  input: { title: string },')).toEqual([]);
+    expect(lineRules('a.ts', '  input,')).toEqual([]);
+    expect(lineRules('a.ts', '  ...(input.stack ? { stack: input.stack } : {}),')).toEqual([]);
+    expect(lineRules('a.html', '<button>Open</button>')).toEqual(['raw-button']);
+    expect(lineRules('a.html', '<style>button { padding: 4px; }</style>')).toEqual(['element-styling']);
+    expect(lineRules('a.ts', "control.style.boxShadow = 'var(--pop)';")).toEqual(['glass-recipe']);
+    expect(lineRules('a.ts', "control.style.setProperty('border', '1px solid var(--rim)');")).toEqual(['glass-recipe']);
+    expect(lineRules('a.tsx', '<div style={{ borderTopColor: "var(--rim)" }}>')).toEqual(['glass-recipe']);
+    expect(lineRules('a.css', '  border-bottom-color: var(--rim);')).toEqual(['glass-recipe']);
+    expect(lineRules('a.ts', "control.style.border = '0';")).toEqual([]);
+    expect(lineRules('a.css', '.card { color: rebeccapurple; }')).toEqual(['colour-literal']);
+    expect(lineRules('a.tsx', '<div style={{ backgroundColor: "red" }}>')).toEqual(['colour-literal']);
+    expect(lineRules('a.ts', "const red = { name: 'blue' };")).toEqual([]);
+    expect(lineRules('a.ts', "const label = { color: 'var(--fg)', mood: 'blue' };")).toEqual([]);
+    expect(lineRules('a.css', ".card { background: url('red flag.png'); }")).toEqual([]);
+  });
+
   it('ignores ticket numbers in comments', () => {
     const source = stripComments('/* core #2422 */\nconst a = 1; // see #abc\nconst url = "https://x.test/#fff";\n');
     expect(source).not.toContain('#2422');
@@ -53,9 +74,13 @@ describe('UI library gate', () => {
     write('apps/web/src/components/glass/Glass.tsx', '<button className="glass-btn">\n');
     write('apps/web/src/tokens.css', ':root { --ink: #f2ead6; }\n');
     write('apps/site/src/site.css', '.card { box-shadow: 0 1px 2px var(--shade); }\n');
+    write('apps/site/factory/index.html', '<button>Open</button>\n');
+    write('apps/site/public/factory/factory.css', '.toolbar button { padding: 4px; }\n');
     write('packages/host/src/overlay.ts', "const b = document.createElement('button');\n");
     const current = counts(scanSources(root));
     expect(current).toEqual({
+      'apps/site/factory/index.html': { 'raw-button': 1 },
+      'apps/site/public/factory/factory.css': { 'element-styling': 1 },
       'apps/site/src/site.css': { 'glass-recipe': 1 },
       'apps/web/src/screen.tsx': { 'raw-button': 2 },
       'packages/host/src/overlay.ts': { 'raw-button': 1 },
@@ -67,18 +92,28 @@ describe('UI library gate', () => {
     expect(grown(current, current)).toEqual([]);
   });
 
-  it('lets the baseline only shrink against origin/main and lets a file move', () => {
+  it('lets baseline allowances move only with a Git-detected rename', () => {
     const main = { 'a.tsx': { 'raw-button': 2 } };
     expect(decide({ current: main, baseline: main, main, update: false })).toEqual({ added: [], raised: [] });
     const raisedBaseline = { 'a.tsx': { 'raw-button': 3 } };
     expect(decide({ current: raisedBaseline, baseline: raisedBaseline, main, update: false }).raised).toEqual([
-      { file: 'all files', rule: 'raw-button', count: 3, allowed: 2 },
+      { file: 'a.tsx', rule: 'raw-button', count: 3, allowed: 2 },
     ]);
     const renamed = { 'b.tsx': { 'raw-button': 2 } };
+    const renames = new Map([['a.tsx', 'b.tsx']]);
     expect(decide({ current: renamed, baseline: main, main, update: false }).added).toHaveLength(1);
-    expect(decide({ current: renamed, baseline: main, main, update: true })).toEqual({ added: [], raised: [] });
-    expect(decide({ current: renamed, baseline: renamed, main, update: false })).toEqual({ added: [], raised: [] });
+    expect(decide({ current: renamed, baseline: renamed, main, update: false }).raised).toHaveLength(1);
+    expect(decide({ current: renamed, baseline: main, main, update: true }).raised).toHaveLength(1);
+    expect(decide({ current: renamed, baseline: main, main, update: true, renames })).toEqual({
+      added: [],
+      raised: [],
+    });
+    expect(decide({ current: renamed, baseline: renamed, main, update: false, renames })).toEqual({
+      added: [],
+      raised: [],
+    });
     expect(decide({ current: raisedBaseline, baseline: main, main, update: true }).raised).toHaveLength(1);
+    expect(decide({ current: raisedBaseline, baseline: main, main: null, update: true }).raised).toHaveLength(1);
     expect(decide({ current: main, baseline: main, main: null, update: false }).raised).toEqual([]);
   });
 

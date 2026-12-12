@@ -1,14 +1,26 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { isGatedSource, lineRules, stripComments } from '../../../apps/web/tools/ui-gate.mjs';
+
 /**
- * What a UI PR's diff takes from the OGM UI library (core #2424), for its review card: the library components its added
- * lines use, and the files where it adds styling outside the library. The CI gate (`apps/web/tools/ui-gate.mjs`) is the
- * enforcement; this is the reviewer's summary of the same rules on added lines only.
+ * What a UI PR's diff takes from the OGM UI library, for its review card: the library components its added lines use,
+ * and the files where it adds styling outside the library. The CI gate is the enforcement; this summarizes its rules.
  */
-const SURFACE = /^(?:apps\/web\/src|apps\/site\/src|packages\/host\/src)\/.*\.(?:css|tsx?)$/;
-const LIBRARY = /^apps\/web\/src\/(?:components\/glass\/|(?:glass-)?tokens\.css$)|\.(?:test|spec)\.|\/test\//;
-const CSS_STYLE =
-  /(?:^|[\s{;])(?:-webkit-)?(?:backdrop-filter|box-shadow|border(?:-(?:top|right|bottom|left|color|image|width|style))?)\s*:(?!\s*(?:none|0)\s*(?:[;}]|$))|#[\da-f]{3,8}\b|(?:rgb|hsl)a?\(|gradient\(|(?:^|[\s,>+~])(?:button|input|select|textarea|dialog|progress)(?![\w-])[^;]*\{/i;
-const TS_STYLE =
-  /<(?:button|input|select|textarea|dialog|progress)\b|role=["'](?:dialog|progressbar|tab)["']|\b(?:boxShadow|backdropFilter|border(?:Top|Right|Bottom|Left|Color|Image|Width|Style)?)\s*:|#[\da-f]{6}\b|(?:rgb|hsl)a?\(/i;
+const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const barrel = readFileSync(join(repo, 'apps/web/src/components/glass/index.ts'), 'utf8');
+const libraryComponents = new Set(
+  [...barrel.matchAll(/export\s*\{([\s\S]*?)\}\s*from/g)].flatMap(([, exports]) =>
+    exports!
+      .split(',')
+      .map((item) => {
+        const specifier = item.trim().match(/^(?!type\s)(\w+)(?:\s+as\s+(\w+))?$/);
+        return specifier?.[2] ?? specifier?.[1];
+      })
+      .filter((name): name is string => !!name),
+  ),
+);
 
 export interface UiLibraryUse {
   used: string[];
@@ -24,14 +36,10 @@ export function uiLibraryUse(diff: string): UiLibraryUse {
       file = line.replace(/^\+\+\+ (?:b\/)?/, '').trim();
       continue;
     }
-    if (!line.startsWith('+')) continue;
-    const added = line
-      .slice(1)
-      .replace(/\/\*.*?\*\//g, '')
-      .replace(/(^|\s)\/\/.*$/, '$1');
-    for (const match of added.matchAll(/<(Glass[A-Z]\w*)\b/g)) used.add(match[1]!);
-    if (!SURFACE.test(file) || LIBRARY.test(file)) continue;
-    if ((file.endsWith('.css') ? CSS_STYLE : TS_STYLE).test(added)) outside.add(file);
+    if (!line.startsWith('+') || !isGatedSource(file)) continue;
+    const added = stripComments(line.slice(1));
+    for (const match of added.matchAll(/<([A-Z]\w*)\b/g)) if (libraryComponents.has(match[1]!)) used.add(match[1]!);
+    if (lineRules(file, added).length) outside.add(file);
   }
   return { used: [...used].sort(), outside: [...outside].sort() };
 }

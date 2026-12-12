@@ -319,8 +319,53 @@ it('summarises UI library use on role:ui review tickets from the PR diff', () =>
   const cards = collectReviewTickets({ ...source, trustedAuthors: ['worker'] }, run, () => [
     { kind: 'img', src: 'shot.png' },
   ]);
-  expect(cards[0]?.ui).toEqual({ used: ['GlassButton'], outside: ['apps/web/src/shop.css'] });
+  expect(cards[0]?.ui).toEqual({ used: ['GlassButton'], outside: ['apps/web/src/shop.css'], available: true });
   expect(calls.filter((args) => args[1] === 'diff').map((args) => args[2])).toEqual(['40']);
+});
+
+it('collects UI PR metadata when the review evidence is only on the Command', () => {
+  const run: Run = (_program, args) => {
+    if (args[0] === 'issue' && args[1] === 'list')
+      return JSON.stringify([{ number: 12, title: 'Shop', body: '', labels: [{ name: 'role:ui' }] }]);
+    if (args[0] === 'issue') return JSON.stringify({ comments: [] });
+    if (args[0] === 'pr' && args[1] === 'diff') return '+++ b/apps/web/src/Shop.tsx\n+<GlassButton />';
+    return JSON.stringify([{ number: 40, body: 'Closes #12', author: { login: 'worker' } }]);
+  };
+  const cards = collectReviewTickets({ ...source, trustedAuthors: ['worker'] }, run, () => []);
+  expect(cards).toMatchObject([{ ticket: 12, ui: { used: ['GlassButton'], outside: [], available: true } }]);
+  expect(isReviewable(cards[0]!)).toBe(false);
+});
+
+it('marks UI review summaries unavailable or incomplete when trusted PR diffs fail', () => {
+  const run: Run = (_program, args) => {
+    if (args[0] === 'issue' && args[1] === 'list')
+      return JSON.stringify([{ number: 12, title: 'Shop', body: '', labels: [{ name: 'role:ui' }] }]);
+    if (args[0] === 'issue') return JSON.stringify({ comments: [] });
+    if (args[0] === 'pr' && args[1] === 'diff') {
+      if (args[2] === '40') return '+++ b/apps/web/src/Shop.tsx\n+<GlassButton />';
+      throw new Error('diff unavailable');
+    }
+    return JSON.stringify([
+      { number: 40, body: 'Closes #12\none.png', author: { login: 'worker' } },
+      { number: 42, body: 'Closes #12\ntwo.png', author: { login: 'worker' } },
+    ]);
+  };
+  const cards = collectReviewTickets({ ...source, trustedAuthors: ['worker'] }, run, () => [
+    { kind: 'img', src: 'one.png' },
+  ]);
+  expect(cards[0]?.ui).toEqual({ used: ['GlassButton'], outside: [], available: true, incomplete: true });
+
+  const unavailableRun: Run = (_program, args) => {
+    if (args[0] === 'issue' && args[1] === 'list')
+      return JSON.stringify([{ number: 12, title: 'Shop', body: '', labels: [{ name: 'role:ui' }] }]);
+    if (args[0] === 'issue') return JSON.stringify({ comments: [] });
+    if (args[0] === 'pr' && args[1] === 'diff') throw new Error('diff unavailable');
+    return JSON.stringify([{ number: 40, body: 'Closes #12', author: { login: 'worker' } }]);
+  };
+  const unavailable = collectReviewTickets({ ...source, trustedAuthors: ['worker'] }, unavailableRun, () => [
+    { kind: 'img', src: 'one.png' },
+  ]);
+  expect(unavailable[0]?.ui).toEqual({ used: [], outside: [], available: false, incomplete: true });
 });
 
 it('requires published play links on gameplay review tickets', () => {

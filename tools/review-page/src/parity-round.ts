@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isReviewable } from './build.ts';
 import type { Card, Media } from './cards.ts';
 import { routeMissingDesign } from './design-route.ts';
 import { decisionScreens, parityVerdict, type GateScreen } from './parity-gate.ts';
@@ -31,7 +32,7 @@ export function gateParityRounds(
     const card = open[i]!;
     const reportPath = card.parity;
     delete card.parity;
-    if (!card.ticket) continue;
+    if (!card.ticket || (card.ui && !card.decision && !isReviewable(card))) continue;
     const source = options.source(card);
     const verdict = parityVerdict({
       labels: options.labels(card),

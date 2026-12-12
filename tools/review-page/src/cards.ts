@@ -51,7 +51,7 @@ export interface Card {
   phase?: { at: string; next: string };
   source?: string;
   /** Library components a UI PR uses, and files where it adds styling outside the library (core #2424). */
-  ui?: { used: string[]; outside: string[] };
+  ui?: { used: string[]; outside: string[]; available: boolean; incomplete?: boolean };
 }
 
 export interface Command {

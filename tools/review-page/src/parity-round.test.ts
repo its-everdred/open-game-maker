@@ -107,6 +107,21 @@ it('leaves a UI round with no mock or design source untouched (Kevin 2026-12-05:
   expect(calls).toEqual([]);
 });
 
+it('does not route UI metadata with no standalone review evidence to the design pass', () => {
+  decisions({ target: 'review/1410/01-idle.png' });
+  const summary = card({
+    key: 'ticket-og-1410',
+    decision: '',
+    shared: [],
+    play: undefined,
+    ui: { used: ['GlassButton'], outside: [], available: true },
+  });
+  const open = [summary];
+  expect(gate(open, ['role:ui', 'design:approved']).size).toBe(0);
+  expect(open).toEqual([summary]);
+  expect(calls).toEqual([]);
+});
+
 /* Kevin 2026-12-08, "Advise only" (#2154): the differences show on the card and nothing is held back or reworked. */
 it('cards a failing round with its sheets captioned by the measured deltas', () => {
   decisions({ target: 'review/1410/01-idle.png', source: 'design/versus.html' });

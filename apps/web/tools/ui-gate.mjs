@@ -11,7 +11,7 @@
 import { execFileSync } from 'node:child_process';
 import console from 'node:console';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
@@ -19,28 +19,78 @@ import { OWN, walk } from './ui-audit.mjs';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 export const BASELINE = 'apps/web/tools/ui-gate-baseline.json';
-const ROOTS = ['apps/web/src', 'apps/site/src', 'packages/host/src'];
+const ROOTS = ['apps/web/src', 'apps/site/src', 'apps/site/factory', 'apps/site/public', 'packages/host/src'];
 /* The library itself and the token files are the only places allowed to define the look. */
 const ALLOWED = [/^apps\/web\/src\/components\/glass\//, /^apps\/web\/src\/(?:glass-)?tokens\.css$/];
 
-const GLASS_RECIPE =
-  /(?:^|[\s{;'"`])(?:-webkit-)?(?:backdrop-filter|box-shadow|border(?:-(?:top|right|bottom|left|color|image|width|style))?|backdropFilter|boxShadow|border(?:Top|Right|Bottom|Left|Color|Image|Width|Style)?)\s*:\s*(?!\s*(?:none|0|unset|inherit|initial)\s*(?:[;,}'"`]|$))/;
+const STYLE_PROPERTY =
+  /\bstyle\s*\.\s*(?:setProperty\(\s*['"]([\w-]+)['"]\s*,|([a-z]\w*)\s*=)|(?:^|[\s{;,'"`])((?:-{1,2})?[a-z][\w-]*)\s*:/gi;
+const GLASS_PROPERTY =
+  /^(?:-webkit-)?(?:backdrop-filter|box-shadow|border(?:-(?:(?:top|right|bottom|left|(?:block|inline)(?:-(?:start|end))?)(?:-(?:color|width|style))?|color|width|style|image(?:-[a-z]+)?))?)$/;
+const RESET = /^\s*(['"]?)(?:none|0|unset|inherit|initial)\1\s*(?:[;,}'"`)!]|$)/i;
 const COLOUR =
   /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})\b(?!-)|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\(|\bcolor\(\s*(?:srgb|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz)|(?:conic|linear|radial)-gradient\(/i;
-const ELEMENT = /(?:^|[\s,>+~(])(?:button|input|select|textarea|dialog|progress)(?![\w-])/;
+const COLOUR_PROPERTY = /^(?:[\w-]+-color|color|background|fill|stroke|outline|text-shadow|text-decoration)$/;
+const NAMED_COLOURS = new Set(
+  `aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood
+  cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray
+  darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen
+  darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue
+  firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew
+  hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan
+  lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray
+  lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid
+  mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream
+  mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen
+  paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown
+  royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow
+  springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen`.split(
+    /\s+/,
+  ),
+);
+const ELEMENT = /(?:^|[\s,>+~(])(?:button|input|select|textarea|dialog|progress)(?![\w-])/i;
+const EMBEDDED_SELECTOR = /^(?:[.#:[*]|(?:button|input|select|textarea|dialog|progress)(?![\w-]))/i;
+
+function stylesElement(line, css) {
+  for (const [, candidate, ending] of line.matchAll(/(?:^|[{}])\s*([^{};]+?)\s*(?=(\{|,\s*$))/g)) {
+    if (candidate.startsWith('@')) continue;
+    const selector = candidate.replace(/\[[^\]]*\]/g, '');
+    if (!css && (ending !== '{' || !EMBEDDED_SELECTOR.test(selector) || /['"`=?]|:(?:\s|$)/.test(selector))) continue;
+    if (ELEMENT.test(selector)) return true;
+  }
+  return false;
+}
 
 /** The rules one source line breaks. Line-based on purpose: the baseline counts per file, so a miss is cheap. */
 export function lineRules(file, line) {
   const rules = [];
-  if (file.endsWith('.css')) {
-    const selector = !line.includes(';') && /[{,]\s*$/.test(line);
-    if (selector && ELEMENT.test(line.split('{')[0])) rules.push('element-styling');
-  } else {
+  const css = file.endsWith('.css');
+  const html = file.endsWith('.html');
+  if (!css) {
     const own = OWN.find(([, pattern]) => pattern.test(line));
     if (own) rules.push(`raw-${own[0].replace(/ \/ /g, '-').replace(/ /g, '-')}`);
   }
-  if (GLASS_RECIPE.test(line)) rules.push('glass-recipe');
-  if (COLOUR.test(line)) rules.push('colour-literal');
+  if (stylesElement(html ? line.replace(/<\/?style\b[^>]*>/gi, '') : line, css)) rules.push('element-styling');
+  let recipe = false;
+  let colour = COLOUR.test(line);
+  for (const match of line.matchAll(STYLE_PROPERTY)) {
+    const name = match[1] ?? match[2] ?? match[3];
+    const property =
+      css || html || match[1] || name.includes('-')
+        ? name.toLowerCase()
+        : name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+    const value = line.slice(match.index + match[0].length);
+    const glass = GLASS_PROPERTY.test(property);
+    recipe ||= glass && !RESET.test(value);
+    if (colour || !(glass || COLOUR_PROPERTY.test(property) || (css && property.startsWith('--')))) continue;
+    const quoted = /^\s*(['"])(.*?)\1/.exec(value);
+    const declaration = (quoted?.[2] ?? value.split(/[;}]|,\s*[\w-]+\s*:/, 1)[0]).replace(/\burl\([^)]*\)/gi, '');
+    colour = [...declaration.matchAll(/(?:^|[\s,'"])([a-z]+)(?=[\s,'"!)]|$)/gi)].some(([, word]) =>
+      NAMED_COLOURS.has(word.toLowerCase()),
+    );
+  }
+  if (recipe) rules.push('glass-recipe');
+  if (colour) rules.push('colour-literal');
   return rules;
 }
 
@@ -48,8 +98,18 @@ export function lineRules(file, line) {
 /** Drop comments so ticket numbers like "core #2422" are not read as colours. */
 export function stripComments(source) {
   return source
+    .replace(/<!--[\s\S]*?-->/g, (block) => block.replace(/[^\n]/g, ''))
     .replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, ''))
     .replace(/(^|[\s;,{}()])\/\/.*$/gm, '$1');
+}
+
+export function isGatedSource(file) {
+  return (
+    ROOTS.some((root) => file.startsWith(`${root}/`)) &&
+    /\.(?:css|html|tsx?)$/.test(file) &&
+    !/\.(?:test|spec)\.|\/test\/|\.d\.ts$/.test(file) &&
+    !ALLOWED.some((pattern) => pattern.test(file))
+  );
 }
 
 /** { file: { rule: [line, ...] } } for every UI source file outside the library. */
@@ -57,9 +117,8 @@ export function scanSources(root = repo) {
   const result = {};
   for (const dir of ROOTS) {
     for (const path of walk(join(root, dir)).sort()) {
-      const file = relative(root, path);
-      if (!/\.(?:css|tsx?)$/.test(file) || /\.(?:test|spec)\.|\/test\/|\.d\.ts$/.test(file)) continue;
-      if (ALLOWED.some((pattern) => pattern.test(file))) continue;
+      const file = relative(root, path).split(sep).join('/');
+      if (!isGatedSource(file)) continue;
       stripComments(readFileSync(path, 'utf8'))
         .split('\n')
         .forEach((line, index) => {
@@ -88,34 +147,28 @@ export function grown(next, allowed) {
   );
 }
 
-/** Per-rule totals over all files, so moving or renaming a file keeps its budget. */
-export function totals(table) {
-  const sum = {};
-  for (const rules of Object.values(table))
-    for (const [rule, count] of Object.entries(rules)) sum[rule] = (sum[rule] ?? 0) + count;
-  return { 'all files': sum };
-}
-
 /** Fail closed on a hand-edited baseline: a non-numeric count would make every comparison false. */
 export function assertTable(table, name) {
   const plain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
   const ok =
     plain(table) &&
     Object.values(table).every(
-      (rules) => plain(rules) && Object.values(rules).every((count) => Number.isInteger(count) && count >= 0),
+      (rules) => plain(rules) && Object.values(rules).every((count) => Number.isSafeInteger(count) && count >= 0),
     );
   if (!ok) throw new Error(`${name} must map file -> rule -> non-negative integer count`);
   return table;
 }
 
 /**
- * New violations and baseline raises. A check compares each file with the checked-in baseline, and the baseline's
- * per-rule totals with origin/main's. --update (which rewrites the baseline) only needs the totals to hold.
+ * New violations and baseline raises. A baseline allowance follows its file across a Git-detected rename.
  */
-export function decide({ current, baseline, main, update }) {
+export function decide({ current, baseline, main, update, renames = new Map() }) {
+  const allowed = main
+    ? Object.fromEntries(Object.entries(main).map(([file, rules]) => [renames.get(file) ?? file, rules]))
+    : baseline;
   return {
     added: update ? [] : grown(current, baseline),
-    raised: main ? grown(totals(update ? current : baseline), totals(main)) : [],
+    raised: grown(update ? current : baseline, allowed),
   };
 }
 
@@ -134,14 +187,36 @@ function sorted(table) {
   );
 }
 
-function mainBaseline() {
+function git(args) {
+  return execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: 'pipe' });
+}
+
+function baseBaseline() {
+  let mainRef;
   try {
-    return JSON.parse(
-      execFileSync('git', ['-C', repo, 'show', `origin/main:${BASELINE}`], { encoding: 'utf8', stdio: 'pipe' }),
-    );
-  } catch {
-    return null; /* no origin/main (shallow clone) or the baseline is new on this branch */
+    mainRef = git(['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main']).trim();
+  } catch (error) {
+    if (error.status !== 1) throw error;
+    if (process.env.CI) throw new Error('UI library gate needs origin/main in CI', { cause: error });
+    return { main: null }; // A local checkout may omit origin/main.
   }
+  if (!git(['ls-tree', mainRef, '--', BASELINE]).trim()) return { main: null }; // Initial rollout.
+  const main = assertTable(JSON.parse(git(['show', `${mainRef}:${BASELINE}`])), `origin/main:${BASELINE}`);
+  const paths = git([
+    'diff',
+    '--name-status',
+    '-z',
+    '--find-renames',
+    '--diff-filter=R',
+    mainRef,
+    '--',
+    ...ROOTS,
+  ]).split('\0');
+  const renames = new Map();
+  for (let index = 0; index + 2 < paths.length; index += 3) {
+    renames.set(paths[index + 1], paths[index + 2]);
+  }
+  return { main, renames };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -149,19 +224,18 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const found = scanSources();
   const current = counts(found);
   const baseline = assertTable(JSON.parse(readFileSync(join(repo, BASELINE), 'utf8')), BASELINE);
-  const main = mainBaseline();
-  if (main) assertTable(main, `origin/main:${BASELINE}`);
+  const base = baseBaseline();
   const fix =
     'Use a component from apps/web/src/components/glass (catalogue: /admin/ui, rules: docs/design/ui-library.md).\n' +
     'If the library lacks it, add it to the library with a catalogue entry in the same PR; never style it on the screen.';
-  const { added, raised } = decide({ current, baseline, main, update });
+  const { added, raised } = decide({ current, baseline, update, ...base });
   if (added.length || raised.length) {
     console.error('UI library gate: new UI styling outside the library.');
     for (const { file, rule, count, allowed } of added)
       console.error(`  ${file}: ${rule} ${count} (allowed ${allowed}) at lines ${found[file][rule].join(', ')}`);
     for (const { file, rule, count, allowed } of raised)
       console.error(
-        `  ${update ? 'this change' : BASELINE} raises ${rule} in ${file} to ${count} (origin/main ${allowed})`,
+        `  ${update ? 'this change' : BASELINE} raises ${rule} in ${file} to ${count} (${base.main ? 'origin/main' : 'current baseline'} ${allowed})`,
       );
     console.error(fix);
     process.exit(1);

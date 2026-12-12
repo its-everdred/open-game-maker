@@ -1,3 +1,4 @@
+import { isReviewable } from './build.ts';
 import type { Card } from './cards.ts';
 
 // A source id names a daemon, not a repository: its tickets are the repository's tickets.
@@ -45,6 +46,7 @@ export function oneCardPerRound(cards: Card[], blockedKeys: ReadonlySet<string> 
     const round = roundOf(card);
     if (round && usable(card)) return newest.get(round) === card ? [card] : [];
     if (!isTicketCard(card) || !usable(card)) return [card];
+    const summaryOnly = card.ui && !isReviewable(card);
     const target = commands
       .filter((command) => ticketOf(command) === ticketOf(card))
       .sort((a, b) => time(b) - time(a))
@@ -52,11 +54,13 @@ export function oneCardPerRound(cards: Card[], blockedKeys: ReadonlySet<string> 
         const existing = mediaPaths(command);
         return (
           command.mode === 'review' ||
+          summaryOnly ||
           (card.shared.length > 0 && card.shared.every((item) => existing.has(item.src))) ||
           (!!card.play && card.play === command.play)
         );
       });
-    if (!target) return [card];
+    if (!target) return summaryOnly ? [] : [card];
+    if (card.ui) target.ui ??= card.ui;
     if (target.mode === 'review') {
       const shared = new Set(target.shared.map((item) => item.src));
       const added = card.shared.filter((item) => !shared.has(item.src));

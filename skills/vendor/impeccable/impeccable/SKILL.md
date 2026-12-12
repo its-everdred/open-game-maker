@@ -4,7 +4,7 @@ description: "Use when the user wants to design, redesign, shape, critique, audi
 license: Apache-2.0
 source: pbakaus/impeccable@d41d9860b0094dcb68030657da63461212835aaa .agents/skills/impeccable/SKILL.md
 modified: true
-worker-note: "Workers may access the catalog with tracking off; live, generate, login and health are forbidden. GM rules take precedence."
+worker-note: "Workers may access the catalog with tracking off; live, generate, login and health are forbidden. GM rules take precedence. For OGM app and host UI, follow gm-glass and docs/design/ui-library.md, starting with the component catalogue at /admin/ui."
 metadata:
   version: 4.9.2
 ---

@@ -180,7 +180,7 @@ export function feedCards(name: string, lines: string, stage: (path: string) => 
     });
 }
 
-/** Build review cards only for open review tickets that contain usable media. */
+/** Collect review tickets with usable evidence or PR metadata for an existing Command card. */
 export function collectReviewTickets(source: Source, run: Run, mediaFromText: (text: string) => Media[]): Card[] {
   const rows = JSON.parse(
     run(
@@ -247,23 +247,23 @@ export function collectReviewTickets(source: Source, run: Run, mediaFromText: (t
       ...prs.filter((pr) => trusted(pr.author) && reference.test(pr.body)).map((pr) => pr.body),
     ];
     /* A UI card lists the library components its PRs use and flags styling added outside the library (core #2424). */
+    const uiPrs = issue.labels?.some(({ name }) => name === 'role:ui')
+      ? prs.filter((pr) => pr.number && trusted(pr.author) && reference.test(pr.body))
+      : [];
+    const uiDiffs = uiPrs.map((pr) => {
+      try {
+        return run(source.gh ?? 'gh', ['pr', 'diff', String(pr.number), '--repo', source.repository], source.checkout);
+      } catch {
+        return null;
+      }
+    });
+    const readableUiDiffs = uiDiffs.filter((diff): diff is string => diff !== null);
     const ui = issue.labels?.some(({ name }) => name === 'role:ui')
-      ? uiLibraryUse(
-          prs
-            .filter((pr) => pr.number && trusted(pr.author) && reference.test(pr.body))
-            .map((pr) => {
-              try {
-                return run(
-                  source.gh ?? 'gh',
-                  ['pr', 'diff', String(pr.number), '--repo', source.repository],
-                  source.checkout,
-                );
-              } catch {
-                return ''; /* the card still publishes, without the summary for this PR */
-              }
-            })
-            .join('\n'),
-        )
+      ? {
+          ...uiLibraryUse(readableUiDiffs.join('\n')),
+          available: readableUiDiffs.length > 0,
+          ...(readableUiDiffs.length < uiDiffs.length ? { incomplete: true } : {}),
+        }
       : undefined;
     const requiresPlay =
       issue.labels?.some(({ name }) => /^(?:role:)?(?:gameplay|rules|feel|controls)$/i.test(name)) ||
@@ -278,7 +278,7 @@ export function collectReviewTickets(source: Source, run: Run, mediaFromText: (t
       .at(-1);
     const media = texts.flatMap((text) => mediaFromText(text || ''));
     const unique = [...new Map(media.map((item) => [item.src, item])).values()];
-    if (!unique.length && !play && !requiresPlay) return [];
+    if (!unique.length && !play && !requiresPlay && !uiDiffs.length) return [];
     return [
       {
         key: `ticket-${source.key}-${source.id ? `${source.id}-` : ''}${issue.number}`,

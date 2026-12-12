@@ -679,12 +679,28 @@
             );
           if (c.playUnchecked) card.append($('p', { class: 'take', text: 'Not checked on iPhone' }));
           if (c.ui) {
-            card.append(
-              $('p', { class: 'take', text: 'UI library: ' + (c.ui.used.join(', ') || 'no library components') }),
-            );
-            if (c.ui.outside.length)
+            if (!c.ui.available) {
+              card.append(
+                $('p', { class: 'take', text: 'UI library summary unavailable: no trusted PR diff could be read.' }),
+              );
+            } else {
+              card.append(
+                $('p', {
+                  class: 'take',
+                  text: 'UI library: ' + (c.ui.used.join(', ') || 'no library components in added lines'),
+                }),
+              );
+            }
+            if (c.ui.available && c.ui.outside.length)
               card.append(
                 $('p', { class: 'take', text: 'Adds styles outside the UI library: ' + c.ui.outside.join(', ') }),
+              );
+            if (c.ui.available && c.ui.incomplete)
+              card.append(
+                $('p', {
+                  class: 'take',
+                  text: 'UI library summary is incomplete: one or more PR diffs could not be read.',
+                }),
               );
           }
           if (c.link)

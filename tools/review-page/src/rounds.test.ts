@@ -45,6 +45,7 @@ it('lets the newest live feed round replace the older one', () => {
 });
 
 it('adds the ticket card evidence to its review Command instead of showing it twice', () => {
+  const ui = { used: ['GlassButton'], outside: ['apps/web/src/button.css'], available: true };
   const cards = oneCardPerRound([
     command('dec_a', { shared: [{ kind: 'img', src: 'm/a.png' }] }),
     card('ticket-core-12', {
@@ -54,11 +55,21 @@ it('adds the ticket card evidence to its review Command instead of showing it tw
         { kind: 'img', src: 'm/pr.png' },
       ],
       play: 'https://example.test/play',
+      ui,
     }),
   ]);
   expect(cards.map((item) => item.key)).toEqual(['dec_a']);
   expect(cards[0]!.shared.map((item) => item.src)).toEqual(['m/a.png', 'm/pr.png']);
   expect(cards[0]!.play).toBe('https://example.test/play');
+  expect(cards[0]!.ui).toEqual(ui);
+});
+
+it('carries a UI summary onto a choice Command and drops it when there is no Command', () => {
+  const ui = { used: ['GlassInput'], outside: [], available: true };
+  const ticket = card('ticket-core-12', { ui });
+  const choice = command('dec_a', { mode: 'multi', shared: [{ kind: 'img', src: 'm/pick.png' }] });
+  expect(oneCardPerRound([ticket])).toEqual([]);
+  expect(oneCardPerRound([choice, ticket])).toMatchObject([{ key: 'dec_a', ui }]);
 });
 
 // Evidence the creator has not seen must reach him even after he answered the Command it joins.

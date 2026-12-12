@@ -1,6 +1,23 @@
 {
+  "apps/site/factory/index.html": {
+    "colour-literal": 1,
+    "raw-button": 2
+  },
+  "apps/site/public/factory/factory.css": {
+    "colour-literal": 35,
+    "glass-recipe": 8
+  },
+  "apps/site/public/factory/responsive.css": {
+    "colour-literal": 16,
+    "glass-recipe": 12
+  },
+  "apps/site/public/factory/sections.css": {
+    "colour-literal": 28,
+    "element-styling": 6,
+    "glass-recipe": 17
+  },
   "apps/site/src/docs.css": {
-    "colour-literal": 18,
+    "colour-literal": 19,
     "element-styling": 2,
     "glass-recipe": 13
   },
@@ -39,10 +56,12 @@
     "raw-progress-bar": 1
   },
   "apps/web/src/app/chrome.css": {
+    "colour-literal": 2,
     "element-styling": 10,
-    "glass-recipe": 10
+    "glass-recipe": 11
   },
   "apps/web/src/app/reviews.css": {
+    "colour-literal": 5,
     "element-styling": 2,
     "glass-recipe": 16
   },
@@ -69,6 +88,7 @@
     "glass-recipe": 1
   },
   "apps/web/src/features/build-chat/AiurComposer.tsx": {
+    "element-styling": 6,
     "glass-recipe": 1
   },
   "apps/web/src/features/build-chat/Bar.tsx": {
@@ -143,6 +163,7 @@
     "glass-recipe": 2
   },
   "apps/web/src/features/commands-inbox/review-deck.css": {
+    "colour-literal": 1,
     "element-styling": 2,
     "glass-recipe": 10
   },
@@ -304,10 +325,12 @@
     "raw-button": 2
   },
   "apps/web/src/features/game-menu/family/menu-family.css": {
+    "colour-literal": 20,
     "element-styling": 22,
     "glass-recipe": 21
   },
   "apps/web/src/features/game-menu/game-menu.css": {
+    "colour-literal": 5,
     "element-styling": 5,
     "glass-recipe": 13
   },
@@ -533,7 +556,7 @@
   },
   "apps/web/src/routes/game/game-prototype.css": {
     "element-styling": 23,
-    "glass-recipe": 30
+    "glass-recipe": 32
   },
   "apps/web/src/routes/game/game.css": {
     "element-styling": 10,
@@ -684,6 +707,7 @@
     "glass-recipe": 9
   },
   "apps/web/src/routes/showcase/ShowcasePlay.tsx": {
+    "element-styling": 1,
     "raw-button": 1
   },
   "apps/web/src/routes/showcase/showcase-play.css": {
@@ -706,11 +730,8 @@
   "apps/web/src/routes/title/title.css": {
     "glass-recipe": 8
   },
-  "packages/host/src/frame.ts": {
-    "glass-recipe": 1
-  },
   "packages/host/src/overlay.ts": {
-    "colour-literal": 8,
+    "colour-literal": 10,
     "glass-recipe": 3,
     "raw-button": 2
   }

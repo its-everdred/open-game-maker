@@ -41,14 +41,15 @@ with its import line. The data is `apps/web/src/routes/admin/ui/catalogue.tsx`; 
 ## The CI gate
 
 `node apps/web/tools/ui-gate.mjs` runs in `pnpm --filter @ogm/web lint`, so in CI `required`. It fails a change that adds,
-outside the library and the token files, in `apps/web/src`, `apps/site/src` or the game host overlay
-(`packages/host/src`): a raw `<button>`, `<input>`, `<select>`, dialog, progress bar, tab, toast or `Pill`; a
+outside the library and the token files, in `apps/web/src`, the marketing site's `src`, `factory` and `public`
+directories, or the game host overlay (`packages/host/src`): a raw `<button>`, `<input>`, `<select>`, dialog,
+progress bar, tab, toast or `Pill`; a
 `box-shadow`, `border` or `backdrop-filter` (glass recipe); a raw colour or gradient; or CSS that styles a `button`,
 `input`, `select`, `textarea`, `dialog` or `progress` element. Existing violations are counted per file and rule in
 `apps/web/tools/ui-gate-baseline.json`. A file may not go above its count, and the baseline may only shrink: after
-moving a screen onto the library, run `node apps/web/tools/ui-gate.mjs --update` and commit the lower counts; the gate
-refuses per-rule totals above `origin/main`'s. Moving or renaming
-a file with counted violations also needs `--update`.
+moving a screen onto the library, run `node apps/web/tools/ui-gate.mjs --update` and commit the lower counts. The gate
+compares each file's allowances with `origin/main`. When moving a file with existing violations, stage the rename
+before running `--update` so its allowances follow it.
 
 ## Where the old markup is
 
