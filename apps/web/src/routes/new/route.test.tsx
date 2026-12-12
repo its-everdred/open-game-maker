@@ -1,9 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { cloneElement, type ReactElement } from 'react';
+import { cloneElement, useEffect, type ReactElement } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 const access = vi.hoisted(() => ({ capability: 'player' as 'player' | 'creator', failed: false, attested: true }));
+const abandonDraft = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: 'user' } } }) }));
 vi.mock('../admin/api', () => ({
   useAdminMe: () =>
@@ -12,12 +13,15 @@ vi.mock('../admin/api', () => ({
       : { data: { user: { id: 'user' }, capability: access.capability }, isError: false, attested: access.attested },
 }));
 vi.mock('./NewGameScreen', () => ({
-  NewGameScreen: () => (
-    <label>
-      Creation
-      <input aria-label="Game title" />
-    </label>
-  ),
+  NewGameScreen: () => {
+    useEffect(() => abandonDraft, []);
+    return (
+      <label>
+        Creation
+        <input aria-label="Game title" />
+      </label>
+    );
+  },
 }));
 
 import { route } from './route';
@@ -73,6 +77,7 @@ describe('new game route', () => {
   });
 
   it('keeps the same creator’s draft while the renewed session is being verified', () => {
+    abandonDraft.mockClear();
     access.capability = 'creator';
     access.failed = false;
     access.attested = true;
@@ -82,6 +87,7 @@ describe('new game route', () => {
     access.attested = false;
     rerender(newRoute());
     expect(screen.queryByRole('textbox', { name: 'Game title' })).toBeNull();
+    expect(abandonDraft).not.toHaveBeenCalled();
 
     access.attested = true;
     rerender(newRoute());

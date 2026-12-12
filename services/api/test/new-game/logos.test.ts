@@ -102,6 +102,9 @@ describe('New Game logos', () => {
       kind: 'new-game-logo',
       title,
       refs: expect.arrayContaining([expect.stringContaining('/packs/kenney-mini-dungeon/')]),
+      referenceCards: expect.arrayContaining([
+        { path: 'packs/kenney-mini-dungeon/collection.card.json', sha256: expect.stringMatching(/^[a-f\d]{64}$/u) },
+      ]),
     });
     expect((await get(`${wizard}/${id}`, stranger)).status).toBe(404);
     expect((await get(batch.options[1].url, stranger)).status).toBe(404);

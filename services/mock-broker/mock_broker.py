@@ -16,7 +16,7 @@ Host paths come from the environment (~/.config/ogm/env/mock-broker.env):
   MOCK_SECRETS_ENV   file holding OPENROUTER_API_KEY / ELEVENLABS_API_KEY (default ~/.aiur/.env)
   MOCK_CODEX_BIN, MOCK_CODEX_HOME  the signed-in Codex CLI used for images
 """
-import base64, glob, importlib.util, json, os, re, subprocess, sys, time, urllib.request, datetime
+import base64, glob, hashlib, importlib.util, json, os, re, subprocess, sys, time, urllib.request, datetime
 
 HOME = os.path.expanduser('~')
 E = os.environ.get('MOCK_STATE_DIR') or os.path.join(HOME, '.local/state/ogm/mock-broker')
@@ -156,11 +156,26 @@ def generate(req, refs):
         raise RuntimeError('codex image failed (exit %s): %s' % (res.returncode, (res.stderr or res.stdout)[-300:]))
     return open(imgs[-1], 'rb').read(), 0.0, 'codex-cli', 'codex image_gen'
 
+def verify_logo_reference_cards(sources):
+    """Only use the reference cards whose exact contents the API authorized."""
+    if not sources:
+        raise RuntimeError('missing logo reference cards')
+    packs = os.path.realpath(PACKS)
+    for source in sources:
+        path = source['path']
+        file = os.path.realpath(os.path.join(packs, path.removeprefix('packs/')))
+        if not path.startswith('packs/') or not file.startswith(packs + '/') or not file.endswith('.card.json'):
+            raise RuntimeError('invalid logo reference card')
+        with open(file, 'rb') as card:
+            if hashlib.sha256(card.read()).hexdigest() != source['sha256']:
+                raise RuntimeError('logo reference card changed while queued')
+
 def generate_logo_sheet(req, refs, timeout):
     """Render the user-supplied title as literal image text in a tool-limited, subscription-only session."""
     import tempfile, unicodedata
-    title = ''.join(c for c in req['title'] if unicodedata.category(c)[0] != 'C').strip()
-    if not title or len(title) > 120:
+    joiners = '\u200c\u200d'
+    title = ''.join(c for c in req['title'] if c in joiners or unicodedata.category(c)[0] != 'C').strip()
+    if len(title) > 120 or not any(c not in joiners and not c.isspace() for c in title):
         raise RuntimeError('invalid logo title')
     auth = os.path.realpath(os.path.join(CODEX_HOME, 'auth.json'))
     with open(auth, encoding='utf-8') as f:
@@ -340,6 +355,7 @@ def handle(ws, f):
         for rel in req.get('refs', [])[:4]:
             p, err = ref_ok(ws, rel)
             if err: raise RuntimeError(err)
+            if logo and p != rel: raise RuntimeError('logo reference path changed while queued')
             refs.append(p)
         if logo and (len(refs) < 2 or any(not p.startswith(os.path.realpath(PACKS) + '/') for p in refs)):
             raise RuntimeError('logo references must be rights-checked pack artwork')
@@ -347,6 +363,8 @@ def handle(ws, f):
         if err: raise RuntimeError(err)
         out = os.path.realpath(os.path.join(ws, req['out']))
         if not out.startswith(ws + '/'): raise RuntimeError('output outside the workspace')
+        if logo:
+            verify_logo_reference_cards(req.get('referenceCards'))
         t0 = time.time()
         png, cost, model, said = generate_logo_sheet(req, refs, min(900, remaining)) if logo else generate(req, refs)
         secs = round(time.time() - t0, 1)

@@ -124,7 +124,7 @@ export async function requestLogoOptions(deps: AppDeps, ownerId: string, input: 
     return settleLogoOptions(deps, request.request);
   try {
     const references = await logoLookReferences(assetsRoot, input.lookId);
-    if (references.length < 2) return finishPendingRequest(deps, request.request, 'fallback');
+    if (references.paths.length < 2) return finishPendingRequest(deps, request.request, 'fallback');
     await enqueueLogoSheet(newGameLogoWorkspace, { id: request.request.id, title: input.title, references });
     return request.request;
   } catch {

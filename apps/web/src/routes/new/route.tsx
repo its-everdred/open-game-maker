@@ -1,9 +1,21 @@
 import type { ScreenRoute } from '../../app/screen';
-import { Activity } from 'react';
+import { useState } from 'react';
 import { Navigate } from 'react-router';
 import { useSession } from '../../lib/api/session';
 import { useAdminMe } from '../admin/api';
 import { NewGameScreen } from './NewGameScreen';
+
+function MakerWizard({ waiting }: { waiting: boolean }) {
+  const [opened, setOpened] = useState(!waiting);
+  if (!waiting && !opened) setOpened(true);
+  if (!opened) return null;
+  // Keep the active Talk draft alive while a renewed session is being checked.
+  return (
+    <div hidden={waiting} style={{ display: waiting ? 'none' : 'contents' }}>
+      <NewGameScreen />
+    </div>
+  );
+}
 
 function MakerScreen() {
   const { data: session } = useSession();
@@ -14,11 +26,7 @@ function MakerScreen() {
   if (me.isError || !userId) return null;
   if (!waiting && (me.data?.user?.id !== userId || me.data?.capability !== 'creator'))
     return <Navigate to="/all" replace />;
-  return (
-    <Activity key={userId} mode={waiting ? 'hidden' : 'visible'}>
-      <NewGameScreen />
-    </Activity>
-  );
+  return <MakerWizard key={userId} waiting={waiting} />;
 }
 
 export const route: ScreenRoute = {

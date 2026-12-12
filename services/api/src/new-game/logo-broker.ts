@@ -1,7 +1,14 @@
 import { mkdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 
-import { buildPackIndex, loadFamilies, packOf, packsOfFamily, type ResolvedCard } from '@ogm/asset-cards';
+import {
+  buildPackIndex,
+  loadFamilies,
+  packOf,
+  packsOfFamily,
+  type CardSource,
+  type ResolvedCard,
+} from '@ogm/asset-cards';
 import { defaultProcessing } from '@ogm/contracts';
 import sharp from 'sharp';
 import { z } from 'zod';
@@ -20,23 +27,26 @@ const resultSchema = z.discriminatedUnion('ok', [
 ]);
 
 export type LogoBrokerResult = { state: 'pending' | 'failed' } | { state: 'ready'; images: Buffer[]; source: string };
+type LogoReferences = { paths: string[]; cards: CardSource[] };
 
 function allowsRemoteProcessing(card: ResolvedCard): boolean {
   return card.rights?.processing !== 'local-only' && defaultProcessing(card.resolved.license, card.status) === 'any';
 }
 
 /** Use thumbnails with style-reference rights and permission for hosted processing. */
-export async function logoLookReferences(assetsRoot: string, lookId: string): Promise<string[]> {
+export async function logoLookReferences(assetsRoot: string, lookId: string): Promise<LogoReferences> {
   const families = loadFamilies();
   const set = families.flatMap(({ sets }) => sets).find(({ id }) => id === lookId);
   const family = families.find(({ id, creation_choice }) => id === lookId && creation_choice);
   const packs = set?.packs.map(({ id }) => id) ?? (family ? packsOfFamily(family) : []);
-  if (packs.length === 0) return [];
+  if (packs.length === 0) return { paths: [], cards: [] };
   const root = await realpath(join(assetsRoot, 'packs'));
   const references = new Set<string>();
+  const referenceCards = new Map<string, CardSource>();
   for (let start = 0; start < packs.length; start += packBatchSize) {
-    const { cards, collections } = await buildPackIndex(assetsRoot, packs.slice(start, start + packBatchSize));
-    for (const card of [...Object.values(collections), ...cards]) {
+    const sources = new Map<ResolvedCard, CardSource>();
+    const { cards, collections } = await buildPackIndex(assetsRoot, packs.slice(start, start + packBatchSize), sources);
+    for (const card of [...Object.values(collections), ...cards.filter(({ card_type }) => card_type === 'asset')]) {
       if (!card.resolved.rights.uses.includes('style-reference')) continue;
       const collection = card.collection ? collections[card.collection] : undefined;
       if (
@@ -48,26 +58,32 @@ export async function logoLookReferences(assetsRoot: string, lookId: string): Pr
       const thumb = card.previews?.thumb;
       const pack = packOf(card.id);
       if (!pack || typeof thumb !== 'string' || !thumb.startsWith(`packs/${pack}/`)) continue;
+      const cardSource = sources.get(card);
+      const collectionSource = collection ? sources.get(collection) : cardSource;
+      if (!cardSource?.path.startsWith('packs/') || !collectionSource?.path.startsWith('packs/')) continue;
       const file = await safeMediaFile(root, thumb.slice(6));
       if (
         file &&
+        !references.has(file.path) &&
         file.path.startsWith(join(root, pack) + sep) &&
         file.bytes <= maxBytes &&
         ['image/png', 'image/jpeg', 'image/webp'].includes(file.mime)
       ) {
         references.add(file.path);
+        referenceCards.set(cardSource.path, cardSource);
+        referenceCards.set(collectionSource.path, collectionSource);
       }
-      if (references.size === maxReferences) return [...references];
+      if (references.size === maxReferences) break;
     }
     if (references.size >= minReferences) break;
   }
-  return [...references];
+  return { paths: [...references], cards: [...referenceCards.values()] };
 }
 
 /** The broker calls the existing signed-in image generator, with its paid comparison disabled. */
 export async function enqueueLogoSheet(
   workspace: string,
-  request: { id: string; title: string; references: string[] },
+  request: { id: string; title: string; references: LogoReferences },
 ): Promise<void> {
   const directory = join(workspace, inbox, 'requests');
   const privateDirectory = { recursive: true, mode: 0o700 };
@@ -79,7 +95,8 @@ export async function enqueueLogoSheet(
       id: request.id,
       kind: 'new-game-logo',
       title: request.title,
-      refs: request.references,
+      refs: request.references.paths,
+      referenceCards: request.references.cards,
       out: output,
       aspect: '1:1',
     }),

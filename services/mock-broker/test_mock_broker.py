@@ -3,6 +3,7 @@ rights is refused, and an image mock needs 2+ pack/set refs or the game logo. Th
 ban AI reference use (Leartes/Cosmos, Fab NoAI, Hivemind) out of image generation."""
 
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -439,13 +440,57 @@ assert error and 'pack ok-card is outside cellar' in error, error
 
 
 class NewGameLogo(unittest.TestCase):
+    def snapshot(self, *files):
+        return [{'path': str(file.relative_to(LIB)), 'sha256': hashlib.sha256(file.read_bytes()).hexdigest()}
+                for file in files]
+
+    def test_preserves_title_joiners_in_the_image_prompt(self):
+        title = 'نیم\u200cفاصله 👩\u200d🚀'
+        thread_id = '4477c442-767c-4506-846b-c6692b7cb11d'
+
+        def render(command, *, input, cwd, **kwargs):
+            self.assertTrue(input.endswith(json.dumps(title, ensure_ascii=False)))
+            write(Path(cwd) / 'generated_images' / thread_id / 'logo.png', PNG)
+            return subprocess.CompletedProcess(command, 0, stdout=json.dumps({'thread_id': thread_id}, separators=(',', ':')))
+
+        with tempfile.TemporaryDirectory(dir=ROOT) as codex_home:
+            write(Path(codex_home) / 'auth.json', {'tokens': {'example': 'test'}})
+            with (mock.patch.object(mb, 'CODEX_HOME', codex_home),
+                  mock.patch.object(mb.os.path, 'expanduser', return_value=str(ROOT)),
+                  mock.patch.object(mb.subprocess, 'run', side_effect=render)):
+                self.assertEqual(mb.generate_logo_sheet({'title': title}, [], 30)[0], PNG)
+                with self.assertRaisesRegex(RuntimeError, 'invalid logo title'):
+                    mb.generate_logo_sheet({'title': '\u200c \u200d'}, [], 30)
+
+    def test_refuses_logo_when_a_queued_card_has_since_changed(self):
+        request_id = 'c1019cc5-db21-4491-84c1-7e8fa7e867de'
+        pack('logo-card', card_uses=['style-reference'])
+        directory = LIB / 'packs' / 'logo-card'
+        card = write(directory / 'cards' / 'tile.card.json', {'rights': {'processing': 'any'}})
+        collection = directory / 'collection.card.json'
+        cards = self.snapshot(card, collection)
+        base = WS / '.gm-mock'
+        path = base / 'requests' / (request_id + '.json')
+        write(Path(str(path) + '.taken'), {
+            'id': request_id, 'kind': 'new-game-logo', 'title': 'Lantern Bay', 'out': 'previews',
+            'refs': [str(directory / 'tiles' / name) for name in ('a.png', 'b.png')], 'referenceCards': cards,
+        })
+        write(card, {'rights': {'processing': 'local-only'}})
+        with (mock.patch.object(mb, 'LOGO_WORKSPACE', str(WS)),
+              mock.patch.object(mb, 'generate_logo_sheet', return_value=(PNG, 0, 'codex-cli', '')) as logo):
+            mb.handle(str(WS), str(path))
+            logo.assert_not_called()
+        receipt = json.loads((base / 'done' / (request_id + '.json')).read_text())
+        self.assertFalse(receipt['ok'])
+
     def test_private_logo_queue_uses_only_the_free_renderer_for_rights_checked_pack_refs(self):
         request_id = '4cc67cc1-4a49-4fbc-af20-82755a408c69'
         base = WS / '.gm-mock'
         path = base / 'requests' / (request_id + '.json')
         receipt = base / 'done' / (request_id + '.json')
         req = {'id': request_id, 'kind': 'new-game-logo', 'title': 'Lantern Bay', 'aspect': '1:1',
-               'refs': [ref('ok-card'), 'assets-local/packs/ok-card/tiles/b.png'], 'out': 'previews'}
+               'refs': [os.path.realpath(WS / ref('ok-card', name)) for name in ('a.png', 'b.png')], 'out': 'previews',
+               'referenceCards': self.snapshot(LIB / 'packs' / 'ok-card' / 'collection.card.json')}
         write(Path(str(path) + '.taken'), req)
         with (mock.patch.object(mb, 'LOGO_WORKSPACE', str(WS)),
               mock.patch.object(mb, 'generate_logo_sheet', return_value=(PNG, 0, 'codex-cli', '')) as logo,
@@ -454,6 +499,11 @@ class NewGameLogo(unittest.TestCase):
             self.assertEqual(json.loads(receipt.read_text())['model'], 'codex-cli')
             logo.assert_called_once()
             paid.assert_not_called()
+            req.pop('referenceCards')
+            write(Path(str(path) + '.taken'), req)
+            mb.handle(str(WS), str(path))
+            self.assertEqual(json.loads(receipt.read_text())['error'], 'missing logo reference cards')
+            logo.assert_called_once()
             req['refs'][0] = ref('noai-card')
             write(Path(str(path) + '.taken'), req)
             mb.handle(str(WS), str(path))

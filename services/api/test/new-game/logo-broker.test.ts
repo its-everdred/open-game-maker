@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,10 +47,22 @@ it('excludes quarantined or rejected assets and assets from rejected collections
       }
     }
     const activePack = join(await realpath(root), 'packs', 'kenney-mini-dungeon');
-    expect(await logoLookReferences(root, 'kenney-colormap')).toEqual([
-      join(activePack, 'icon.png'),
-      join(activePack, 'wall-tagged.png'),
-    ]);
+    const references = await logoLookReferences(root, 'kenney-colormap');
+    expect(references.paths).toEqual([join(activePack, 'icon.png'), join(activePack, 'wall-tagged.png')]);
+    const sourcePaths = [
+      'packs/kenney-mini-dungeon/collection.card.json',
+      'packs/kenney-mini-dungeon/cards/tagged.card.json',
+    ];
+    expect(references.cards).toEqual(
+      await Promise.all(
+        sourcePaths.map(async (path) => ({
+          path,
+          sha256: createHash('sha256')
+            .update(await readFile(join(root, path)))
+            .digest('hex'),
+        })),
+      ),
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -67,7 +80,7 @@ it('uses later packs in the selected look when the initial packs have no usable 
       await writeFile(join(directory, 'icon.png'), 'synthetic collection image');
     }
     const packsRoot = join(await realpath(root), 'packs');
-    expect(await logoLookReferences(root, 'kenney-colormap')).toEqual(
+    expect((await logoLookReferences(root, 'kenney-colormap')).paths).toEqual(
       laterPacks.map((pack) => join(packsRoot, pack, 'icon.png')),
     );
   } finally {
@@ -106,7 +119,7 @@ it.each([
     await writeFile(join(directory, 'icon.png'), 'synthetic collection image');
     await writeFile(join(directory, 'wall.png'), 'synthetic asset image');
     const references = await logoLookReferences(root, 'kenney-colormap');
-    expect(references).toEqual(keepCover ? [join(await realpath(directory), 'icon.png')] : []);
+    expect(references.paths).toEqual(keepCover ? [join(await realpath(directory), 'icon.png')] : []);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -132,7 +145,9 @@ it('allows a symlinked packs root but keeps each reference in its own pack', asy
     await writeFile(join(directory, 'cards/wall.card.json'), JSON.stringify(asset));
     await writeFile(join(directory, 'icon.png'), 'synthetic collection image');
     await writeFile(join(otherPack, 'wall.png'), 'synthetic asset image');
-    expect(await logoLookReferences(root, 'kenney-colormap')).toEqual([join(await realpath(directory), 'icon.png')]);
+    expect((await logoLookReferences(root, 'kenney-colormap')).paths).toEqual([
+      join(await realpath(directory), 'icon.png'),
+    ]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

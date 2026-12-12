@@ -37,6 +37,7 @@ export {
   isStale,
   loadIndex,
   writeIndex,
+  type CardSource,
 } from './build.js';
 export { formatRow, info, kindsOf, passes, search, spreadTies, statusAllowed } from './search.js';
 export { CatalogCursorExpired, decodeCatalogCursor } from './catalog-cursor.js';

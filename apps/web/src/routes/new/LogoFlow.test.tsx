@@ -1,11 +1,13 @@
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import type { PropsWithChildren } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AgreedScope, ScopeChoices } from '@ogm/contracts';
 
 import type { AdmissionResult } from '../../features/scope-chat/admit';
 import { NewGameScreen } from './NewGameScreen';
+import { useNewGameLogo } from './new-game-logo';
 
 const scope: AgreedScope = {
   session_id: 'draft-1',
@@ -137,6 +139,10 @@ it('pins the first visible option when skipping a pending request', async () => 
   expect(third).not.toHaveAccessibleDescription();
   fireEvent.click(third);
   fireEvent.click(button('Skip'));
+  fireEvent.click(button('Back'));
+  expect(button('Logo option 1')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('img', { name: 'New game logo' })).toHaveAttribute('src', '/logos/logos/wordmark-0.svg');
+  fireEvent.click(button('Next'));
   fireEvent.click(button('Finish'));
   await screen.findByRole('heading', { name: 'Games' });
   expect(requests.find(({ path }) => path === '/api/v1/games')?.body?.logo).toEqual({ requestId: 'logos', index: 0 });
@@ -194,4 +200,48 @@ it('retries logo generation for the edited title when returning from sign-in', a
   expect(await screen.findByRole('button', { name: 'Logo option 1' })).toBeEnabled();
   expect(title).toHaveValue('Lantern Hollow');
   expect(requests.at(-1)?.body).toMatchObject({ title: 'Lantern Hollow', refresh: true });
+});
+
+it('resumes polling an existing batch when the creator renews their session', async () => {
+  let signedIn = false;
+  const requests = visitLogo((path) => {
+    if (!path.endsWith('/logos/logos')) return Response.json(batch('logos', 'pending', false));
+    return signedIn
+      ? Response.json(batch('logos', 'ready', true))
+      : Response.json({ error: 'fresh_sign_in_required' }, { status: 401 });
+  });
+
+  expect(await screen.findByRole('link', { name: 'Sign in again in a new tab' })).toBeVisible();
+  expect(button('Skip')).toBeEnabled();
+  act(() => focusManager.setFocused(false));
+  signedIn = true;
+  act(() => focusManager.setFocused(true));
+
+  await waitFor(() => expect(button('Logo option 1')).toHaveAccessibleDescription('AI-generated'));
+  expect(requests.filter(({ path }) => path === '/api/v1/new-game/logos')).toHaveLength(1);
+});
+
+it('requests options for the new suggestion after the creator changes the look', async () => {
+  const fetch = vi.fn(async (_path: string, request?: RequestInit) => {
+    const { title } = JSON.parse(String(request?.body));
+    return Response.json(batch(title, 'ready', false));
+  });
+  vi.stubGlobal('fetch', fetch);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { result, rerender } = renderHook(({ title, lookId }) => useNewGameLogo(true, title, { lookId }), {
+    initialProps: { title: 'Lantern Bay', lookId: 'lantern' },
+    wrapper: ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+  await waitFor(() => expect(result.current.options).toHaveLength(4));
+  act(() => result.current.refresh());
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+
+  rerender({ title: 'Lantern Bay', lookId: 'forest' });
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+  expect(JSON.parse(String(fetch.mock.lastCall?.[1]?.body))).toEqual({ title: 'Lantern Bay', lookId: 'forest' });
+
+  rerender({ title: 'Moonlit Bay', lookId: 'moonlight' });
+
+  await waitFor(() => expect(result.current.options[0]?.url).toContain('Moonlit Bay'));
+  expect(JSON.parse(String(fetch.mock.lastCall?.[1]?.body))).toEqual({ title: 'Moonlit Bay', lookId: 'moonlight' });
 });
