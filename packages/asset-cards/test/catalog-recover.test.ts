@@ -1,9 +1,18 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
-import { loadCatalog, searchCatalog } from '../src/index.js';
+import {
+  CATALOG_SNAPSHOT_PATH,
+  loadCatalog,
+  loadIndex,
+  searchCatalog,
+  searchCatalogPage,
+  searchCatalogue,
+  writeCatalogSnapshot,
+} from '../src/index.js';
 import { libraryCopy } from './helpers.js';
 
 it('recovers compatible fields from an older card only after validating its parent rights', async () => {
@@ -85,3 +94,77 @@ it('retains measured font metadata when a compatible older card is recovered', a
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+it('keeps recovered tool capabilities and style restrictions in memory and snapshots', async () => {
+  const root = libraryCopy();
+  try {
+    const path = join(root, 'packs', 'kenney-mini-dungeon', 'cards', 'character-orc.card.json');
+    const card = JSON.parse(readFileSync(path, 'utf8'));
+    card.legacy_metadata = true;
+    card.kind = 'tool';
+    card.subkind = 'library';
+    card.describe.style_family = 'pixel-art';
+    card.tool = { capabilities: ['weather.snow'], styles: ['pixel-art', 'flat-cartoon'], runtime: ['browser'] };
+    writeFileSync(path, JSON.stringify(card));
+    writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon' }] }));
+
+    const cards = await loadIndex(root);
+    const started = Date.now();
+    const index = await loadCatalog(root, cards);
+    const matching = { words: 'snow', gameFamily: 'pixel-art' };
+    const secondStyle = { words: 'snow', gameFamily: 'flat-cartoon' };
+    const other = { words: 'snow', gameFamily: 'chunky-low-poly' };
+    expect(searchCatalog(index, matching).map((asset) => asset.id)).toContain(card.id);
+    expect(searchCatalog(index, secondStyle).map((asset) => asset.id)).toContain(card.id);
+    expect(searchCatalog(index, other).map((asset) => asset.id)).not.toContain(card.id);
+    const facets = searchCatalogPage(index, { words: 'snow' }, 10).facets.style!;
+    expect(facets['pixel-art']).toBe(1);
+    expect(facets['flat-cartoon']).toBe(1);
+    expect(facets.any).toBeUndefined();
+    expect(searchCatalog(index, { words: 'snow', style: 'any' }).map((asset) => asset.id)).not.toContain(card.id);
+    writeCatalogSnapshot(root, index, cards, started);
+    expect((await searchCatalogue(root, matching, 10)).map(({ asset }) => asset.id)).toContain(card.id);
+    expect((await searchCatalogue(root, secondStyle, 10)).map(({ asset }) => asset.id)).toContain(card.id);
+    expect(
+      (await searchCatalogue(root, matching, 10)).find(({ asset }) => asset.id === card.id)?.asset.toolStyles,
+    ).toEqual(['pixel-art', 'flat-cartoon']);
+    expect((await searchCatalogue(root, other, 10)).map(({ asset }) => asset.id)).not.toContain(card.id);
+    expect(
+      (await searchCatalogue(root, { words: 'snow', style: 'flat-cartoon' }, 10)).map(({ asset }) => asset.id),
+    ).toContain(card.id);
+
+    // Simulate a snapshot made before recovered styles were stored: unknown compatibility must fail closed.
+    const db = new DatabaseSync(join(root, CATALOG_SNAPSHOT_PATH));
+    try {
+      const row = db.prepare('SELECT position, lean FROM rows WHERE kind = ?').get('tool') as {
+        position: number;
+        lean: string;
+      };
+      const lean = JSON.parse(row.lean);
+      delete lean.state.toolStyles;
+      db.prepare('UPDATE rows SET lean = ? WHERE position = ?').run(JSON.stringify(lean), row.position);
+    } finally {
+      db.close();
+    }
+    expect((await searchCatalogue(root, matching, 10)).map(({ asset }) => asset.id)).not.toContain(card.id);
+    await vi.waitFor(
+      async () => expect((await searchCatalogue(root, matching, 10)).map(({ asset }) => asset.id)).toContain(card.id),
+      { timeout: 30_000, interval: 100 },
+    );
+
+    // A recovered tool with no metadata has unknown compatibility in memory and in a new snapshot.
+    delete card.tool;
+    card.title = 'Snow unknown';
+    writeFileSync(path, JSON.stringify(card));
+    rmSync(join(root, 'index', 'cards.index.json'));
+    const unknownCards = await loadIndex(root);
+    const unknownStarted = Date.now();
+    const unknown = await loadCatalog(root, unknownCards);
+    expect(searchCatalog(unknown, { words: 'snow' }).map((asset) => asset.id)).toContain(card.id);
+    expect(searchCatalog(unknown, matching).map((asset) => asset.id)).not.toContain(card.id);
+    writeCatalogSnapshot(root, unknown, unknownCards, unknownStarted);
+    expect((await searchCatalogue(root, matching, 10)).map(({ asset }) => asset.id)).not.toContain(card.id);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 60_000);

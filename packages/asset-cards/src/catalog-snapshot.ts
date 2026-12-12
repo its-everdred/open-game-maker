@@ -44,6 +44,7 @@ type RowState = {
   kinds?: CatalogKind[];
   allowedKinds?: CatalogKind[];
   set?: string;
+  toolStyles?: readonly string[] | null;
   // Field tokens never hold spaces; one joined string per field parses far faster than a token array.
   rank?: Omit<PreparedSearchRank, 'names' | 'fields'> & { names: string[]; fields: [number, string][] };
 };
@@ -161,6 +162,8 @@ export function writeCatalogSnapshot(root: string, catalogue: CatalogIndex, inde
         kinds: kinds && [...kinds],
         allowedKinds: allowedKinds && [...allowedKinds],
         set: state.generatedSets.get(asset),
+        toolStyles:
+          asset.kind === 'tool' && asset.cardType !== 'collection' ? (state.toolStyles.get(asset) ?? null) : undefined,
         rank: rank && {
           ...rank,
           names: [...rank.names],
@@ -235,14 +238,19 @@ async function openSnapshot(
     );
     if (meta.version === SNAPSHOT_VERSION) {
       const built = Number(meta.built);
+      // Rebuild old tool rows asynchronously, without making the first search wait for a full library scan.
+      const oldTools = db
+        .prepare("SELECT 1 FROM rows WHERE kind = 'tool' AND json_type(lean, '$.state.toolStyles') IS NULL LIMIT 1")
+        .get();
       const inputsUnchanged = (JSON.parse(meta.deps!) as Dep[]).every((dep) => {
         const now = stamp(root, dep[0]);
         return now[1] === dep[1] && now[2] === dep[2];
       });
       // Listing and stat'ing every card file took about a minute on the 244k-card library (#1896).
       const stamped = inputsUnchanged ? await indexStampsCurrent(root) : false;
-      if (stamped) return { db, meta, fresh: true, verify: true };
-      const fresh = stamped === undefined && unchangedCards(root, JSON.parse(meta.inputs!) as string[], built);
+      if (stamped) return { db, meta, fresh: !oldTools, verify: true };
+      const fresh =
+        !oldTools && stamped === undefined && unchangedCards(root, JSON.parse(meta.inputs!) as string[], built);
       return { db, meta, fresh, verify: false };
     }
   } catch {
@@ -267,6 +275,7 @@ function restore(row: Row, text: string): CatalogAsset {
   if (saved.kinds) state.collectionKinds.set(asset, new Set(saved.kinds));
   if (saved.allowedKinds) state.collectionAllowedKinds.set(asset, new Set(saved.allowedKinds));
   if (saved.set) state.generatedSets.set(asset, saved.set);
+  if (saved.toolStyles !== undefined) state.toolStyles.set(asset, saved.toolStyles);
   if (saved.rank)
     state.rankDocuments.set(asset, {
       ...saved.rank,
@@ -289,9 +298,23 @@ function searchSnapshot(
   if (query.words?.trim() && !tokens.length) return [];
   const tokenText = ` ${tokens.join(' ')} `;
   const positions = new Map<CatalogAsset, number>();
+  const fullCard = db.prepare('SELECT data FROM cards WHERE id = ?');
   const parse = (row: unknown) => {
     const { position, lean } = row as { position: number; lean: string };
     const asset = restore(JSON.parse(lean) as Row, tokenText);
+    // Older snapshots do not carry tool styles in their lean rows. Read only matching tool cards so they remain
+    // usable without rebuilding a large library snapshot after an upgrade.
+    if (
+      (query.gameFamily || query.style || query.styles?.length) &&
+      asset.kind === 'tool' &&
+      asset.cardType !== 'collection' &&
+      !state.toolStyles.has(asset)
+    ) {
+      const saved = fullCard.get(asset.id) as { data: string } | undefined;
+      const card = saved ? (JSON.parse(saved.data) as ResolvedCard) : undefined;
+      // Old snapshots can contain recovered tools without a card row. Do not guess their compatibility.
+      state.toolStyles.set(asset, card ? (card.tool?.styles ?? []) : null);
+    }
     positions.set(asset, position);
     return asset;
   };
@@ -344,7 +367,6 @@ function searchSnapshot(
     }
   }
   const fullAsset = db.prepare('SELECT rest FROM assets WHERE position = ?');
-  const fullCard = db.prepare('SELECT data FROM cards WHERE id = ?');
   const page = searchCatalogPage(catalogue(assets), query, limit, undefined, false);
   if (matches) Object.assign(matches, page.matches);
   return page.assets.map((hit) => {
@@ -359,7 +381,10 @@ function searchSnapshot(
       asset = Object.fromEntries(keys.map((key) => [key, key in rest ? rest[key] : lean[key]])) as CatalogAsset;
     }
     const card = fullCard.get(asset.id) as { data: string } | undefined;
-    return { asset, card: card ? (JSON.parse(card.data) as ResolvedCard) : cardById(root, shell, asset.id) };
+    const resolved = card ? (JSON.parse(card.data) as ResolvedCard) : cardById(root, shell, asset.id);
+    const styles = state.toolStyles.get(hit) ?? resolved?.tool?.styles;
+    if (asset.kind === 'tool' && styles?.length && !asset.toolStyles) asset = { ...asset, toolStyles: [...styles] };
+    return { asset, card: resolved };
   });
 }
 

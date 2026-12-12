@@ -61,6 +61,16 @@ const cardSchema = z.object({
   previews: preview,
   source: z.object({ files: z.array(z.object({ path, role: z.string() })) }).optional(),
   generation: z.object({ method: z.literal('ai') }).optional(),
+  tool: z
+    .object({
+      capabilities: z.array(z.string()).optional(),
+      styles: z.array(z.enum([...STYLE_FAMILY_IDS, 'any'])).optional(),
+      runtime: z.array(z.string()).optional(),
+      packs: z.array(z.string()).optional(),
+      integration: z.object({ npm: z.string().optional() }).optional(),
+      note: z.string().optional(),
+    })
+    .optional(),
   rig: z.object({ rig_id: z.string().optional() }).optional().catch(undefined),
   audio: z.object({ duration_s: z.number().nonnegative() }).optional().catch(undefined),
   sprite: z
@@ -220,6 +230,7 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
         rights,
         aiGenerated: (card.generation ?? parent.data.generation)?.method === 'ai',
         style: card.describe?.style_family ?? parent.data.describe?.style_family ?? null,
+        ...(kind === 'tool' && card.tool?.styles?.length ? { toolStyles: [...card.tool.styles] } : {}),
         tags: [],
         previews: catalogMediaRefs(card.id, previews, !!sourcePath && rights.uses.includes('in-game')),
         usedIn: [],
@@ -246,7 +257,14 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
           ...(card.font?.categories ?? []),
           ...(card.source?.files ?? []).map((file) => file.path),
           ...(card.anim?.clips ?? []).map((clip) => clip.name),
+          ...(card.tool?.capabilities ?? []),
+          ...(card.tool?.styles ?? []),
+          ...(card.tool?.runtime ?? []),
+          ...(card.tool?.packs ?? []),
+          card.tool?.integration?.npm,
+          card.tool?.note,
         ].join(' '),
+        card.kind === 'tool' ? (card.tool ? (card.tool.styles ?? []) : null) : undefined,
       );
       catalogue.assets.push(asset);
       catalogue.recovered.set(card.id, {

@@ -64,6 +64,11 @@ export function toolWords(card: AssetCard): string[] {
   ].filter(Boolean);
 }
 
+/** Multiple declared tool styles are alternatives; absent styles or an explicit `any` fit every family. */
+export function toolFitsFamily(styles: readonly string[] | null | undefined, family: string | undefined): boolean {
+  return !family || (styles !== null && (!styles?.length || styles.includes('any') || styles.includes(family)));
+}
+
 function tokens(text: string | undefined): string[] {
   return (text ?? '')
     .replace(/([a-zA-Z])([0-9])/g, '$1 $2')
@@ -180,7 +185,9 @@ export function passes(index: CardIndex, card: ResolvedCard, q: SearchQuery): bo
   )
     return false;
 
-  if (q.family && card.resolved.style_family !== q.family) return false;
+  const tool = card.card_type === 'asset' && card.kind === 'tool';
+  const toolStyles: readonly string[] | undefined = tool ? card.tool?.styles : undefined;
+  if (q.family && card.resolved.style_family !== q.family && !toolStyles?.includes(q.family)) return false;
   if (q.moods?.length) {
     // The generated card type gives these fields as fixed-length tuple unions, so compare as plain string lists.
     const moods: readonly string[] = card.describe?.moods ?? [];
@@ -196,8 +203,9 @@ export function passes(index: CardIndex, card: ResolvedCard, q: SearchQuery): bo
   if (q.set !== undefined) {
     if (set !== q.set) return false;
   }
-  if (q.gameFamily && !inFamily(card, q.gameFamily)) return false;
-  if (q.gameSets?.length && card.resolved.style_family !== 'any') {
+  if (q.gameFamily && (toolStyles?.length ? !toolFitsFamily(toolStyles, q.gameFamily) : !inFamily(card, q.gameFamily)))
+    return false;
+  if (q.gameSets?.length && card.resolved.style_family !== 'any' && !tool) {
     if ((!set || !q.gameSets.includes(set)) && (!pack || !q.gamePacks?.includes(pack))) return false;
   }
   if (q.pov && !(card.resolved.pov_fit ?? []).includes(q.pov)) return false;

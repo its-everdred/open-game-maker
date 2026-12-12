@@ -867,6 +867,8 @@ Matching collection cards remain searchable; the catalogue API marks them with `
 `--rights` filters effective rights as `cc0`, `credit`, `in-game`, or `no-ai` (neither style-reference nor vision-input use). `--pack`, `--style`, `--license`, and `--ai-generated` filter the shared catalogue index, inside or outside a game repo.
 `--tag use:tabletop` keeps assets from packs curation tagged for that use (`packages/asset-cards/data/pack-tags.json`),
 across every style; `gm assets facets` counts them under `tag`.
+Catalogue-only flags (`--pack`, `--style`, `--license`, `--tag`, `--rights`, `--ai-generated`) cannot be combined
+with specialist card filters such as `--kind tool/library`; the command reports an error instead of ignoring them.
 
 `--set` restricts results to one exact curated compatibility set, such as `smallscaleint`. Inside a game repository,
 the lockfile's family and compatible sets still apply unless the existing `--any-family --reason` escape is used.
@@ -930,6 +932,14 @@ included every pack is. Excludes always win. A pack's artist, styles and sub-pac
 (`artist`, falling back to the vendor; `styles` plus its style-family set; `subpacks` as `<pack>/<folder>`).
 `gm assets search` inside a game, or with `--game <slug>` from anywhere in the workspace, returns only in-scope assets;
 `--any-scope --reason "<why>"` searches outside it and logs the exception. `--allowed` searches the allowlist instead.
+Tool cards can also be discovered when the game selects art packs without selecting the `ogm-tools` collection.
+The game's style family and tool exclusions still apply; a selected art-pack set does not exclude tools that work on
+that set. An explicit selection of tool sub-packs stays narrow, and `--allowed` still requires an allowlisted tool.
+Explicit style and family filters match a tool's declared styles and its scalar catalogue family. An unspecified or
+`any` style is compatible with every game's family; a multi-style tool whose scalar family is `any` also remains under
+`any` for existing filters. Full catalogue API rows expose declared families in `toolStyles` when available.
+Older catalogue snapshots refresh in the background; until refreshed, recovered tool capabilities may be missing and
+cards with unknown styles stay out of style-filtered searches. `gm packs index` can rebuild the snapshot immediately.
 
 ## Reference and vendor game assets
 
