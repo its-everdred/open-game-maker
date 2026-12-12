@@ -82,4 +82,14 @@ describe('player settings', () => {
     saveSettings({ ...loadSettings(), musicVolume: 0.25 });
     expect(loadSettings()).toMatchObject({ volume: 0.4, musicVolume: 0.25 });
   });
+
+  it('persists an explicit confirm position and falls back to Auto for other values', () => {
+    expect(loadSettings().confirmButton).toBeUndefined();
+    saveSettings({ ...loadSettings(), confirmButton: 'east' });
+    expect(loadSettings().confirmButton).toBe('east');
+    saveSettings({ ...loadSettings(), confirmButton: 'auto' });
+    expect(loadSettings().confirmButton).toBeUndefined();
+    localStorage.setItem('ogm.settings', JSON.stringify({ confirmButton: 'north' }));
+    expect(loadSettings().confirmButton).toBeUndefined();
+  });
 });

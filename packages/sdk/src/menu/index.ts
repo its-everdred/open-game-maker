@@ -9,11 +9,10 @@ export interface MenuOptions {
   root: HTMLElement;
   /** Focused first. Defaults to `[data-gm-primary]` inside the root, else the first item. */
   initial?: HTMLElement | null;
-  /** B, Escape and the host Back: leave this menu. Without it the host Back reloads the game at its root screen. */
+  /** The pad's back button, Escape and host Back leave this menu. Without it host Back reloads the game. */
   onBack?: () => void;
   /** The title, main menu or a choice inside live play: no host Back, which would otherwise end the run. */
   rootScreen?: boolean;
-  getGamepads?: () => readonly (Gamepad | null)[];
 }
 
 export interface Menu {
@@ -26,10 +25,9 @@ const ITEMS =
   'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [data-gm-menu-item]';
 const FOCUS_ATTR = 'data-gm-focus';
 const STICK_THRESHOLD = 0.5;
-// The host's default pad layout gives declared buttons a, x, b, ... in order; the overlay draws them in that order too.
+// Older hosts bind the first declared button to south and the third to east.
 const CONFIRM_BUTTON = 0;
 const BACK_BUTTON = 2;
-const PAD = { a: 0, b: 1, up: 12, down: 13, left: 14, right: 15 } as const;
 
 type Edge = { confirm: boolean; back: boolean; direction: MenuDirection | null };
 
@@ -173,8 +171,6 @@ function pressed(value: ActionValue | undefined): boolean {
 
 function onHostFrame(frame: ActionFrame, kinds: ActionKinds, act: boolean, bindings?: MenuBindings): void {
   if (frame.source !== 'touch' && frame.source !== 'gamepad') return;
-  // A focused frame reads its pads directly; the host's copy of the same press would land twice.
-  if (frame.source === 'gamepad' && document.hasFocus()) act = false;
   const buttons = Object.keys(kinds).filter((action) => kinds[action] === 'button');
   const stick = bindings ? bindings.stick : Object.keys(kinds).find((action) => kinds[action] === 'stick');
   const vector = stick ? frame.actions[stick] : undefined;
@@ -190,32 +186,6 @@ function onHostFrame(frame: ActionFrame, kinds: ActionKinds, act: boolean, bindi
 }
 
 onMenuFrame(onHostFrame);
-
-let padsFocused = false;
-
-function pollPads(act: boolean): void {
-  const getGamepads = stack.at(-1)?.options.getGamepads ?? (() => navigator.getGamepads?.() ?? []);
-  const focused = document.hasFocus();
-  // Pads are unreadable without focus; the first read after gaining it only notes what is already held.
-  if (!padsFocused) act = false;
-  padsFocused = focused;
-  if (!focused) return;
-  for (const pad of getGamepads()) {
-    if (!pad?.connected) continue;
-    const button = (index: number) => pad.buttons[index]?.pressed ?? false;
-    const dpadX = Number(button(PAD.right)) - Number(button(PAD.left));
-    const dpadY = Number(button(PAD.down)) - Number(button(PAD.up));
-    apply(
-      `pad:${pad.index}`,
-      {
-        confirm: button(PAD.a),
-        back: button(PAD.b),
-        direction: directionOf(dpadX || (pad.axes[0] ?? 0), dpadY || (pad.axes[1] ?? 0)),
-      },
-      act,
-    );
-  }
-}
 
 const KEY_DIRECTIONS: Record<string, MenuDirection> = {
   ArrowUp: 'up',
@@ -265,22 +235,9 @@ function install(): void {
   }
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
-  // Pads are only read while a menu is open: take their held state first, so a held A does not press this menu.
-  padsFocused = false;
-  pollPads(false);
-  let running = true;
-  const loop = () => {
-    if (!running) return;
-    // Scheduled before polling: a press can close the last menu, and this loop, from inside pollPads.
-    handle = requestAnimationFrame(loop);
-    pollPads(true);
-  };
-  let handle = requestAnimationFrame(loop);
   cleanup = () => {
-    running = false;
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('keyup', onKeyUp, true);
-    cancelAnimationFrame(handle);
   };
 }
 

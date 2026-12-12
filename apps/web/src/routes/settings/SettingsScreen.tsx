@@ -7,6 +7,7 @@ import { GlassMenuItem, GlassRow, GlassSegmented } from '../../components/glass'
 import { loadSettings, saveSettings } from '../../features/editor/hud/settings';
 import { TextSizeSlider } from '../../features/settings/TextSizeSlider';
 import { signOut } from '../../lib/api/auth';
+import { ConfirmButtonSetting } from '../../features/settings/ConfirmButtonSetting';
 
 import { SettingsResources } from './SettingsResources';
 import { SettingsAccount } from './SettingsAccount';
@@ -55,6 +56,12 @@ export function SettingsScreen() {
               onValueChange={(value) => update({ touchSide: value === 'left' ? 'left' : 'right' })}
             />
           </GlassRow>
+          <ConfirmButtonSetting
+            rowClassName="settings-row"
+            labelClassName="settings-grow"
+            value={settings.confirmButton}
+            onChange={(confirmButton) => update({ confirmButton })}
+          />
         </div>
       </div>
       <div className="settings-column">

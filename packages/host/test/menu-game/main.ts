@@ -7,6 +7,7 @@ declare global {
   interface Window {
     __started: boolean;
     __drawFirstFrame: () => void;
+    __pressedActions: string[];
   }
 }
 
@@ -38,6 +39,11 @@ const game: GameModule<Record<string, never>, Record<string, never>> = {
   controls: [],
   async mount(mounted) {
     host = mounted;
+    for (const action of ['attack', 'charge']) {
+      host.input.on(action, (value) => {
+        if (value === true) window.__pressedActions.push(action);
+      });
+    }
     if (titleControls) host.controls?.set({ layout: titleControls });
     return {
       pause() {},
@@ -58,6 +64,7 @@ const game: GameModule<Record<string, never>, Record<string, never>> = {
 };
 
 window.__started = false;
+window.__pressedActions = [];
 await boot(game, { hostOrigin: 'http://127.0.0.1:4173' });
 const title = document.querySelector<HTMLElement>('#title')!;
 const menu = createMenu({ root: title, rootScreen: true });
