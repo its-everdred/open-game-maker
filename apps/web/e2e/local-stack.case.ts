@@ -86,10 +86,12 @@ test('published scores survive a reload and an offline submit syncs on reconnect
       const playUrl = `${webOrigin}/g/${gameId}`;
       await page.goto(playUrl, { waitUntil: 'domcontentloaded' });
       const frame = page.frameLocator('iframe').first();
-      const input = frame.getByLabel('Score', { exact: true });
-      const submit = frame.getByRole('button', { name: 'Submit score' });
-      const status = frame.getByLabel('Submission status');
-      const best = frame.getByLabel('Personal best');
+      // The shell may replace a loading draft frame while it resolves the published build.
+      const published = frame.locator('body[data-score-host="persistent"]');
+      const input = published.getByLabel('Score', { exact: true });
+      const submit = published.getByRole('button', { name: 'Submit score' });
+      const status = published.getByLabel('Submission status');
+      const best = published.getByLabel('Personal best');
       const resume = page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Resume' });
       const run = { durationMs: 2000, difficulty: 'fixture' };
       const publishedScores = [
@@ -119,11 +121,13 @@ test('published scores survive a reload and an offline submit syncs on reconnect
       });
       await test.step('keep a test run out of the published scoreboard', async () => {
         await page.goto(`${playUrl}?test=1`, { waitUntil: 'domcontentloaded' });
-        await expect(submit).toBeEnabled({ timeout: 30_000 });
+        const local = frame.locator('body[data-score-host="local"]');
+        const localSubmit = local.getByRole('button', { name: 'Submit score' });
+        await expect(localSubmit).toBeEnabled({ timeout: 30_000 });
         await resume.click();
-        await input.fill('800');
-        await submit.click();
-        await expect(status).toHaveText('test');
+        await local.getByLabel('Score', { exact: true }).fill('800');
+        await localSubmit.click();
+        await expect(local.getByLabel('Submission status')).toHaveText('test');
         expect(storedScores()).toEqual(publishedScores);
       });
     } finally {
