@@ -669,10 +669,52 @@ describe('PlatformHud', () => {
     expect(screen.getByRole('heading', { name: 'Saves' })).toBeVisible();
   });
 
-  it('can save a legacy build using the current pause write after capture times out', async () => {
+  it('does not overwrite a manual slot with a pause checkpoint when capture times out', async () => {
     const test = frameHarness();
     vi.mocked(test.frame.captureSave!).mockRejectedValue(new BridgeError('timeout'));
+    const toast = vi.fn();
     const write = vi.fn().mockResolvedValue(undefined);
+    const slot = { slotId: '1', headRevision: 3, status: 'ok' } as SaveSlot;
+    const list = vi.fn().mockResolvedValue({ available: true, value: { slots: [slot] } });
+    render(
+      <PlatformHud
+        build="draft"
+        frame={test.frame}
+        gameId="game"
+        paused
+        saveContext={saveContext}
+        saves
+        manualSaveSlots
+        saveApi={{ list, read: vi.fn(), write }}
+        toast={toast}
+        onResume={vi.fn()}
+      />,
+    );
+    await openSettingsSection('Saves');
+    const payload = { saveSchemaVersion: 1, data: { checkpoint: 2 } };
+    test.saveWrite({ ...payload, reason: 'pause' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save to Slot 1' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Save failed'));
+    expect(write).toHaveBeenCalledExactlyOnceWith(
+      'game',
+      'auto',
+      { ...payload, reason: 'pause' },
+      undefined,
+      saveContext,
+    );
+    expect(toast).not.toHaveBeenCalledWith('Saved');
+  });
+
+  it('keeps keyboard navigation in the slot detail while saving and after the write finishes', async () => {
+    const test = frameHarness();
+    const toast = vi.fn();
+    let finishWrite!: () => void;
+    const write = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishWrite = resolve;
+        }),
+    );
     const list = vi.fn().mockResolvedValue({ available: true, value: { slots: [] } });
     render(
       <PlatformHud
@@ -684,17 +726,25 @@ describe('PlatformHud', () => {
         saves
         manualSaveSlots
         saveApi={{ list, read: vi.fn(), write }}
+        toast={toast}
         onResume={vi.fn()}
       />,
     );
     await openSettingsSection('Saves');
-    const payload = { saveSchemaVersion: 1, data: { checkpoint: 2 } };
-    test.saveWrite({ ...payload, reason: 'pause' });
-    fireEvent.click(screen.getByRole('button', { name: 'Save to Slot 1' }));
-    await waitFor(() =>
-      expect(write).toHaveBeenNthCalledWith(2, 'game', '1', { ...payload, reason: 'manual' }, undefined, saveContext),
-    );
-    expect(write.mock.calls[0]?.[1]).toBe('auto');
+    fireEvent.click(screen.getByRole('button', { name: 'Open Slot 1' }));
+    const save = screen.getByRole('button', { name: 'Save here' });
+    save.focus();
+    fireEvent.click(save);
+    await waitFor(() => expect(write).toHaveBeenCalledOnce());
+    expect(save).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.getByRole('heading', { name: 'Slot 1' })).toBeVisible();
+
+    await act(async () => finishWrite());
+    expect(toast).toHaveBeenCalledWith('Saved');
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.getByRole('heading', { name: 'Saves' })).toBeVisible();
   });
 
   it('returns to More if a refresh finds that the saves API is unavailable', async () => {
@@ -842,6 +892,86 @@ describe('PlatformHud', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith('Load failed'));
     expect(test.frame.confirmSaveRecovery).not.toHaveBeenCalled();
     expect(onResume).not.toHaveBeenCalled();
+  });
+
+  it('preserves the raw revision when migrating an earlier Auto save', async () => {
+    const test = frameHarness();
+    const oldSave = { saveSchemaVersion: 1, data: {} };
+    const restored = { ...oldSave, saveSchemaVersion: 2 };
+    vi.mocked(test.frame.restoreSave).mockResolvedValue(restored);
+    const auto = {
+      slotId: 'auto',
+      headRevision: 5,
+      status: 'ok',
+      earlierRevisions: [
+        { revision: 1, buildId: saveContext.buildId, savedAt: '2026-11-01T16:00:00.000Z', status: 'needs_migration' },
+      ],
+    };
+    const list = vi.fn().mockResolvedValue({ available: true, value: { slots: [auto] } });
+    const write = vi.fn().mockResolvedValue(undefined);
+    render(
+      <PlatformHud
+        build="draft"
+        frame={test.frame}
+        gameId="game"
+        paused
+        saveContext={saveContext}
+        saves
+        manualSaveSlots
+        saveApi={{ list, read: vi.fn().mockResolvedValue(oldSave), write }}
+        onResume={vi.fn()}
+      />,
+    );
+    await openSettingsSection('Saves');
+    fireEvent.click(screen.getByRole('button', { name: 'Open Auto save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load revision 1' }));
+
+    await waitFor(() =>
+      expect(write).toHaveBeenCalledExactlyOnceWith('game', 'auto', { ...restored, reason: 'migration' }, 5, {
+        ...saveContext,
+        migratedFromRevision: 1,
+      }),
+    );
+  });
+
+  it('keeps an autosave received while the selected revision is being read if Load fails', async () => {
+    const test = frameHarness();
+    const slot = { slotId: '1', headRevision: 4, status: 'ok' } as SaveSlot;
+    const toast = vi.fn();
+    const write = vi.fn().mockResolvedValue(undefined);
+    let failRead!: (error: Error) => void;
+    const read = vi.fn(
+      () =>
+        new Promise<SaveData<unknown>>((_, reject) => {
+          failRead = reject;
+        }),
+    );
+    const list = vi.fn().mockResolvedValue({ available: true, value: { slots: [slot] } });
+    render(
+      <PlatformHud
+        build="draft"
+        frame={test.frame}
+        gameId="game"
+        paused
+        saveContext={saveContext}
+        saves
+        manualSaveSlots
+        saveApi={{ list, read, write }}
+        toast={toast}
+        onResume={vi.fn()}
+      />,
+    );
+    await openSettingsSection('Saves');
+    fireEvent.click(screen.getByRole('button', { name: 'Load Slot 1' }));
+    await waitFor(() => expect(read).toHaveBeenCalledWith('game', '1', 4));
+
+    const save = { saveSchemaVersion: 1, data: { checkpoint: 'current' }, reason: 'pause' };
+    test.saveWrite(save);
+    await act(async () => failRead(new Error('save revision not found')));
+
+    expect(toast).toHaveBeenCalledWith('Load failed');
+    expect(test.frame.restoreSave).not.toHaveBeenCalled();
+    expect(write).toHaveBeenCalledExactlyOnceWith('game', 'auto', save, undefined, saveContext);
   });
 
   it('refreshes the slot revision before a second save write', async () => {

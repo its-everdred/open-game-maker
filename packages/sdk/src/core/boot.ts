@@ -1,7 +1,7 @@
 import { SDK_PROTOCOL, hostToGameSchema, type Envelope, type HostToGame } from '@ogm/contracts/bridge';
 import type { GameInstance, GameManifest, GameModule, PlayerSettings, SaveData, Viewport } from '@ogm/contracts/game';
 import type { ActionFrame } from '@ogm/contracts/input';
-import { openGameBridge } from '@ogm/iframe-bridge';
+import { BridgeError, openGameBridge } from '@ogm/iframe-bridge';
 
 import { EventRing } from './events.js';
 import { installFaultRelay } from './faults.js';
@@ -628,9 +628,18 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
             send('error', { code: 'save_unavailable', message: 'the game cannot save at this moment' }, envelope.id);
             return;
           }
-          const save = structuredClone(active.instance.serialize());
-          const thumbnail = save.thumbnail ?? reportScreenshot?.();
-          send('save.captured', { save: thumbnail ? { ...save, thumbnail } : save }, envelope.id);
+          const { thumbnail: suppliedThumbnail, ...save } = structuredClone(active.instance.serialize());
+          const thumbnail = suppliedThumbnail ?? reportScreenshot?.();
+          if (thumbnail) {
+            try {
+              send('save.captured', { save: { ...save, thumbnail } }, envelope.id);
+              return;
+            } catch (error) {
+              // The bridge rejects an oversized envelope before sending it. Retry without the optional image.
+              if (!(error instanceof BridgeError) || error.code !== 'too_large') throw error;
+            }
+          }
+          send('save.captured', { save }, envelope.id);
           return;
         }
         case 'save.restore': {

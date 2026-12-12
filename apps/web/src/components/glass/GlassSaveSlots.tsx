@@ -56,10 +56,14 @@ function SaveSheetHeading({
 }) {
   const back = useControlFocus(Boolean(onBack));
   const close = useControlFocus(true);
-  const hasBack = Boolean(onBack);
+  const navigationRef = onBack ? back.ref : close.ref;
   useEffect(() => {
-    (hasBack ? back.ref : close.ref).current?.focus();
-  }, [hasBack, back.ref, close.ref]);
+    navigationRef.current?.focus();
+  }, [navigationRef]);
+  useEffect(() => {
+    // The action that started the write or restore becomes disabled during the transaction.
+    if (busy) navigationRef.current?.focus();
+  }, [busy, navigationRef]);
 
   return (
     <header className="ogm-save-header" data-part="header">

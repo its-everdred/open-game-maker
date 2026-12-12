@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { SaveData, SaveListQuery, SaveSlot } from '@ogm/contracts/browser';
-import { BridgeError } from '@ogm/iframe-bridge';
 
 import {
   getOptionalSaves,
@@ -22,7 +21,6 @@ export type PlatformSaveApi = {
 type PlatformSavesOptions = {
   frame: GameFrameController;
   gameId: string;
-  paused: boolean;
   saves: boolean;
   saveWritesDisabled: boolean;
   manualLoadDisabled: boolean;
@@ -35,6 +33,9 @@ type PlatformSavesOptions = {
   toast(message: string): void;
 };
 
+type LoadAction = { kind: 'load'; phase: 'reading' | 'restoring' | 'restored' | 'persisted' };
+type SaveAction = LoadAction | { kind: 'write' };
+
 const defaultSaveApi: PlatformSaveApi = { list: getOptionalSaves, read: getSave, write: putSave };
 
 /** The list request facts for the running build; without its schema the API compares each slot with its own head. */
@@ -46,7 +47,6 @@ function listQuery(saveSchema: number | undefined, migratesFrom: number | undefi
 export function usePlatformSaves({
   frame,
   gameId,
-  paused,
   saves,
   saveWritesDisabled,
   manualLoadDisabled,
@@ -61,21 +61,12 @@ export function usePlatformSaves({
   const [slots, setSlots] = useState<SaveSlot[]>();
   const savesAvailable = slots !== undefined;
   const [saveBusy, setSaveBusy] = useState(false);
-  const saveAction = useRef<'load' | 'write' | undefined>(undefined);
+  const saveAction = useRef<SaveAction | undefined>(undefined);
   const slotsRef = useRef(slots);
   const saveContextRef = useRef(saveContext);
   const saveQueueRef = useRef(Promise.resolve());
-  const pauseSave = useRef<{ payload?: SaveData<unknown> } | undefined>(undefined);
   slotsRef.current = slots;
   saveContextRef.current = saveContext;
-
-  useEffect(() => {
-    if (!paused) return;
-    pauseSave.current = {};
-    return () => {
-      pauseSave.current = undefined;
-    };
-  }, [frame, paused]);
 
   useEffect(() => {
     if (!saves) {
@@ -102,14 +93,18 @@ export function usePlatformSaves({
     const stopSave =
       savesAvailable && !saveWritesDisabled
         ? frame.onSaveWrite((payload) => {
-            // Restoring can emit a migrated save. The load transaction persists the confirmed payload itself.
-            if (saveAction.current === 'load') return;
-            if (pauseSave.current && (payload as { reason?: unknown }).reason === 'pause') {
-              pauseSave.current.payload = payload;
-            }
+            const action = saveAction.current;
+            const load =
+              action?.kind === 'load' && (action.phase === 'reading' || action.phase === 'restoring')
+                ? action
+                : undefined;
+            // The restore transaction persists the bridge's migration response itself.
+            if (load?.phase === 'restoring' && (payload as { reason?: unknown }).reason === 'migration') return;
             const context = saveContextRef.current;
             saveQueueRef.current = saveQueueRef.current
               .then(async () => {
+                // Keep pre-restore progress if Load fails. A successful Load supersedes it.
+                if (load?.phase === 'persisted') return;
                 try {
                   await storeSaveWrite(gameId, 'auto', payload, slotsRef.current ?? [], saveApi.write, context);
                   onSavePersisted?.(payload);
@@ -133,7 +128,7 @@ export function usePlatformSaves({
     };
   }, [frame, gameId, migratesFrom, onSavePersisted, saveApi, saveSchema, savesAvailable, saveWritesDisabled, toast]);
 
-  const runSaveAction = async (action: 'load' | 'write', perform: () => Promise<void>) => {
+  const runSaveAction = async (action: SaveAction, perform: () => Promise<void>) => {
     if (saveAction.current) return;
     saveAction.current = action;
     setCloseLocked?.(true);
@@ -154,14 +149,14 @@ export function usePlatformSaves({
     try {
       await transaction;
     } catch {
-      toast(action === 'load' ? 'Load failed' : 'Save failed');
+      toast(action.kind === 'load' ? 'Load failed' : 'Save failed');
       return;
     } finally {
       saveAction.current = undefined;
       setCloseLocked?.(false);
       setSaveBusy(false);
     }
-    if (action === 'write') toast('Saved');
+    if (action.kind === 'write') toast('Saved');
     return true;
   };
 
@@ -173,15 +168,20 @@ export function usePlatformSaves({
       revision === slot.headRevision ? slot : slot.earlierRevisions?.find((item) => item.revision === revision);
     if (!saveSlotLoadable(source)) return;
     const context = saveContextRef.current;
-    return runSaveAction('load', async () => {
+    const action: LoadAction = { kind: 'load', phase: 'reading' };
+    return runSaveAction(action, async () => {
       const saved = await saveApi.read(gameId, id, revision);
-      if (pauseSave.current) pauseSave.current.payload = undefined;
+      action.phase = 'restoring';
       const restored = await frame.restoreSave(saved);
-      const payload =
-        restored.saveSchemaVersion === saved.saveSchemaVersion ? restored : { ...restored, reason: 'migration' };
+      action.phase = 'restored';
+      const migrated = restored.saveSchemaVersion !== saved.saveSchemaVersion;
+      const payload = migrated ? { ...restored, reason: 'migration' } : restored;
+      // Revision numbers are local to each slot. Pin the raw source only for a migration within Auto.
+      const writeContext = migrated && id === 'auto' ? { ...context, migratedFromRevision: revision } : context;
       const latest = await saveApi.list(gameId, listQuery(saveSchema, migratesFrom));
       if (!latest.available) throw new Error('saves unavailable');
-      await storeSaveWrite(gameId, 'auto', payload, latest.value.slots, saveApi.write, context);
+      await storeSaveWrite(gameId, 'auto', payload, latest.value.slots, saveApi.write, writeContext);
+      action.phase = 'persisted';
       onSavePersisted?.(restored, true);
       frame.confirmSaveRecovery();
     });
@@ -191,14 +191,8 @@ export function usePlatformSaves({
     const capture = frame.captureSave;
     if (saveWritesDisabled || !capture || !slots) return;
     const context = saveContextRef.current;
-    void runSaveAction('write', async () => {
-      const captured = await capture().catch((error: unknown) => {
-        // Older builds do not answer save.capture. Only reuse a save from this pause.
-        if (error instanceof BridgeError && error.code === 'timeout' && pauseSave.current?.payload) {
-          return pauseSave.current.payload;
-        }
-        throw error;
-      });
+    void runSaveAction({ kind: 'write' }, async () => {
+      const captured = await capture();
       const snapshot = { ...captured, reason: 'manual' };
       // A manual slot must still have the head the player chose. Auto may advance in our own queue.
       await storeSaveWrite(

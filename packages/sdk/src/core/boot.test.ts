@@ -1,4 +1,6 @@
 import type { Envelope, HostToGame } from '@ogm/contracts';
+import { BRIDGE_MAX_BYTES } from '@ogm/contracts/bridge';
+import { BridgeError } from '@ogm/iframe-bridge';
 import { z } from 'zod';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
@@ -15,7 +17,8 @@ const bridge = vi.hoisted(() => ({
   send: vi.fn(),
 }));
 
-vi.mock('@ogm/iframe-bridge', () => ({
+vi.mock('@ogm/iframe-bridge', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@ogm/iframe-bridge')>()),
   openGameBridge: vi.fn((options: { hostOrigin: string; onMessage: (message: Envelope<string, unknown>) => void }) => {
     bridge.hostOrigin = options.hostOrigin;
     bridge.onMessage = options.onMessage;
@@ -228,6 +231,29 @@ describe('boot', () => {
       }),
     );
     runtime.dispose();
+  });
+
+  it('drops an optional thumbnail when it would exceed the save capture reply limit', async () => {
+    const { runtime } = await start();
+    const current = runtime.instance.serialize();
+    const save = { ...current, data: { ...current.data, journal: 'x'.repeat(BRIDGE_MAX_BYTES - 400) } };
+    runtime.instance.serialize = () => ({ ...save, thumbnail: `data:image/webp;base64,${'A'.repeat(1000)}` });
+    const delivered: Envelope<string, unknown>[] = [];
+    bridge.send.mockImplementation((envelope: Envelope<string, unknown>) => {
+      if (JSON.stringify(envelope).length > BRIDGE_MAX_BYTES) throw new BridgeError('too_large');
+      delivered.push(envelope);
+    });
+
+    const request = message('save.capture', {});
+    bridge.onMessage!(request);
+
+    try {
+      expect(delivered).toEqual([
+        expect.objectContaining({ t: 'save.captured', replyTo: request.id, payload: { save } }),
+      ]);
+    } finally {
+      runtime.dispose();
+    }
   });
 
   it('refuses a snapshot while the game says it cannot save', async () => {

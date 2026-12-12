@@ -196,7 +196,6 @@ export function PlatformHud({
   } = usePlatformSaves({
     frame,
     gameId,
-    paused,
     saves,
     saveWritesDisabled,
     manualLoadDisabled,
