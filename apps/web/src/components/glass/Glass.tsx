@@ -20,6 +20,8 @@ type ButtonProps = ComponentPropsWithRef<'button'> & {
   size?: Size;
   block?: boolean;
   embedded?: boolean;
+  /** Give a standalone primary action the glow for its role colour. */
+  glow?: boolean;
   accent?: 'go' | 'create' | 'warn' | 'info' | 'danger' | 'live';
   textStyle?: 'body';
   /** card: a pressable card (radius lg, content laid out by the screen) instead of a pill. */
@@ -32,6 +34,7 @@ export function GlassButton({
   size = 'md',
   block,
   embedded,
+  glow,
   accent,
   textStyle,
   shape = 'pill',
@@ -54,6 +57,7 @@ export function GlassButton({
         block && 'ogm-block',
         embedded && 'ogm-embedded',
         textStyle === 'body' && 'ogm-button-body-text',
+        glow && 'ogm-action-glow',
         shape === 'card' && 'ogm-shape-card',
         tone === 'glassy' && accent && `ogm-accent-${accent}`,
         pressed !== undefined && 'ogm-toggle',
