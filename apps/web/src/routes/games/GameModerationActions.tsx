@@ -1,8 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { GlassInput, GlassMenuItem, GlassSelect } from '../../components/glass';
+import { gameAccessKey } from '../../features/game-menu/family/GameTools';
 import { adminKeys, adminRequest } from '../admin/api';
 import { ConfirmDialog } from '../admin/ConfirmDialog';
+import { GameSpotlightActive } from './GameCell';
 import type { GameSummary } from './types';
 import { rememberDelistedGame, type ModerationScope } from './useModerationDirectory';
 
@@ -21,6 +23,8 @@ const titles: Record<Exclude<Action['kind'], 'release-state'>, string> = {
 
 export function GameModerationActions({ game, scope }: { game: GameSummary; scope: ModerationScope }) {
   const queryClient = useQueryClient();
+  const spotlightActive = useContext(GameSpotlightActive);
+  const flagButton = useRef<HTMLButtonElement>(null);
   const [action, setAction] = useState<Action | null>(null);
   const comingSoon = game.releaseState === 'coming_soon';
   const change = useMutation({
@@ -36,17 +40,24 @@ export function GameModerationActions({ game, scope }: { game: GameSummary; scop
       if ((kind === 'delist' || kind === 'release-state') && updated?.delistedAt) {
         await rememberDelistedGame(queryClient, scope, { ...game, ...updated });
       }
-      setAction(null);
+      const refreshes: Promise<void>[] = [];
+      if (kind === 'early-access' || kind === 'release-state') {
+        refreshes.push(queryClient.invalidateQueries({ queryKey: gameAccessKey(game.id) }));
+      }
       if (kind === 'delist' || kind === 'release-state') {
-        await Promise.all([
+        refreshes.push(
           queryClient.invalidateQueries({ queryKey: ['games'] }),
           queryClient.invalidateQueries({ queryKey: ['game', game.id] }),
           queryClient.invalidateQueries({ queryKey: adminKeys.games() }),
           queryClient.invalidateQueries({ queryKey: adminKeys.builds() }),
-        ]);
+        );
       }
+      await Promise.all(refreshes);
     },
   });
+  useEffect(() => {
+    if (!spotlightActive || change.isSuccess) setAction(null);
+  }, [spotlightActive, change.isSuccess]);
   const open = (next: Action) => {
     change.reset();
     setAction(next);
@@ -80,6 +91,7 @@ export function GameModerationActions({ game, scope }: { game: GameSummary; scop
         </GlassMenuItem>
       )}
       <GlassMenuItem
+        ref={flagButton}
         className="ogm-surface-card"
         disabled={change.isPending}
         onClick={() => open({ kind: 'flag-abuse', reason: 'harmful' })}
@@ -95,7 +107,7 @@ export function GameModerationActions({ game, scope }: { game: GameSummary; scop
           Grant access
         </GlassMenuItem>
       )}
-      {action && (
+      {spotlightActive && action && (
         <ConfirmDialog
           title={
             action.kind === 'release-state'
@@ -108,6 +120,12 @@ export function GameModerationActions({ game, scope }: { game: GameSummary; scop
           error={change.isError ? 'Change could not be saved. Try again.' : undefined}
           onCancel={() => setAction(null)}
           onConfirm={confirm}
+          returnFocus={(invoker) => {
+            const fallback = flagButton.current;
+            if (!fallback || fallback.closest('[inert]')) return;
+            if (invoker?.isConnected && invoker !== document.body) invoker.focus();
+            if (document.activeElement !== invoker || invoker === document.body) fallback.focus();
+          }}
         >
           <p>{game.title}</p>
           {action.kind === 'early-access' && (

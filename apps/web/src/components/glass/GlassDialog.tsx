@@ -10,6 +10,7 @@ import './glass.css';
 export function GlassDialog({
   title,
   onClose,
+  returnFocus,
   className,
   backdropClassName,
   role,
@@ -17,6 +18,7 @@ export function GlassDialog({
 }: {
   title: ReactNode;
   onClose(): void;
+  returnFocus?(invoker: HTMLElement | null): void;
   className?: string;
   backdropClassName?: string;
   role?: 'dialog' | 'alertdialog';
@@ -26,6 +28,7 @@ export function GlassDialog({
     <Dialog
       title={title}
       onClose={onClose}
+      returnFocus={returnFocus}
       className={['ogm-glass-pane ogm-strong ogm-glass-sheet ogm-dialog', className].filter(Boolean).join(' ')}
       backdropClassName={['ogm-glass-scrim', backdropClassName].filter(Boolean).join(' ')}
       role={role}

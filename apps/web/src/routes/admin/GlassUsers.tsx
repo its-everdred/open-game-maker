@@ -88,7 +88,7 @@ export function GlassUsers({
   budget?: AdminBudget;
   onInvite(email: string, role: AllowListRole): Promise<unknown>;
   onChange(user: AdminAllowedUser, role: AllowListRole): Promise<unknown>;
-  onRemove(user: AdminAllowedUser): void;
+  onRemove(user: AdminAllowedUser, returnFocus?: () => void): void;
   onResend(user: AdminAllowedUser): void;
 }) {
   const navigate = useNavigate();
@@ -100,6 +100,7 @@ export function GlassUsers({
   const inviting = (inviteOpen || inviteRequested) && !landscape && !selected;
   const inlineInvite = landscape && !people;
   const back = useRef<HTMLButtonElement>(null);
+  const directory = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const restoreUserFocus = useRef<(() => void) | null>(null);
   const inviteForm = useRef<HTMLFormElement>(null);
@@ -118,7 +119,11 @@ export function GlassUsers({
   useEffect(() => {
     if (!selected) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const restoreFocus = () => (previous?.isConnected ? previous : back.current)?.focus();
+    const restoreFocus = () => {
+      const target =
+        previous?.isConnected && previous !== document.body ? previous : (back.current ?? directory.current);
+      target?.focus();
+    };
     restoreUserFocus.current = restoreFocus;
     const firstButton = sheet.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
     (firstButton ?? sheet.current)?.focus();
@@ -272,7 +277,7 @@ export function GlassUsers({
       <div className="glass-users-layout">
         {!inviting && !embedded && tabs}
         {!inviting && (
-          <div className="glass-users-directory">
+          <div ref={directory} className="glass-users-directory" tabIndex={-1}>
             {active.length > 0 && (
               <section>
                 <h2 className="game-access-caption glass-users-active-heading">
@@ -405,9 +410,7 @@ export function GlassUsers({
                   glow
                   disabled={busy}
                   onClick={() => {
-                    // The confirmation captures the current focus for restoration when it closes.
-                    restoreUserFocus.current?.();
-                    onRemove(selected);
+                    onRemove(selected, restoreUserFocus.current ?? undefined);
                     closeUser();
                   }}
                 >

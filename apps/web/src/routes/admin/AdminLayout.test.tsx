@@ -27,10 +27,13 @@ vi.mock('./api', () => ({
 }));
 vi.mock('./test-state', () => ({ registerAdminTestApi: () => undefined }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
-function renderPeople() {
-  const router = createMemoryRouter([route], { initialEntries: ['/admin'] });
+function renderAdmin(path = '/admin') {
+  const router = createMemoryRouter([route], { initialEntries: [path] });
   render(
     <QueryClientProvider client={new QueryClient()}>
       <RouterProvider router={router} />
@@ -50,7 +53,7 @@ it('shows sign-in again when an admin action needs fresh proof', () => {
 });
 
 it('restores People when navigating back from a compact invite', async () => {
-  const router = renderPeople();
+  const router = renderAdmin();
 
   expect(screen.getByRole('list', { name: 'Members' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Invite user' }));
@@ -70,7 +73,7 @@ it('keeps a failed People resend out of another member’s role dialog', async (
         rejectResend = reject;
       }),
   );
-  renderPeople();
+  renderAdmin();
 
   const resend = within(screen.getByRole('list', { name: 'Invited' })).getByRole('button', { name: 'Resend' });
   fireEvent.click(resend);
@@ -87,7 +90,7 @@ it('keeps a failed People resend out of another member’s role dialog', async (
 });
 
 it('returns keyboard focus to the member after canceling removal', () => {
-  renderPeople();
+  renderAdmin();
 
   const member = screen.getByRole('button', { name: 'Casey Maker' });
   member.focus();
@@ -103,4 +106,43 @@ it('returns keyboard focus to the member after canceling removal', () => {
   fireEvent.keyDown(cancel, { key: 'Escape' });
   expect(confirm).not.toBeInTheDocument();
   expect(member).toHaveFocus();
+});
+
+it('returns focus to the portrait invite after canceling removal across rotation', () => {
+  const orientation = new EventTarget();
+  let landscape = false;
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('orientation: landscape') && landscape,
+    addEventListener: orientation.addEventListener.bind(orientation),
+    removeEventListener: orientation.removeEventListener.bind(orientation),
+  }));
+  const rotate = (toLandscape: boolean) => {
+    act(() => {
+      landscape = toLandscape;
+      orientation.dispatchEvent(new Event('change'));
+    });
+  };
+  renderAdmin('/admin/users');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Invite user' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Email' }), { target: { value: 'new@example.test' } });
+  rotate(true);
+  const member = screen.getByRole('button', { name: 'Casey Maker' });
+  member.focus();
+  fireEvent.click(member);
+  rotate(false);
+
+  const sheet = screen.getByRole('dialog', { name: 'Casey' });
+  const remove = within(sheet).getByRole('button', { name: 'Remove user' });
+  remove.focus();
+  fireEvent.click(remove);
+  const confirm = screen.getByRole('alertdialog', { name: 'Remove user?' });
+  const cancel = within(confirm).getByRole('button', { name: 'Cancel' });
+  expect(cancel).toHaveFocus();
+  expect(member).not.toBeInTheDocument();
+  fireEvent.keyDown(cancel, { key: 'Escape' });
+
+  expect(confirm).not.toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Email' })).toHaveValue('new@example.test');
+  expect(screen.getByRole('button', { name: 'Back' })).toHaveFocus();
 });

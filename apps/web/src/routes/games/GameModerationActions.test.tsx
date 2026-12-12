@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useNavigate } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { GameMenuProvider } from '../../app/GameMenu';
 import { clearViewAs, setViewAs } from '../../lib/api/view-as';
@@ -23,12 +23,18 @@ const game: GameSummary = {
   releaseState: 'coming_soon',
 };
 
+function BrowserBack() {
+  const navigate = useNavigate();
+  return <button onClick={() => void navigate(-1)}>Browser back</button>;
+}
+
 function openGames(
   platformRole: 'admin' | 'maintainer' | 'none',
   selectedGame = game,
   delistedGames: GameSummary[] = [],
-  options: { entry?: string; jobsReady?: Promise<void>; failFirstDirectoryRequest?: boolean } = {},
+  options: { entry?: string; jobsReady?: Promise<void>; failFirstDirectoryRequest?: boolean; staleTime?: number } = {},
 ) {
+  let granted = false;
   let delisted = false;
   let gameRecord = selectedGame;
   let failDirectory = options.failFirstDirectoryRequest;
@@ -48,6 +54,17 @@ function openGames(
       gameRecord = { ...gameRecord, releaseState };
       return Response.json(gameRecord);
     }
+    if (path === '/api/v1/games/game/access') {
+      return Response.json({
+        users: ['Tester', 'Player'].map((name) => ({
+          email: `${name.toLowerCase()}@example.test`,
+          userId: name,
+          name,
+          role: 'player',
+          access: gameRecord.releaseState === 'released' || (name === 'Tester' && granted) ? 'play' : 'hide',
+        })),
+      });
+    }
     if (path.includes('/api/v1/jobs')) {
       await options.jobsReady;
       return Response.json({ jobs: [] });
@@ -59,8 +76,11 @@ function openGames(
       gameRecord = { ...gameRecord, delistedAt: '2026-12-12T00:00:00Z' };
       return Response.json(gameRecord);
     }
-    const status = path === '/api/v1/admin/games/game/early-access' ? 204 : 200;
-    return status === 204 ? new Response(null, { status }) : Response.json({});
+    if (path === '/api/v1/admin/games/game/early-access') {
+      granted = true;
+      return new Response(null, { status: 204 });
+    }
+    return Response.json({});
   });
   vi.stubGlobal('fetch', fetcher);
   vi.stubGlobal(
@@ -69,8 +89,11 @@ function openGames(
   );
   vi.stubGlobal('scrollTo', vi.fn());
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={[options.entry ?? '/all?spotlight=game']}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: options.staleTime } } })}
+    >
+      <MemoryRouter initialEntries={['/all', options.entry ?? '/all?spotlight=game']}>
+        <BrowserBack />
         <GameMenuProvider>
           <GamesScreen />
         </GameMenuProvider>
@@ -120,7 +143,9 @@ it.each(['admin', 'maintainer'] as const)(
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ reason: 'spam' }) }),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delist' }));
+    const delist = screen.getByRole('button', { name: 'Delist' });
+    delist.focus();
+    fireEvent.click(delist);
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     const spotlight = screen.getByRole('region', { name: 'Moon Garden spotlight' });
     expect(await within(spotlight).findByText('Delisted')).toBeVisible();
@@ -130,6 +155,7 @@ it.each(['admin', 'maintainer'] as const)(
     );
     expect(screen.getByRole('button', { name: 'Play Moon Garden' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Delist' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Flag abuse' })).toHaveFocus());
     fireEvent.click(screen.getByRole('button', { name: 'Flag abuse' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
@@ -139,6 +165,54 @@ it.each(['admin', 'maintainer'] as const)(
     );
   },
 );
+
+it('closes the confirmation immediately when history leaves the selected game', async () => {
+  openGames('admin');
+  await openSettings();
+  fireEvent.click(screen.getByRole('button', { name: 'Delist' }));
+  expect(screen.getByRole('alertdialog', { name: 'Delist this game?' })).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+
+  expect(document.querySelector('.game-cell-exiting')).toBeInTheDocument();
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+});
+
+it('refreshes a cached Access list after granting early access and releasing the game', async () => {
+  openGames('admin', { ...game, ownerId: 'moderator', canManageAccess: true }, [], { staleTime: 10_000 });
+  await openCog();
+  const back = () => fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  const showTool = (name: 'Settings' | 'Access') =>
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }));
+  const access = async (name: 'Tester' | 'Player', mode: 'Hide' | 'Play') => {
+    const group = await screen.findByRole('group', { name: `${name} access` });
+    const choice = within(group).getByRole('button', { name: mode });
+    await waitFor(() => expect(choice).toHaveAttribute('aria-pressed', 'true'));
+  };
+  const confirm = () => fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+  showTool('Access');
+  await access('Tester', 'Hide');
+  back();
+  showTool('Settings');
+  fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+  fireEvent.change(screen.getByLabelText('Tester email'), { target: { value: 'tester@example.test' } });
+  confirm();
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+  back();
+  showTool('Access');
+  await access('Tester', 'Play');
+  await access('Player', 'Hide');
+
+  back();
+  showTool('Settings');
+  fireEvent.click(screen.getByRole('button', { name: 'Release' }));
+  confirm();
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+  back();
+  showTool('Access');
+  await access('Player', 'Play');
+});
 
 it('hides Settings moderation from an owner without the platform role', async () => {
   const fetcher = openGames('none', { ...game, ownerId: 'moderator', canManageAccess: true });

@@ -12,6 +12,7 @@ export function Dialog({
   className,
   backdropClassName,
   onClose,
+  returnFocus,
   children,
   role = 'dialog',
 }: {
@@ -19,6 +20,7 @@ export function Dialog({
   className: string;
   backdropClassName: string;
   onClose(): void;
+  returnFocus?(invoker: HTMLElement | null): void;
   children?: ReactNode;
   /** `alertdialog` for a question that interrupts (a destructive confirm). */
   role?: 'dialog' | 'alertdialog';
@@ -26,11 +28,15 @@ export function Dialog({
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
   const invokerRef = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
+  const returnFocusRef = useRef(returnFocus);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     (dialog?.querySelector<HTMLElement>(FOCUSABLE) ?? dialog)?.focus();
-    return () => invokerRef.current?.focus();
+    return () => {
+      if (returnFocusRef.current) returnFocusRef.current(invokerRef.current);
+      else invokerRef.current?.focus();
+    };
   }, []);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {

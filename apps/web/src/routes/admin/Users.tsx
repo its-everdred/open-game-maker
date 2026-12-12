@@ -14,7 +14,7 @@ import { GlassSelect } from '../../components/glass/GlassForms';
 
 const ROLES: AllowListRole[] = ['player', 'maker', 'admin'];
 
-type Pending = { kind: 'remove'; user: AdminAllowedUser };
+type Pending = { kind: 'remove'; user: AdminAllowedUser; returnFocus?: () => void };
 
 // Built once: the first default-locale formatter construction is the expensive one.
 const dateOnly = new Intl.DateTimeFormat(undefined, { dateStyle: 'short' });
@@ -81,9 +81,9 @@ export function Users({ people = false }: { people?: boolean }) {
         onInvite={(email, role) => add.mutateAsync({ email, role })}
         onChange={(user, role) => (user.role === role ? Promise.resolve() : changeRole.mutateAsync({ user, role }))}
         onResend={(user) => invite.mutate(user)}
-        onRemove={(user) => {
+        onRemove={(user, returnFocus) => {
           remove.reset();
-          setPending({ kind: 'remove', user });
+          setPending({ kind: 'remove', user, returnFocus });
         }}
       />
       {pending && (
@@ -91,6 +91,7 @@ export function Users({ people = false }: { people?: boolean }) {
           busy={remove.isPending}
           error={remove.isError ? 'Change could not be saved. Try again.' : undefined}
           title="Remove user?"
+          returnFocus={pending.returnFocus}
           onCancel={() => setPending(null)}
           onConfirm={() => remove.mutate(pending.user)}
         >

@@ -42,9 +42,10 @@ type User = {
   access: 'hide' | 'play' | 'edit';
 };
 const accessPath = (gameId: string) => `/games/${encodeURIComponent(gameId)}/access`;
+export const gameAccessKey = (gameId: string) => ['game-access', gameId] as const;
 const useAccess = (gameId: string, enabled: boolean) =>
   useQuery({
-    queryKey: ['game-access', gameId],
+    queryKey: gameAccessKey(gameId),
     queryFn: () => api<{ users: User[] }>(accessPath(gameId)),
     retry: false,
     enabled,
@@ -104,7 +105,7 @@ function AccessTool({ gameId, ownerId }: { gameId: string; ownerId: string }) {
     mutationKey,
     mutationFn: ({ email, access }: Pick<User, 'email' | 'access'>) =>
       api(`${accessPath(gameId)}/${encodeURIComponent(email)}`, { method: 'PUT', json: { access } }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['game-access', gameId] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: gameAccessKey(gameId) }),
   });
   const people = users.data?.users ?? [];
   const owner = people.find((user) => user.userId === ownerId);
