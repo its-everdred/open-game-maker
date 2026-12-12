@@ -58,9 +58,9 @@ def call(url, data=None):
         raise SystemExit(f'HTTP {e.code} from {url.split("?")[0]}: {e.read()[:600].decode(errors="replace")}')
 
 
-def ledger():
+def ledger(path=None):
     try:
-        with open(ledger_path(), encoding='utf-8') as file:
+        with open(path if path is not None else ledger_path(), encoding='utf-8') as file:
             return json.load(file)
     except FileNotFoundError:
         return {'stop_usd': STOP_USD, 'calls': []}
@@ -70,8 +70,7 @@ def total(lg):
     return round(sum(c['usd'] for c in lg['calls']), 4)
 
 
-def write(lg):
-    path = Path(ledger_path())
+def write(lg, path):
     with NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as file:
         temporary = Path(file.name)
         try:
@@ -131,12 +130,13 @@ def body_from(kvs):
 
 
 def run(ep, out, kvs, usd, job_id=None):
-    lock_path = Path(f'{ledger_path()}.lock')
+    path = Path(ledger_path()).resolve()
+    lock_path = path.with_name(f'{path.name}.lock')
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     # Read, cap-check and submit under one lock. Readers see the prior ledger until the new booking is complete.
     with lock_path.open('a', encoding='utf-8') as lock:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
-        lg = ledger()
+        lg = ledger(path)
         if total(lg) + usd > STOP_USD:
             raise SystemExit(f'STOP: {total(lg)} + {usd} would pass {STOP_USD} USD')
         body = body_from(kvs)
@@ -148,7 +148,7 @@ def run(ep, out, kvs, usd, job_id=None):
             entry['job_id'] = job_id
         lg['stop_usd'] = STOP_USD  # the cap enforced here, which the Energy menu reads
         lg['calls'].append(entry)  # booked at submit: a failure after submit may still bill
-        write(lg)
+        write(lg, path)
     while True:
         st = call(sub['status_url'])
         if st['status'] == 'COMPLETED':
@@ -159,7 +159,7 @@ def run(ep, out, kvs, usd, job_id=None):
     res = call(sub['response_url'])
     seconds = round(time.time() - t0)
     files = save(res, out)
-    print(f'FAL_DONE {ep} usd={usd} total={total(ledger())} seconds={seconds} files={files}')
+    print(f'FAL_DONE {ep} usd={usd} total={total(ledger(path))} seconds={seconds} files={files}')
 
 
 def workspace_job_id():

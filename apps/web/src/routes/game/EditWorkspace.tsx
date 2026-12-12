@@ -15,7 +15,7 @@ import { Icon } from '../../components/Icon';
 import { GlassOrb } from '../../components/glass';
 import { ResourceChip } from '../../features/energy/ResourceChip';
 import { PanelNavigationContext } from '../../features/editor/panel-navigation';
-import { editorResourcesPath, resourcesOrigin } from '../settings/resources-location';
+import { editorResourcesLocation, resourcesOrigin } from '../settings/resources-location';
 import { EditConversation } from './EditConversation';
 import './edit-workspace.css';
 
@@ -213,7 +213,8 @@ export function GameEditWorkspace({
 function EditorResources({ gameId }: { gameId: string }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const open = () => void navigate(editorResourcesPath(gameId), { state: resourcesOrigin(location) });
+  const open = () =>
+    void navigate(editorResourcesLocation(gameId, location.search).page, { state: resourcesOrigin(location) });
   return (
     <div className="editor-resources-access">
       <ResourceChip onToggle={open} />

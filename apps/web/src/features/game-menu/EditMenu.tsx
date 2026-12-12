@@ -6,7 +6,7 @@ import type { CreatorCommand, QuestionSession } from '@ogm/contracts/browser';
 import { GlassButton, GlassMenuItem, GlassOrb, GlassRow } from '../../components/glass';
 import { Icon } from '../../components/Icon';
 import {
-  editorResourcesPath,
+  editorResourcesLocation,
   resourcesOrigin,
   SETTINGS_RESOURCES_PATH,
 } from '../../routes/settings/resources-location';
@@ -434,7 +434,7 @@ function EnergySection({ gameId, onClose }: { gameId?: string; onClose(): void }
   const gas = remaining((id) => id === 'fal');
   return (
     <Link
-      to={gameId ? editorResourcesPath(gameId) : SETTINGS_RESOURCES_PATH}
+      to={gameId ? editorResourcesLocation(gameId, location.search).page : SETTINGS_RESOURCES_PATH}
       state={gameId ? resourcesOrigin(location) : undefined}
       className={ROW_LINK}
       aria-label={`Minerals ${minerals}, Gas ${gas}`}

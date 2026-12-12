@@ -9,6 +9,7 @@ import { sharePercent } from './resource-assets.js';
 import type { ResourceTaskDetails } from './resource-images.js';
 
 type Window = { startsAt: string; resetsAt: string };
+type GasLedger = { calls: FalCall[]; limitUsd: number };
 type Work = {
   id: string;
   creatorId: string;
@@ -48,18 +49,16 @@ function codingUsage(db: Db, from: string, through: string) {
 
 function gasUsage(calls: FalCall[] | undefined) {
   const byJob = new Map<string, number>();
-  let total = 0;
   for (const call of calls ?? []) {
-    total += call.usd;
     if (call.jobId) byJob.set(call.jobId, (byJob.get(call.jobId) ?? 0) + call.usd);
   }
-  return { byJob, total: calls ? total : null };
+  return byJob;
 }
 
-export function readResourceWork(db: Db, period: Window, now: Date, calls: FalCall[] | undefined) {
+export function readResourceWork(db: Db, period: Window, now: Date, gasLedger: GasLedger | undefined) {
   const through = now.toISOString();
   const minerals = codingUsage(db, period.startsAt, through);
-  const { byJob: gas, total: gasTotal } = gasUsage(calls);
+  const gas = gasUsage(gasLedger?.calls);
   const jobRows = db
     .select({
       id: schema.jobs.id,
@@ -92,7 +91,7 @@ export function readResourceWork(db: Db, period: Window, now: Date, calls: FalCa
   const jobIds = new Set(jobRows.map(({ id }) => id));
   const mineralsTotal = jobRows.reduce((total, row) => total + (row.minerals ?? 0), 0);
   const unassignedGas =
-    calls?.reduce((total, call) => total + (call.jobId && jobIds.has(call.jobId) ? 0 : call.usd), 0) ?? null;
+    gasLedger?.calls.reduce((total, call) => total + (call.jobId && jobIds.has(call.jobId) ? 0 : call.usd), 0) ?? 0;
   const work: Work[] = jobRows.map(({ title, detail, terminalAt, ...job }) => {
     const gasUsed = gas.get(job.id);
     const inMineralsWindow = terminalAt !== null && terminalAt >= period.startsAt && terminalAt <= through;
@@ -122,20 +121,18 @@ export function readResourceWork(db: Db, period: Window, now: Date, calls: FalCa
     }
     return {
       mineralsPercent: measured && mineralsTotal > 0 ? sharePercent(mineralAmount, mineralsTotal) : null,
-      gasPercent:
-        gasTotal === null || (!assigned && (unassignedGas ?? 0) > 0) ? null : sharePercent(gasAmount, gasTotal),
+      gasPercent: !gasLedger || (!assigned && unassignedGas > 0) ? null : sharePercent(gasAmount, gasLedger.limitUsd),
     };
   };
   return {
     work,
     share,
-    gasTotal,
     attribution: {
       minerals: { basis: mineralsTotal > 0 ? ('estimate' as const) : ('unknown' as const), ...period },
-      gas: { basis: calls ? ('estimate' as const) : ('unknown' as const) },
+      gas: { basis: gasLedger ? ('estimate' as const) : ('unknown' as const) },
       unassigned: {
         mineralsPercent: null,
-        gasPercent: unassignedGas === null || gasTotal === null ? null : sharePercent(unassignedGas, gasTotal),
+        gasPercent: gasLedger ? sharePercent(unassignedGas, gasLedger.limitUsd) : null,
       },
     },
   };

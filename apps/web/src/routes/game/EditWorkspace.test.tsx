@@ -272,6 +272,6 @@ it('opens Resources for the edited game and retains the current version as the r
   );
   fireEvent.click(screen.getByRole('button', { name: 'Minerals unknown, Gas unknown' }));
   expect(screen.getByLabelText('Location')).toHaveTextContent(
-    '/settings/energy?game=forest-road:/g/forest-road?mode=edit&v=trail',
+    '/g/forest-road/resources?mode=edit&v=trail:/g/forest-road?mode=edit&v=trail',
   );
 });

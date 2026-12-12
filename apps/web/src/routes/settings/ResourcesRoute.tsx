@@ -20,5 +20,7 @@ export function ResourcesRoute() {
   if (search.get('from') === 'games') {
     return <EnergyScreen key="games" context={{ kind: 'games' }} back={resourcesBack(state, '/all', pushed)} />;
   }
-  return <EnergyScreen key="settings" context={{ kind: 'settings' }} back="/settings" />;
+  return (
+    <EnergyScreen key="settings" context={{ kind: 'settings' }} back={resourcesBack(state, '/settings', pushed)} />
+  );
 }

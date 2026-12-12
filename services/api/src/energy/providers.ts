@@ -403,7 +403,7 @@ export async function readAiurCapacity(readings: ProviderReadings | null, now: D
 // Anything this large is not a fal price; it reads as unknown rather than overflowing the micro-dollar range.
 const MAX_USD = 1_000_000;
 
-export type FalCall = { endpoint: string | null; usd: number; jobId: string | null };
+export type FalCall = { endpoint: string | null; usd: number; jobId: string | null; bookedDate: string | null };
 
 function falCall(value: unknown): FalCall | null {
   if (!isObject(value) || !falPrice(value.usd)) return null;
@@ -414,6 +414,8 @@ function falCall(value: unknown): FalCall | null {
         : null,
     usd: value.usd,
     jobId: typeof value.job_id === 'string' && /^j_[a-f0-9-]{36}$/u.test(value.job_id) ? value.job_id : null,
+    // The ledger writes local wall time. Preserve its calendar day without inventing a time zone.
+    bookedDate: typeof value.when === 'string' ? (/^\d{4}-\d{2}-\d{2}(?=T)/u.exec(value.when)?.[0] ?? null) : null,
   };
 }
 

@@ -1,7 +1,8 @@
-import type { ResourceMeter } from '@ogm/contracts';
+import type { ResourceCodingSource, ResourceMeter } from '@ogm/contracts';
 
 import { weekWindow } from '../budget/week.js';
 import type { ProviderReading } from './providers.js';
+import { readingResourceId } from './resources.js';
 
 const HOUR = 3_600_000;
 const CODING_PROVIDERS = new Set(['claude', 'codex']);
@@ -26,7 +27,7 @@ function period(reading: ProviderReading): { name: string; ms: number | null } |
 
 const unknown: ResourceMeter = { usedPercent: null, resetsAt: null, period: null, basis: 'unknown' };
 
-export function resourceMeters(readings: ProviderReading[], now: Date, zone: string) {
+function codingWindows(readings: ProviderReading[], now: Date) {
   const candidates = readings
     .filter((reading) => CODING_PROVIDERS.has(reading.provider) && reading.kind === 'subscription_window')
     .map((reading) => ({
@@ -42,12 +43,36 @@ export function resourceMeters(readings: ProviderReading[], now: Date, zone: str
       (reading.resetsAt === null || Date.parse(reading.resetsAt) > now.getTime())
     );
   });
-  const mineral = fresh.sort(
+  return fresh.sort(
     (a, b) =>
       (b.used ?? 0) - (a.used ?? 0) ||
       Number(b.reading.resetsAt !== null) - Number(a.reading.resetsAt !== null) ||
       Number(Boolean(b.period?.ms)) - Number(Boolean(a.period?.ms)),
-  )[0];
+  );
+}
+
+export function resourceCodingSources(readings: ProviderReading[], now: Date): ResourceCodingSource[] {
+  const sources = new Map<string, ResourceCodingSource & { provider: string; account: string }>();
+  const counts = new Map<string, number>();
+  for (const window of codingWindows(readings, now)) {
+    const { account, provider, durationMinutes, resetsAt, basis } = window.reading;
+    if (!account || durationMinutes === undefined) continue;
+    const id = readingResourceId({ ...window.reading, id: `${provider}:${account}` });
+    // The first window is the tightest observed window for this account.
+    if (sources.has(id)) continue;
+    const label = provider === 'codex' ? 'Codex' : 'Claude';
+    const source = { id, label, usedPercent: window.used, resetsAt, period: window.period?.name ?? null, basis };
+    sources.set(id, { ...source, provider, account });
+    counts.set(provider, (counts.get(provider) ?? 0) + 1);
+  }
+  return [...sources.values()].map(({ provider, account, ...source }) => ({
+    ...source,
+    label: (counts.get(provider) ?? 0) > 1 ? `${source.label} · ${account}` : source.label,
+  }));
+}
+
+export function resourceMeters(readings: ProviderReading[], now: Date, zone: string) {
+  const mineral = codingWindows(readings, now)[0];
   const knownPeriod = mineral?.period ?? null;
   const resetsAt = mineral?.reading.resetsAt ?? null;
   const start = resetsAt && knownPeriod?.ms ? Date.parse(resetsAt) - knownPeriod.ms : null;

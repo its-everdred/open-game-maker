@@ -27,15 +27,9 @@ export function EnergyScreen({
   return <MemberResources context={context} back={back} />;
 }
 
-function ResourcesPage({ back, scope, children }: { back: Back; scope?: string; children: ReactNode }) {
+function ResourcesPage({ back, scope, children }: { back: Back; scope: string; children: ReactNode }) {
   return (
-    <SettingsPage
-      title="Resources"
-      subtitle={scope}
-      className="resources-screen"
-      back={back}
-      replaceBack={Boolean(scope)}
-    >
+    <SettingsPage title="Resources" subtitle={scope} className="resources-screen" back={back} replaceBack>
       {children}
     </SettingsPage>
   );
@@ -56,7 +50,7 @@ function useResources<Payload>(path: string) {
 function SettingsResources({ back }: { back: Back }) {
   const resources = useResources<ResourceContexts>('/energy/resources');
   return (
-    <ResourcesPage back={back}>
+    <ResourcesPage back={back} scope="Settings">
       <div className="resource-layout">
         {resources.isPending ? (
           <p>Loading…</p>
@@ -118,6 +112,7 @@ function AdminResources({ back }: { back: Back }) {
             <ResourceAdminDetails
               players={data.players}
               assets={data.assets}
+              codingSources={data.codingSources}
               unassigned={
                 data.attribution.unassigned.mineralsPercent || data.attribution.unassigned.gasPercent ? (
                   <GlassWorkCard title="Unassigned usage" metrics={<Share {...data.attribution.unassigned} />} />
@@ -154,7 +149,7 @@ function ResourceOverview({
           {minerals &&
             `Estimated shares of recorded Minerals use, ${day(attribution.minerals.startsAt)}–${day(attribution.minerals.resetsAt)}.`}
           {minerals && gas && ' '}
-          {gas && 'Estimated shares of recorded Gas use.'}
+          {gas && 'Estimated percentages of the Gas allowance.'}
         </small>
       )}
     </div>

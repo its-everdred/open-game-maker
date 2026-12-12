@@ -84,10 +84,10 @@ function fixture() {
     JSON.stringify({
       stop_usd: 8,
       calls: [
-        { endpoint: 'fal-ai/trellis-2', usd: 1, job_id: SHIPPED },
+        { endpoint: 'fal-ai/trellis-2', usd: 1, job_id: SHIPPED, when: '2026-10-26T08:00:00' },
         { endpoint: 'fal-ai/meshy/v6/image-to-3d', usd: 0.5 },
         { endpoint: 'fal-ai/meshy/rigging', usd: 0.5, job_id: OTHER },
-        { endpoint: 'fal-ai/trellis-2', usd: 0.5, job_id: OLD },
+        { endpoint: 'fal-ai/trellis-2', usd: 0.5, job_id: OLD, when: '2026-10-25T08:00:00' },
       ],
     }),
   );
@@ -125,14 +125,14 @@ describe('contextual Resources API', () => {
     });
     expect(body.attribution).toMatchObject({
       minerals: { basis: 'estimate', startsAt: '2026-10-26T05:00:00.000Z', resetsAt: RESET },
-      unassigned: { gasPercent: 20 },
+      unassigned: { gasPercent: 6.25 },
     });
     expect(body.games).toMatchObject([
       {
         id: ids.game,
         canReadActivity: true,
         mineralsPercent: 75,
-        gasPercent: 60,
+        gasPercent: 18.75,
         active: [{ id: ids.running, mineralsPercent: 25, gasPercent: null }],
         previous: [
           {
@@ -140,10 +140,10 @@ describe('contextual Resources API', () => {
             ticketIds: ['42', '43'],
             title: 'Shipped camp',
             mineralsPercent: 50,
-            gasPercent: 40,
+            gasPercent: 12.5,
             imageUrl: `https://app.example.test/blobs/sha256/${STILL.slice(7)}`,
           },
-          { id: OLD, mineralsPercent: null, gasPercent: 20 },
+          { id: OLD, mineralsPercent: null, gasPercent: 6.25 },
         ],
       },
     ]);
@@ -200,17 +200,21 @@ describe('contextual Resources API', () => {
     const body = ResourceAdminContexts.parse(await response.json());
     expect(body.gasSpend).toEqual({ usedMicroUsd: 2_500_000, limitMicroUsd: 8_000_000 });
     expect(body.players).toMatchObject([
-      { id: ids.creator, mineralsPercent: 75, gasPercent: 60, games: [{ id: ids.game }] },
-      { id: ids.other, mineralsPercent: 25, gasPercent: 20, games: [{ id: PRIVATE }] },
+      { id: ids.creator, mineralsPercent: 75, gasPercent: 18.75, games: [{ id: ids.game }] },
+      { id: ids.other, mineralsPercent: 25, gasPercent: 6.25, games: [{ id: PRIVATE }] },
     ]);
     expect(body.assets).toMatchObject([
       {
         kind: 'models',
         count: 3,
-        gasPercent: 80,
-        items: expect.arrayContaining([{ id: 'fal-ai/trellis-2', label: 'fal-ai/trellis-2', gasPercent: 60 }]),
+        gasPercent: 25,
+        items: [
+          { label: 'Shipped camp', detail: expect.stringContaining('2026-10-26'), gasPercent: 12.5 },
+          { label: 'Goblin camp', detail: expect.stringContaining('2026-10-25'), gasPercent: 6.25 },
+          { label: 'fal-ai/meshy/v6/image-to-3d', gasPercent: 6.25 },
+        ],
       },
-      { kind: 'rigging', count: 1, gasPercent: 20 },
+      { kind: 'rigging', count: 1, gasPercent: 6.25 },
     ]);
   });
 
@@ -223,7 +227,7 @@ describe('contextual Resources API', () => {
     expect(body.games[0]?.active[0]).toMatchObject({ mineralsPercent: null, gasPercent: null });
   });
 
-  it('reads a named provider window without exposing account identity', async () => {
+  it('returns observed account windows and reset periods only to Admin Sources', async () => {
     const deps = worked();
     deps.registry.energyReadings = providerReadings({
       aiur: { baseUrl: 'http://127.0.0.1:4000', token: 'test' },
@@ -257,5 +261,21 @@ describe('contextual Resources API', () => {
     expect(body.meters.minerals).toEqual({ usedPercent: 32, resetsAt: RESET, period: 'Weekly', basis: 'reported' });
     expect(body.games[0]?.active[0]?.gasPercent).toBe(0);
     expect(JSON.stringify(body)).not.toMatch(/private account|tester@example.com/u);
+
+    const adminResponse = await app.request(`${ROOT}/admin`, { headers: asUser(ids.admin) });
+    const admin = ResourceAdminContexts.parse(await adminResponse.json());
+    expect(admin).toMatchObject({
+      codingSources: [
+        {
+          id: 'codex/private account',
+          label: 'Codex',
+          usedPercent: 32,
+          resetsAt: RESET,
+          period: 'Weekly',
+          basis: 'reported',
+        },
+      ],
+    });
+    expect(JSON.stringify(admin)).not.toContain('tester@example.com');
   });
 });

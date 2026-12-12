@@ -1,9 +1,11 @@
-import { useContext, useEffect, useRef, useState } from 'react';
-import { UNSAFE_LocationContext, useNavigate, useParams } from 'react-router';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { matchPath, Outlet, UNSAFE_LocationContext, useNavigate, useParams } from 'react-router';
 import type { ScreenRoute } from '../../app/screen';
 import { useSession } from '../../lib/api/session';
 import { GamesScreen } from '../games/GamesScreen';
 import { clearEditTransition, readEditTransition } from '../games/edit-transition';
+import { EDITOR_RESOURCES_MATCH, EDITOR_RESOURCES_SEGMENT } from '../settings/resources-location';
+import { EditorResourcesRoute } from './EditorResourcesRoute';
 import { GameScreen } from './GameScreen';
 import { mergeRoute } from './merge/route';
 import { releasesRoute } from './releases/route';
@@ -21,6 +23,11 @@ function GameEntryForLocation() {
   const navigate = useNavigate();
   const { data: session } = useSession();
   const location = locationContext.location;
+  const isResources = matchPath(EDITOR_RESOURCES_MATCH, location.pathname) !== null;
+  const hasUnderlay = useRef(false);
+  useLayoutEffect(() => {
+    if (!isResources) hasUnderlay.current = true;
+  }, [isResources]);
   const origin = (
     location.state as { editOrigin?: { pathname?: unknown; search?: unknown; transition?: unknown } } | null
   )?.editOrigin;
@@ -46,6 +53,7 @@ function GameEntryForLocation() {
         if (lease.current === generation || currentTransition.current !== transition) clearEditTransition(transition);
       });
   }, [origin?.transition]);
+  if (isResources && !hasUnderlay.current) return <Outlet />;
   return (
     <>
       <div
@@ -107,5 +115,6 @@ export const route: ScreenRoute = {
     mergeRoute,
     { path: 'assets', element: <AllowlistScreen /> },
     { path: 'assets/scope', element: <AssetScopeScreen /> },
+    { path: EDITOR_RESOURCES_SEGMENT, element: <EditorResourcesRoute /> },
   ],
 };

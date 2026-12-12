@@ -505,8 +505,22 @@ test('opens Resources from game select and returns to the library', async ({ pag
   await expect(page).toHaveURL(/\/settings\/energy\?from=games$/);
   await expect(page.getByRole('heading', { name: 'Resources' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Moon Vault/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open Game Maker' })).toBeHidden();
+  const back = page.getByRole('button', { name: 'Back', exact: true });
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  const header = page.locator('.settings-glass-header');
+  const menuBox = await menu.boundingBox();
+  const backBox = await back.boundingBox();
+  const headerBox = await header.boundingBox();
+  expect(menuBox).toMatchObject({ width: 44, height: 44, y: backBox?.y });
+  expect(menuBox!.x + menuBox!.width).toBeCloseTo(headerBox!.x + headerBox!.width);
+  await menu.focus();
+  await menu.press('Space');
+  await expect(page.getByRole('dialog', { name: 'Menu', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
   await capturePhone(page, testInfo, 'settings-energy');
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await back.click();
   await expect(page).toHaveURL((url) => url.pathname === '/all' && url.searchParams.get('spotlight') === gameId);
 });
 

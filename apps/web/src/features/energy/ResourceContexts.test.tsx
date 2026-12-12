@@ -36,13 +36,36 @@ const asset = {
   label: '3D models',
   count: 1,
   gasPercent: 9,
-  items: [{ id: 'tower', label: 'Tower', gasPercent: 9 }],
+  items: [{ id: 'tower', label: 'Tower', detail: 'Forest Road · Dec 11', gasPercent: 9 }],
 };
 const admin = {
   ...readings,
   assets: [asset],
   players: [{ id: 'player-1', name: 'Casey', games: [game], ...share }],
+  codingSources: [
+    {
+      id: 'codex/weekly',
+      label: 'Codex',
+      usedPercent: 38,
+      resetsAt: '2026-12-17T09:00:00Z',
+      period: 'Weekly',
+      basis: 'reported',
+    },
+  ],
   gasSpend: { usedMicroUsd: 3_000_000, limitMicroUsd: 5_000_000 },
+};
+const projectedCodexSource = {
+  id: 'codex/weekly',
+  label: 'Codex',
+  provider: 'codex',
+  kind: 'subscription_window',
+  unit: 'percent',
+  basis: 'reported',
+  freshness: 'fresh',
+  used: 20,
+  limit: 100,
+  left: 80,
+  projectedPercent: 20,
 };
 
 afterEach(() => {
@@ -59,12 +82,12 @@ function renderContext(context: ResourcesContext, tracker = false, games = [game
       const path = new URL(input instanceof Request ? input.url : String(input), window.location.origin).pathname;
       requests.push(path);
       if (path === '/api/v1/energy/resources/admin') return Response.json(admin);
-      if (path === '/api/v1/energy/admin') return Response.json({ resources: [] });
+      if (path === '/api/v1/energy/admin') return Response.json({ resources: [projectedCodexSource] });
       if (path === `/api/v1/games/${game.id}/workers`) {
         return Response.json({
           workers: tracker
             ? [
-                { ticket: '9', title: 'Place pine trees', state: 'in-progress' },
+                { ticket: '9', title: 'Place pine trees', state: 'in-progress', elapsedSeconds: 840 },
                 { ticket: '10', title: 'Tracker-only task', state: 'in-progress' },
               ]
             : [],
@@ -148,6 +171,7 @@ it('adds tracker-only work with unknown shares and deduplicates metered tasks', 
   await waitFor(() => expect(document.querySelector('img[src="/tracker-work.webp"]')).toBeVisible());
   expect(document.querySelector('img[src="/reference-only.webp"]')).not.toBeInTheDocument();
   expect(screen.getAllByText('Place pine trees')).toHaveLength(1);
+  expect(within(screen.getByText('Place pine trees').closest('li')!).getByText('Working 14 min')).toBeVisible();
   expect(screen.queryByText('Shipped tracker task')).not.toBeInTheDocument();
   fireEvent.click(await screen.findByRole('button', { name: 'Previous work (2)' }));
   expect(await screen.findByText('Shipped tracker task')).toBeVisible();
@@ -198,6 +222,7 @@ it('drills into player and asset usage with the admin endpoint', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Assets' }));
   fireEvent.click(screen.getByRole('button', { name: /^3D models/ }));
   expect(screen.getByText('Tower')).toBeVisible();
+  expect(screen.getByText('Forest Road · Dec 11')).toBeVisible();
   expect(requests).toContain('/api/v1/energy/resources/admin');
   expect(requests).not.toContain('/api/v1/energy/resources');
 });
@@ -208,6 +233,9 @@ it('keeps focus on the selected Admin tab when entering or leaving Sources', asy
   sources.focus();
   fireEvent.click(sources);
   expect(screen.getByRole('button', { name: 'Sources' })).toHaveFocus();
+  const minerals = await screen.findByRole('region', { name: 'Minerals sources' });
+  expect(within(minerals).getByRole('progressbar', { name: 'Codex remaining' })).toHaveAttribute('aria-valuenow', '62');
+  expect(minerals).toHaveTextContent('Weekly · measured');
   const assets = screen.getByRole('button', { name: 'Assets' });
   assets.focus();
   fireEvent.click(assets);

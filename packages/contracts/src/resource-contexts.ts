@@ -12,7 +12,10 @@ export const ResourceMeter = z.strictObject({
   basis: EnergyBasis,
 });
 
-// The meter reads allowance use. A row reads a share of the recorded consumption in its resource's period.
+export const ResourceCodingSource = ResourceMeter.extend({ id: z.string(), label: z.string() });
+
+// Gas rows show the share of the ledger allowance. Minerals rows estimate the split of recorded coding use because
+// the job ledger does not identify the provider account whose allowance the meter reports.
 export const ResourceShare = z.strictObject({
   mineralsPercent: Percent,
   gasPercent: Percent,
@@ -47,7 +50,9 @@ export const ResourceAsset = z.strictObject({
   label: z.string(),
   count: z.number().int().nonnegative(),
   gasPercent: Percent,
-  items: z.array(z.strictObject({ id: z.string(), label: z.string(), gasPercent: Percent })),
+  items: z.array(
+    z.strictObject({ id: z.string(), label: z.string(), detail: z.string().optional(), gasPercent: Percent }),
+  ),
 });
 
 const ResourceContext = z.strictObject({
@@ -63,10 +68,12 @@ export const ResourceContexts = ResourceContext.extend({ games: z.array(Resource
 export const ResourceAdminContexts = ResourceContext.extend({
   players: z.array(ResourcePlayer),
   assets: z.array(ResourceAsset),
+  codingSources: z.array(ResourceCodingSource).optional(),
   gasSpend: z.strictObject({ usedMicroUsd: MicroUsd, limitMicroUsd: MicroUsd }).optional(),
 });
 
 export type ResourceMeter = z.infer<typeof ResourceMeter>;
+export type ResourceCodingSource = z.infer<typeof ResourceCodingSource>;
 export type ResourceShare = z.infer<typeof ResourceShare>;
 export type ResourceTask = z.infer<typeof ResourceTask>;
 export type ResourceGame = z.infer<typeof ResourceGame>;

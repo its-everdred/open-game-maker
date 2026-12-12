@@ -121,6 +121,12 @@
   right: 112px;
 }
 
+.game-screen > .editor-resources-page {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
 .editor-resources-access > .ogm-glass-orb {
   display: none;
 }

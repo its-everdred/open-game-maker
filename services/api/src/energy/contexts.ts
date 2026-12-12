@@ -10,7 +10,7 @@ import { gameMedia } from '../games/media.js';
 import type { ProviderReading } from './providers.js';
 import { resourceAssets } from './resource-assets.js';
 import { resourceTaskDetails } from './resource-images.js';
-import { resourceMeters } from './resource-meters.js';
+import { resourceCodingSources, resourceMeters } from './resource-meters.js';
 import { readResourceWork, resourceGames } from './resource-work.js';
 
 type Viewer = { principal: Extract<Principal, { kind: 'user' }>; headers: Headers };
@@ -38,10 +38,18 @@ async function imagesFor(deps: AppDeps, games: GameRow[], viewer: Viewer): Promi
 
 function resourceData(deps: AppDeps, readings: ProviderReading[], now: Date) {
   const { accountingWindow, falCalls, minerals, gas } = resourceMeters(readings, now, deps.config.resetZoneDefault);
+  const fal = readings.find(({ id }) => id === 'fal');
+  const gasSpend =
+    fal && gas.basis !== 'unknown' && fal.spentMicroUsd !== null && fal.capMicroUsd !== null && fal.capMicroUsd > 0
+      ? { usedMicroUsd: fal.spentMicroUsd, limitMicroUsd: fal.capMicroUsd }
+      : undefined;
+  const gasLedger =
+    falCalls && gasSpend ? { calls: falCalls, limitUsd: gasSpend.limitMicroUsd / 1_000_000 } : undefined;
   return {
     meters: { minerals, gas },
-    falCalls,
-    ...readResourceWork(deps.db, accountingWindow, now, falCalls),
+    gasSpend,
+    gasLedger,
+    ...readResourceWork(deps.db, accountingWindow, now, gasLedger),
   };
 }
 
@@ -76,7 +84,7 @@ export async function adminResources(
   readings: ProviderReading[],
   now: Date,
 ): Promise<ResourceAdminContexts> {
-  const { meters, attribution, work, share, gasTotal, falCalls } = resourceData(deps, readings, now);
+  const { meters, attribution, work, share, gasSpend, gasLedger } = resourceData(deps, readings, now);
   const taskDetails = resourceTaskDetails(deps.db, deps.config.appOrigin, work);
   const games = new Map(
     deps.db
@@ -111,16 +119,18 @@ export async function adminResources(
         (b.gasPercent ?? 0) - (a.gasPercent ?? 0) ||
         a.name.localeCompare(b.name),
     );
-  const gas = readings.find(({ id, stale, basis }) => id === 'fal' && !stale && basis !== 'unknown');
-  const gasSpend =
-    gas && gas.spentMicroUsd !== null && gas.capMicroUsd !== null
-      ? { usedMicroUsd: gas.spentMicroUsd, limitMicroUsd: gas.capMicroUsd }
-      : undefined;
+  const jobs = new Map(
+    work.map(({ id, title, gameId, creatorId }) => [
+      id,
+      { title, context: [games.get(gameId)?.title, names.get(creatorId)].filter(Boolean).join(' · ') },
+    ]),
+  );
   return {
     meters,
     attribution,
     players,
-    assets: gasTotal === null ? [] : resourceAssets(falCalls ?? [], gasTotal),
+    assets: gasLedger ? resourceAssets(gasLedger.calls, gasLedger.limitUsd, jobs) : [],
+    codingSources: resourceCodingSources(readings, now),
     gasSpend,
   };
 }

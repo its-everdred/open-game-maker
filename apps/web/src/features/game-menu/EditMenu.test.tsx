@@ -179,7 +179,7 @@ describe('edit menu (#1326)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.getByRole('link', { name: 'Minerals 38%, Gas –' })).toHaveAttribute(
       'href',
-      '/settings/energy?game=g1',
+      '/g/g1/resources?mode=edit',
     );
   });
 

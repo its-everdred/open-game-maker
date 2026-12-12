@@ -17,30 +17,38 @@ function assetKind(endpoint: string): { kind: string; label: string } {
 }
 
 // This ledger records charged generation requests, including ones that failed after submission.
-export function resourceAssets(calls: FalCall[], total: number): ResourceAsset[] {
-  const byKind = new Map<string, { label: string; count: number; usd: number; endpoints: Map<string, number> }>();
-  for (const call of calls) {
+export function resourceAssets(
+  calls: FalCall[],
+  limitUsd: number,
+  jobs: Map<string, { title: string; context: string }>,
+): ResourceAsset[] {
+  const byKind = new Map<string, { label: string; usd: number; bookings: Array<{ call: FalCall; index: number }> }>();
+  for (const [index, call] of calls.entries()) {
     const { kind, label } = assetKind(call.endpoint ?? '');
-    const group = byKind.get(kind) ?? { label, count: 0, usd: 0, endpoints: new Map<string, number>() };
-    const endpoint = call.endpoint ?? 'Unknown generator';
-    group.count += 1;
+    const group = byKind.get(kind) ?? { label, usd: 0, bookings: [] };
     group.usd += call.usd;
-    group.endpoints.set(endpoint, (group.endpoints.get(endpoint) ?? 0) + call.usd);
+    group.bookings.push({ call, index });
     byKind.set(kind, group);
   }
   return [...byKind]
-    .map(([kind, { label, count, usd, endpoints }]) => ({
+    .map(([kind, { label, usd, bookings }]) => ({
       kind,
       label,
-      count,
-      gasPercent: sharePercent(usd, total),
-      items: [...endpoints]
-        .map(([endpoint, spend]) => ({
-          id: endpoint,
-          label: endpoint,
-          gasPercent: sharePercent(spend, total),
-        }))
-        .sort((a, b) => b.gasPercent - a.gasPercent),
+      count: bookings.length,
+      gasPercent: sharePercent(usd, limitUsd),
+      items: bookings
+        .sort((a, b) => (b.call.bookedDate ?? '').localeCompare(a.call.bookedDate ?? '') || b.index - a.index)
+        .map(({ call, index }) => {
+          const job = call.jobId ? jobs.get(call.jobId) : undefined;
+          const endpoint = call.endpoint ?? 'Unknown generator';
+          const detail = [job?.context, job ? endpoint : undefined, call.bookedDate].filter(Boolean).join(' · ');
+          return {
+            id: String(index),
+            label: job?.title ?? endpoint,
+            ...(detail ? { detail } : {}),
+            gasPercent: sharePercent(call.usd, limitUsd),
+          };
+        }),
     }))
     .sort((a, b) => b.gasPercent - a.gasPercent);
 }

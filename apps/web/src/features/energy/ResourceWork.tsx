@@ -6,6 +6,7 @@ import { GlassMenuItem, GlassOrb, GlassPane, GlassTag, GlassWorkCard } from '../
 import { api } from '../../lib/api/client';
 import { useSession } from '../../lib/api/session';
 import type { Round } from '../../routes/review/RoundReviews';
+import type { WorkerBuild } from '../worker-builds/BuildTracker';
 import { usePastTickets } from '../worker-builds/usePastTickets';
 import { useWorkers } from '../worker-builds/useWorkers';
 import './resource-work.css';
@@ -112,6 +113,13 @@ function trackerTask(ticket: string, title: string, detail?: string): ResourceTa
   };
 }
 
+function workerDetail(worker: WorkerBuild) {
+  if ((worker.running || worker.state === 'in-progress') && worker.elapsedSeconds !== undefined) {
+    return `Working ${Math.max(1, Math.floor(worker.elapsedSeconds / 60))} min`;
+  }
+  return worker.last;
+}
+
 function useTrackerWorkImages(
   game: ResourceGame,
   accountId: string | undefined,
@@ -208,21 +216,19 @@ export function GameWork({
   const { data: session } = useSession();
   const workers = useWorkers(period ? [game] : [], game.id, session?.user.id, game.canReadActivity, 30_000);
   const linked = linkedTickets(game);
-  const trackerOnly = workers.activity.flatMap(({ worker }) =>
-    !linked.has(worker.ticket) && (worker.running || ACTIVE_TICKET_STATES.has(worker.state ?? ''))
-      ? [
-          trackerTask(
-            worker.ticket,
-            worker.title,
-            worker.elapsedSeconds === undefined
-              ? worker.last
-              : `Working ${Math.max(1, Math.floor(worker.elapsedSeconds / 60))} min`,
-          ),
-        ]
-      : [],
+  const activeWorkers = workers.activity.filter(
+    ({ worker }) => worker.running || ACTIVE_TICKET_STATES.has(worker.state ?? ''),
   );
+  const trackerOnly = activeWorkers
+    .filter(({ worker }) => !linked.has(worker.ticket))
+    .map(({ worker }) => trackerTask(worker.ticket, worker.title, workerDetail(worker)));
   const trackerTasks = useTrackerWorkImages(game, session?.user.id, trackerOnly);
-  const active = [...game.active, ...trackerTasks];
+  const details = new Map(activeWorkers.map(({ worker }) => [worker.ticket, workerDetail(worker)]));
+  const metered = game.active.map((task) => {
+    const detail = task.ticketIds?.map((ticket) => details.get(ticket)).find(Boolean);
+    return detail ? { ...task, detail } : task;
+  });
+  const active = [...metered, ...trackerTasks];
   const activeWork = (
     <div className="resource-work-section">
       <h2 className="resource-work-caption resource-work-inset">

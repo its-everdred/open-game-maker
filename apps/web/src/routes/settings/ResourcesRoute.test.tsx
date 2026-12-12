@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { ResourcesRoute } from './ResourcesRoute';
 import { GAMES_RESOURCES_PATH, SETTINGS_RESOURCES_PATH } from './resources-location';
+import { SettingsResources } from './SettingsResources';
 
 vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: null }) }));
 
@@ -22,7 +23,7 @@ function mountResources(initialEntries: InitialEntry[]) {
     [
       { path: SETTINGS_RESOURCES_PATH, element: <ResourcesRoute /> },
       { path: '/all', element: <h1>Game select</h1> },
-      { path: '/settings', element: <h1>Settings</h1> },
+      { path: '/settings', element: <SettingsResources /> },
     ],
     { initialEntries },
   );
@@ -56,4 +57,14 @@ it('replaces a direct Resources entry with the canonical internal fallback', asy
   expect(router.state.location.pathname).toBe('/all');
   await act(() => router.navigate(-1));
   expect(router.state.location.pathname).toBe('/settings');
+});
+
+it('returns to the Settings entry without reopening Resources on browser Back', async () => {
+  const router = mountResources(['/all', '/settings']);
+  fireEvent.click(screen.getByRole('link', { name: 'Resources' }));
+  expect(router.state.location.pathname).toBe(SETTINGS_RESOURCES_PATH);
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(router.state.location.pathname).toBe('/settings');
+  await act(() => router.navigate(-1));
+  expect(router.state.location.pathname).toBe('/all');
 });

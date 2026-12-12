@@ -1,6 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { createMemoryRouter, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  Route,
+  RouterProvider,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { OgmHost } from '../../app/testHook';
@@ -359,6 +367,20 @@ afterEach(() => {
 
 function mockPublishedBuild() {
   editorApi.getOptionalPublished.mockResolvedValue({ available: true, modified: true, value: { buildId: 'build' } });
+}
+
+function renderGameEntry(entry: string) {
+  const router = createMemoryRouter(
+    [{ ...gameRoute, element: <GameMenuProvider>{gameRoute.element}</GameMenuProvider> }],
+    { initialEntries: [entry] },
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return { ...view, router };
 }
 
 describe('GameScreen', () => {
@@ -754,6 +776,48 @@ describe('GameScreen', () => {
     expect(screen.queryByRole('group', { name: 'Game orientation' })).toBeNull();
     expect(screen.queryByRole('button', { name: /(Wide|Vertical) game/ })).toBeNull();
     expect(container.querySelector('.game-stage .game-frame')).not.toBeNull();
+  });
+
+  it('keeps the editor mounted and pauses its preview while Resources is open', async () => {
+    mockPublishedBuild();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ error: 'unavailable' }, { status: 503 })),
+    );
+    const { container, router } = renderGameEntry('/g/game?mode=edit&v=main');
+    await readyPlayFrame(undefined, false, [], false);
+    const underlay = container.querySelector('[data-game-underlay]')!;
+    host.controller.dispose.mockClear();
+    host.controller.pause.mockClear();
+    host.controller.resume.mockClear();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Minerals unknown, Gas unknown' }));
+    expect(await screen.findByRole('heading', { name: 'Resources' })).toBeVisible();
+    expect(router.state.location).toMatchObject({ pathname: '/g/game/resources', search: '?mode=edit&v=main' });
+    expect(underlay).toHaveAttribute('inert');
+    expect(host.controller.pause).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(router.state.location).toMatchObject({ pathname: '/g/game', search: '?mode=edit&v=main' });
+    expect(container.querySelector('[data-game-underlay]')).toBe(underlay);
+    expect(underlay).toBeVisible();
+    expect(host.controller.dispose).not.toHaveBeenCalled();
+    expect(host.controller.resume).toHaveBeenCalled();
+  });
+
+  it('opens a direct editor Resources link without booting or acquiring the editor', async () => {
+    const fetch = vi.fn(async () => Response.json({ error: 'unavailable' }, { status: 503 }));
+    vi.stubGlobal('fetch', fetch);
+    const { router } = renderGameEntry('/g/game/resources?mode=edit&v=main');
+
+    expect(await screen.findByRole('heading', { name: 'Resources' })).toBeVisible();
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/v1/energy/resources/games/game', expect.anything()));
+    expect(editorApi.getGame).not.toHaveBeenCalled();
+    expect(editorApi.acquireLease).not.toHaveBeenCalled();
+    expect(host.mountGameFrame).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(router.state.location).toMatchObject({ pathname: '/g/game', search: '?mode=edit&v=main' });
+    await waitFor(() => expect(editorApi.getGame).toHaveBeenCalledWith('game'));
   });
 
   it('restores a returned asset picker and consumes only its navigation parameters', async () => {

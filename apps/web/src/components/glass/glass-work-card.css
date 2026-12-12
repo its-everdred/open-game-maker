@@ -1,7 +1,8 @@
-.ogm-work-card {
+.ogm-glass-row.ogm-work-card {
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  background: var(--ogm-component-work-card-fill);
 }
 
 .ogm-work-card-illustrated {
@@ -29,7 +30,7 @@
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background: var(--ogm-glass-gloss);
+  background: var(--ogm-component-work-card-gloss);
   content: '';
 }
 
@@ -43,7 +44,7 @@
 }
 
 .ogm-work-card-game.ogm-work-card-illustrated::before {
-  background: var(--ogm-glass-gloss), var(--ogm-component-work-card-game-shade);
+  background: var(--ogm-component-work-card-gloss), var(--ogm-component-work-card-game-shade);
 }
 
 .ogm-work-card-copy {

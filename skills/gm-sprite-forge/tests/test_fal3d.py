@@ -94,6 +94,23 @@ class Fal3dLedgerTests(unittest.TestCase):
         self.assertEqual([call['request_id'] for call in calls], ['first', 'second'])
         self.assertEqual(calls[1]['job_id'], job_id)
 
+    def test_bookings_through_a_symlink_share_the_target_and_lock(self):
+        ledger = Path(self.ledger)
+        ledger.write_text(json.dumps({'calls': []}), encoding='utf-8')
+        alias = ledger.with_name('alias.json')
+        alias.symlink_to(ledger.name)
+        replies = iter([{'request_id': 'r', 'status_url': 's', 'response_url': 'u'}, {'status': 'COMPLETED'}, {}])
+        self.fal.call = lambda url, data=None: next(replies)
+        self.fal.save = lambda res, out: []
+
+        with patch.dict(os.environ, {'OGM_FAL_LEDGER': str(alias)}):
+            self.fal.run('fal-ai/trellis-2', 'out', [], 0.25)
+
+        self.assertTrue(alias.is_symlink())
+        self.assertEqual(self.fal.ledger()['calls'][0]['request_id'], 'r')
+        self.assertTrue(ledger.with_suffix('.json.lock').exists())
+        self.assertFalse(alias.with_suffix('.json.lock').exists())
+
     def test_defaults_to_the_one_ledger_the_api_reads_so_spend_never_splits_across_files(self):
         os.environ.pop('OGM_FAL_LEDGER')
         self.assertEqual(self.fal.ledger_path(), os.path.expanduser('~/.local/share/ogm/fal-ledger.json'))
