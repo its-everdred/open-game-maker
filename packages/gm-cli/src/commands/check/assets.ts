@@ -4,14 +4,14 @@ import { join, relative, sep } from 'node:path';
 
 import { z } from 'zod';
 
-import { rightsForCard } from '@ogm/asset-cards/lock-entry';
-import { buildPackIndex, cardById, packOf, type ResolvedCard } from '@ogm/asset-cards';
+import { collectionParts, rightsForCard } from '@ogm/asset-cards/lock-entry';
+import { buildPackIndex, cardById, packOf, resolve as resolveCard, type ResolvedCard } from '@ogm/asset-cards';
 import { cachePlanSchema, type BoundaryVerdict } from '@ogm/contracts';
 import { lockEntrySchema } from '@ogm/contracts/assets';
 
 import { exportBlockers, exportPack, exportSourceIds, type ExportSource } from '../../assets-export/plan.js';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
-import { repoVisibility, requireAssetsRoot } from '../../context.js';
+import { repoVisibility, requireAssetsRoot, resolveContainedPath } from '../../context.js';
 import { InvalidLockError, readLock } from '../../lock.js';
 import { checkPublishManifests } from '../../publish-assets.js';
 import { scanReferences, unlisted, type References } from '../../references.js';
@@ -105,6 +105,24 @@ const assetIdentitySchema = lockEntrySchema.pick({ id: true }).extend({
   meta: lockEntrySchema.shape.meta.catch(undefined),
   path: lockEntrySchema.shape.path.catch('assets.lock.json'),
 });
+
+async function currentSourceIds(assetsRoot: string, card: ResolvedCard): Promise<string[]> {
+  const generated = card.generated;
+  if (!generated) return [];
+  if (generated.method !== '3d-render' || card.library_root !== `sets/${packOf(card.id)}`) {
+    return generated.derived_from;
+  }
+
+  // Older Sprite Forge cards omitted rights-bearing reference cards from their generated metadata.
+  const { slug, version } = collectionParts(card.id);
+  const extracted = await resolveContainedPath(assetsRoot, join(assetsRoot, 'sets', slug, version, 'extracted'));
+  if (!extracted) throw new Error('missing sprite recipe directory');
+  const { containedFile, readRecipe } = await import('../../sprite-forge.js');
+  const recipe = await readRecipe(await containedFile(extracted, generated.recipe.path));
+  if (card.id !== `t1:${recipe.set}/${recipe.slug}@${recipe.version}`)
+    throw new Error('sprite recipe does not match card');
+  return [...new Set([...generated.derived_from, ...recipe.derived_from, ...recipe.reference_card_ids])];
+}
 
 function invalidLockRefusals(error: unknown, checkingExport: boolean): Refusal[] {
   const lockRefusal: Refusal = {
@@ -222,11 +240,13 @@ export const command: GmCommand = {
     let unreadableLibrary = false;
     const readIndex = (packs: string[]) =>
       assetsRoot
-        ? buildPackIndex(assetsRoot, packs).catch((error: unknown) => {
-            if (!exportMode) throw error;
-            unreadableLibrary = true;
-            return null;
-          })
+        ? buildPackIndex(assetsRoot, packs, { includeInspiration: exportMode !== undefined }).catch(
+            (error: unknown) => {
+              if (!exportMode) throw error;
+              unreadableLibrary = true;
+              return null;
+            },
+          )
         : null;
     const index = hasLibraryEntries || sourceIds.size > 0 ? await readIndex([...packIds]) : null;
     const collections = index?.collections ?? {};
@@ -246,14 +266,49 @@ export const command: GmCommand = {
         return undefined;
       }
     };
+    const loadPack = async (pack: string | undefined) => {
+      if (!pack || packIds.has(pack)) return;
+      packIds.add(pack);
+      const additional = await readIndex([pack]);
+      if (!additional) return;
+      Object.assign(collections, additional.collections);
+      for (const card of additional.cards) byId.set(card.id, card);
+    };
+    const findExportCard = async (id: string, isSource = false) => {
+      if (!isLibrarySource(id)) return undefined;
+      await loadPack(packOf(id));
+      // Older Pixabay lock IDs retain underscores that the card generator replaces with hyphens.
+      const card =
+        findCard(id) ??
+        (isSource && id.startsWith('t1:pixabay-music-curated/') ? findCard(id.replaceAll('_', '-')) : undefined);
+      if (!card?.collection) return card;
+      if (!collections[card.collection]) await loadPack(packOf(card.collection));
+      // An asset and its collection can come from different scoped index reads.
+      return resolveCard(card, collections);
+    };
     const publish = flags.publish === true;
     const currentVisibility = await repoVisibility(ctx.cwd, flags['repo-visibility']);
     /* `gm build assets` resolves files itself so a missing one fails only that asset; it passes `skipFiles`. */
     /* A built release holds the processed files under a/, not the lock's sources; shippedRefusals covers them. */
     const checkFiles = flags.skipFiles !== true && !artifact;
     const currentRightsById = new Map<string, LockRights>();
+    const currentSources = new Map<string, ExportSource>();
+    const recordSource = async (id: string, card: ResolvedCard) => {
+      if (currentSources.has(id)) return true;
+      if (!assetsRoot) return false;
+      const derivedFrom = await currentSourceIds(assetsRoot, card).catch(() => null);
+      if (derivedFrom === null) return false;
+      for (const source of derivedFrom.filter(isLibrarySource)) sourceIds.add(source);
+      currentSources.set(id, {
+        status: blockedCollectionStatus(card) ?? card.status,
+        license: card.resolved.license,
+        rights: currentRightsById.get(id) ?? rightsForCard(card, collections),
+        derivedFrom,
+      });
+      return true;
+    };
     for (const entry of lock.assets) {
-      const card = findCard(entry.id);
+      const card = exportMode ? await findExportCard(entry.id) : findCard(entry.id);
       const currentRights = card ? rightsForCard(card, collections) : undefined;
       if (exportMode && currentRights) currentRightsById.set(entry.id, currentRights);
       const collectionStatus = exportMode && card ? blockedCollectionStatus(card) : undefined;
@@ -276,6 +331,15 @@ export const command: GmCommand = {
             id: entry.id,
             path: entry.path,
             detail: `${exportPack(entry)} ${entry.license}: Current source ${unrecordedSource} is missing from the lock; refresh it`,
+          });
+        }
+        if (!(await recordSource(entry.id, card))) {
+          refusals.push({
+            code: 'rights',
+            rule: 'export',
+            id: entry.id,
+            path: entry.path,
+            detail: `${exportPack(entry)} ${entry.license}: Current sprite recipe sources could not be verified`,
           });
         }
       }
@@ -312,29 +376,11 @@ export const command: GmCommand = {
       );
     }
     if (exportMode) {
-      const currentSources = new Map<string, ExportSource>();
       for (const id of sourceIds) {
-        const pack = packOf(id);
-        if (pack && !packIds.has(pack)) {
-          packIds.add(pack);
-          const additional = await readIndex([pack]);
-          if (additional) {
-            Object.assign(collections, additional.collections);
-            for (const card of additional.cards) byId.set(card.id, card);
-          }
-        }
-        // Older Pixabay lock IDs retain underscores that the card generator replaces with hyphens.
-        const card =
-          findCard(id) ?? (id.startsWith('t1:pixabay-music-curated/') ? findCard(id.replaceAll('_', '-')) : undefined);
+        if (currentSources.has(id)) continue;
+        const card = await findExportCard(id, true);
         if (!card) continue;
-        const derivedFrom = card.generated?.derived_from ?? [];
-        for (const source of derivedFrom.filter(isLibrarySource)) sourceIds.add(source);
-        currentSources.set(id, {
-          status: blockedCollectionStatus(card) ?? card.status,
-          license: card.resolved.license,
-          rights: currentRightsById.get(id) ?? rightsForCard(card, collections),
-          derivedFrom,
-        });
+        await recordSource(id, card);
       }
       if (unreadableLibrary) {
         refusals.push({

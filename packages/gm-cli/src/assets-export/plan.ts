@@ -154,7 +154,7 @@ function canonicalLicense(license: string): string {
 
 function verifiedExportSource(source: ExportSource | undefined, lockedLicense: string): boolean {
   if (!source || source.status === 'quarantined' || source.status === 'rejected') return false;
-  return canonicalLicense(source.license) === lockedLicense;
+  return validExportRights(source.rights) && canonicalLicense(source.license) === lockedLicense;
 }
 
 function validExportRights(rights: LockRights | undefined): rights is LockRights {

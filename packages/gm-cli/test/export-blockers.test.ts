@@ -6,7 +6,13 @@ import * as assetCards from '@ogm/asset-cards';
 import type { LicenseRow } from '@ogm/asset-cards';
 import type { AssetsLock, LockEntry } from '@ogm/contracts';
 
-import { exportBlockers, toExportBlocker, type ExportMode, type RightsBlocker } from '../src/assets-export/plan.js';
+import {
+  exportBlockers,
+  toExportBlocker,
+  type ExportMode,
+  type ExportSource,
+  type RightsBlocker,
+} from '../src/assets-export/plan.js';
 
 const MODES = ['personal', 'shareable'] as const;
 const PUBLIC_FREE: LockEntry['rights'] = {
@@ -247,6 +253,15 @@ describe('exportBlockers', () => {
     ]);
     expect(exportBlockers(lock(asset), mode, { currentRights })).toEqual([
       expect.objectContaining({ id: asset.id, pack: 'fixture-vendor', code: 'no-redistribution' }),
+    ]);
+  });
+
+  it('refuses a current source record with missing rights', () => {
+    const sourceId = 't1:fixture-vendor/source@1';
+    const asset = entry({ id: 't3:fixture-game/ui/derived', derived_from: [sourceId] });
+    const source = { status: 'reviewed', license: asset.license } as ExportSource;
+    expect(exportBlockers(lock(asset), 'shareable', { currentSources: new Map([[sourceId, source]]) })).toEqual([
+      expect.objectContaining({ id: asset.id, code: 'source-unverified', reason: expect.stringContaining(sourceId) }),
     ]);
   });
 

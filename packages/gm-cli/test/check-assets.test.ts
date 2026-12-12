@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { BoundaryVerdict, type AssetCard, type AssetsLock } from '@ogm/contracts';
 
 import { gm, tempDir } from './helpers.js';
+import { mapsLibrary } from './library-rights.js';
 import { ORC, SHEET, SYNTY, WALL, preparedLibrary, useOrc } from './assets-fixture.js';
 
 const ORC_FILE = 'packs/kenney-mini-dungeon/2.0/extracted/Models/GLB format/character-orc.glb';
@@ -342,7 +343,25 @@ describe('gm check assets', () => {
       });
     });
 
-    it('rechecks a promoted sprite source chain across packs', async () => {
+    it('accepts a derivative whose current source lives under inspiration', async () => {
+      const cwd = tempDir();
+      const root = mapsLibrary();
+      writeBlobLock(cwd, 'door-bytes');
+      const lockPath = join(cwd, 'assets.lock.json');
+      const lock = JSON.parse(readFileSync(lockPath, 'utf8')) as AssetsLock;
+      const derivative = lock.assets[0]!;
+      derivative.license = 'CC0-1.0';
+      derivative.derived_from = ['t1:cc0-dungeon-maps/roads-of-the-old-crypt@v1'];
+      writeFileSync(lockPath, JSON.stringify(lock));
+
+      const result = await gm(['check', 'assets', '--artifact', '--export', 'shareable', '--json'], {
+        cwd,
+        env: { OGM_ASSETS_ROOT: root },
+      });
+      expect(result.code, result.out.join('\n')).toBe(0);
+    });
+
+    it('rechecks a generated sprite source chain across packs', async () => {
       const cwd = tempDir();
       const root = preparedLibrary();
       const options = { cwd, env: { OGM_ASSETS_ROOT: root } };
@@ -356,14 +375,14 @@ describe('gm check assets', () => {
       const sprite = JSON.parse(
         readFileSync(join(root, 'packs/kenney-mini-dungeon/cards/character-sheet.card.json'), 'utf8'),
       ) as AssetCard;
-      function writePromotedCard(pack: string, source: string) {
+      function writeGeneratedCard(pack: string, source: string, collectionId = `t1:${pack}@2.0`) {
         const card = {
           ...sprite,
           id: `t1:${pack}/fixture@2.0`,
-          collection: `t1:${pack}@2.0`,
+          collection: collectionId,
           generated: {
             made_by: 'ogm',
-            method: '3d-render',
+            method: 'procedural',
             derived_from: [source],
             agent: { backend: 'codex', model: 'test', effort: 'high' },
             skills: [],
@@ -378,18 +397,22 @@ describe('gm check assets', () => {
         } satisfies AssetCard;
         const set = join(root, 'sets', pack);
         mkdirSync(join(set, 'cards'), { recursive: true });
-        writeFileSync(join(set, 'collection.card.json'), JSON.stringify({ ...collection, id: card.collection }));
+        if (collectionId === `t1:${pack}@2.0`) {
+          writeFileSync(join(set, 'collection.card.json'), JSON.stringify({ ...collection, id: collectionId }));
+        }
         writeFileSync(join(set, 'cards/fixture.card.json'), JSON.stringify(card));
         return card;
       }
-      const intermediate = writePromotedCard('generated-intermediate', ORC);
-      const promoted = writePromotedCard('generated-sprites', intermediate.id);
+      const intermediateId = 't1:generated-intermediate/fixture@2.0';
+      const promoted = writeGeneratedCard('generated-sprites', intermediateId);
+      writeGeneratedCard('generated-intermediate', ORC, promoted.collection);
+      const rootAsset = writeGeneratedCard('generated-root', promoted.id);
 
       const lockPath = join(cwd, 'assets.lock.json');
       const lock = JSON.parse(readFileSync(lockPath, 'utf8')) as AssetsLock;
       const asset = lock.assets[0]!;
-      asset.id = promoted.id;
-      asset.meta = { generated: promoted.generated };
+      asset.id = rootAsset.id;
+      asset.meta = { generated: rootAsset.generated };
       writeFileSync(lockPath, JSON.stringify(lock));
       const check = () => gm(['check', 'assets', '--artifact', '--export', 'shareable', '--json'], options);
       const allowed = await check();
@@ -399,7 +422,7 @@ describe('gm check assets', () => {
       writeFileSync(lockPath, JSON.stringify({ ...lock, assets: [unrecorded] }));
       const stale = await check();
       expect(stale.code).toBe(1);
-      expect(stale.out[0]).toContain(`Current source ${intermediate.id} is missing from the lock`);
+      expect(stale.out[0]).toContain(`Current source ${promoted.id} is missing from the lock`);
       writeFileSync(lockPath, JSON.stringify(lock));
 
       writeFileSync(sourcePath, JSON.stringify({ ...source, status: 'rejected' }));
@@ -409,7 +432,7 @@ describe('gm check assets', () => {
         allowed: false,
         reasons: [
           expect.objectContaining({
-            detail: expect.stringContaining(`${promoted.id} export generated-sprites CC0-1.0: Source ${ORC}`),
+            detail: expect.stringContaining(`${rootAsset.id} export generated-root CC0-1.0: Source ${ORC}`),
           }),
         ],
       });
