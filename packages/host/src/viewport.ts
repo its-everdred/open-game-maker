@@ -54,10 +54,8 @@ export class ViewportTracker {
       this.cancelRaf(this.scheduled);
       this.scheduled = undefined;
     }
-    const bounds = this.options.container.getBoundingClientRect();
-    const visual = this.visualViewport;
-    const width = visual?.width ? Math.min(bounds.width, visual.width) : bounds.width;
-    const height = visual?.height ? Math.min(bounds.height, visual.height) : bounds.height;
+    const bounds = this.visibleBounds(this.options.container.getBoundingClientRect());
+    const { width, height } = bounds;
     const style = this.readStyle(this.probe);
     const safe: Insets = {
       top: this.pixels(style.paddingTop),
@@ -65,7 +63,7 @@ export class ViewportTracker {
       bottom: this.pixels(style.paddingBottom),
       left: this.pixels(style.paddingLeft),
     };
-    const controlsInset = this.options.readControlsInset?.(this.visibleBounds(bounds));
+    const controlsInset = this.options.readControlsInset?.(bounds);
     this.options.send({
       w: Math.max(0, Math.round(width)),
       h: Math.max(0, Math.round(height)),
