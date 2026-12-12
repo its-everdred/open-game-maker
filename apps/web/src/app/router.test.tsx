@@ -13,6 +13,7 @@ import { collectScreenRoutes, screenRouteObjects } from './router';
 import type { ScreenRoute } from './screen';
 
 const captureError = vi.hoisted(() => vi.fn());
+const renderToasts = vi.hoisted(() => vi.fn<(props: { playActions: boolean }) => null>(() => null));
 const capability = vi.hoisted(() => ({
   current: 'creator' as 'creator' | 'player',
   needsName: false,
@@ -79,7 +80,7 @@ vi.mock('../routes/admin/api', () => ({
 }));
 
 vi.mock('../lib/notify', () => ({
-  Toasts: () => null,
+  Toasts: renderToasts,
   useNotificationFeed: () => undefined,
 }));
 
@@ -370,6 +371,20 @@ describe('screen route collection', () => {
     await waitFor(() => expect(document.querySelector('.app-chrome')).not.toHaveClass('is-game-playing'));
     await router.navigate('/g/game/versions');
     await waitFor(() => expect(document.querySelector('.app-chrome')).not.toHaveClass('is-game-playing'));
+  });
+
+  it.each(['', '?mode=play'])('suppresses Play toast actions during showcase play (%s)', async (search) => {
+    const routes = collectScreenRoutes({
+      '../routes/showcase/route.tsx': {
+        route: { path: '/g/showcase/:id', element: <h1>Showcase</h1>, chrome: 'app', auth: 'none' },
+      },
+    });
+    const router = createMemoryRouter(routes, { initialEntries: ['/g/showcase/mossy-leap?mode=edit'] });
+    render(<RouterProvider router={router} />);
+    expect(renderToasts.mock.lastCall?.[0].playActions).toBe(true);
+
+    await router.navigate(`/g/showcase/mossy-leap${search}`);
+    await waitFor(() => expect(renderToasts.mock.lastCall?.[0].playActions).toBe(false));
   });
 
   it('retries a crashed screen', async () => {

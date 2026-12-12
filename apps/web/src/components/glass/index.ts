@@ -23,9 +23,12 @@ export {
   GlassToast,
 } from './GlassChrome';
 export { GlassDialog } from './GlassDialog';
+export { GlassSelectionDots } from './GlassSelectionDots';
 export { GlassCheckbox, GlassField, GlassNoteField, GlassSegmented, GlassSelect, GlassSlider } from './GlassForms';
 export { GlassChoice, GlassCover, GlassOption, GlassPictureChoice } from './GlassMedia';
 export { AssetTile, AudioAssetTile, CatalogueChip, LicenceBadge, UsedInBadge, type LicenceKind } from './Catalogue';
+export { SoundAlbum, SoundReviewButton, SoundTrack } from './SoundAlbum';
+export { AudioBrowserLayout } from './AudioBrowserLayout';
 export { CatalogueIcon } from './CatalogueIcon';
 export { CatalogueSearch } from './CatalogueSearch';
 export { AnimationPreview } from './catalogue/AnimationPreview';

@@ -116,6 +116,17 @@ const paths: Record<string, ReactNode> = {
   pack: <path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M7 12h10" />,
+  chevronRight: <path d="M9 5l7 7-7 7" />,
+  grid: (
+    <>
+      <rect x="4" y="4" width="7" height="7" rx="1.5" />
+      <rect x="13" y="4" width="7" height="7" rx="1.5" />
+      <rect x="4" y="13" width="7" height="7" rx="1.5" />
+      <rect x="13" y="13" width="7" height="7" rx="1.5" />
+    </>
+  ),
+  message: <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-5 4v-4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />,
   check: <path d="M5 12.5l4.5 4.5L19 7" />,
   layers: <path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5" />,
   chevronDown: <path d="M6 9l6 6 6-6" />,

@@ -13,15 +13,8 @@ import {
   GlassOrb,
 } from '../../components/glass';
 import { AudioPacks } from './AudioPacks';
-import {
-  catalogueMediaUrl,
-  cataloguePage,
-  cataloguePacks,
-  catalogueWaveform,
-  previewUrl,
-  type Asset,
-  type Query,
-} from './api';
+import { genreLabel } from './sound-catalog';
+import { catalogueMediaUrl, cataloguePage, cataloguePacks, previewUrl, type Asset, type Query } from './api';
 import {
   drillParams,
   filterKeys,
@@ -38,6 +31,7 @@ import {
   type Scope,
 } from './browse';
 import { assetLicence } from './licence';
+import { useAudioTilePlayer, useCatalogueWaveform, type AudioTilePlayer } from './use-audio-preview';
 import './catalogue-screen.css';
 
 export { assetLicence } from './licence';
@@ -101,14 +95,12 @@ export function CatalogueScreen() {
     return () => window.clearTimeout(timer);
   }, [search, q, setParams, state]);
   const go = (next: URLSearchParams) => navigate({ search: `?${next}` }, { state: { from, up: true } });
-  const parent = trail[trail.length - 1];
-  const up = () => {
-    if (state?.up) navigate(-1);
-    else if (parent) {
-      if (rigId) parent.params.set('rig', rigId);
-      navigate({ search: `?${parent.params}` }, { replace: true, state: { from } });
-    }
+  const goToAncestor = (next: URLSearchParams) => {
+    const destination = new URLSearchParams(next);
+    if (rigId) destination.set('rig', rigId);
+    navigate({ search: `?${destination}` }, { replace: true, state: { from } });
   };
+  const parent = trail[trail.length - 1];
   const setFilter = (key: FilterKey, values: string[]) =>
     setParams(
       (current) => {
@@ -122,6 +114,27 @@ export function CatalogueScreen() {
   const detailSearch = rigId ? `?rig=${encodeURIComponent(rigId)}` : '';
   // A chosen use tag (Tabletop assets) spans styles and packs, so it lists assets at any level, as words do.
   const showAssets = view.level === 'assets' || ((!!q || !!filters.tag?.length) && view.level !== 'audio');
+  const audioLevel = view.level === 'audio';
+  const audioAlbum = params.get('open');
+  const audioGenre = params.get('genre');
+  const audioQuery = scopeQuery(scope, filters, q);
+  const setAudioPath = (key: 'open' | 'genre', value: string) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        if (key === 'genre') next.delete('open');
+        return next;
+      },
+      { replace: true, state },
+    );
+  const up = () => {
+    if (audioLevel && audioAlbum) setAudioPath('open', '');
+    else if (audioLevel && audioGenre) setAudioPath('genre', '');
+    else if (state?.up) navigate(-1);
+    else if (parent) goToAncestor(parent.params);
+  };
   const [filtersOpen, setFiltersOpen] = useState(false);
   const chosenFilters = Object.values(filters).reduce((sum, values) => sum + values.length, 0);
   return (
@@ -133,7 +146,7 @@ export function CatalogueScreen() {
           </GlassOrb>
         )}
         <div className="catalogue-heading">
-          {trail.length > 0 && (
+          {trail.length > 0 && !audioLevel && (
             <nav aria-label="Catalogue path" className="catalogue-trail">
               {trail.map((crumb) => (
                 <Link
@@ -184,24 +197,40 @@ export function CatalogueScreen() {
             })
           }
         />
-      ) : view.level === 'audio' ? (
-        <AudioLevel
-          query={scopeQuery(scope, filters, q)}
-          expanded={params.get('open')}
-          onToggle={(id) =>
-            setParams(
-              (current) => {
-                const next = new URLSearchParams(current);
-                if (next.get('open') === id) next.delete('open');
-                else next.set('open', id);
-                return next;
-              },
-              { replace: true, state },
-            )
-          }
-          packTitle={packTitle}
-          detailSearch={detailSearch}
-        />
+      ) : audioLevel ? (
+        <div className="catalogue-body catalogue-audio-browser">
+          <AudioPacks
+            query={audioGenre ? { ...audioQuery, genre: audioGenre } : audioQuery}
+            breadcrumbs={[
+              ...trail.map((crumb, index) => ({
+                label: crumb.title,
+                icon: index === 0 ? 'grid' : undefined,
+                onClick: () => goToAncestor(crumb.params),
+              })),
+              { label: title, onClick: audioGenre || audioAlbum ? () => setAudioPath('genre', '') : undefined },
+              ...(audioGenre
+                ? [{ label: genreLabel(audioGenre), onClick: audioAlbum ? () => setAudioPath('open', '') : undefined }]
+                : []),
+              ...(audioAlbum ? [{ label: packTitle(audioAlbum) }] : []),
+            ]}
+            category={
+              scope.kind?.[0] === 'music'
+                ? {
+                    name: 'Genre',
+                    query: audioQuery,
+                    onSelect: (value) => setAudioPath('genre', value),
+                  }
+                : undefined
+            }
+            albumId={audioAlbum ?? undefined}
+            onOpenAlbum={(id) => setAudioPath('open', id)}
+            onOpenAsset={(asset) =>
+              navigate(`/all/catalogue/asset/${encodeURIComponent(asset.id)}${detailSearch}`, {
+                state: { from, catalogue: true },
+              })
+            }
+          />
+        </div>
       ) : (
         <div className="catalogue-body">
           <div className="catalogue-cards">
@@ -298,51 +327,6 @@ function FacetCards({
     .map((pack) => (
       <Card key={pack.id} icon="pack" title={pack.title} count={pack.count} onOpen={() => onOpen(pack.id)} />
     ));
-}
-
-function AudioLevel({
-  query,
-  expanded,
-  onToggle,
-  packTitle,
-  detailSearch,
-}: {
-  query: Query;
-  expanded: string | null;
-  onToggle(id: string): void;
-  packTitle(id: string): string;
-  detailSearch: string;
-}) {
-  const facets = useFacets(query);
-  const packs = Object.entries(facets.data?.facets.pack ?? {})
-    .filter(([, count]) => count > 0)
-    .map(([id, count]) => ({ id, title: packTitle(id), count }))
-    .sort((a, b) => a.title.localeCompare(b.title));
-  const kind = Array.isArray(query.kind) ? (query.kind[0] ?? 'sfx') : (query.kind ?? 'sfx');
-  return (
-    <div className="catalogue-body">
-      <div className="catalogue-results" aria-busy={facets.isFetching}>
-        {facets.isPending && <p role="status">Loading assets…</p>}
-        {facets.isError && (
-          <div role="alert">
-            <p>Could not load the catalogue.</p>
-            <GlassButton size="sm" onClick={() => void facets.refetch()}>
-              Retry
-            </GlassButton>
-          </div>
-        )}
-        {facets.isSuccess && packs.length === 0 && <p>No assets found.</p>}
-        <AudioPacks
-          query={query}
-          icon={kind}
-          packs={packs}
-          expanded={expanded}
-          onToggle={onToggle}
-          detailSearch={detailSearch}
-        />
-      </div>
-    </div>
-  );
 }
 
 const filterOrder: FilterKey[] = ['tag', 'kind', 'style', 'pack', 'type'];
@@ -546,81 +530,9 @@ function AssetResults({
   );
 }
 
-type AudioTilePlayer = ReturnType<typeof useAudioTilePlayer>;
-
-/** One audio element keeps previews mutually exclusive, and only loads media after Play. */
-function useAudioTilePlayer() {
-  const audio = useRef<HTMLAudioElement | null>(null);
-  const current = useRef<string | null>(null);
-  const attempt = useRef(0);
-  const [playing, setPlaying] = useState<string | null>(null);
-  const [progress, setProgress] = useState(0);
-  useEffect(
-    () => () => {
-      attempt.current++;
-      audio.current?.pause();
-    },
-    [],
-  );
-  return {
-    playing,
-    current: current.current,
-    progress,
-    stop() {
-      attempt.current++;
-      audio.current?.pause();
-      current.current = null;
-      setPlaying(null);
-      setProgress(0);
-    },
-    toggle(id: string, url: string) {
-      audio.current ??= new Audio();
-      const element = audio.current;
-      if (current.current === id && !element.paused) {
-        attempt.current++;
-        element.pause();
-        setPlaying(null);
-        return;
-      }
-      if (current.current !== id) {
-        element.pause();
-        element.src = url;
-        current.current = id;
-        setProgress(0);
-      }
-      const active = ++attempt.current;
-      element.ontimeupdate = () => {
-        if (attempt.current === active)
-          setProgress(
-            Number.isFinite(element.duration) && element.duration > 0 ? element.currentTime / element.duration : 0,
-          );
-      };
-      element.onended = () => {
-        if (attempt.current !== active) return;
-        setPlaying(null);
-        setProgress(1);
-      };
-      element.onerror = () => {
-        if (attempt.current === active) setPlaying(null);
-      };
-      setPlaying(id);
-      void element.play().catch(() => {
-        if (attempt.current === active) setPlaying(null);
-      });
-    },
-  };
-}
-
 function AssetResultTile({ asset, player, onOpen }: { asset: Asset; player: AudioTilePlayer; onOpen(): void }) {
   const isAudio = asset.kind === 'music' || asset.kind === 'sfx' || asset.kind === 'voice';
-  const waveform = useQuery({
-    queryKey: ['catalogue-waveform', asset.id, asset.waveform?.url],
-    queryFn: ({ signal }) => catalogueWaveform(asset.waveform!.url, signal),
-    enabled: isAudio && !!asset.waveform?.source && !!asset.waveform.url && !asset.waveform.peaks,
-    retry: false,
-    staleTime: Infinity,
-    refetchInterval: (query) => (query.state.data?.pending ? (query.state.data.retryAfterMs ?? 3000) : false),
-  });
+  const peaks = useCatalogueWaveform(asset, isAudio);
   const common = {
     title: asset.title,
     pack: asset.pack.title,
@@ -635,7 +547,7 @@ function AssetResultTile({ asset, player, onOpen }: { asset: Asset; player: Audi
   return (
     <AudioAssetTile
       {...common}
-      peaks={asset.waveform?.peaks ?? waveform.data?.peaks ?? []}
+      peaks={peaks}
       playing={player.playing === asset.id}
       progress={player.current === asset.id ? player.progress : 0}
       onPlay={url ? () => player.toggle(asset.id, url) : undefined}

@@ -106,6 +106,14 @@ export function catalogAssetRoutes(
       const kinds = c.req.queries('kind') ?? [];
       if (kinds.some((kind) => !CATALOG_KINDS.includes(kind as CatalogKind)))
         return c.json({ error: 'invalid_kind' }, 400);
+      const audioSort = c.req.query('audioSort');
+      if (
+        audioSort !== undefined &&
+        ((audioSort !== 'title-asc' && audioSort !== 'title-desc') ||
+          !kinds.length ||
+          kinds.some((kind) => kind !== 'music' && kind !== 'sfx' && kind !== 'voice'))
+      )
+        return c.json({ error: 'invalid_audio_sort' }, 400);
       const [packs, styles, types, genres] = (['pack', 'style', 'type', 'genre'] as const).map(
         (key) => c.req.queries(key) ?? [],
       );
@@ -145,6 +153,7 @@ export function catalogAssetRoutes(
         styles: styles.length ? styles : undefined,
         types: types.length ? types : undefined,
         genres: genres.length ? genres : undefined,
+        audioSort,
         license: c.req.query('license'),
         rightsFilter: rights as CatalogRightsFilter | undefined,
         use: use === 'all' ? undefined : (use ?? 'in-game'),

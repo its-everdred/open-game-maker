@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { GlassChoice, GlassCover, GlassOption, GlassPictureChoice } from './GlassMedia';
+import { SoundTrack } from './SoundAlbum';
 
 it('offers the catalogue material on a choice without changing its accessible state', () => {
   render(<GlassOption label="Adventure" icon="◆" selected accent="info" material="catalogue" />);
@@ -52,6 +53,28 @@ it('renders the game title, image and badges in the requested cover format', () 
   expect(screen.getByText('Blobs VS Blocks')).toBeVisible();
   expect(screen.getByText('Private')).toBeVisible();
   expect(container.firstChild).toHaveClass('ogm-cover-phone');
+});
+
+it('shows logo artwork without the title band when the cover has a game logo', () => {
+  const { container, rerender } = render(<GlassCover title="Dusk Helm" image="/cover.jpg" logo="/logo.png" />);
+  expect(screen.getByRole('img', { name: 'Dusk Helm' })).toHaveAttribute('src', '/logo.png');
+  expect(container.querySelector('.ogm-cover-shade, .ogm-cover-meta')).toBeNull();
+
+  rerender(<GlassCover title="Blobs VS Blocks" image="/painted-cover.jpg" logo="/logo.png" logoInArt />);
+  expect(screen.getByRole('img', { name: 'Blobs VS Blocks' })).toHaveAttribute('src', '/painted-cover.jpg');
+  expect(container.querySelector('.ogm-cover-logo, .ogm-cover-shade, .ogm-cover-meta')).toBeNull();
+});
+
+it('describes each selectable sound with its own duration', () => {
+  const onSelect = vi.fn();
+  render(
+    <>
+      <SoundTrack title="Forest ambience" duration="1:24" peaks={[]} onSelect={onSelect} />
+      <SoundTrack title="Water drop" duration="0.7 s" peaks={[]} onSelect={onSelect} />
+    </>,
+  );
+  expect(screen.getByRole('button', { name: 'Forest ambience' })).toHaveAccessibleDescription('1:24');
+  expect(screen.getByRole('button', { name: 'Water drop' })).toHaveAccessibleDescription('0.7 s');
 });
 
 it('exposes a media choice and its selected state', () => {

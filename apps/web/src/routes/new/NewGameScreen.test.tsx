@@ -124,7 +124,7 @@ function renderScreen(entry = '/new?step=genre') {
 }
 
 function button(label: string): HTMLButtonElement {
-  return screen.getByText(label, { selector: 'button, button *' }).closest('button') as HTMLButtonElement;
+  return screen.getByRole<HTMLButtonElement>('button', { name: label });
 }
 
 describe('NewGameScreen', () => {
@@ -145,11 +145,19 @@ describe('NewGameScreen', () => {
     expect(container.querySelector('.new-game-head > .new-head-back')).toContainElement(
       screen.getByRole('button', { name: 'Back' }),
     );
-    expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-button');
-    expect(button('Skip')).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+    expect(button('Back')).toHaveClass('ogm-glass-orb');
+    expect(button('Skip')).toHaveClass('ogm-glass-button', 'ogm-tone-glass');
+    expect(button('Next')).toHaveClass('ogm-glass-button', 'ogm-tone-info');
+    expect(button('Next')).toHaveTextContent(/^$/);
     expect(container.querySelector('.new-game-head > h1')).toHaveTextContent('Genre');
     expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 10');
     expect(screen.queryByText(/Create your game|Game setup|Choose a template/)).toBeNull();
+
+    fireEvent.click(button('Adventure'));
+    fireEvent.click(button('Skip'));
+    expect(screen.getByRole('heading', { name: 'Vibe' })).toBeVisible();
+    fireEvent.click(button('Back'));
+    expect(button('Adventure')).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('uses the shared blue Glass options for genre choices', () => {
@@ -184,14 +192,15 @@ describe('NewGameScreen', () => {
     expect(await screen.findByRole('button', { name: 'SmallScaleInt' })).toBeVisible();
   });
 
-  it('shows the pick limit and rejects a fourth pick', async () => {
-    const vibrate = vi.fn();
-    Object.defineProperty(window.navigator, 'vibrate', { configurable: true, value: vibrate });
+  it('shows the three genre slots above Next and disables unpicked options at capacity', () => {
     renderScreen();
 
     const capacity = screen.getByRole('img', { name: '0 of 3 picked' });
+    const footer = button('Next').closest('footer');
+    expect(footer).toContainElement(capacity);
     expect(capacity.querySelectorAll('.filled')).toHaveLength(0);
-    expect(screen.getByText('Pick up to 3')).toBeVisible();
+    expect(footer).toContainElement(screen.getByText('Pick up to 3'));
+    expect(screen.queryByText('What kind of game is it?')).toBeNull();
 
     for (const name of ['Shooter', 'Adventure']) fireEvent.click(button(name));
     expect(capacity).toHaveAccessibleName('2 of 3 picked');
@@ -204,17 +213,29 @@ describe('NewGameScreen', () => {
     for (const name of ['Adventure', 'RPG']) fireEvent.click(button(name));
     expect(capacity).toHaveAccessibleName('3 of 3 picked');
     expect(capacity.querySelectorAll('.filled')).toHaveLength(3);
+    expect(button('Sports')).toBeDisabled();
+    expect(button('Other')).toBeDisabled();
     fireEvent.click(button('Sports'));
     expect(button('Sports')).toHaveAttribute('aria-pressed', 'false');
-    for (const name of ['Shooter', 'Adventure', 'RPG']) expect(button(name)).toHaveClass('new-limit-shake');
-    expect(screen.queryByText('Unpick one first.')).not.toBeInTheDocument();
-    expect(vibrate).toHaveBeenCalledWith(10);
-    await waitFor(
-      () => {
-        for (const name of ['Shooter', 'Adventure', 'RPG']) expect(button(name)).not.toHaveClass('new-limit-shake');
-      },
-      { timeout: 5_000 },
-    );
+    fireEvent.click(button('RPG'));
+    expect(button('Sports')).toBeEnabled();
+    expect(button('Other')).toBeEnabled();
+    fireEvent.click(button('Sports'));
+    expect(button('Sports')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('locks a pending custom genre when the third tile is picked', () => {
+    renderScreen();
+
+    fireEvent.click(button('Shooter'));
+    fireEvent.click(button('Adventure'));
+    fireEvent.click(button('Other'));
+    fireEvent.click(button('Type it'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your own genre' }), { target: { value: 'Delivery' } });
+    fireEvent.click(button('RPG'));
+
+    expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
+    expect(button('Other')).toBeDisabled();
   });
 
   it('flips Other into a typed value', () => {
@@ -479,19 +500,35 @@ describe('NewGameScreen', () => {
       usedIn: [],
       genres: ['ambient'],
       previews: { clip: `/api/catalog/assets/${id}/media/clip` },
+      waveform: {
+        url: `/api/catalog/assets/${id}/waveform`,
+        source: `/api/catalog/assets/${id}/media/clip`,
+        ...(id === 't1:a' ? { peaks: [0.8, 0.1] } : {}),
+      },
       durationSeconds: seconds,
     });
     const requests: string[] = [];
+    const draftContexts: string[] = [];
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
         const path = String(input);
         requests.push(path);
+        if (path.endsWith('/api/v1/game-drafts') && init?.method === 'POST') {
+          draftContexts.push(JSON.parse(String(init.body)).choices.other);
+          return Promise.resolve(new Response(null, { status: 503 }));
+        }
+        if (path.endsWith('/waveform')) return Promise.resolve(Response.json({ peaks: [0.2, 0.7] }));
         if (path.endsWith('/api/catalog/packs'))
           return Promise.resolve(
             Response.json({
               packs: [
-                { id: 'sidetrax-42', title: 'Serenity', vendor: 'sidetrax' },
+                {
+                  id: 'sidetrax-42',
+                  title: 'Serenity',
+                  vendor: 'sidetrax',
+                  cover: '/api/catalog/assets/serenity/media/thumb',
+                },
                 { id: 'kenney-loops', title: 'Music Loops', vendor: 'kenney' },
               ],
             }),
@@ -519,31 +556,61 @@ describe('NewGameScreen', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sound' })).toBeVisible();
     expect(document.querySelector('.new-dots')).toHaveAttribute('aria-label', 'Step 9 of 10');
-    // Artists are the packs' vendors, A–Z; each pack shows how many of its songs match.
-    const artists = (await screen.findAllByRole('heading', { level: 2 }, { timeout: 10_000 })).map(
-      (node) => node.textContent,
-    );
-    expect(artists).toEqual(['Kenney', 'Sidetrax']);
+    expect(await screen.findByText('Kenney')).toBeVisible();
+    expect(await screen.findByText('Sidetrax')).toBeVisible();
     expect(requests.some((path) => path.includes('kind=music') && path.includes('use=in-game'))).toBe(true);
     expect(requests.some((path) => path.includes('use=all'))).toBe(false);
 
-    expect(screen.getByRole('button', { name: /Serenity/ })).toHaveClass('ogm-glass-row', 'ogm-glass-menu-item');
-    fireEvent.click(screen.getByRole('button', { name: /Serenity/ }));
-    const rows = await screen.findAllByRole('button', { name: /^Play / }, { timeout: 10_000 });
-    expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual(['Play Streamer', 'Play Wilder']);
+    const album = screen.getByRole('region', { name: 'Serenity' });
+    const header = within(album).getByRole('button', { name: /Serenity/ });
+    expect(album).toHaveClass('ogm-glass-pane');
+    expect(header.querySelector('img')).toHaveAttribute('src', '/api/catalog/assets/serenity/media/thumb');
+    const rows = await within(album).findAllByRole('button', { name: /^Play / }, { timeout: 10_000 });
+    expect(requests.some((path) => path.includes('pack=sidetrax-42') && path.includes('limit=12'))).toBe(true);
+    expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual(['Play Wilder', 'Play Streamer']);
+    fireEvent.click(screen.getByRole('button', { name: 'Sort: pack order' }));
+    expect(screen.getByRole('button', { name: 'Sort: A to Z' })).toHaveTextContent('A–Z');
+    expect(
+      within(album)
+        .getAllByRole('button', { name: /^Play / })
+        .map((row) => row.getAttribute('aria-label')),
+    ).toEqual(['Play Streamer', 'Play Wilder']);
     expect(screen.getByText('6:32')).toBeVisible();
+    await waitFor(() => {
+      const waveforms = Array.from(album.querySelectorAll('.catalogue-waveform-base'), (wave) =>
+        wave.getAttribute('d'),
+      );
+      expect(waveforms).toHaveLength(2);
+      expect(waveforms.every((path) => path !== 'M0 25H100')).toBe(true);
+      expect(waveforms[0]).not.toBe(waveforms[1]);
+    });
+    expect(requests.filter((path) => path.endsWith('/waveform'))).toEqual(['/api/catalog/assets/t1:b/waveform']);
     fireEvent.click(screen.getByRole('button', { name: 'Play Wilder' }));
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Pause Wilder' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Pause Wilder' })).toHaveClass('ogm-glass-orb', 'ogm-tone-live');
-    expect(screen.getByRole('button', { name: 'Play Streamer' })).toHaveClass('ogm-glass-orb', 'ogm-tone-glass');
+    expect(
+      rows.every((row) => row.querySelector('img')?.getAttribute('src') === '/api/catalog/assets/serenity/media/thumb'),
+    ).toBe(true);
 
     expect(button('Skip')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Like Wilder' }));
-    expect(screen.getByRole('button', { name: 'Like Wilder' })).toHaveAttribute('aria-pressed', 'true');
-    // A like is a choice the creator made here, so the step moves on with Next rather than Skip.
+    fireEvent.click(within(album).getByRole('checkbox', { name: 'Select Wilder' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Thumbs up on the selection' }));
+    expect(within(album).getByRole('checkbox', { name: 'Wilder, allowed. Select' })).toBeVisible();
+    fireEvent.click(within(album).getByRole('checkbox', { name: 'Select Streamer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Thumbs down on the selection' }));
+    expect(within(album).getByRole('checkbox', { name: 'Streamer, disliked. Select' })).toBeVisible();
+    fireEvent.click(within(album).getByRole('checkbox', { name: 'Wilder, allowed. Select' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Note on the selection' }));
+    const note = screen.getByRole('dialog', { name: 'Note on the selection' });
+    fireEvent.change(within(note).getByRole('textbox', { name: 'Note' }), { target: { value: 'Use for the hub.' } });
+    fireEvent.click(within(note).getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('Added to the brief')).toBeVisible();
+    fireEvent.click(within(album).getByRole('checkbox', { name: 'Streamer, disliked. Select' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Thumbs down on the selection' }));
+    expect(within(album).getByRole('checkbox', { name: 'Select Streamer' })).toBeVisible();
     fireEvent.click(button('Next'));
     expect(await screen.findByRole('heading', { name: 'Talk it through' })).toBeVisible();
+    await waitFor(() => expect(draftContexts).toContain('Sound (Wilder [t1:b]): Use for the hub.'));
   });
 
   it('narrows the Sound list by genre from the sort and filter sheet (#1693)', async () => {
@@ -569,19 +636,22 @@ describe('NewGameScreen', () => {
       }),
     );
     renderScreen('/new?step=sound');
-    fireEvent.click(await screen.findByRole('button', { name: 'Genre: Genre' }, { timeout: 10_000 }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Filters' }));
     const sheet = await screen.findByRole('dialog', { name: 'Sort and filter' });
-    expect(sheet).toHaveClass('ogm-glass-sheet', 'ogm-bottom');
-    expect(within(sheet).getByRole('button', { name: 'Close' })).toHaveClass('ogm-glass-orb');
-    const artist = within(sheet).getByRole('checkbox', { name: /Kenney/ });
-    expect(artist.closest('label')).toHaveClass('ogm-glass-checkbox');
-    expect(artist).not.toBeChecked();
-    fireEvent.click(artist);
-    expect(artist).toBeChecked();
-    fireEvent.click(artist);
+    expect(sheet).toHaveClass('ogm-glass-sheet');
+    const pack = await within(sheet).findByRole('checkbox', { name: 'Music Loops' });
+    expect(pack.closest('label')).toHaveClass('ogm-glass-checkbox');
+    expect(pack).not.toBeChecked();
+    fireEvent.click(pack);
+    expect(pack).toBeChecked();
+    fireEvent.click(pack);
     fireEvent.click(within(sheet).getByRole('button', { name: 'Chiptune' }));
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Apply' }));
-    expect(await screen.findByRole('button', { name: 'Genre: Chiptune' })).toHaveAttribute('aria-pressed', 'true');
+    const path = screen.getByRole('navigation', { name: 'Breadcrumbs' });
+    expect(within(path).getByText('Chiptune')).toHaveAttribute('aria-current', 'page');
     await waitFor(() => expect(requests.some((path) => path.includes('genre=chiptune'))).toBe(true));
+    fireEvent.click(within(path).getByRole('button', { name: 'Sounds' }));
+    fireEvent.click(screen.getByRole('button', { name: 'SFX' }));
+    expect(within(path).getByText('SFX')).toHaveAttribute('aria-current', 'page');
+    await waitFor(() => expect(requests.some((path) => path.includes('kind=sfx'))).toBe(true));
   });
 });

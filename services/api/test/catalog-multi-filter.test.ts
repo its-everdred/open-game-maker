@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,8 +21,13 @@ it('reads repeated kind, pack and style parameters as any-of filters', async () 
     });
     writeFileSync(
       join(root, 'catalog.json'),
-      JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon', title: 'Mini Dungeon', vendor: 'Kenney' }] }),
+      JSON.stringify({
+        packs: [{ id: 'kenney-mini-dungeon', title: 'Mini Dungeon', vendor: 'Kenney' }, { id: 'kenney-music-loops' }],
+      }),
     );
+    const nightPatrol = join(root, 'packs', 'kenney-music-loops', 'cards', 'night-patrol.card.json');
+    const card = JSON.parse(readFileSync(nightPatrol, 'utf8')) as { status: string };
+    writeFileSync(nightPatrol, JSON.stringify({ ...card, status: 'tagged' }));
     const deps = makeDeps();
     installUsers(deps, [
       {
@@ -78,6 +83,20 @@ it('reads repeated kind, pack and style parameters as any-of filters', async () 
     expect((await app.request('/api/catalog/assets?editorKind=bogus', { headers: asUser('u_multi') })).status).toBe(
       400,
     );
+
+    const tracks = '/api/catalog/assets?kind=music&pack=kenney-music-loops';
+    const headers = asUser('u_multi');
+    const first = await app.request(`${tracks}&audioSort=title-desc&limit=1`, { headers });
+    expect(first.status).toBe(200);
+    const page = (await first.json()) as { assets: { title: string }[]; nextCursor: string };
+    expect(page.assets.map(({ title }) => title)).toEqual(['Night Patrol']);
+    const next = await app.request(`${tracks}&audioSort=title-desc&view=tile&cursor=${page.nextCursor}`, { headers });
+    expect(next.status).toBe(200);
+    expect(await next.json()).toMatchObject({ assets: [{ title: 'Infinite Descent' }], nextCursor: null });
+    expect((await app.request(`${tracks}&audioSort=title-asc&cursor=${page.nextCursor}`, { headers })).status).toBe(
+      409,
+    );
+    expect((await app.request('/api/catalog/assets?kind=model&audioSort=title-asc', { headers })).status).toBe(400);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

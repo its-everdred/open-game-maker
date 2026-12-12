@@ -44,6 +44,7 @@ export type CatalogPack = {
   id: string;
   vendor: string;
   title: string;
+  cover?: string;
   storeUrl: string | null;
   counts: Partial<Record<CatalogKind, number>>;
   license: string;
@@ -224,6 +225,7 @@ function* buildCatalogSteps(
         );
         entry.cardType = 'collection';
         entry.kinds = kinds;
+        if (entry.previews.thumb) pack.cover = entry.previews.thumb;
         delete entry.previews.source;
         collectionKinds.set(entry, new Set(kinds));
         collectionAllowedKinds.set(
@@ -478,6 +480,8 @@ export type CatalogQuery = {
   types?: string[];
   /** Any-of music genres (`describe.genre`). */
   genres?: string[];
+  /** Title order for audio-only pages. The default is catalogue rank. */
+  audioSort?: 'title-asc' | 'title-desc';
   license?: string;
   rightsFilter?: CatalogRightsFilter;
   use?: string;
@@ -728,6 +732,7 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
 }
 
 const NO_RIGS = new Set<string>();
+const audioTitleOrder = new Intl.Collator('en', { numeric: true });
 /** Merge bounded, relevance-ordered atlas pages with ranked indexed cards into one stable cursor order. */
 export function searchCatalogPage(
   index: CatalogIndex,
@@ -740,16 +745,21 @@ export function searchCatalogPage(
   const words = (query.words ?? '').split(/\s+/).filter(Boolean);
   const normalized = searchTokens(query.words ?? '');
   const ranks = new Map<CatalogAsset, CatalogRank>();
-  for (const asset of ordinary) {
-    ranks.set(asset, catalogRank(asset, rankDocuments.get(asset), words, normalized, searchTokens));
-  }
-  ordinary.sort((a, b) => compareCatalogRank(ranks.get(a)!, ranks.get(b)!) || compareIds(a.id, b.id));
-  if (normalized.length > 0) {
-    // Equal ranks alternate between packs, so a broad word's first page shows every pack that has it (#1665).
-    // Browsing without words keeps its pack-grouped order.
-    const same = (a: CatalogAsset, b: CatalogAsset) => compareCatalogRank(ranks.get(a)!, ranks.get(b)!) === 0;
-    const spread = spreadTies(ordinary, same, (asset) => asset.pack.id);
-    for (let at = 0; at < spread.length; at += 1) ordinary[at] = spread[at]!;
+  if (query.audioSort) {
+    const direction = query.audioSort === 'title-desc' ? -1 : 1;
+    ordinary.sort((a, b) => direction * audioTitleOrder.compare(a.title, b.title) || compareIds(a.id, b.id));
+  } else {
+    for (const asset of ordinary) {
+      ranks.set(asset, catalogRank(asset, rankDocuments.get(asset), words, normalized, searchTokens));
+    }
+    ordinary.sort((a, b) => compareCatalogRank(ranks.get(a)!, ranks.get(b)!) || compareIds(a.id, b.id));
+    if (normalized.length > 0) {
+      // Equal ranks alternate between packs, so a broad word's first page shows every pack that has it (#1665).
+      // Browsing without words keeps its pack-grouped order.
+      const same = (a: CatalogAsset, b: CatalogAsset) => compareCatalogRank(ranks.get(a)!, ranks.get(b)!) === 0;
+      const spread = spreadTies(ordinary, same, (asset) => asset.pack.id);
+      for (let at = 0; at < spread.length; at += 1) ordinary[at] = spread[at]!;
+    }
   }
   const scope = catalogCursorScope(query, index.generation);
   const position = cursor ? decodeCatalogCursor(cursor) : { ordinary: 0, atlas: -1, scope };
@@ -796,6 +806,7 @@ export function searchCatalogPage(
   const styles = anyOf(query.style, query.styles);
   if (
     index.atlas &&
+    !query.audioSort &&
     !query.editorKind &&
     (!query.words?.trim() || normalized.length > 0) &&
     pack &&

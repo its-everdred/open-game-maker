@@ -138,6 +138,37 @@ describe('catalogue screen', () => {
       ).toBeInTheDocument();
   }, 60_000);
 
+  it('steps up from an audio album and genre, then follows the parent of a breadcrumb destination', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const url = new URL(input, 'http://localhost');
+        if (url.pathname.endsWith('/packs')) return json({ packs: [{ id: 'pack', title: 'Pack' }] });
+        return json({
+          assets: [asset('track', 'A chiptune track', 'music')],
+          facets: { pack: { pack: 1 }, genre: { chiptune: 1 } },
+          nextCursor: null,
+        });
+      }),
+    );
+    renderAt('/all/catalogue?at=music&sub=all&genre=chiptune');
+    const breadcrumbs = () => within(screen.getByRole('navigation', { name: 'Breadcrumbs' }));
+    const back = () => fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Pack' }));
+    expect(breadcrumbs().getByText('Pack')).toHaveAttribute('aria-current', 'page');
+    back();
+    expect(breadcrumbs().getByText('Chiptune')).toHaveAttribute('aria-current', 'page');
+    expect(breadcrumbs().queryByText('Pack')).toBeNull();
+    back();
+    expect(breadcrumbs().getByText('All music')).toHaveAttribute('aria-current', 'page');
+
+    fireEvent.click(breadcrumbs().getByRole('button', { name: 'Audio' }));
+    expect(screen.getByRole('heading', { name: 'Audio' })).toBeInTheDocument();
+    back();
+    expect(screen.getByRole('heading', { name: 'Catalogue' })).toBeInTheDocument();
+  });
+
   it('offers only filter choices that still match, lets several be chosen, and has no licence filter', async () => {
     const requests: URL[] = [];
     vi.stubGlobal(
