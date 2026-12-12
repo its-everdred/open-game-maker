@@ -935,6 +935,7 @@ included every pack is. Excludes always win. A pack's artist, styles and sub-pac
 Tool cards can also be discovered when the game selects art packs without selecting the `ogm-tools` collection.
 The game's style family and tool exclusions still apply; a selected art-pack set does not exclude tools that work on
 that set. An explicit selection of tool sub-packs stays narrow, and `--allowed` still requires an allowlisted tool.
+Older catalogue snapshots may hide recovered tool cards in style-filtered searches until `gm packs index` rebuilds them.
 
 ## Reference and vendor game assets
 

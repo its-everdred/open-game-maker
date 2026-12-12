@@ -112,6 +112,14 @@ describe('tool discovery inside a game', () => {
     expect(snow.out.join('\n')).toContain('preview=tools/xprite-phase/preview.png');
     const json = await gm(['assets', 'search', 'snow', '--game', 'sample-game', '--json'], { cwd: root, env });
     expect(json.out.map((line) => JSON.parse(line).id)).toContain(TOOL);
+    for (const flag of ['--style', '--family']) {
+      const matching = await gm(['assets', 'search', 'snow', flag, 'flat-cartoon'], { cwd: root, env });
+      expect(matching.code, matching.err.join('\n')).toBe(0);
+      expect(matching.out.join('\n')).toContain(TOOL);
+      const other = await gm(['assets', 'search', 'snow', flag, 'chunky-low-poly'], { cwd: root, env });
+      expect(other.code, other.err.join('\n')).toBe(0);
+      expect(other.out.join('\n')).not.toContain(TOOL);
+    }
     const specialist = await gm(['assets', 'search', 'snow', '--kind', 'tool/library'], { cwd: game, env });
     expect(specialist.out.join('\n')).toContain(TOOL);
     expect([...specialist.out, ...specialist.err].join('\n')).not.toContain(UNCONFIRMED);
@@ -202,6 +210,13 @@ describe('tool discovery inside a game', () => {
     expect(withoutCatalogue.code, withoutCatalogue.err.join('\n')).toBe(0);
     expect(withoutCatalogue.out.join('\n')).toContain(TOOL);
     expect(withoutCatalogue.out.join('\n')).not.toContain(OTHER_TOOL);
+    expect((await gm(['assets', 'scope', 'drop', 'subpack', 'ogm-tools/xprite-phase'], { cwd: game, env })).code).toBe(
+      0,
+    );
+    const automaticWithoutCatalogue = await gm(['assets', 'search', 'snow'], { cwd: game, env });
+    expect(automaticWithoutCatalogue.code, automaticWithoutCatalogue.err.join('\n')).toBe(0);
+    expect(automaticWithoutCatalogue.out.join('\n')).toContain(TOOL);
+    expect(automaticWithoutCatalogue.out.join('\n')).toContain(OTHER_TOOL);
     expect((await gm(['assets', 'scope', 'exclude', 'artist', 'ogm'], { cwd: game, env })).code).toBe(0);
     const excludedWithoutCatalogue = await gm(['assets', 'search', 'snow'], { cwd: game, env });
     expect(excludedWithoutCatalogue.code, excludedWithoutCatalogue.err.join('\n')).toBe(0);

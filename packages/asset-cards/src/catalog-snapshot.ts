@@ -44,6 +44,7 @@ type RowState = {
   kinds?: CatalogKind[];
   allowedKinds?: CatalogKind[];
   set?: string;
+  toolStyles?: readonly string[] | null;
   // Field tokens never hold spaces; one joined string per field parses far faster than a token array.
   rank?: Omit<PreparedSearchRank, 'names' | 'fields'> & { names: string[]; fields: [number, string][] };
 };
@@ -161,6 +162,7 @@ export function writeCatalogSnapshot(root: string, catalogue: CatalogIndex, inde
         kinds: kinds && [...kinds],
         allowedKinds: allowedKinds && [...allowedKinds],
         set: state.generatedSets.get(asset),
+        toolStyles: state.toolStyles.get(asset),
         rank: rank && {
           ...rank,
           names: [...rank.names],
@@ -267,6 +269,7 @@ function restore(row: Row, text: string): CatalogAsset {
   if (saved.kinds) state.collectionKinds.set(asset, new Set(saved.kinds));
   if (saved.allowedKinds) state.collectionAllowedKinds.set(asset, new Set(saved.allowedKinds));
   if (saved.set) state.generatedSets.set(asset, saved.set);
+  if (saved.toolStyles !== undefined) state.toolStyles.set(asset, saved.toolStyles);
   if (saved.rank)
     state.rankDocuments.set(asset, {
       ...saved.rank,
@@ -295,10 +298,16 @@ function searchSnapshot(
     const asset = restore(JSON.parse(lean) as Row, tokenText);
     // Older snapshots do not carry tool styles in their lean rows. Read only matching tool cards so they remain
     // usable without rebuilding a large library snapshot after an upgrade.
-    if (query.gameFamily && asset.kind === 'tool' && asset.cardType !== 'collection') {
+    if (
+      (query.gameFamily || query.style || query.styles?.length) &&
+      asset.kind === 'tool' &&
+      asset.cardType !== 'collection' &&
+      !state.toolStyles.has(asset)
+    ) {
       const saved = fullCard.get(asset.id) as { data: string } | undefined;
       const card = saved ? (JSON.parse(saved.data) as ResolvedCard) : undefined;
-      if (card?.tool?.styles?.length) state.toolStyles.set(asset, card.tool.styles);
+      // Old snapshots can contain recovered tools without a card row. Do not guess their compatibility.
+      state.toolStyles.set(asset, card ? (card.tool?.styles ?? []) : null);
     }
     positions.set(asset, position);
     return asset;

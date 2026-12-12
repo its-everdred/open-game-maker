@@ -434,8 +434,7 @@ export function toCatalogAsset(
       : {}),
   };
   if (card.generated && card.resolved.set) generatedSets.set(asset, card.resolved.set);
-  if (card.card_type === 'asset' && card.kind === 'tool' && card.tool?.styles?.length)
-    toolStyles.set(asset, card.tool.styles);
+  if (card.card_type === 'asset' && card.kind === 'tool') toolStyles.set(asset, card.tool?.styles ?? []);
   const describe = card.describe;
   extraSearchText.set(
     asset,
@@ -503,7 +502,7 @@ export type CatalogQuery = {
 };
 
 const generatedSets = new WeakMap<CatalogAsset, string>();
-const toolStyles = new WeakMap<CatalogAsset, readonly string[]>();
+const toolStyles = new WeakMap<CatalogAsset, readonly string[] | null>();
 function inGameLock(
   query: CatalogQuery,
   packId: string,
@@ -532,9 +531,11 @@ export function registerRecoveredSearch(
   kind: string,
   status: ResolvedCard['status'],
   text: string,
+  styles?: readonly string[],
 ): void {
   searchableStatus.set(asset, statusAllowed(kind, status));
   extraSearchText.set(asset, text);
+  if (kind === 'tool' && styles !== undefined) toolStyles.set(asset, styles);
 }
 const postingsByIndex = new WeakMap<CatalogIndex, Map<string, Uint32Array>>();
 /** The per-asset search state, so the persisted snapshot (catalog-snapshot.ts) can save and restore it. */
@@ -695,7 +696,16 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
       if (!kinds.some((kind) => hasKind(collectionAllowedKinds.get(asset), kind))) return false;
     }
     if (packs && !packs.includes(asset.pack.id)) return false;
-    if (styles && !styles.includes(asset.style ?? NO_STYLE)) return false;
+    const declaredToolStyles = tool ? toolStyles.get(asset) : undefined;
+    if (
+      styles &&
+      !(declaredToolStyles === null
+        ? false
+        : declaredToolStyles?.length
+          ? styles.some((style) => style !== NO_STYLE && toolFitsFamily(declaredToolStyles, style))
+          : styles.includes(asset.style ?? NO_STYLE))
+    )
+      return false;
     if (types && (asset.cardType === 'collection' || !types.includes(asset.type as string))) return false;
     if (genres && !asset.genres?.some((genre) => genres.includes(genre))) return false;
     if (query.license && asset.license !== query.license) return false;
@@ -703,7 +713,7 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
     if (query.use && !asset.rights.uses.some((use) => use === query.use)) return false;
     if (tagged && !tagged.has(asset.pack.id)) return false;
     if (query.aiGenerated !== undefined && asset.aiGenerated !== query.aiGenerated) return false;
-    if (tool && !toolFitsFamily(toolStyles.get(asset), query.gameFamily)) return false;
+    if (tool && !toolFitsFamily(declaredToolStyles, query.gameFamily)) return false;
     if (!inGameLock(query, asset.pack.id, asset.style, generatedSets.get(asset), tool ? 'tool' : undefined))
       return false;
     return tokensVerified || words.length === 0 || words.every((word) => textOf(asset).includes(` ${word} `));
