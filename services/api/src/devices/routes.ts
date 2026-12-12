@@ -1,12 +1,12 @@
-import { Hono, type Context } from 'hono';
+import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { z } from 'zod';
 
 import {
   DevicePatchSchema,
   MAX_PAIR_CLAIM_TOKEN_LENGTH,
   PairClaimRequestSchema,
   PairTokenRequestSchema,
-  type PairClaimRequest,
 } from '@ogm/contracts/devices';
 import { authorize, type Actor } from '@ogm/policy';
 
@@ -25,6 +25,7 @@ export const prefix = '/api/v1';
 type Limiter = ReturnType<typeof createRateLimiter>;
 const limits = new WeakMap<AppDeps, { claim: Limiter; mint: Limiter }>();
 const pairBodyLimit = bodyLimit({ maxSize: MAX_PAIR_CLAIM_TOKEN_LENGTH + 8 * 1024 });
+const ClaimBodySchema = PairClaimRequestSchema.extend({ publicKey: z.unknown() });
 
 export function setup(deps: AppDeps): void {
   limits.set(deps, { claim: createRateLimiter(10), mint: createRateLimiter(30) });
@@ -49,22 +50,6 @@ function requirePlayableGame(deps: AppDeps, actor: Actor, gameId: string): void 
   }
 }
 
-async function parseClaim(c: Context<ApiBindings>): Promise<PairClaimRequest> {
-  try {
-    return await parseBody(c, PairClaimRequestSchema);
-  } catch (error) {
-    if (
-      error instanceof HttpError &&
-      error.code === 'invalid_request' &&
-      Array.isArray(error.details) &&
-      error.details.some(({ path }) => path?.[0] === 'publicKey')
-    ) {
-      throw new HttpError(422, 'invalid_public_key', undefined, error.details);
-    }
-    throw error;
-  }
-}
-
 export default new Hono<ApiBindings>()
   .post('/devices/pair-tokens', pairBodyLimit, async (c) => {
     c.header('cache-control', 'no-store');
@@ -81,7 +66,7 @@ export default new Hono<ApiBindings>()
     c.header('cache-control', 'no-store');
     const deps = c.get('deps');
     if (!limits.get(deps)!.claim(clientIp(c.req.raw.headers))) throw new HttpError(429, 'rate_limited');
-    return c.json(claimDevice(deps, await parseClaim(c)));
+    return c.json(claimDevice(deps, await parseBody(c, ClaimBodySchema)));
   })
   .get('/me/devices', (c) => {
     c.header('cache-control', 'no-store');

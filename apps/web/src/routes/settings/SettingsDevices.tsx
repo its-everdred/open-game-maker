@@ -91,6 +91,12 @@ function DeviceRow({
             readOnly={rename.isPending}
             required
             value={name}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.form?.requestSubmit();
+            }}
             onChange={(event) => {
               rename.reset();
               setDraft(event.currentTarget.value);
@@ -170,7 +176,6 @@ export function SettingsDevices() {
       </div>
       {confirmation && (
         <GlassDialog
-          role="alertdialog"
           title={`Remove ${confirmation.name}?`}
           onClose={() => {
             if (!remove.isPending) setConfirmation(null);

@@ -165,6 +165,24 @@ describe('one-use device pairing routes', () => {
     await expectError(await claim({ claimToken, ...winner }), 409, 'claim_token_used');
   });
 
+  it('rolls back the device when the pairing row cannot be consumed', async () => {
+    const { deps, claim } = await fixture();
+    clock(time);
+    const { claimToken } = mintClaimToken(deps, { userId: owner.userId, gameIds });
+    deps.sqlite.exec(`
+      CREATE TEMP TRIGGER reject_test_consume BEFORE UPDATE OF consumed_at ON device_pairings
+      BEGIN
+        SELECT RAISE(ABORT, 'test claim write failure');
+      END;
+    `);
+    await expectError(await claim({ claimToken, ...device }), 500, 'internal');
+    expect(findDevice(deps.db, device.deviceId)).toBeUndefined();
+    expect(deps.db.select().from(schema.devicePairings).get()?.consumedAt).toBeNull();
+
+    deps.sqlite.exec('DROP TRIGGER reject_test_consume');
+    await claimed(await claim({ claimToken, ...device }));
+  });
+
   it('binds optional file grants and prevents a past pairing from replacing the current credential', async () => {
     const { deps, claim, me } = await fixture();
     clock(time);
@@ -241,10 +259,20 @@ describe('one-use device pairing routes', () => {
     clock(time);
     const expired = mintClaimToken(deps, { userId: owner.userId, gameIds, ttlDays: 1 }, time - 2 * 24 * hour);
     await expectError(await claim({ claimToken: expired.claimToken, ...device }), 410, 'claim_token_expired');
+    await expectError(
+      await claim({ claimToken: expired.claimToken, ...device, publicKey: 'invalid-key' }),
+      410,
+      'claim_token_expired',
+    );
     const { claimToken } = mintClaimToken(deps, { userId: owner.userId, gameIds });
     const [prefix, payload, mac] = claimToken.split('.');
     const tampered = `${prefix}.${payload}.${mac![0] === 'A' ? 'B' : 'A'}${mac!.slice(1)}`;
     await expectError(await claim({ claimToken: tampered, ...device }), 401, 'claim_token_invalid');
+    await expectError(
+      await claim({ claimToken: tampered, ...device, publicKey: 'invalid-key' }),
+      401,
+      'claim_token_invalid',
+    );
     await expectError(
       await claim({ claimToken, ...device, publicKey: device.publicKey.slice(1) }),
       422,

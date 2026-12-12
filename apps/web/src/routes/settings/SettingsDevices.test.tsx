@@ -77,10 +77,12 @@ it('renames a device inline through its owner endpoint', async () => {
   );
   vi.stubGlobal('fetch', fetch);
   open();
-  fireEvent.change(await screen.findByRole('textbox', { name: `Device name for ${handheld.name}` }), {
+  const input = await screen.findByRole('textbox', { name: `Device name for ${handheld.name}` });
+  fireEvent.change(input, {
     target: { value: 'Travel Miyoo' },
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Save device name' }));
+  expect(screen.getByRole('button', { name: 'Save device name' })).toBeEnabled();
+  fireEvent.keyDown(input, { key: 'Enter' });
 
   expect(await screen.findByRole('textbox', { name: 'Device name for Travel Miyoo' })).toHaveValue('Travel Miyoo');
   expect(fetch).toHaveBeenCalledWith(
@@ -102,11 +104,11 @@ it('confirms removal, permits cancellation, and lets a failed revocation be retr
 
   const remove = await screen.findByRole('button', { name: `Remove ${handheld.name}` });
   fireEvent.click(remove);
-  const dialog = screen.getByRole('alertdialog', { name: `Remove ${handheld.name}?` });
+  const dialog = screen.getByRole('dialog', { name: `Remove ${handheld.name}?` });
   const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
   expect(cancel).toHaveFocus();
   fireEvent.keyDown(cancel, { key: 'Escape' });
-  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(removals).toBe(0);
 
   fireEvent.click(remove);
@@ -115,7 +117,7 @@ it('confirms removal, permits cancellation, and lets a failed revocation be retr
   expect(screen.getByDisplayValue(handheld.name)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Remove device' }));
   await waitFor(() => expect(screen.queryByDisplayValue(handheld.name)).toBeNull());
-  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.getByDisplayValue(deck.name)).toBeVisible();
   expect(screen.getByRole('region', { name: 'Paired devices' })).toHaveFocus();
   expect(fetch).toHaveBeenCalledWith(

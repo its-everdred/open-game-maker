@@ -115,11 +115,15 @@ export function newDeviceToken(deviceId: string): { token: string; hash: string 
   return { token, hash: hashDeviceToken(token) };
 }
 
-export function claimDevice(deps: PairingDeps, request: PairClaimRequest, nowMs = Date.now()): PairClaimResponse {
+export function claimDevice(
+  deps: PairingDeps,
+  request: Omit<PairClaimRequest, 'publicKey'> & { publicKey: unknown },
+  nowMs = Date.now(),
+): PairClaimResponse {
   const verified = verifyClaimToken(request.claimToken, pairSecret(deps.config.jobTokenSecret), nowMs);
   if (!verified) throw new HttpError(401, 'claim_token_invalid');
   const { claims, expired } = verified;
-  const { deviceId, publicKey } = request;
+  const { deviceId } = request;
   const now = new Date(nowMs).toISOString();
 
   return deps.sqlite
@@ -132,9 +136,14 @@ export function claimDevice(deps: PairingDeps, request: PairClaimRequest, nowMs 
       if (!pairing || pairing.userId !== claims.sub || pairing.kind !== 'bundle') {
         throw new HttpError(401, 'claim_token_invalid');
       }
-      const sameDevice = pairing.deviceId === deviceId && pairing.publicKey === publicKey;
+      const sameDevice = pairing.deviceId === deviceId && pairing.publicKey === request.publicKey;
       if (pairing.consumedAt && !sameDevice) throw new HttpError(409, 'claim_token_used');
       if (expired || Date.parse(pairing.expiresAt) <= nowMs) throw new HttpError(410, 'claim_token_expired');
+      const key = DevicePublicKeySchema.safeParse(request.publicKey);
+      if (!key.success) {
+        throw new HttpError(422, 'invalid_public_key', undefined, [{ path: ['publicKey'] }]);
+      }
+      const publicKey = key.data;
       if (pairing.deviceId && !sameDevice) throw new HttpError(409, 'claim_token_bound');
       if (!accountRoleForUser(deps.db, claims.sub)) throw new HttpError(401, 'claim_token_invalid');
 
@@ -151,8 +160,7 @@ export function claimDevice(deps: PairingDeps, request: PairClaimRequest, nowMs 
       if (pairing.consumedAt) {
         const elapsed = nowMs - Date.parse(pairing.consumedAt);
         if (
-          elapsed < 0 ||
-          elapsed >= RETRY_WINDOW_MS ||
+          !(elapsed >= 0 && elapsed < RETRY_WINDOW_MS) ||
           !device ||
           device.revokedAt !== null ||
           device.pairingId !== pairing.id ||
