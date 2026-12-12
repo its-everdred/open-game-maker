@@ -119,6 +119,8 @@ async function drawInShim({ source, ticks, width, height }) {
   opaque.height = height;
   const output = opaque.getContext('2d', { alpha: false });
   const taskMarker = document.createElement('details');
+  const entry = document.createElement('script');
+  const appendEntry = document.body.appendChild.bind(document.body);
 
   let now = 0;
   let nextId = 1;
@@ -128,8 +130,12 @@ async function drawInShim({ source, ticks, width, height }) {
   const realSetTimeout = globalThis.setTimeout;
   const realNow = Date.now;
   const deadline = realNow() + 25_000;
-  const rejections = [];
-  globalThis.addEventListener('unhandledrejection', (event) => rejections.push(event.reason));
+  const rejections = new Map();
+  globalThis.addEventListener('unhandledrejection', (event) => {
+    event.preventDefault();
+    rejections.set(event.promise, event.reason);
+  });
+  globalThis.addEventListener('rejectionhandled', (event) => rejections.delete(event.promise));
   const schedule = (callback, delay, args, repeat) => {
     const interval = Math.min(Math.max(Number(delay) || 0, repeat || firingTimers ? 1 : 0), 2147483647);
     const id = nextId++;
@@ -168,17 +174,21 @@ async function drawInShim({ source, ticks, width, height }) {
       await new Promise((resolve) => realSetTimeout(resolve, 0));
       if (pendingImages && realNow() >= deadline) throw new Error('Timed out waiting for Mini image loads');
     } while (pendingImages);
-    // Toggle events share the DOM task source with unhandledrejection.
+    // Flush both rejection events before checking what is still unhandled.
     await new Promise((resolve) => {
       taskMarker.addEventListener('toggle', resolve, { once: true });
       taskMarker.open = !taskMarker.open;
     });
-    if (rejections.length) throw new AggregateError(rejections, rejections.map(String).join('\n'));
+    if (rejections.size) {
+      const reasons = [...rejections.values()];
+      throw new AggregateError(reasons, reasons.map(String).join('\n'));
+    }
   }
 
-  // Entry promises can await a virtual frame or timer. The native runtime
-  // starts ticking after draining pending jobs without awaiting that promise.
-  globalThis.eval(source);
+  // Native evaluates classic entries in global scope, then drains jobs before
+  // ticking. An entry promise can stay pending while it awaits a frame or timer.
+  entry.textContent = source;
+  appendEntry(entry);
   await checkpoint();
   for (let tick = 0; tick < ticks; tick++) {
     now = (tick * 1000) / 60;

@@ -1,5 +1,5 @@
 import { createBitmapText, type BitmapFontDefinition } from './bitmap-font.js';
-import { blockedGlobals, guardSurface, maxImageEdge, maxSaveDepth, unavailable } from './subset.js';
+import { blockedGlobals, blockedNavigator, guardSurface, maxImageEdge, maxSaveDepth, unavailable } from './subset.js';
 
 export type { BitmapFontDefinition } from './bitmap-font.js';
 
@@ -217,7 +217,7 @@ function guardWindow(view: Window & typeof globalThis): void {
       return { matches: false, addEventListener() {}, removeEventListener() {} };
     },
   });
-  for (const key of ['sendBeacon', 'serviceWorker']) {
+  for (const key of blockedNavigator) {
     if (key in view.navigator) blockProperty(view.navigator, key, `navigator.${key}`);
   }
 }

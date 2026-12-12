@@ -287,9 +287,9 @@ static int install_document(JSContext *ctx) {
   return status;
 }
 
-static JSValue unavailable_global(JSContext *ctx, JSValueConst this_val,
-                                  int argc, JSValueConst *argv, int magic,
-                                  JSValueConst *data) {
+static JSValue unavailable_binding(JSContext *ctx, JSValueConst this_val,
+                                   int argc, JSValueConst *argv, int magic,
+                                   JSValueConst *data) {
   (void)this_val;
   (void)argc;
   (void)argv;
@@ -302,22 +302,23 @@ static JSValue unavailable_global(JSContext *ctx, JSValueConst this_val,
   return result;
 }
 
-static int block_mini_globals(JSContext *ctx, JSValueConst global) {
-  static const char *const names[] = OGM_MINI_BLOCKED_GLOBALS;
-  for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++) {
+static int block_mini_bindings(JSContext *ctx, JSValueConst object,
+                               const char *const *names, size_t count) {
+  for (size_t i = 0; i < count; i++) {
+    const char *member = strrchr(names[i], '.');
     JSValue name = JS_NewString(ctx, names[i]);
     if (JS_IsException(name))
       return -1;
-    JSValue reject = JS_NewCFunctionData(ctx, unavailable_global, 0, 0, 1, &name);
+    JSValue reject = JS_NewCFunctionData(ctx, unavailable_binding, 0, 0, 1, &name);
     JS_FreeValue(ctx, name);
     if (JS_IsException(reject))
       return -1;
-    JSAtom prop = JS_NewAtom(ctx, names[i]);
+    JSAtom prop = JS_NewAtom(ctx, member ? member + 1 : names[i]);
     if (prop == JS_ATOM_NULL) {
       JS_FreeValue(ctx, reject);
       return -1;
     }
-    int status = JS_DefinePropertyGetSet(ctx, global, prop,
+    int status = JS_DefinePropertyGetSet(ctx, object, prop,
                                         JS_DupValue(ctx, reject), reject,
                                         JS_PROP_THROW);
     JS_FreeAtom(ctx, prop);
@@ -328,13 +329,21 @@ static int block_mini_globals(JSContext *ctx, JSValueConst global) {
 }
 
 static int install_realm_guards(JSContext *ctx) {
+  static const char *const globals[] = OGM_MINI_BLOCKED_GLOBALS;
+  static const char *const navigator_members[] = OGM_MINI_BLOCKED_NAVIGATOR;
   JSValue global = JS_GetGlobalObject(ctx);
   JSValue performance = JS_GetPropertyStr(ctx, global, "performance");
+  JSValue navigator = JS_IsException(performance)
+                          ? JS_EXCEPTION
+                          : JS_GetPropertyStr(ctx, global, "navigator");
   int status = -1;
-  if (!JS_IsException(performance) &&
+  if (!JS_IsException(navigator) &&
       ogm_mini_guard(ctx, performance, "performance") >= 0 &&
-      block_mini_globals(ctx, global) >= 0)
+      block_mini_bindings(ctx, global, globals, sizeof(globals) / sizeof(*globals)) >= 0 &&
+      block_mini_bindings(ctx, navigator, navigator_members,
+                          sizeof(navigator_members) / sizeof(*navigator_members)) >= 0)
     status = install_document(ctx);
+  JS_FreeValue(ctx, navigator);
   JS_FreeValue(ctx, performance);
   JS_FreeValue(ctx, global);
   return status;
