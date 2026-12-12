@@ -829,6 +829,11 @@ textarea.ogm-glass-input {
 }
 .ogm-meter-used .ogm-meter-detail {
   font-size: calc(12px * var(--ogm-text-scale, 1));
+  line-height: 1.3;
+}
+.ogm-meter-source {
+  padding: 10px 12px;
+  background: var(--ogm-component-compact-card-fill);
 }
 .ogm-meter-used .ogm-meter-icon {
   flex: none;
@@ -857,6 +862,7 @@ textarea.ogm-glass-input {
 }
 .ogm-meter-period {
   display: block;
+  color: var(--ogm-ink-faint);
 }
 .ogm-meter-used .ogm-glass-progress {
   height: 10px;

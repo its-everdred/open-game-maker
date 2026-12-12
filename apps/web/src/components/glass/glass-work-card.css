@@ -2,7 +2,7 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: var(--ogm-component-work-card-fill);
+  background: var(--ogm-component-compact-card-fill);
 }
 
 .ogm-work-card-illustrated {

@@ -3,6 +3,7 @@
   --ogm-ground-night: #0f0e16;
   --ogm-ground-night-2: #1a1824;
   --ogm-ground-night-3: #282532;
+  --ogm-ink-faint: rgba(242, 234, 214, 0.6);
   --ogm-ink-ink: #f2ead6;
   --ogm-ink-ink-2: rgba(242, 234, 214, 0.82);
   --ogm-ink-muted: #c4beb0;
@@ -163,7 +164,7 @@
     var(--ogm-resource-minerals-3)
   );
   --ogm-component-gas-gradient: linear-gradient(90deg, var(--ogm-resource-gas-1), var(--ogm-resource-gas-3));
-  --ogm-component-work-card-fill: rgba(14, 13, 20, 0.3);
+  --ogm-component-compact-card-fill: rgba(14, 13, 20, 0.3);
   --ogm-component-work-card-gloss: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.1),

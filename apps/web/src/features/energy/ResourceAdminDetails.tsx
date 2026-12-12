@@ -104,7 +104,7 @@ function sourceRow(resource: EnergyResource): SourceRow {
 
 function SourceMeter({ row: { label, left, note }, kind }: { row: SourceRow; kind: SourceKind }) {
   return (
-    <div className="ogm-glass-meter resource-admin-source">
+    <div className="ogm-glass-meter ogm-meter-source resource-admin-source">
       <div className="ogm-meter-heading resource-admin-source-heading">
         <span>{label}</span>
         <strong>{left === null ? 'Unknown' : `${left}% left`}</strong>
