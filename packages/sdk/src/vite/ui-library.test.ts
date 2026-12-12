@@ -379,6 +379,27 @@ describe('published game UI library', () => {
     ).rejects.toThrow(/public/i);
   });
 
+  it.each(['directory', 'file'])('rejects a Vite public %s link to gallery media', async (kind) => {
+    const input = game();
+    mkdirSync(join(input.design, 'ui'));
+    mkdirSync(join(input.root, 'public'));
+    pointer(input.design, 'design/ui/index.html');
+    writeFileSync(join(input.design, 'ui/index.html'), '<img src="unlisted.png">');
+    writeFileSync(join(input.design, 'ui/unlisted.png'), Buffer.from([1, 2, 3]));
+    const source = kind === 'directory' ? join(input.design, 'ui') : join(input.design, 'ui/unlisted.png');
+    symlinkSync(source, join(input.root, 'public/gallery-link'));
+    writeFileSync(join(input.root, 'index.html'), '<!doctype html><title>fixture</title>');
+    await expect(
+      viteBuild({
+        root: input.root,
+        configFile: false,
+        logLevel: 'silent',
+        plugins: [gmBuildArtifacts({ manifest: input.manifest, designDir: input.design })],
+      }),
+    ).rejects.toThrow(/public.*link/i);
+    expect(existsSync(join(input.root, 'dist/gallery-link'))).toBe(false);
+  });
+
   it('does not reject the public path when Vite public copying is disabled', async () => {
     const input = game();
     mkdirSync(join(input.root, 'public/gallery'), { recursive: true });

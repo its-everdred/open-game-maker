@@ -192,6 +192,15 @@ function assertGalleryOutsidePublic(sourceDirectory: string, publicDir: string |
     throw new Error('design/ui-library.json: gallery must be outside the Vite public directory');
   if (existsSync(join(publicDir, 'ui-library')))
     throw new Error('design/ui-library.json: public/ui-library conflicts with the gallery output');
+  const pending = [publicRoot];
+  while (pending.length) {
+    const directory = pending.pop()!;
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (entry.isSymbolicLink())
+        throw new Error('design/ui-library.json: Vite public directory cannot contain symbolic links with a gallery');
+      if (entry.isDirectory()) pending.push(join(directory, entry.name));
+    }
+  }
 }
 
 /** Vite plugin: publish the host artifacts and refresh the game's checked-in credits from its current lock. */
