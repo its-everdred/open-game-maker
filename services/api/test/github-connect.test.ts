@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { schema } from '@ogm/db';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { GitHubInstallationLookup } from '../src/app/registry.js';
 import { GitHubOAuthUnavailableError } from '../src/github/installations.js';
@@ -200,6 +200,28 @@ describe('GitHub connection revalidation', () => {
       ]);
     },
   );
+
+  it('drops a revoked installation after another status check refreshes its login', async () => {
+    const started = Promise.withResolvers<void>();
+    const revoked = Promise.withResolvers<null>();
+    const revalidate = vi
+      .fn<GitHubInstallationLookup['revalidate']>()
+      .mockImplementationOnce(() => {
+        started.resolve();
+        return revoked.promise;
+      })
+      .mockResolvedValueOnce('new-login');
+    const { app, deps } = await appWith(async () => 'old-login', revalidate);
+    expect((await connect(app, '4242')).status).toBe(200);
+
+    const revokedStatus = status(app);
+    await started.promise;
+    expect(await status(app)).toEqual({ connected: true, login: 'new-login' });
+    revoked.resolve(null);
+
+    expect(await revokedStatus).toEqual({ connected: false });
+    expect(deps.db.select().from(schema.githubConnections).all()).toEqual([]);
+  });
 
   it('keeps the stored connection when GitHub cannot be reached', async () => {
     const { app, deps } = await appWith(

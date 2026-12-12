@@ -58,10 +58,14 @@ const routes = new Hono<ApiBindings>()
         forUser,
         eq(connections.installationId, connection.installationId),
         eq(connections.connectedAt, connection.connectedAt),
-        eq(connections.login, connection.login),
       );
       if (login === null) deps.db.delete(connections).where(checkedConnection).run();
-      else deps.db.update(connections).set({ login }).where(checkedConnection).run();
+      else
+        deps.db
+          .update(connections)
+          .set({ login })
+          .where(and(checkedConnection, eq(connections.login, connection.login)))
+          .run();
     }
     const current = readConnection();
     return c.json(current ? { connected: true, login: current.login } : { connected: false });
