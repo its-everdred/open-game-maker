@@ -306,6 +306,8 @@ jobs:
         run: cmake --workflow --preset x86
       - name: Build for Miyoo and test under qemu
         if: env.HANDHELD_CHANGED == 'true'
+        env:
+          OGM_X86_TEST_OUTPUTS: ${{ github.workspace }}/packages/handheld-runtime/build/x86/test
         run: packages/handheld-runtime/scripts/test-arm.sh
 
   required:
