@@ -52,9 +52,12 @@ describe('UI library ticket', () => {
     expect(plan).toContain('`games/<slug>/design/ui-library.json`');
     expect(plan).toContain('dedicated gallery directory');
     expect(plan).toContain('anyone who can access the build');
-    expect(read('../gm-design-implement/SKILL.md')).toContain('anyone who can access the build');
-    expect(read('../gm-ui-hud/SKILL.md')).toContain('anyone who can access the build');
-    expect(read('../gm-ui-hud/SKILL.md')).toContain('assets.lock.json');
+    const implement = read('../gm-design-implement/SKILL.md');
+    expect(implement).toContain('anyone who can access the build');
+    expect(implement).toContain('assets.lock.json');
+    expect(read('../gm-ui-hud/SKILL.md')).toContain(
+      '[gallery packaging and asset rules](../gm-design-implement/SKILL.md)',
+    );
     expect(read('./references/build-order-template.md')).toContain('| UI library |');
   });
 });

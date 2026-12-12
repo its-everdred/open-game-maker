@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { UI_LIBRARY_LOCK_FILE } from '@ogm/contracts';
 
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
@@ -112,11 +113,15 @@ export const command: GmCommand = {
     try {
       const stage = join(scratch, 'stage');
       cpSync(dist, stage, { recursive: true, verbatimSymlinks: true });
-      for (const file of ['manifest.json', 'achievements.json', 'assets.lock.json']) {
+      for (const file of ['manifest.json', 'achievements.json']) {
         if (!existsSync(join(game, file))) continue;
         mkdirSync(dirname(join(stage, file)), { recursive: true });
         if (file === 'manifest.json') stageGameManifest(join(game, file), join(stage, file));
         else cpSync(join(game, file), join(stage, file));
+      }
+      const assetLock = join(game, 'assets.lock.json');
+      if (existsSync(join(stage, UI_LIBRARY_LOCK_FILE)) && existsSync(assetLock)) {
+        cpSync(assetLock, join(stage, 'assets.lock.json'));
       }
       const archive = join(scratch, 'build.tgz');
       const tar = spawnSync('tar', ['--format=ustar', '-czf', archive, '-C', stage, '.'], { encoding: 'utf8' });

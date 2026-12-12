@@ -137,6 +137,8 @@ export async function createPreview(
         throw new BadArchive('credits_invalid');
       if (!(await verifyUiLibraryContents(temporary, manifest.data.uiLibrary)))
         throw new BadArchive('manifest_invalid');
+      // The gallery uses the source lock for upload verification only.
+      if (manifest.data.uiLibrary) await rm(join(temporary, 'assets.lock.json'), { force: true });
       const integrations = await scanBuild(temporary);
       if (integrations.credentials.length) throw new BadArchive('provider_credential');
       if (integrations.paid.length && !paidApisDuringGameplay(deps.db)) throw new BadArchive('paid_integration');

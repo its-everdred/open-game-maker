@@ -1,4 +1,10 @@
-import { constants, copyFileSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
+
+function readManifest(path: string): Record<string, unknown> {
+  const value: unknown = JSON.parse(readFileSync(path, 'utf8'));
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('manifest must be a JSON object');
+  return value as Record<string, unknown>;
+}
 
 /** Keep source manifest fields while carrying the SDK's build-derived gallery declaration. */
 export function stageGameManifest(source: string, target: string): void {
@@ -10,25 +16,9 @@ export function stageGameManifest(source: string, target: string): void {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     targetExists = false;
   }
-  if (!targetExists) {
-    copyFileSync(source, target, constants.COPYFILE_EXCL);
-    return;
-  }
-  const sourceValue: unknown = JSON.parse(readFileSync(source, 'utf8'));
-  const builtValue: unknown = JSON.parse(readFileSync(target, 'utf8'));
-  if (
-    !sourceValue ||
-    typeof sourceValue !== 'object' ||
-    Array.isArray(sourceValue) ||
-    !builtValue ||
-    typeof builtValue !== 'object' ||
-    Array.isArray(builtValue)
-  ) {
-    throw new Error('manifest must be a JSON object');
-  }
-  const staged = { ...sourceValue } as Record<string, unknown>;
+  const staged = readManifest(source);
+  const built = targetExists ? readManifest(target) : undefined;
   delete staged.uiLibrary;
-  const built = builtValue as Record<string, unknown>;
-  if (typeof built.uiLibrary === 'string') staged.uiLibrary = built.uiLibrary;
-  writeFileSync(target, `${JSON.stringify(staged, null, 2)}\n`);
+  if (typeof built?.uiLibrary === 'string') staged.uiLibrary = built.uiLibrary;
+  writeFileSync(target, `${JSON.stringify(staged, null, 2)}\n`, { flag: targetExists ? 'w' : 'wx' });
 }

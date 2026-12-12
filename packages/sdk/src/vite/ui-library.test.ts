@@ -464,6 +464,40 @@ describe('published game UI library', () => {
     expect(() => build(input)).toThrow(/ui.library/i);
   });
 
+  it.each(['design', 'design/game'])('keeps %s private by requiring a dedicated gallery folder', (path) => {
+    const input = game();
+    const designDir = join(input.root, path);
+    mkdirSync(designDir, { recursive: true });
+    pointer(input.design, `${path}/index.html`);
+    writeFileSync(join(designDir, 'index.html'), 'gallery');
+    writeFileSync(join(designDir, 'feedback.json'), '{"private":"creator feedback"}');
+    const plugin = gmBuildArtifacts({
+      manifest: input.manifest,
+      designDir,
+      assetsLockFile: join(input.root, 'assets.lock.json'),
+    });
+    expect(() => plugin.generateBundle.call({ emitFile: () => '' })).toThrow(/dedicated game subdirectory/i);
+  });
+
+  it('reserves compressed gallery sidecars for the artifact host even when the bytes are registered', () => {
+    const input = game();
+    mkdirSync(join(input.design, 'ui'));
+    pointer(input.design, 'design/ui/index.html');
+    writeFileSync(join(input.design, 'ui/index.html'), 'gallery');
+    const sidecar = Buffer.from('registered bytes');
+    writeFileSync(join(input.design, 'ui/index.html.br'), sidecar);
+    registerAsset(input.root, 'design/ui/index.html.br', sidecar);
+    const files = new Map<string, string | Uint8Array>();
+    gmBuildArtifacts({ manifest: input.manifest, designDir: input.design }).generateBundle.call({
+      emitFile(file) {
+        files.set(file.fileName, file.source);
+        return file.fileName;
+      },
+      warn: () => {},
+    });
+    expect(JSON.parse(String(files.get('manifest.json')))).not.toHaveProperty('uiLibrary');
+  });
+
   it('rejects an individual gallery file above the live-build size limit', () => {
     const input = game();
     mkdirSync(join(input.design, 'ui'));

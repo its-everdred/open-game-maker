@@ -9,7 +9,12 @@ import { describe, expect, it } from 'vitest';
 import { gm, tempDir } from './helpers.js';
 
 describe('gm preview', () => {
-  it.each(['scoped', 'daemon'] as const)('uploads the current workspace with %s credentials', async (credential) => {
+  const cases = [
+    ['scoped', true],
+    ['daemon', true],
+    ['daemon', false],
+  ] as const;
+  it.each(cases)('uploads with %s credentials (gallery: %s)', async (credential, gallery) => {
     const root = tempDir('gm-preview-');
     const game = join(root, 'games', 'blobs');
     const bin = join(root, 'bin');
@@ -34,7 +39,9 @@ describe('gm preview', () => {
     mkdirSync(join(root, '.gm', 'context'), { recursive: true });
     writeFileSync(
       join(bin, 'pnpm'),
-      `#!/bin/sh\nset -eu\ntest -z "\${OGM_HOOK_SECRET_FILE:-}"\nmkdir -p dist/design\ncp current.txt dist/index.html\necho '{"uiLibrary":"ui-library/index.html"}' > dist/manifest.json\necho '{"folded":true}' > dist/design/design.json\necho '{}' > dist/credits.json\n`,
+      `#!/bin/sh\nset -eu\ntest -z "\${OGM_HOOK_SECRET_FILE:-}"\nmkdir -p dist/design\ncp current.txt dist/index.html\necho '${gallery ? '{"uiLibrary":"ui-library/index.html"}' : '{}'}' > dist/manifest.json\necho '{"folded":true}' > dist/design/design.json\necho '{}' > dist/credits.json\n${
+        gallery ? 'mkdir -p dist/ui-library\ncp assets.lock.json dist/ui-library/.ogm-assets.lock.json\n' : ''
+      }`,
     );
     chmodSync(join(bin, 'pnpm'), 0o755);
     const received: { path?: string; auth?: string; sha?: string; branch?: string; body?: Buffer } = {};
@@ -110,12 +117,11 @@ describe('gm preview', () => {
       expect(execFileSync('tar', ['-xOzf', archive, './index.html'], { encoding: 'utf8' })).toBe(
         'uncommitted workspace',
       );
-      expect(
-        JSON.parse(execFileSync('tar', ['-xOzf', archive, './assets.lock.json'], { encoding: 'utf8' })),
-      ).toMatchObject({ version: 1, assets: [] });
+      const entries = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split('\n');
+      expect(entries.includes('./assets.lock.json')).toBe(gallery);
       expect(JSON.parse(execFileSync('tar', ['-xOzf', archive, './manifest.json'], { encoding: 'utf8' }))).toEqual({
         sourceOnly: true,
-        uiLibrary: 'ui-library/index.html',
+        ...(gallery ? { uiLibrary: 'ui-library/index.html' } : {}),
       });
       expect(JSON.parse(execFileSync('tar', ['-xOzf', archive, './design/design.json'], { encoding: 'utf8' }))).toEqual(
         { folded: true },

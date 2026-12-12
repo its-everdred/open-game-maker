@@ -156,10 +156,15 @@ describe('review round previews', () => {
     writeFileSync(join(files, 'manifest.json'), JSON.stringify({ ...manifest, uiLibrary: 'ui-library/index.html' }));
     mkdirSync(join(files, 'ui-library'));
     writeFileSync(join(files, 'ui-library/index.html'), 'gallery');
+    writeFileSync(
+      join(files, 'assets.lock.json'),
+      JSON.stringify({ version: 1, family: 'any', pov: 'side', assets: [] }),
+    );
     const bytes = execFileSync('tar', ['--format=ustar', '-czf', '-', '-C', files, '.']);
     const preview = await createPreview(deps, ids.game, '12', SHA, bytes);
     const directory = previewDirectory(deps, ids.game, preview.buildId);
     expect(readFileSync(join(directory, 'ui-library/index.html'), 'utf8')).toBe('gallery');
+    expect(existsSync(join(directory, 'assets.lock.json'))).toBe(false);
     const plan = JSON.parse(readFileSync(join(directory, 'assets/cache-plan.json'), 'utf8')) as {
       entries: { sourcePath?: string }[];
     };

@@ -10,7 +10,8 @@ import {
 const SAFE_NAME = /^(?!\.)[^/\\?#%\p{Cc}]+$/u;
 
 /** Resolve the declared gallery before Vite copies its public directory. */
-export function uiLibrarySource(gameRoot: string, designDir: string): string | undefined {
+export function uiLibrarySource(gameRoot: string, foldedDesignDir: string): string | undefined {
+  const designDir = join(gameRoot, 'design');
   const declaration = join(designDir, 'ui-library.json');
   let raw: string;
   try {
@@ -28,10 +29,13 @@ export function uiLibrarySource(gameRoot: string, designDir: string): string | u
   const gallery = value && typeof value === 'object' && 'gallery' in value ? value.gallery : undefined;
   if (typeof gallery !== 'string') throw new Error('design/ui-library.json: gallery must be a path');
   const parts = gallery.split('/');
+  const directory = dirname(join(gameRoot, ...parts));
   if (
     parts.length < 2 ||
     parts.some((part) => !SAFE_NAME.test(part) || part.trim() === '') ||
-    !parts.at(-1)!.endsWith('.html')
+    !parts.at(-1)!.endsWith('.html') ||
+    directory === designDir ||
+    directory === foldedDesignDir
   ) {
     throw new Error('design/ui-library.json: gallery must be an HTML file in a dedicated game subdirectory');
   }
@@ -55,9 +59,9 @@ export function uiLibrarySource(gameRoot: string, designDir: string): string | u
 /** Build the gallery directory as a self-contained, build-relative asset tree. */
 export function uiLibraryArtifacts(
   gameRoot: string,
-  designDir: string,
+  foldedDesignDir: string,
 ): { path: string; sourceDirectory: string; files: UiLibraryFile[] } | undefined {
-  const source = uiLibrarySource(gameRoot, designDir);
+  const source = uiLibrarySource(gameRoot, foldedDesignDir);
   if (!source) return undefined;
 
   const files: UiLibraryFile[] = [];

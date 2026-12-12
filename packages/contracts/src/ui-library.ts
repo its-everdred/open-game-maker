@@ -52,6 +52,7 @@ export function unverifiedUiLibraryFiles(
   );
   return files
     .filter((file) => {
+      if (extension(file.fileName) === '.br') return true;
       if (media(file)) return !allowed.has(hash(file.source));
       try {
         const text = new TextDecoder('utf-8', { fatal: true }).decode(file.source);

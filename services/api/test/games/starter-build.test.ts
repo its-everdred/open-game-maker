@@ -54,7 +54,12 @@ it('refuses a starter whose declared gallery is absent', async () => {
   expect(deps.db.select().from(schema.builds).all()).toHaveLength(0);
 });
 
-it.each([false, true])('handles a credited gallery with a prebuilt gameplay asset manifest: %s', async (built) => {
+it.each([
+  { lockLocation: 'template', built: false },
+  { lockLocation: 'template', built: true },
+  { lockLocation: 'starter', built: false },
+  { lockLocation: 'starter', built: true },
+])('handles a credited gallery with a $lockLocation lock (asset manifest: $built)', async ({ lockLocation, built }) => {
   const { deps } = world();
   const template = mkdtempSync(join(tmpdir(), 'gm-gallery-starter-'));
   const source = builtFiles(join(template, 'starter/dist'));
@@ -86,7 +91,7 @@ it.each([false, true])('handles a credited gallery with a prebuilt gameplay asse
       },
     ],
   });
-  writeFileSync(join(template, 'assets.lock.json'), JSON.stringify(lock));
+  writeFileSync(join(lockLocation === 'starter' ? source : template, 'assets.lock.json'), JSON.stringify(lock));
   writeFileSync(join(source, 'ui-library/image.png'), image);
   writeFileSync(
     join(source, UI_LIBRARY_LOCK_FILE),

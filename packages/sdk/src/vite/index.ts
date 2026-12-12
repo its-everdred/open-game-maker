@@ -215,6 +215,7 @@ export function gmBuildArtifacts(options: {
   sdkVersion?: string;
 }) {
   const gameRoot = dirname(resolve(options.designDir));
+  const foldedDesignDir = resolve(options.designDir);
   const galleryRoot = options.gameRoot ? resolve(options.gameRoot) : uiLibraryGameRoot(options.designDir);
   let publicDir: string | false | undefined;
   return {
@@ -224,14 +225,14 @@ export function gmBuildArtifacts(options: {
     configResolved(config: { publicDir: string | false; command?: string; build?: { copyPublicDir?: boolean } }) {
       publicDir = config.build?.copyPublicDir === false ? false : config.publicDir;
       if (config.command === 'build' && publicDir) {
-        const source = uiLibrarySource(galleryRoot, join(galleryRoot, 'design'));
+        const source = uiLibrarySource(galleryRoot, foldedDesignDir);
         if (source) assertGalleryOutsidePublic(dirname(source), publicDir);
       }
     },
     generateBundle(this: EmitContext, _output?: unknown, bundle: Record<string, BundleFile> = {}) {
       assertNoGameMenu(options.manifest, bundle);
       const lockFile = options.assetsLockFile ?? join(gameRoot, 'assets.lock.json');
-      let library = uiLibraryArtifacts(galleryRoot, join(galleryRoot, 'design'));
+      let library = uiLibraryArtifacts(galleryRoot, foldedDesignDir);
       let libraryLock: string | undefined;
       if (library) assertGalleryOutsidePublic(library.sourceDirectory, publicDir);
       if (library && Object.keys(bundle).some((name) => name === 'ui-library' || name.startsWith('ui-library/'))) {
@@ -242,7 +243,7 @@ export function gmBuildArtifacts(options: {
         const hash = (source: Uint8Array) => createHash('sha256').update(source).digest('hex');
         const unverified = unverifiedUiLibraryFiles(library.files, lock, hash);
         if (unverified.length) {
-          const message = `design/ui-library.json: gallery omitted; register redistributable assets or remove embedded media: ${unverified.slice(0, 5).join(', ')}`;
+          const message = `design/ui-library.json: gallery omitted; register redistributable assets and remove embedded media or authored .br files: ${unverified.slice(0, 5).join(', ')}`;
           if (this.warn) this.warn(message);
           else console.warn(message);
           library = undefined;

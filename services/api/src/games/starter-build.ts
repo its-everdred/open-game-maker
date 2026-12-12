@@ -1,4 +1,3 @@
-import { hasDeclaredUiLibrary, verifyUiLibraryContents } from '../builds/ui-library.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { cp, lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -11,6 +10,7 @@ import { eq } from 'drizzle-orm';
 
 import type { AppDeps } from '../app/types.js';
 import { completeBuildCache } from '../builds/cache-plan.js';
+import { hasDeclaredUiLibrary, verifyUiLibraryContents } from '../builds/ui-library.js';
 import { ensureMainBranch, stableId } from '../design/store.js';
 
 /** Install a prebuilt template as a private draft, without replacing a build that has already landed. */
@@ -67,14 +67,14 @@ export async function installStarterBuild(
       },
     );
     if (!hasAssetManifest) {
-      const lock = await readFile(join(source, '..', '..', 'assets.lock.json'), 'utf8').catch(
-        (error: NodeJS.ErrnoException) => {
+      for (const path of [localLock, templateLock]) {
+        const lock = await readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => {
           if (error.code === 'ENOENT') return null;
           throw error;
-        },
-      );
-      if (lock !== null && AssetsLockSchema.parse(JSON.parse(lock)).assets.length > 0)
-        throw new Error('starter_assets_require_build');
+        });
+        if (lock !== null && AssetsLockSchema.parse(JSON.parse(lock)).assets.length > 0)
+          throw new Error('starter_assets_require_build');
+      }
       await writeFile(
         assetManifest,
         JSON.stringify({ version: 1, tiers: ['desktop', 'mobile', 'low'], files: {}, assets: {} }),
