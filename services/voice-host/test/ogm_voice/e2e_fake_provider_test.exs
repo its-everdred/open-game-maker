@@ -146,14 +146,20 @@ defmodule OgmVoice.E2EFakeProviderTest do
     assert listening["capabilities"] == %{"text" => true}
     provider = provider_ref()
 
-    ws = WsClient.send_json(ws, %{v: 1, type: "text", text: "Start with this"})
+    ws = WsClient.send_json(ws, %{v: 1, type: "text", text: String.duplicate("😀", 4_001)})
+
+    assert {%{"type" => "error", "code" => "unsupported_frame"}, ws} =
+             WsClient.await(ws, &match?(%{"type" => "error"}, &1))
+
+    opening_text = String.duplicate("語", 8_000)
+    ws = WsClient.send_json(ws, %{v: 1, type: "text", text: opening_text})
     assert_receive {:api_stub, "POST", "/internal/voice/transcript", [@internal_secret], opening_body}, 2_000
 
     assert %{
              "actor" => "creator",
              "conversation_id" => id,
              "target" => ^target,
-             "text" => "Start with this",
+             "text" => ^opening_text,
              "turn_id" => "user-1"
            } = Jason.decode!(opening_body)
 

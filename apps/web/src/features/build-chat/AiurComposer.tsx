@@ -289,6 +289,7 @@ export function AiurComposer({
                 activeDictation.current = dictation;
                 setError('');
                 setCaption();
+                const replacesDraft = input?.selectionStart === 0 && input.selectionEnd === input.value.length;
                 let hadDictationText = false;
                 let resolveCancelled: () => void = () => {};
                 let cleanup: () => void = () => {};
@@ -305,6 +306,8 @@ export function AiurComposer({
                       setCaption(value.settled, value.interim ?? value.text);
                       return;
                     }
+                    // An appended transcript still leaves the unconfirmed words in the draft.
+                    if (replacesDraft && value.text.trim()) dictationFailed.current = false;
                     cleanup();
                     resolve(value.text);
                   });

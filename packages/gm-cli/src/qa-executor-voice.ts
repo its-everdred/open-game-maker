@@ -22,6 +22,14 @@ type Browser = Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launch']>>;
 type StepName = 'executor-text' | 'executor-dictation' | 'executor-two-way';
 type SpeechProbeWindow = Window & { __ogmSpokenReplies: string[] };
 const MESSAGE_PATH = '/api/v1/me/executor/thread/messages';
+type JournalTurn = {
+  id: string;
+  pos?: number | null;
+  request_id?: number | null;
+  role: string;
+  text: string;
+};
+const TURN_MARKER = /\n+\[Sent from Open Game Maker: two-way voice, turn ([a-f0-9]{16})(?:, [^\]\n]+)?\]\s*$/u;
 
 function observeSpokenReplies() {
   const completed: string[] = [];
@@ -65,6 +73,13 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
     await context.addInitScript(observeSpokenReplies);
     if (config.browser === 'webkit') await context.addInitScript(disableBackdropFilter);
     const page = await context.newPage();
+    const turns = new Map<string, JournalTurn>();
+    page.on('response', async (response) => {
+      if (new URL(response.url()).pathname !== MESSAGE_PATH || response.request().method() !== 'GET' || !response.ok())
+        return;
+      const body = (await response.json().catch(() => null)) as { messages?: JournalTurn[] } | null;
+      for (const turn of body?.messages ?? []) turns.set(turn.id, turn);
+    });
     page.on('websocket', (socket) => {
       if (!socket.url().includes('/ws/voice')) return;
       const dictation = new URL(socket.url()).searchParams.get('mode') === 'dictate' ? ([] as string[]) : undefined;
@@ -97,8 +112,8 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
     await page.getByRole('button', { name: 'Open the Executor chat' }).first().click({ timeout: 20_000 });
     const dialog = page.getByRole('dialog', { name: 'Executor' });
     const journal = dialog.getByRole('log', { name: '', exact: true });
-    const creatorRows = journal.locator('.build-chat-row.text.creator');
     const replyRows = journal.locator('.build-chat-row.text.agent');
+    const liveMarker = `QA-${config.stamp}-live`;
     const awaitReply = async (marker: string) => {
       if (!(await until(async () => (await replyRows.filter({ hasText: marker }).count()) > 0)))
         throw new Error('Executor reply for this smoke-test message did not appear');
@@ -119,7 +134,10 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
     await step('executor-dictation', async () => {
       const before = dictationSockets.length;
       const marker = `QA-${config.stamp}-dictation`;
-      const prefix = `This is a QA dictation check. The dictated phrase is sample text. Please reply with ${marker}.`;
+      const prefix =
+        `This is a QA dictation check. The dictated phrase is sample text. Please reply with ${marker}. ` +
+        `For the next QA check, wait until I ask "Hello, can you hear me?" before replying with ${liveMarker}. ` +
+        'Do not include that second marker in this reply.';
       const textbox = dialog.getByRole('textbox');
       await textbox.fill(prefix);
       await textbox.evaluate((element) => {
@@ -144,8 +162,7 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
     await step('executor-two-way', async () => {
       frames.length = 0;
       await page.evaluate(() => ((window as unknown as SpeechProbeWindow).__ogmSpokenReplies.length = 0));
-      const previousCreator = await creatorRows.count();
-      const previousReplies = await replyRows.count();
+      const previousPosition = Math.max(0, ...Array.from(turns.values(), (turn) => turn.pos ?? 0));
       started = Date.now();
       await startVoiceConversation(dialog);
       if (!(await until(() => hasExecutorHandshake(frames))))
@@ -154,15 +171,14 @@ export async function executorVoiceE2e(browser: Browser, config: VoiceE2eConfig)
         (window as unknown as { __ogmFakeMic: { play(name: string): void } }).__ogmFakeMic.play('talk'),
       );
       cost.audioSentSeconds += CLIP_SECONDS.talk;
-      const complete = await until(
-        async () =>
-          hasExecutorDelivery(frames) &&
-          executorRoundTrip(
-            tallyFrames(frames).finalTranscripts,
-            (await creatorRows.allTextContents()).slice(previousCreator),
-            (await replyRows.allTextContents()).slice(previousReplies),
-            await page.evaluate(() => (window as unknown as SpeechProbeWindow).__ogmSpokenReplies),
-          ),
+      const complete = await until(async () =>
+        executorRoundTrip(
+          frames,
+          [...turns.values()].filter((turn) => (turn.pos ?? 0) > previousPosition),
+          await replyRows.allTextContents(),
+          await page.evaluate(() => (window as unknown as SpeechProbeWindow).__ogmSpokenReplies),
+          liveMarker,
+        ),
       );
       if (!complete) throw new Error('The spoken turn or matching Executor reply did not reach the thread and speech');
       await endVoiceConversation(dialog);
@@ -203,44 +219,53 @@ export function hasExecutorHandshake(frames: readonly string[]): boolean {
   );
 }
 
-export function hasExecutorDelivery(frames: readonly string[]): boolean {
+function deliveredTurn(frames: readonly string[], turn: JournalTurn): boolean {
   return hasFrame(
     frames,
     ({ type, status, request_id, message_pos, turn_marker }) =>
       type === 'delivery' &&
       (status === 'delivered' || status === 'queued') &&
-      (typeof request_id === 'number' ||
-        typeof message_pos === 'number' ||
-        (typeof turn_marker === 'string' && /^[a-f0-9]{16}$/u.test(turn_marker))),
+      ((typeof message_pos === 'number' && message_pos === turn.pos) ||
+        (typeof request_id === 'number' && request_id === turn.request_id) ||
+        (typeof turn_marker === 'string' && turn_marker === TURN_MARKER.exec(turn.text)?.[1])),
   );
 }
 
 export function executorRoundTrip(
-  transcripts: readonly string[],
-  creatorTurns: readonly string[],
-  replies: readonly string[],
+  frames: readonly string[],
+  turns: readonly JournalTurn[],
+  displayedReplies: readonly string[],
   spoken: readonly string[],
+  replyMarker: string,
 ): boolean {
   const normalize = (text: string) =>
     text
       .toLocaleLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, ' ')
       .trim();
-  const transcriptReachedThread = transcripts.some((transcript) => {
-    const expected = normalize(transcript);
-    // The known hello.wav clip catches a clipped opening even when the rest reached the journal.
-    return (
-      /\bhello can you hear me\b/u.test(expected) &&
-      creatorTurns.some((turn) => ` ${normalize(turn)} `.includes(` ${expected} `))
-    );
-  });
+  const transcripts = tallyFrames(frames).finalTranscripts.map(normalize);
+  const creator = turns.find(
+    (turn) =>
+      turn.role === 'operator' &&
+      deliveredTurn(frames, turn) &&
+      transcripts.some(
+        (expected) =>
+          /\bhello can you hear me\b/u.test(expected) && ` ${normalize(turn.text)} `.includes(` ${expected} `),
+      ),
+  );
+  if (creator?.pos == null) return false;
+  const position = creator.pos;
   // The shared reader sends one utterance per sentence. Check the sequence rather than a single matching word.
   const completedSpeech = normalize(spoken.join(' '));
-  const matchingSpeech = replies.some((reply) => {
-    const expected = normalize(reply);
-    return expected.length > 0 && ` ${completedSpeech} `.includes(` ${expected} `);
+  return turns.some((reply) => {
+    if (reply.role !== 'executor' || (reply.pos ?? 0) <= position) return false;
+    const expected = normalize(reply.text);
+    return (
+      ` ${expected} `.includes(` ${normalize(replyMarker)} `) &&
+      displayedReplies.some((displayed) => normalize(displayed) === expected) &&
+      ` ${completedSpeech} `.includes(` ${expected} `)
+    );
   });
-  return transcriptReachedThread && matchingSpeech;
 }
 
 export function executorVoiceStepsPassed(steps: readonly VoiceStep[]): boolean {

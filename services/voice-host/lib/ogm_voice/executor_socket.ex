@@ -11,16 +11,30 @@ defmodule OgmVoice.ExecutorSocket do
   alias VoiceConverse.{Events, Wire}
   alias VoiceConverse.Transport.WebSock.Socket
 
+  # Match the transcript API's JavaScript string limit. A UTF-16 unit may take six bytes when escaped in JSON.
+  @max_text_units 8_000
+  @max_text_frame_bytes 6 * @max_text_units + 1_024
+
   @impl true
   defdelegate init(state), to: Socket
 
   @impl true
   def handle_in({payload, opcode} = frame, %{conversation_id: id} = state)
-      when is_binary(id) and is_binary(payload) and byte_size(payload) <= 16_384 and opcode in [:text, [opcode: :text]] do
+      when is_binary(id) and is_binary(payload) and byte_size(payload) <= @max_text_frame_bytes and
+             opcode in [:text, [opcode: :text]] do
     case Wire.decode(payload) do
-      {:ok, %{"type" => "text", "text" => text}} when is_binary(text) and byte_size(text) in 1..8_000 ->
-        TranscriptDelivery.submit_text(id, text)
-        {:ok, state}
+      {:ok, %{"type" => "text", "text" => text}} when is_binary(text) ->
+        text = String.trim(text)
+
+        if text != "" and byte_size(:unicode.characters_to_binary(text, :utf8, :utf16)) <= 2 * @max_text_units do
+          TranscriptDelivery.submit_text(id, text)
+          {:ok, state}
+        else
+          push(
+            %{"type" => "error", "code" => "unsupported_frame", "message" => "Text must be 1 to 8000 characters."},
+            state
+          )
+        end
 
       _other ->
         Socket.handle_in(frame, state)

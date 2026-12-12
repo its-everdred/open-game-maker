@@ -11,6 +11,7 @@ const NAMED = new Map([
   ['ogm-glass-menu-item', 'GlassMenuItem'],
   ['ogm-glass-message', 'GlassChatMessage'],
   ['ogm-glass-composer', 'GlassComposerChrome'],
+  ['ogm-glass-reset', 'GlassControlReset'],
   ['ogm-glass-banner', 'GlassActivityBanner'],
   ['ogm-glass-meter', 'GlassResourceMeter'],
   ['ogm-glass-resources', 'GlassResourceChip'],
@@ -31,6 +32,12 @@ const NAMED = new Map([
   ['ogm-model-preview', 'ModelPreview'],
   ['ogm-sheet-preview', 'SheetPreview'],
 ]);
+const COMPONENT_PARTS = new Set([
+  'ogm-glass-badge',
+  'ogm-glass-chat-step-check',
+  'ogm-glass-chat-step-dot',
+  'ogm-glass-empty-icon',
+]);
 // One line without brackets: the note the API writes is a single bracketed line (executor-thread/routes.ts).
 const clean = (text: string, max: number) =>
   text
@@ -45,7 +52,7 @@ function glassName(element: Element): string | undefined {
     const component = NAMED.get(name);
     if (component) return component;
   }
-  const glass = classes.filter((name) => name !== 'ogm-glass-badge' && /^ogm-glass-[a-z-]+$/u.test(name));
+  const glass = classes.filter((name) => !COMPONENT_PARTS.has(name) && /^ogm-glass-[a-z-]+$/u.test(name));
   const match = glass.find((name) => name !== 'ogm-glass-pane' && name !== 'ogm-glass-row') ?? glass[0];
   if (!match) return undefined;
   if (match === 'ogm-glass-input') return element.tagName === 'TEXTAREA' ? 'GlassTextarea' : 'GlassInput';

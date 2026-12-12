@@ -422,6 +422,32 @@ it('keeps an unconfirmed dictation blocked when the job connects', async () => {
   expect(postText).not.toHaveBeenCalled();
 });
 
+it.each([true, false])('allows complete re-dictation when it replaces the interrupted draft: %s', async (replace) => {
+  const postText = vi.fn();
+  const { container } = render(
+    <AiurComposer jobId="executor-thread" voiceTarget={executorTarget} postText={postText} />,
+  );
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  const input = composer.shadowRoot!.querySelector('textarea')!;
+  fireEvent.click(micButton(composer));
+  await act(async () => {
+    fake.listeners.get('transcript')!({ kind: 'partial', text: 'Unconfirmed words' });
+    fake.listeners.get('error')!({ code: 'incomplete_transcript', message: 'Final words missing' });
+  });
+  expect(composer.value).toBe('Unconfirmed words');
+  input.setSelectionRange(replace ? 0 : input.value.length, input.value.length);
+
+  await act(async () => void fireEvent.click(micButton(composer)));
+  await act(async () => {
+    const sending = composer.send();
+    fake.listeners.get('transcript')!({ kind: 'final', text: 'Replace the button' });
+    expect(await sending).toBe(replace);
+  });
+
+  if (replace) expect(postText).toHaveBeenCalledExactlyOnceWith('executor-thread', 'Replace the button', undefined);
+  else expect(postText).not.toHaveBeenCalled();
+});
+
 it('mutes the active dictation when the job connects during recording', async () => {
   fake.dictations.length = 0;
   const postText = vi.fn();

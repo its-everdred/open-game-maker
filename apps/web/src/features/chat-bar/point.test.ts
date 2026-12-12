@@ -52,6 +52,20 @@ describe('pointing at an element', () => {
     expect(pointTarget(badge)).toEqual({ element: orb, component: 'GlassOrb' });
   });
 
+  it.each([
+    ['ogm-glass-chat-step', 'ogm-glass-chat-step-check', 'GlassChatStep'],
+    ['ogm-glass-chat-step', 'ogm-glass-chat-step-dot', 'GlassChatStep'],
+    ['ogm-glass-pane ogm-glass-empty-state', 'ogm-glass-empty-icon', 'GlassEmptyState'],
+    ['ogm-glass-orb ogm-glass-reset', '', 'GlassControlReset'],
+  ])('points to the library component when its inner control is tapped (%s, %s)', (root, part, component) => {
+    const element = document.createElement('div');
+    element.className = root;
+    const child = document.createElement('span');
+    child.className = part;
+    element.append(child);
+    expect(pointTarget(child)).toEqual({ element, component });
+  });
+
   it('removes brackets and line breaks from labels carried in the note', () => {
     const element = document.createElement('div');
     element.setAttribute('aria-label', '[New]\n game');
