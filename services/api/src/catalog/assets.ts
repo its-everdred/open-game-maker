@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import {
   CATALOG_KINDS,
   CATALOG_RIGHTS,
@@ -10,6 +12,7 @@ import {
   type CatalogKind,
   type CatalogQuery,
   type CatalogRightsFilter,
+  type CatalogAsset,
 } from '@ogm/asset-cards';
 import { PACK_USE_TAGS, useSchema } from '@ogm/contracts';
 import { Hono } from 'hono';
@@ -18,6 +21,25 @@ import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { catalogueUsageCount } from './usage.js';
 import { audioRole, type waveformCache } from './waveforms.js';
+
+/** The in-game grid needs neither detailed previews nor animation and source metadata. */
+function tileAsset(asset: CatalogAsset) {
+  const image = asset.previews.thumb ?? asset.previews.specimen ?? asset.previews.diorama ?? asset.previews.sheet;
+  const pixel = asset.kind !== 'model';
+  return {
+    id: asset.id,
+    title: asset.title,
+    kind: asset.kind,
+    ...(asset.cardType ? { cardType: asset.cardType } : {}),
+    pack: { id: asset.pack.id, title: asset.pack.title },
+    license: asset.license,
+    rights: { uses: asset.rights.uses, attribution: asset.rights.attribution },
+    usedIn: asset.usedIn,
+    previews: image
+      ? { thumb: `/api/catalog/assets/${encodeURIComponent(asset.id)}/media/tile${pixel ? '?pixel=1' : ''}` }
+      : {},
+  };
+}
 
 export function catalogAssetRoutes(
   index: () => Promise<CatalogIndex | undefined>,
@@ -82,6 +104,8 @@ export function catalogAssetRoutes(
       const limit = Number(limitText);
       if (!/^\d+$/.test(limitText) || !Number.isInteger(limit) || limit < 1 || limit > 100)
         return c.json({ error: 'invalid_limit' }, 400);
+      const view = c.req.query('view');
+      if (view !== undefined && view !== 'tile') return c.json({ error: 'invalid_view' }, 400);
       const use = c.req.query('use');
       if (use !== undefined && use !== 'all' && !useSchema.safeParse(use).success)
         return c.json({ error: 'invalid_use' }, 400);
@@ -114,7 +138,22 @@ export function catalogAssetRoutes(
       if (cursor && !decodeCatalogCursor(cursor)) return c.json({ error: 'invalid_cursor' }, 400);
       try {
         const page = searchCatalogPage(source, query, limit, cursor);
-        return c.json({ ...page, assets: await Promise.all(page.assets.map((asset) => withWaveform(asset, source))) });
+        if (view !== 'tile')
+          return c.json({
+            ...page,
+            assets: await Promise.all(page.assets.map((asset) => withWaveform(asset, source))),
+          });
+        const body = JSON.stringify({
+          assets: page.assets.map(tileAsset),
+          facets: { license: page.facets.license },
+          nextCursor: page.nextCursor,
+        });
+        const etag = `"${createHash('sha256').update(body).digest('hex')}"`;
+        c.header('Cache-Control', 'private, no-cache');
+        c.header('ETag', etag);
+        if (c.req.header('if-none-match') === etag) return c.body(null, 304);
+        c.header('Content-Type', 'application/json');
+        return c.body(body);
       } catch (error) {
         // The catalogue was rebuilt or the cursor belongs to another query: start again from page one.
         if (error instanceof CatalogCursorExpired) return c.json({ error: 'cursor_expired', restart: true }, 409);

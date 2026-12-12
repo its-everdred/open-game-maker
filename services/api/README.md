@@ -37,6 +37,9 @@ Optional `OGM_ASSETS_ROOT` (the `assets-local/` library) gives `GET /api/catalog
 thumbnails; without it packs are named by id. Each style set includes `requiresPrivateRepository`: creation must force
 private repository visibility when it is `true`. The field is `false` only when every referenced pack resolves to a
 recognized public SPDX license; `LicenseRef-*`, unknown, and missing licenses fail closed to `true`.
+All generated catalogue tiles carry a private preview marker. Before serving them, the API checks that the running
+commit service recognizes that marker; otherwise it serves the existing authorized preview. See
+`docs/reference/local-asset-library.md` for prewarming and deployment order.
 
 Catalogue audio peaks are generated once on first request and stored under the asset library's
 `index/waveform-peaks-v1/` directory; files over five minutes or 128 MiB and unreadable files use a flat line.
