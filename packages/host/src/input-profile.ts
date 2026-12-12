@@ -168,6 +168,19 @@ export function standardPadFromW3c(profile: InputProfile, original: StandardPad)
   return { ...pad, id: original.id, connected: original.connected };
 }
 
+function isStandardPad(native: object): native is StandardPad {
+  const pad = native as Partial<StandardPad>;
+  return (
+    typeof pad.id === 'string' &&
+    typeof pad.index === 'number' &&
+    typeof pad.connected === 'boolean' &&
+    typeof pad.mapping === 'string' &&
+    typeof pad.timestamp === 'number' &&
+    Array.isArray(pad.buttons) &&
+    Array.isArray(pad.axes)
+  );
+}
+
 /** Supply one profile's native state to the existing GamepadPoller. */
 export function profileGetGamepads(profile: InputProfile, read: () => unknown): () => (StandardPad | null)[] {
   return () => {
@@ -185,11 +198,7 @@ export function profileGetGamepads(profile: InputProfile, read: () => unknown): 
             : null,
         ];
       case 'w3c':
-        return [
-          'mapping' in native && typeof native.mapping === 'string'
-            ? standardPadFromW3c(profile, native as StandardPad)
-            : null,
-        ];
+        return [isStandardPad(native) ? standardPadFromW3c(profile, native) : null];
     }
   };
 }

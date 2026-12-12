@@ -129,6 +129,14 @@ describe('handheld input profiles', () => {
     ]);
   });
 
+  it('rejects a partial W3C pad before it reaches the poller', () => {
+    const pad = standardPadFromSdl(rg35xx, { buttons: [true] });
+    expect(profileGetGamepads(deck, () => pad)()).toEqual([pad]);
+    expect(profileGetGamepads(deck, () => ({ mapping: '' }))()).toEqual([null]);
+    expect(profileGetGamepads(deck, () => ({ ...pad, axes: undefined }))()).toEqual([null]);
+    expect(profileGetGamepads(deck, () => ({ ...pad, buttons: undefined }))()).toEqual([null]);
+  });
+
   it('maps the RG35XX Plus west and north buttons in their corrected physical positions', () => {
     expect(pressed(standardPadFromSdl(rg35xx, { buttons: [true] }))).toEqual(['east']);
     expect(pressed(standardPadFromSdl(rg35xx, { buttons: [false, false, true] }))).toEqual(['west']);
