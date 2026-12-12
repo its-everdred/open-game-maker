@@ -4,6 +4,9 @@ import { homedir, loadavg } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+import { playerReleaseFailures } from './game-health-release.ts';
+import { readApiEnv, ReleaseCheckHost, releaseChecksEnabled } from './release-check-host.ts';
+
 function attentionPath(): string | undefined {
   if (process.env.OGM_QA_ATTENTION) return process.env.OGM_QA_ATTENTION;
   try {
@@ -88,7 +91,7 @@ function argsOf(argv: string[]): Record<string, string> {
   return args;
 }
 
-type Row = { id: string; slug: string | null; build: string | null };
+type Row = { id: string; slug: string | null; build: string | null; releaseId: string | null };
 function frameStarved(failures: unknown[]): boolean {
   return (
     failures.some((failure) => /^inconclusive: host (?:frame|capture) /u.test(String(failure))) &&
@@ -122,14 +125,15 @@ async function main(): Promise<number> {
     } catch {}
     const holds = (process.env.OGM_QA_HEALTH_HOLDS ?? hook.OGM_QA_HEALTH_HOLDS ?? '').split(/[\s,]+/u).filter(Boolean);
     if (holds.some((hold) => !/^[A-Za-z0-9_-]+$/u.test(hold))) throw new Error('invalid health hold');
-    let api: Record<string, string> = {};
+    let api: ReturnType<typeof readApiEnv> = {};
     try {
-      api = envFile(join(envDir, 'api.env'));
+      api = readApiEnv();
     } catch (error) {
       if (!args['--db']) throw error;
     }
     const db = new DatabaseSync(args['--db'] || join(api.OGM_DATA_DIR || '', 'ogm.sqlite3'), { readOnly: true });
     let rows: Row[];
+    const releaseHost = releaseChecksEnabled(api) ? new ReleaseCheckHost(repo, api) : undefined;
     const releaseGate = api.OGM_ARTIFACT_RELEASE_GATE === 'true' || api.OGM_ARTIFACT_RELEASE_GATE === '1';
     try {
       // The release gate selects the release pointer; otherwise the running main branch is authoritative.
@@ -138,7 +142,7 @@ async function main(): Promise<number> {
         : `(select br.latest_build_id from branches br where br.game_id = g.id and br.name = 'main')`;
       rows = db
         .prepare(
-          `select g.id, g.slug, ${buildExpr} as build from games g where g.delisted_at is null and g.release_state = 'released' and (g.slug is null or g.slug not like 'qa-%') order by g.slug, g.id`,
+          `select g.id, g.slug, ${buildExpr} as build${releaseHost ? ', g.published_release_id as releaseId' : ''} from games g where g.delisted_at is null and g.release_state = 'released' and (g.slug is null or g.slug not like 'qa-%') order by g.slug, g.id`,
         )
         .all() as Row[];
       if (args['--game']) {
@@ -154,6 +158,10 @@ async function main(): Promise<number> {
             return 0;
           }
           throw new Error('published game not found');
+        }
+        if (releaseHost && args['--build'] && rows[0]!.build !== args['--build']) {
+          process.stdout.write('release already superseded; targeted health check skipped\n');
+          return 0;
         }
         if (args['--build'] && !holds.includes(rows[0]!.id) && !(rows[0]!.slug && holds.includes(rows[0]!.slug))) {
           const exists = db
@@ -185,7 +193,8 @@ async function main(): Promise<number> {
     let incomplete = false;
     let hostInconclusive = false;
     let noAccess = false;
-    for (const row of rows) {
+    let releaseUnsettled = false;
+    game: for (const row of rows) {
       const identities = new Map<string, string>();
       let missingInviteReported = false;
       let passedNonOwnerLegs = 0;
@@ -216,7 +225,7 @@ async function main(): Promise<number> {
             '--out',
             out,
           ];
-          if (args['--build'] && role === 'player' && (releaseGate || row.build === args['--build']))
+          if (role === 'player' && (releaseHost || (args['--build'] && (releaseGate || row.build === args['--build']))))
             command.push('--expect-build');
           let result = spawnSync(gm[0]!, command, { cwd: repo, encoding: 'utf8', timeout: 540_000 });
           if (result.status === 75 && !result.error && (loadavg()[0] ?? 0) >= 50) {
@@ -236,6 +245,7 @@ async function main(): Promise<number> {
           let actualRole: string | undefined;
           let emulatedDeviceScaleFactor: number | undefined;
           let missingQaInvite = false;
+          let releaseTransportFailed = false;
           try {
             const report = JSON.parse(readFileSync(join(out, 'health-check.json'), 'utf8')) as {
               failures?: unknown;
@@ -243,6 +253,7 @@ async function main(): Promise<number> {
               emulatedDeviceScaleFactor?: unknown;
               sessionUserHash?: unknown;
               missingQaInvite?: unknown;
+              releaseTransportFailed?: unknown;
             };
             if (!Array.isArray(report.failures)) throw new Error('invalid report');
             failures = report.failures;
@@ -252,6 +263,7 @@ async function main(): Promise<number> {
             )
               emulatedDeviceScaleFactor = report.emulatedDeviceScaleFactor;
             missingQaInvite = report.missingQaInvite === true;
+            releaseTransportFailed = report.releaseTransportFailed === true;
             if ((result.status === 0 && failures.length === 0) || missingQaInvite) {
               if (typeof report.sessionUserHash !== 'string' || !/^[0-9a-f]{64}$/u.test(report.sessionUserHash)) {
                 failures.push('session identity was not recorded');
@@ -359,6 +371,48 @@ async function main(): Promise<number> {
               attention,
               `${slug} ${role}/${device}: ${details}; session role: ${actualRole ?? 'unknown'}; evidence ${out}`,
             );
+            if (releaseHost && row.releaseId && role === 'player' && result.status === 1 && !result.error) {
+              if (releaseTransportFailed) {
+                releaseUnsettled = true;
+                continue;
+              }
+              const evidence = playerReleaseFailures(
+                join(out, 'health-check.json'),
+                row.id,
+                build!,
+                device,
+                row.releaseId,
+              );
+              if (evidence?.length) {
+                const retryOut = mkdtempSync(join(parent, 'run-'));
+                command[command.indexOf('--out') + 1] = retryOut;
+                const retry = spawnSync(gm[0]!, command, { cwd: repo, encoding: 'utf8', timeout: 540_000 });
+                const repeated = playerReleaseFailures(
+                  join(retryOut, 'health-check.json'),
+                  row.id,
+                  build!,
+                  device,
+                  row.releaseId,
+                );
+                if (
+                  retry.error ||
+                  ![0, 1].includes(retry.status ?? -1) ||
+                  !repeated ||
+                  (retry.status === 1 && !evidence.some((failure) => repeated.includes(failure)))
+                ) {
+                  releaseUnsettled = true;
+                } else if (retry.status === 1) {
+                  const outcome = await releaseHost.failure({
+                    gameId: row.id,
+                    slug,
+                    buildId: build!,
+                    releaseId: row.releaseId,
+                  });
+                  process.stdout.write(`${slug} ${build}: confirmed live failure (${outcome.publishResult})\n`);
+                  continue game;
+                }
+              }
+            }
           } else {
             if (role !== 'owner') passedNonOwnerLegs++;
             process.stdout.write(
@@ -369,7 +423,7 @@ async function main(): Promise<number> {
       if (ranNonOwnerLegs > 0 && passedNonOwnerLegs === ranNonOwnerLegs)
         rmSync(join(markerDir, row.id), { force: true });
     }
-    const exit = failed ? 1 : incomplete ? 2 : hostInconclusive ? 75 : noAccess ? 3 : 0;
+    const exit = releaseUnsettled ? 75 : failed ? 1 : incomplete ? 2 : hostInconclusive ? 75 : noAccess ? 3 : 0;
     process.stdout.write(`exit=${exit} qa-game-health\n`);
     return exit;
   } catch (error) {

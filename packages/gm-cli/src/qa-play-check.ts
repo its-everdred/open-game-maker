@@ -71,7 +71,7 @@ export type PlayObservation = {
   target?: string;
 };
 
-export type PlayVerdict = { failures: string[]; unchecked: string[] };
+export type PlayVerdict = { failures: string[]; unchecked: string[]; unverifiedInput?: string };
 export type ReplayVerification =
   { matched: number; checked: number; mismatch?: { tick: number } } | { skipped: string };
 
@@ -146,6 +146,7 @@ export function gameApiAnswer(input: {
   buildId: string;
   title: string;
   doc: unknown;
+  designRev?: number;
   method: string;
   /** The path after `/api/v1/games/<gameId>`, without the query. */
   path: string;
@@ -168,7 +169,7 @@ export function gameApiAnswer(input: {
       },
     };
   if (input.path === '/branches/main/design')
-    return { status: 200, body: { rev: 1, buildId: input.buildId, doc: input.doc } };
+    return { status: 200, body: { rev: input.designRev ?? 1, buildId: input.buildId, doc: input.doc } };
   if (input.path === '/saves') return { status: 200, body: { slots: [] } };
   return { status: 404, body: { error: 'not_found' } };
 }
@@ -288,9 +289,14 @@ export function tapStateLine(tail: string | undefined): string | undefined {
   );
 }
 
-export function judgePlay(observation: PlayObservation, errors: readonly string[] = []): PlayVerdict {
+export function judgePlay(
+  observation: PlayObservation,
+  errors: readonly string[] = [],
+  { requireInputEvidence = false } = {},
+): PlayVerdict {
   const failures: string[] = [...errors];
   const unchecked: string[] = [];
+  let unverifiedInput: string | undefined;
   if (observation.mouseSwipe) unchecked.push('touch drag was not exercised; the canvas swipe used a mouse');
   if (observation.syntheticTouch) unchecked.push('touch drag used synthetic pointer events');
   if (observation.stopped !== undefined) failures.push(`the check stopped: ${observation.stopped}`);
@@ -322,19 +328,22 @@ export function judgePlay(observation: PlayObservation, errors: readonly string[
     const vetoed = frameMoved && stateUnmoved(state);
     const moved = (frameMoved && !vetoed) || stateMoved(state, observation.inputChange);
     // Without a host stick or a move key the swipe is a guess at the game's controls: a still frame is not proof it broke.
-    if (!moved && observation.input === 'swipe' && !observation.expectsStick)
-      unchecked.push(`no host stick or move key to try, and a swipe changed nothing (${measured})`);
-    else if (!moved && observation.unsettled)
+    if (!moved && observation.input === 'swipe' && !observation.expectsStick) {
+      unverifiedInput = `no host stick or move key to try, and a swipe changed nothing (${measured})`;
+      unchecked.push(unverifiedInput);
+    } else if (!moved && observation.unsettled) {
       // Not a movement failure, but no pass either: a moving scene with dead controls must not go green.
-      failures.push(`inconclusive: the frame never settled before the input, so movement was not judged (${measured})`);
-    else if (vetoed)
+      const reason = `the frame never settled before the input, so movement was not judged (${measured})`;
+      if (requireInputEvidence) unverifiedInput = reason;
+      else failures.push(`inconclusive: ${reason}`);
+    } else if (vetoed)
       failures.push(`one ${observation.input ?? 'input'} changed the frame but not the game state (${measured})`);
     else if (!moved) failures.push(`one ${observation.input ?? 'input'} did not change the frame (${measured})`);
   } else if (!failures.length) failures.push('no input was tried');
   const screens = judgeScreens(observation);
   failures.push(...screens.failures);
   unchecked.push(...screens.unchecked);
-  return { failures, unchecked };
+  return unverifiedInput ? { failures, unchecked, unverifiedInput } : { failures, unchecked };
 }
 
 /** Make replay verification part of the verdict for deployments that require deterministic replay. */

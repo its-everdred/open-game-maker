@@ -4,20 +4,13 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-function readEnv(path: string): Record<string, string> {
-  const values: Record<string, string> = {};
-  for (const line of readFileSync(path, 'utf8').split(/\r?\n/u)) {
-    const match = /^([A-Z][A-Z0-9_]*)=(.*)$/u.exec(line);
-    if (match) values[match[1]!] = match[2]!.replace(/^"(.*)"$/u, '$1');
-  }
-  return values;
-}
+import { readApiEnv, releaseChecksEnabled } from './release-check-host.ts';
+
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   if (args.length !== 2 || args[0] !== '--repo' || !args[1]) throw new Error('usage: --repo <checkout>');
   const repo = args[1];
-  const envDir = process.env.OGM_ENV_DIR || join(homedir(), '.config/ogm/env');
-  const api = readEnv(join(envDir, 'api.env'));
+  const api = readApiEnv();
   if (!api.OGM_DATA_DIR) throw new Error('missing data directory');
   const root = process.env.OGM_QA_ROOT || join(homedir(), '.local/state/ogm/qa');
   mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -141,12 +134,35 @@ async function reportFailure(message = 'P0 release health sweep failed; retrying
   }
 }
 class HostStarvation extends Error {}
-main().catch(async (error: unknown) => {
-  if (error instanceof HostStarvation) {
-    process.stderr.write('Game health inconclusive: host frame starvation or an API restart; retrying next minute\n');
-    process.exitCode = 75;
-    return;
+async function run(): Promise<number> {
+  let status = 0;
+  try {
+    await main();
+  } catch (error) {
+    if (error instanceof HostStarvation) {
+      process.stderr.write('Game health inconclusive: host frame starvation or an API restart; retrying next minute\n');
+      status = 75;
+    } else {
+      await reportFailure();
+      status = 1;
+    }
   }
-  await reportFailure();
-  process.exitCode = 1;
-});
+  const repo = process.argv[2] === '--repo' && process.argv[3];
+  if (repo && releaseChecksEnabled(readApiEnv())) {
+    // A pending live health request must not strand an independent staged candidate.
+    const result = spawnSync(
+      process.execPath,
+      [join(repo, 'ops/bin/ogm-qa-release-check.ts'), '--repo', repo, '--sweep'],
+      { stdio: 'inherit' },
+    );
+    if (!status && (result.error || result.status !== 0)) status = 75;
+  }
+  return status;
+}
+run()
+  .then((code) => {
+    process.exitCode = code;
+  })
+  .catch(() => {
+    process.exitCode = 1;
+  });
