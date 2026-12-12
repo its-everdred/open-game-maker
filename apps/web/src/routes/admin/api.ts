@@ -33,6 +33,8 @@ export const adminKeys = {
   gameplay: () => ['admin', 'gameplay'] as const,
   games: () => ['admin', 'games'] as const,
   mail: () => ['admin', 'mail'] as const,
+  mailList: (unopened: boolean, userId?: string, sessionId?: string) =>
+    [...adminKeys.mail(), userId, sessionId, unopened] as const,
   mailMessage: (id: string | undefined) => ['admin', 'mail-message', id] as const,
   intake: () => ['admin', 'intake'] as const,
   builds: () => ['admin', 'builds'] as const,
@@ -48,7 +50,7 @@ export async function adminRequest<T>(path: string, init?: ApiInit): Promise<T> 
     });
   } catch (error) {
     if (error instanceof ApiError && error.status === 403) {
-      await queryClient.invalidateQueries({ queryKey: adminKeys.me() });
+      void queryClient.invalidateQueries({ queryKey: adminKeys.me() });
     }
     throw error;
   }
@@ -171,7 +173,7 @@ export function useAdminMail(unopened: boolean, enabled = true) {
   const { data: session } = useSession();
   return useQuery({
     // Mail can contain sign-in links. Keep the cache session-scoped and release it when the reader unmounts.
-    queryKey: [...adminKeys.mail(), session?.user.id, session?.session?.id, unopened],
+    queryKey: adminKeys.mailList(unopened, session?.user.id, session?.session?.id),
     queryFn: ({ signal }) => fetchAdminMail(unopened, signal),
     enabled: enabled && Boolean(session),
     retry: false,

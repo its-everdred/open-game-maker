@@ -1,7 +1,7 @@
-import { AdminError, FreshSignIn } from './AdminError';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { matchPath, Navigate, NavLink, Outlet, useLocation } from 'react-router';
 
+import { AdminError, FreshSignIn, isTransientAdminError } from './AdminError';
 import { AdminTools } from './AdminTools';
 import { useAdminMe } from './api';
 import { requireAdmin } from './guard';
@@ -22,8 +22,13 @@ const links = [
 
 export function AdminLayout() {
   const me = useAdminMe();
-  const location = useLocation();
+  const { pathname } = useLocation();
   const [needsSignIn, setNeedsSignIn] = useState(false);
+  const isAdminTool = Boolean(matchPath('/admin/import', pathname) || matchPath('/admin/mail/*', pathname));
+  const { data, error, isError, isPending, isRefetchError } = me;
+  const authorized = requireAdmin(data ?? null) === 'ok';
+  const transientRefetchError = isRefetchError && isTransientAdminError(error);
+  const lastAuthorizedTool = useRef<{ pathname: string; data: typeof data } | null>(null);
 
   useEffect(registerAdminTestApi, []);
   useEffect(() => {
@@ -32,15 +37,27 @@ export function AdminLayout() {
     return () => window.removeEventListener('ogm:fresh-sign-in-required', onFreshSignIn);
   }, []);
 
+  useEffect(() => {
+    // Retain only the tool that was visible before the transient error.
+    if (!isAdminTool || !authorized || needsSignIn || (isError && !transientRefetchError)) {
+      lastAuthorizedTool.current = null;
+    } else if (!isPending && !isError) {
+      lastAuthorizedTool.current = { pathname, data };
+    } else if (lastAuthorizedTool.current?.pathname !== pathname || lastAuthorizedTool.current?.data !== data) {
+      lastAuthorizedTool.current = null;
+    }
+  }, [authorized, data, isAdminTool, isError, isPending, needsSignIn, pathname, transientRefetchError]);
+
   if (needsSignIn) return <FreshSignIn />;
-  if (me.isPending) return <p className="admin-state">Loading admin…</p>;
-  if (me.isError) return <AdminError errors={[me.error]} />;
-  if (requireAdmin(me.data) === 'redirect') return <Navigate replace to="/all" />;
+  if (isPending) return <p className="admin-state">Loading admin…</p>;
+  const keepOpenTool =
+    transientRefetchError &&
+    lastAuthorizedTool.current?.pathname === pathname &&
+    lastAuthorizedTool.current.data === data;
+  if (isError && !keepOpenTool) return <AdminError errors={[error]} />;
+  if (!authorized) return <Navigate replace to="/all" />;
   /* These screens lay out their own full-width pages. */
-  if (
-    ['/admin/users', '/admin/ui', '/admin/import', '/admin/mail/*'].some((path) => matchPath(path, location.pathname))
-  )
-    return <Outlet />;
+  if (isAdminTool || ['/admin/users', '/admin/ui'].some((path) => matchPath(path, pathname))) return <Outlet />;
 
   return (
     <div className="admin-shell">
@@ -54,7 +71,7 @@ export function AdminLayout() {
           </NavLink>
         ))}
       </nav>
-      {matchPath('/admin', location.pathname) && <AdminTools />}
+      {matchPath('/admin', pathname) && <AdminTools />}
       <div className="admin-content">
         <Outlet />
       </div>

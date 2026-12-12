@@ -10,12 +10,21 @@ describe('admin requests', () => {
     vi.restoreAllMocks();
   });
 
-  it('invalidates the role query when an admin request is rejected', async () => {
+  it('reports a rejected admin request while the role query refreshes', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 403 })));
-    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    let finishRefresh!: () => void;
+    const refresh = new Promise<void>((resolve) => (finishRefresh = resolve));
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockReturnValue(refresh);
+    const onError = vi.fn();
+    const request = adminRequest('/admin/mail').catch(onError);
 
-    await expect(adminRequest('/admin/users')).rejects.toMatchObject({ status: 403 });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['admin', 'me'] });
+    try {
+      await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(expect.objectContaining({ status: 403 })));
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['admin', 'me'] });
+    } finally {
+      finishRefresh();
+      await request;
+    }
   });
 
   it('times out a stuck import or mark-opened request', async () => {

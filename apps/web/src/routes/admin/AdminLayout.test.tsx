@@ -1,13 +1,25 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { destroy, init } from '@noriginmedia/norigin-spatial-navigation';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { expect, it, vi } from 'vitest';
 
 import { startGamepadPoller } from '../../lib/input';
+import { ApiError } from '../../lib/api/client';
 import { AdminLayout } from './AdminLayout';
 
+const access = vi.hoisted(() => ({ error: undefined as Error | undefined }));
+
 vi.mock('./api', () => ({
-  useAdminMe: () => ({ isPending: false, isError: false, data: { platformRole: 'admin', capability: 'creator' } }),
+  useAdminMe: (() => {
+    const data = { platformRole: 'admin', capability: 'creator' };
+    return () => ({
+      isPending: false,
+      isError: Boolean(access.error),
+      isRefetchError: Boolean(access.error),
+      error: access.error,
+      data,
+    });
+  })(),
   useAdminUnopenedMailCount: () => ({ data: 2, isError: false }),
 }));
 vi.mock('./test-state', () => ({ registerAdminTestApi: () => undefined }));
@@ -20,6 +32,47 @@ it('shows sign-in again when an admin action needs fresh proof', () => {
   );
   act(() => window.dispatchEvent(new Event('ogm:fresh-sign-in-required')));
   expect(screen.getByText('Sign in again')).toBeTruthy();
+});
+
+it('keeps an import draft during a temporary role check failure and hides it after a denial', () => {
+  function importRoute() {
+    return (
+      <MemoryRouter initialEntries={['/admin/import']}>
+        <Routes>
+          <Route path="/admin" element={<AdminLayout />}>
+            <Route path="import" element={<input aria-label="Title" />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+
+  const { rerender } = render(importRoute());
+  const title = screen.getByRole('textbox', { name: 'Title' });
+  fireEvent.change(title, { target: { value: 'Draft title' } });
+  title.focus();
+
+  try {
+    access.error = new ApiError(503, {});
+    rerender(importRoute());
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Draft title');
+    expect(title).toHaveFocus();
+
+    access.error = new ApiError(403, {});
+    rerender(importRoute());
+    expect(screen.getByText('Not allowed')).toBeVisible();
+    expect(title).not.toBeInTheDocument();
+
+    access.error = new Error('Request timed out');
+    rerender(importRoute());
+    expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument();
+
+    access.error = undefined;
+    rerender(importRoute());
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('');
+  } finally {
+    access.error = undefined;
+  }
 });
 
 it('links to mail and repository imports below All agents', () => {

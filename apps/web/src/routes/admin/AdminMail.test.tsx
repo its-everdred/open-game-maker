@@ -175,6 +175,28 @@ describe('admin mail', () => {
     expect(fetchMail).toHaveBeenCalledWith('/api/v1/admin/mail?unopened=1', expect.anything());
   });
 
+  it('keeps a successfully opened message out of Unopened when the refresh fails', async () => {
+    const anotherMessage = { ...message, id: 'm_3', subject: 'Another invitation' };
+    const fetchUnopened = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ mail: [message, anotherMessage] }))
+      .mockResolvedValue(Response.json({ error: 'unavailable' }, { status: 503 }));
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) => {
+      if (init?.method === 'POST') return Promise.resolve(new Response(null, { status: 204 }));
+      if (path === '/api/v1/admin/mail/m_1') return Promise.resolve(Response.json({ message }));
+      if (path === '/api/v1/admin/mail?unopened=1') return fetchUnopened();
+      throw new Error(`Unexpected mail request: ${path}`);
+    });
+    renderMail('/admin/mail?unopened=1');
+
+    fireEvent.click(await screen.findByRole('button', { name: /Game invitation/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark opened' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not refresh mail.');
+    expect(screen.getByRole('button', { name: /Another invitation/ })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Game invitation/ })).not.toBeInTheDocument();
+  });
+
   it('opens a message by link after it leaves the current list', async () => {
     const fetchMail = vi.fn(async (path: string) =>
       path === '/api/v1/admin/mail/m_2' ? Response.json({ message: alreadyOpened }) : Response.json({ mail: [] }),

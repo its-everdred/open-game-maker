@@ -5,9 +5,10 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { GlassButton, GlassMenu, GlassMenuItem, GlassPane, GlassSegmented } from '../../components/glass';
 import { Icon } from '../../components/Icon';
 import { ApiError } from '../../lib/api/client';
+import { useSession } from '../../lib/api/session';
 import kit from '../glass-kit.module.css';
 import { SettingsPage } from '../settings/SettingsPage';
-import { AdminError } from './AdminError';
+import { AdminError, isTransientAdminError } from './AdminError';
 import { adminKeys, markAdminMailOpened, useAdminMail, useAdminMailMessage } from './api';
 import type { AdminMailMessage } from './types';
 import './admin-mail.css';
@@ -81,15 +82,23 @@ function MailRow({ message, onOpen }: { message: AdminMailMessage; onOpen(): voi
 
 function MailMessage({ message, onMarked }: { message: AdminMailMessage; onMarked(): void }) {
   const client = useQueryClient();
+  const { data: session } = useSession();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   const mark = useMutation({
-    mutationFn: markAdminMailOpened,
+    mutationFn: ({ id }: { id: string; unopened: ReturnType<typeof adminKeys.mailList> }) => markAdminMailOpened(id),
     networkMode: 'always',
-    onSuccess: async (_, id) => {
+    onSuccess: async (_, { id, unopened }) => {
       const list = { queryKey: adminKeys.mail() };
       const detail = { queryKey: adminKeys.mailMessage(id) };
       await Promise.all([client.cancelQueries(list), client.cancelQueries(detail)]);
+      // A local cache update must not clear a failed access check on the list.
+      if (client.getQueryState(unopened)?.status === 'success') {
+        client.setQueryData<{ mail: AdminMailMessage[] }>(
+          unopened,
+          (cached) => cached && { mail: cached.mail.filter((row) => row.id !== id) },
+        );
+      }
       void client.invalidateQueries(list);
       void client.invalidateQueries(detail);
     },
@@ -121,7 +130,12 @@ function MailMessage({ message, onMarked }: { message: AdminMailMessage; onMarke
           block
           labelStyle="body"
           disabled={mark.isPending}
-          onClick={() => mark.mutate(message.id, { onSuccess: onMarked })}
+          onClick={() =>
+            mark.mutate(
+              { id: message.id, unopened: adminKeys.mailList(true, session?.user.id, session?.session?.id) },
+              { onSuccess: onMarked },
+            )
+          }
         >
           {mark.isPending ? 'Marking opened…' : 'Mark opened'}
         </GlassButton>
@@ -162,9 +176,7 @@ export function AdminMail() {
     else if (isSuccess) deniedData.current.delete(data);
   }, [accessDenied, data, isSuccess]);
   const refreshFailed =
-    current.isRefetchError &&
-    !deniedData.current.has(current.data) &&
-    (status === undefined || status >= 500 || status === 408 || status === 429);
+    current.isRefetchError && !deniedData.current.has(current.data) && isTransientAdminError(current.error);
 
   let content: ReactNode;
   if (current.isPending) {

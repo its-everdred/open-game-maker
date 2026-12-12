@@ -21,6 +21,10 @@ export function needsFreshSignIn(error: unknown): boolean {
   );
 }
 
+export function isTransientAdminError(error: unknown): boolean {
+  return !(error instanceof ApiError) || error.status >= 500 || error.status === 408 || error.status === 429;
+}
+
 export function AdminError({ errors }: { errors: unknown[] }) {
   const needsSignIn = errors.some(needsFreshSignIn);
   return needsSignIn ? <FreshSignIn /> : <p className="admin-state">Not allowed</p>;
