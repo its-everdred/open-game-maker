@@ -34,7 +34,7 @@ describe('bridge contract', () => {
         confirm: 'east',
         back: 'south',
         menu: { confirm: 'ok', back: 'cancel' },
-        bindings: { ok: 'east', cancel: 'south', move: 'dpad' },
+        bindings: { ok: 'east', cancel: 'south', move: 'dpad', aim: 'faceDiamond' },
       },
     };
     expect(hostToGameSchema.parse(message)).toEqual(message);

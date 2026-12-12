@@ -1492,7 +1492,8 @@
                         "enum": [
                           "leftStick",
                           "rightStick",
-                          "dpad"
+                          "dpad",
+                          "faceDiamond"
                         ]
                       }
                     ]

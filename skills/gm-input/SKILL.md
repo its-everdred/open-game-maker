@@ -69,13 +69,10 @@ Menus are not gameplay. Build each menu (title, class select, dialogs, won and l
 (arrows, Enter or Space, Escape), a gamepad (D-pad or left stick and the device's confirm and back buttons) and touch move focus and press. Declare
 a menu control set with the actions that navigate that menu. Mark the main action
 `data-gm-primary` so Enter or the gamepad's confirm button starts the game from the title, and style `[data-gm-focus]` in the game's UI kit.
-The host uses the right face position to confirm on Nintendo-layout handhelds and the bottom position on most other
-pads. Players can choose Bottom or Right in Settings. The SDK menu receives the host's input frames, including when
-the game's iframe has focus. For a standalone build without the host, verify menu navigation with the keyboard.
+The right face position confirms on Nintendo-layout handhelds and the bottom position on most other pads. Players can choose Bottom or Right in Settings. The SDK menu receives the host's input frames even while the iframe has focus. Verify standalone menus with the keyboard.
 Newer menus take input until disposed; none react while the host's pause dialog is open. Never hand-roll menu key or pad
 handling. Check menu confirm with a gm-qa journey step on a `'menu'` screen. Choose each screen's on-screen controls with
-`host.controls?.set({ layout })`: `'none'` on the title (players tap Play), cutscenes and self-advancing dialogue,
-a declared menu set on other menus, and `'gameplay'` (the default) when play starts. Set the title's while mounting.
+`host.controls?.set({ layout })`: `'none'` on the title (players tap Play), cutscenes and self-advancing dialogue, a declared menu set on other menus, and `'gameplay'` (the default) when play starts. Set the title's while mounting.
 An external game keeps its own start menu, but START opens the OGM pause first; closing it passes START to the game
 (Kevin, 2026-12-01).
 
