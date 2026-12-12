@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { BRIDGE_MAX_BYTES, type ArenaPlacement, type GameManifest } from '@ogm/contracts/browser';
 import { GlassButton } from '../../components/glass';
-import { setPlayMode } from '../../lib/input/gamepad';
+import { GlassDevControlGroup } from '../../components/glass/GlassDevPanel';
+import { FocusZone, useFocusable } from '../../lib/input';
+import { onFrame, setPlayMode } from '../../lib/input/gamepad';
 import { pushToast } from '../../lib/notify/slice';
 import { normalizeFramePoint } from './canvas';
+import { EDITOR_FOCUS_ZONES } from './focus';
 import type { GameFrameController } from './frame';
 
 type Enemy = NonNullable<NonNullable<GameManifest['editorPanels']>[number]['arena']>['enemies'][number];
@@ -37,8 +40,14 @@ export function useArena(
   const [pending, setPending] = useState(0);
   const [error, setError] = useState<string>();
   const current = useRef({ active, layout, selected, playing, frame, pending: 0, closing: false, generation: 0 });
+  const resetRef = useRef<() => void>(() => undefined);
   const operation = useRef<
-    { id: string; phase: 'edit' | 'play' | 'reset' | 'close'; resetBeforeClose?: string } | undefined
+    | {
+        id: string;
+        phase: 'edit' | 'play' | 'reset' | 'close';
+        beforeClose?: { id: string; phase: 'edit' | 'reset' };
+      }
+    | undefined
   >(undefined);
   current.current.active = active;
   current.current.layout = layout;
@@ -72,21 +81,21 @@ export function useArena(
     () =>
       frame?.onArenaError?.((failure) => {
         const state = current.current;
-        const closingReset =
-          failure.phase === 'reset' &&
+        const closingFailure =
           operation.current?.phase === 'close' &&
-          failure.operationId === operation.current.resetBeforeClose &&
+          failure.phase === operation.current.beforeClose?.phase &&
+          failure.operationId === operation.current.beforeClose?.id &&
           !state.active;
         if (
           state.frame !== frame ||
           !failure.operationId ||
-          (!closingReset &&
+          (!closingFailure &&
             (failure.operationId !== operation.current?.id || failure.phase !== operation.current.phase))
         )
           return;
-        if (closingReset) {
-          delete operation.current!.resetBeforeClose;
-          const message = 'Could not reset the arena. Try again.';
+        if (closingFailure) {
+          delete operation.current!.beforeClose;
+          const message = `Could not ${failure.phase === 'reset' ? 'reset' : 'update'} the arena. Try again.`;
           setError(message);
           pushToast(message);
           return;
@@ -112,8 +121,17 @@ export function useArena(
     [frame, setPlaying],
   );
   const send = (phase: 'edit' | 'play' | 'reset' | 'close', next: ArenaPlacement[]) => {
+    const previous = operation.current;
     const id = current.current.frame?.editorArena?.({ phase, layout: structuredClone(next) });
-    operation.current = id ? { id, phase } : undefined;
+    operation.current = id
+      ? {
+          id,
+          phase,
+          ...(phase === 'close' && previous && (previous.phase === 'edit' || previous.phase === 'reset')
+            ? { beforeClose: { id: previous.id, phase: previous.phase } }
+            : {}),
+        }
+      : undefined;
   };
   const commit = (next: ArenaPlacement[]) => {
     // The bridge serializes the whole envelope; reserve both maximum identifier lengths.
@@ -136,6 +154,37 @@ export function useArena(
       setError('Could not update the arena. Try again.');
     }
   };
+  const resetArena = () => {
+    if (!current.current.frame || current.current.pending > 0) return;
+    current.current.generation += 1;
+    setError(undefined);
+    current.current.frame.setMode('edit');
+    send('reset', current.current.layout);
+    current.current.playing = false;
+    setArenaPlaying(false);
+    setPlaying(false);
+  };
+  resetRef.current = resetArena;
+  useEffect(() => {
+    if (!playing || menuOpen) return;
+    const armed = new Set<number>();
+    const heldSince = new Map<number, number>();
+    return onFrame(({ index, buttons, t }) => {
+      if (!buttons[8]?.pressed || !buttons[9]?.pressed) {
+        armed.add(index);
+        heldSince.delete(index);
+        return;
+      }
+      if (!armed.has(index)) return;
+      const start = heldSince.get(index);
+      if (start === undefined) heldSince.set(index, t);
+      else if (t - start >= 1_000) {
+        armed.delete(index);
+        heldSince.delete(index);
+        resetRef.current();
+      }
+    });
+  }, [playing, menuOpen]);
   return {
     active,
     selected: selected?.id,
@@ -177,16 +226,7 @@ export function useArena(
       current.current.frame.setMode('play');
       current.current.frame.focusGame?.();
     },
-    reset() {
-      if (!current.current.frame || current.current.pending > 0) return;
-      current.current.generation += 1;
-      setError(undefined);
-      current.current.frame.setMode('edit');
-      send('reset', current.current.layout);
-      current.current.playing = false;
-      setArenaPlaying(false);
-      setPlaying(false);
-    },
+    reset: resetArena,
     close(cancelPending = false) {
       if (!current.current.active && !current.current.closing) return;
       if (current.current.pending > 0 && !cancelPending) {
@@ -199,15 +239,12 @@ export function useArena(
       current.current.pending = 0;
       current.current.closing = false;
       setPending(0);
-      let resetBeforeClose: string | undefined;
       if (current.current.playing) {
         current.current.frame?.setMode('edit');
         send('reset', current.current.layout);
-        resetBeforeClose = operation.current?.id;
         setPlaying(false);
       }
       send('close', current.current.layout);
-      if (operation.current && resetBeforeClose) operation.current.resetBeforeClose = resetBeforeClose;
       current.current.active = false;
       current.current.playing = false;
       current.current.selected = undefined;
@@ -271,11 +308,18 @@ export function ArenaPanel({
   arena: ArenaControls;
   disabled: boolean;
 }) {
+  const resetButton = useRef<HTMLButtonElement>(null);
+  const wasPlaying = useRef(arena.playing);
+  useEffect(() => {
+    const button = resetButton.current;
+    if (wasPlaying.current && !arena.playing && arena.active && button && !button.closest('[hidden], [inert]'))
+      button.focus();
+    wasPlaying.current = arena.playing;
+  }, [arena.active, arena.playing]);
   return (
     <>
       {arena.error ? <p role="alert">{arena.error}</p> : null}
-      <section className="dev-control-group" aria-label="Enemies">
-        <h3>Enemies</h3>
+      <GlassDevControlGroup label="Enemies">
         {enemies.map((enemy) => (
           <GlassButton
             key={enemy.id}
@@ -287,7 +331,7 @@ export function ArenaPanel({
             {enemy.label}
           </GlassButton>
         ))}
-      </section>
+      </GlassDevControlGroup>
       {arena.layout.map((entry) => (
         <GlassButton
           key={entry.id}
@@ -299,7 +343,7 @@ export function ArenaPanel({
           {entry.position.map((n) => Number(n.toFixed(2))).join(', ')})
         </GlassButton>
       ))}
-      <section className="dev-control-group" aria-label="Arena playtest">
+      <GlassDevControlGroup label="Arena playtest" showLabel={false}>
         <GlassButton
           size="sm"
           disabled={disabled || arena.playing || !arena.active || arena.pending > 0}
@@ -307,25 +351,75 @@ export function ArenaPanel({
         >
           Play
         </GlassButton>
-        <GlassButton size="sm" disabled={disabled || !arena.active || arena.pending > 0} onClick={arena.reset}>
+        <GlassButton
+          ref={resetButton}
+          size="sm"
+          disabled={disabled || !arena.active || arena.pending > 0}
+          onClick={arena.reset}
+        >
           Reset
         </GlassButton>
-      </section>
+      </GlassDevControlGroup>
     </>
   );
 }
 
 export function ArenaSurface({ arena }: { arena: ArenaControls }) {
   return (
-    <div className="editor-canvas-overlay">
-      <div
-        className="editor-canvas-surface"
-        aria-label="Arena placement"
-        onPointerUp={(event) => {
-          if (event.button !== 0) return;
-          arena.place(normalizeFramePoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect()));
-        }}
-      />
+    <FocusZone id={EDITOR_FOCUS_ZONES.canvas} className="editor-canvas-overlay">
+      <ArenaPlacementSurface arena={arena} />
+    </FocusZone>
+  );
+}
+
+function ArenaPlacementSurface({ arena }: { arena: ArenaControls }) {
+  const { ref } = useFocusable();
+  const [cursor, setCursor] = useState({ x: 0.5, y: 0.5 });
+  const [focused, setFocused] = useState(false);
+  return (
+    <div
+      ref={ref}
+      className="editor-canvas-surface"
+      aria-label="Arena placement"
+      role="application"
+      tabIndex={0}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      onKeyDown={(event) => {
+        const directions: Record<string, [number, number]> = {
+          ArrowLeft: [-1, 0],
+          ArrowRight: [1, 0],
+          ArrowUp: [0, -1],
+          ArrowDown: [0, 1],
+        };
+        const direction = directions[event.key];
+        if (direction) {
+          event.preventDefault();
+          event.stopPropagation();
+          setCursor((point) => ({
+            x: Math.min(1, Math.max(0, Math.round((point.x + direction[0] * 0.05) * 100) / 100)),
+            y: Math.min(1, Math.max(0, Math.round((point.y + direction[1] * 0.05) * 100) / 100)),
+          }));
+        } else if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          event.stopPropagation();
+          arena.place(cursor);
+        }
+      }}
+      onPointerUp={(event) => {
+        if (event.button !== 0) return;
+        arena.place(normalizeFramePoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect()));
+      }}
+    >
+      {focused ? (
+        <div
+          className="placement-ghost"
+          aria-hidden="true"
+          style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }}
+        >
+          +
+        </div>
+      ) : null}
     </div>
   );
 }

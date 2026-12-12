@@ -52,6 +52,111 @@ it('places projected enemies, plays and resets the unchanged authored layout, th
   expect(send).toHaveBeenLastCalledWith({ phase: 'edit', layout: [] });
 });
 
+it('places enemies at controller-selected positions on the arena surface', async () => {
+  const frame = {
+    editorArena: vi.fn(),
+    setMode: vi.fn(),
+    project: vi.fn(async (x: number, y: number) => [x, 0, y]),
+  } as unknown as GameFrameController;
+  function Harness() {
+    const arena = useArena(frame, 'game', vi.fn());
+    return (
+      <>
+        <ArenaPanel arena={arena} disabled={false} enemies={[{ id: 'slime', label: 'Slime' }]} />
+        <ArenaSurface arena={arena} />
+      </>
+    );
+  }
+  let nextFrame!: FrameRequestCallback;
+  const pad = {
+    index: 0,
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })),
+  };
+  const previousGamepads = Object.getOwnPropertyDescriptor(navigator, 'getGamepads');
+  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => ((nextFrame = callback), 1));
+  vi.stubGlobal('cancelAnimationFrame', () => undefined);
+  const stop = gamepad.startGamepadPoller();
+  const poll = (time: number) => act(() => nextFrame(time));
+  try {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+    const surface = screen.getByLabelText('Arena placement');
+    surface.focus();
+    expect(surface).toHaveFocus();
+    pad.axes[0] = 1;
+    poll(0);
+    pad.axes[0] = 0;
+    poll(16);
+    pad.buttons[0] = { pressed: true, value: 1 };
+    poll(32);
+    await waitFor(() => expect(frame.project).toHaveBeenCalledWith(0.55, 0.5, 'slime'));
+
+    pad.buttons[0] = { pressed: false, value: 0 };
+    pad.axes[1] = 1;
+    poll(48);
+    pad.axes[1] = 0;
+    poll(64);
+    pad.buttons[0] = { pressed: true, value: 1 };
+    poll(80);
+    await waitFor(() => expect(frame.project).toHaveBeenCalledWith(0.55, 0.55, 'slime'));
+  } finally {
+    stop();
+    vi.unstubAllGlobals();
+    if (previousGamepads) Object.defineProperty(navigator, 'getGamepads', previousGamepads);
+    else Reflect.deleteProperty(navigator, 'getGamepads');
+  }
+});
+
+it('returns a controller-only playtest to the editor after a deliberate reset chord', () => {
+  const send = vi.fn();
+  const setMode = vi.fn();
+  const frame = { editorArena: send, setMode } as unknown as GameFrameController;
+  function Harness() {
+    const arena = useArena(frame, 'game', vi.fn());
+    return <ArenaPanel arena={arena} disabled={false} enemies={[{ id: 'slime', label: 'Slime' }]} />;
+  }
+  let nextFrame!: FrameRequestCallback;
+  const pad = {
+    index: 0,
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })),
+  };
+  const previousGamepads = Object.getOwnPropertyDescriptor(navigator, 'getGamepads');
+  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => ((nextFrame = callback), 1));
+  vi.stubGlobal('cancelAnimationFrame', () => undefined);
+  const stop = gamepad.startGamepadPoller();
+  const observed = vi.fn();
+  const unsubscribe = gamepad.onFrame(observed);
+  const poll = (time: number) => act(() => nextFrame(time));
+  try {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    pad.buttons[9] = { pressed: true, value: 1 };
+    poll(0);
+    expect(send).toHaveBeenLastCalledWith({ phase: 'play', layout: [] });
+    expect(observed.mock.lastCall![0].buttons[9].pressed).toBe(true);
+
+    pad.buttons[8] = { pressed: true, value: 1 };
+    poll(100);
+    poll(900);
+    expect(send).toHaveBeenLastCalledWith({ phase: 'play', layout: [] });
+    poll(1_100);
+    expect(send).toHaveBeenLastCalledWith({ phase: 'reset', layout: [] });
+    expect(setMode).toHaveBeenLastCalledWith('edit');
+    expect(screen.getByRole('button', { name: 'Reset' })).toHaveFocus();
+  } finally {
+    unsubscribe();
+    stop();
+    vi.unstubAllGlobals();
+    if (previousGamepads) Object.defineProperty(navigator, 'getGamepads', previousGamepads);
+    else Reflect.deleteProperty(navigator, 'getGamepads');
+  }
+});
+
 it('waits for a selected position to project before starting play', async () => {
   let resolve!: (position: [number, number, number]) => void;
   const send = vi.fn();
@@ -385,6 +490,67 @@ it('reports a failed reset sent while closing a playtest and ignores it after re
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   act(() => receive({ phase: 'reset', operationId: reset, message: 'late' }));
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('reports a failed explicit reset that completes after the arena closes', () => {
+  let receive!: (failure: { phase: 'edit' | 'play' | 'reset' | 'close'; operationId: string; message: string }) => void;
+  let close!: () => void;
+  let sequence = 0;
+  const send = vi.fn(() => `arena-${++sequence}`);
+  const toast = vi.spyOn(notify, 'pushToast').mockImplementation(() => undefined);
+  const frame = {
+    editorArena: send,
+    onArenaError: (callback: typeof receive) => ((receive = callback), vi.fn()),
+    setMode: vi.fn(),
+  } as unknown as GameFrameController;
+  function Harness() {
+    const arena = useArena(frame, 'game', vi.fn());
+    close = arena.close;
+    return <ArenaPanel arena={arena} disabled={false} enemies={[{ id: 'slime', label: 'Slime' }]} />;
+  }
+  render(<Harness />);
+  fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+  const reset = send.mock.results.at(-1)!.value as string;
+  act(() => close());
+  act(() => receive({ phase: 'reset', operationId: reset, message: 'failed' }));
+  expect(toast).toHaveBeenCalledWith('Could not reset the arena. Try again.');
+  toast.mockRestore();
+});
+
+it('reports a failed final placement update after a pending close', async () => {
+  let receive!: (failure: { phase: 'edit' | 'play' | 'reset' | 'close'; operationId: string; message: string }) => void;
+  let close!: () => void;
+  let resolve!: (position: [number, number, number]) => void;
+  let sequence = 0;
+  const send = vi.fn(() => `arena-${++sequence}`);
+  const toast = vi.spyOn(notify, 'pushToast').mockImplementation(() => undefined);
+  const frame = {
+    editorArena: send,
+    onArenaError: (callback: typeof receive) => ((receive = callback), vi.fn()),
+    setMode: vi.fn(),
+    project: () => new Promise((done) => (resolve = done)),
+  } as unknown as GameFrameController;
+  function Harness() {
+    const arena = useArena(frame, 'game', vi.fn());
+    close = arena.close;
+    return (
+      <>
+        <ArenaPanel arena={arena} disabled={false} enemies={[{ id: 'slime', label: 'Slime' }]} />
+        <ArenaSurface arena={arena} />
+      </>
+    );
+  }
+  render(<Harness />);
+  fireEvent.click(screen.getByRole('button', { name: 'Slime' }));
+  fireEvent.pointerUp(screen.getByLabelText('Arena placement'), { button: 0 });
+  act(() => close());
+  await act(async () => resolve([3, 0, 8]));
+  const edit = send.mock.results.at(-2)!.value as string;
+  act(() => receive({ phase: 'edit', operationId: edit, message: 'failed' }));
+  expect(toast).toHaveBeenCalledWith('Could not update the arena. Try again.');
+  toast.mockRestore();
 });
 
 it.each(['reset', 'close'] as const)('notifies about a failed %s after the arena panel unmounts', (phase) => {

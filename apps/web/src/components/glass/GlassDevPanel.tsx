@@ -111,13 +111,23 @@ function Chevron({ size = 18, up = false }: { size?: number; up?: boolean }) {
   );
 }
 
-export function GlassDevControlGroup({ label, children }: { label: string; children: ReactNode }) {
+export function GlassDevControlGroup({
+  label,
+  children,
+  showLabel = true,
+}: {
+  label: string;
+  children: ReactNode;
+  showLabel?: boolean;
+}) {
   return (
     <section className="ogm-dev-control-group" aria-label={label}>
-      <h3>
-        {label}
-        <Chevron size={16} />
-      </h3>
+      {showLabel ? (
+        <h3>
+          {label}
+          <Chevron size={16} />
+        </h3>
+      ) : null}
       {children}
     </section>
   );
