@@ -31,6 +31,13 @@ reads. A set id (for example `limezu-modern`) is refused with its family named; 
 `--set` must name a set in that registry and, when `--family` is present, belong to the chosen family. It records the
 set in `gm.lock.json` and pins the exact `@gm/pack-<set>` version.
 
+## Import an external game
+
+`gm games import --recipe <file> --owner <github-owner> --checkout <new-path>` forks a pinned external repository.
+`gm games import-build --checkout <path> --sandbox <native-codex-binary>` runs the reviewed install/build recipe, and `gm games import-status
+--checkout <path> --json` reports provenance and status. See [the import recipe reference](external-game-import.md)
+for the schema, isolation and rights requirements, and registration steps.
+
 ## Prune failed game creates
 
 ```text

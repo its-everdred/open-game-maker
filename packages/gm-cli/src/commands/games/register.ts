@@ -46,7 +46,7 @@ export const command: GmCommand = {
     try {
       const origin = execFileSync('git', ['-C', checkout, 'remote', 'get-url', 'origin'], { encoding: 'utf8' })
         .trim()
-        .replace(/\.git$/, '');
+        .replace(/\.git$/i, '');
       const remote = /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([^/]+)\/([^/]+)$/i.exec(
         origin,
       );
