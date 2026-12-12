@@ -168,7 +168,7 @@ for (const viewport of [
         await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled({ timeout: 90_000 });
         await tap('Next');
         await expect(page.getByRole('heading', { name: 'Fonts' })).toBeVisible();
-        await tap('Skip');
+        await tap('Next');
         await expect(page.getByRole('heading', { name: 'Sound' })).toBeVisible();
         const draftCanOpen = new Promise<void>((resolve) => {
           releaseDraft = resolve;

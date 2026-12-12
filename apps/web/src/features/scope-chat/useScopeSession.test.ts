@@ -114,6 +114,37 @@ describe('useScopeSession', () => {
     );
   });
 
+  it('keeps native media decisions out of the text quick replies', async () => {
+    const transport = fakeTransport();
+    vi.mocked(transport.subscribe).mockImplementation((jobId, onMessage) => {
+      onMessage(
+        {
+          id: 'm_media',
+          job_id: jobId,
+          at: '2026-11-02T06:59:00.000Z',
+          actor: 'agent',
+          kind: 'command',
+          command: {
+            decision_id: 'd_media',
+            question: 'Which cover looks right?',
+            options: [
+              { id: 'ink', label: 'Ink' },
+              { id: 'paper', label: 'Paper' },
+            ],
+            choice_kind: 'media',
+            status: 'open',
+          },
+        },
+        true,
+      );
+      return vi.fn();
+    });
+
+    const { result } = renderHook(() => useScopeSession('new-draft', choices, transport));
+    await waitFor(() => expect(result.current.status).toBe('agreed'));
+    expect(result.current.turns).toEqual([]);
+  });
+
   it('offers reauthentication when a scope session needs fresh proof', async () => {
     const transport = fakeTransport();
     vi.mocked(transport.createSession).mockRejectedValue(new ApiError(401, { error: 'fresh_sign_in_required' }));

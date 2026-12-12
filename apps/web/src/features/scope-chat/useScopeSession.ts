@@ -225,6 +225,7 @@ export function useScopeSession(gameId: string, choices: ScopeChoices, transport
       if (
         actor === 'agent' &&
         command &&
+        command.choice_kind !== 'media' &&
         command.pick !== 'many' &&
         command.options.length > 0 &&
         command.options.every((option) => !option.media_id && !option.playable)

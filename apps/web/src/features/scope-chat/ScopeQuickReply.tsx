@@ -4,7 +4,17 @@ import type { ChatCommand } from '@ogm/contracts';
 import { GlassButton, GlassChatMessage } from '../../components/glass';
 import { answerJobCommand } from '../build-chat/commands';
 
-export function ScopeQuickReply({ id, jobId, command }: { id: string; jobId: string; command: ChatCommand }) {
+export function ScopeQuickReply({
+  id,
+  jobId,
+  command,
+  canAnswer,
+}: {
+  id: string;
+  jobId: string;
+  command: ChatCommand;
+  canAnswer: boolean;
+}) {
   const label = useId();
   const sending = useRef(false);
   const [pending, setPending] = useState(false);
@@ -34,7 +44,7 @@ export function ScopeQuickReply({ id, jobId, command }: { id: string; jobId: str
       <GlassChatMessage className="talk-message" tone="agent" id={label}>
         {command.question}
       </GlassChatMessage>
-      {command.status === 'open' && command.decision_id && !selected ? (
+      {canAnswer && command.status === 'open' && command.decision_id && !selected ? (
         <div className="talk-replies" role="group" aria-labelledby={label}>
           {command.options.map((option) => (
             <GlassButton
@@ -50,7 +60,7 @@ export function ScopeQuickReply({ id, jobId, command }: { id: string; jobId: str
           ))}
         </div>
       ) : null}
-      {failed && command.status === 'open' && (
+      {canAnswer && failed && command.status === 'open' && (
         <GlassChatMessage tone="system" role="alert">
           Your answer could not be sent. Try again.
         </GlassChatMessage>

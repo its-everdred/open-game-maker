@@ -361,7 +361,7 @@ describe('ScopeChat offers', () => {
     );
     const jobId = 'draft:d_1';
     const question = 'Is the fighting real-time or turn-based?';
-    mocks.scopeSession.mockReturnValue({
+    const openSession = {
       sessionId: 'd_1',
       jobId,
       turns: [
@@ -386,9 +386,31 @@ describe('ScopeChat offers', () => {
       ],
       status: 'open',
       send: vi.fn(),
+    };
+    mocks.scopeSession.mockReturnValue(openSession);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container, rerender } = render(chat(queryClient, 'new-draft'));
+    expect(screen.getByText(question)).toBeVisible();
+    expect(container.querySelector('aiur-composer')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Turn-based' })).not.toBeInTheDocument();
+
+    mocks.scopeSession.mockReturnValue({
+      ...openSession,
+      turns: openSession.turns.map((turn) =>
+        turn.quickReply
+          ? { ...turn, quickReply: { ...turn.quickReply, command: { ...turn.quickReply.command, decision_id: '' } } }
+          : turn,
+      ),
     });
+    rerender(chat(queryClient, 'new-draft', true));
+    expect(screen.queryByRole('button', { name: 'Turn-based' })).not.toBeInTheDocument();
+
+    const log = screen.getByRole('log');
+    Object.defineProperty(log, 'scrollHeight', { value: 500 });
     mocks.api.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce(undefined);
-    renderChat('new-draft');
+    mocks.scopeSession.mockReturnValue(openSession);
+    rerender(chat(queryClient, 'new-draft', true));
+    expect(log.scrollTop).toBe(500);
 
     expect(screen.getByText('Fight goblins at night.')).toHaveClass('ogm-message-self');
     const group = screen.getByRole('group', { name: question });
@@ -536,12 +558,13 @@ function renderChat(gameId = 'g_1') {
   return render(chat(queryClient, gameId));
 }
 
-function chat(queryClient: QueryClient, gameId = 'g_1') {
+function chat(queryClient: QueryClient, gameId = 'g_1', canAnswerCommands = false) {
   return (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <ScopeChat
           gameId={gameId}
+          canAnswerCommands={canAnswerCommands}
           choices={{
             genre: 'Adventure',
             vibe: 'Cozy',

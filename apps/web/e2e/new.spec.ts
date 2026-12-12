@@ -197,6 +197,7 @@ test('style detail fits its media and navigation into phone and desktop viewport
       }
       await page.getByRole('button', { name: 'Isometric' }).dispatchEvent('click');
       await page.locator('.new-style-detail').waitFor({ state: 'attached' });
+      await expect(page.locator('.new-game-body')).toHaveCSS('display', 'grid');
       if (viewport.width <= 600)
         await expect
           .poll(() =>

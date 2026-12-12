@@ -91,6 +91,10 @@ export function OtherTile({
           onSubmit={(event) => {
             event.preventDefault();
             const next = draft.trim();
+            if (next && full && !value) {
+              onFull?.();
+              return;
+            }
             if (next) onChange(next);
             setMode('face');
           }}

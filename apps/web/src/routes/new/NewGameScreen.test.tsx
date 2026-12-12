@@ -257,20 +257,27 @@ describe('NewGameScreen', () => {
     expect(screen.getByText('“Hot seat”')).toBeVisible();
   });
 
-  it('edits a saved custom World choice without counting it twice', () => {
+  it('keeps the World limit when saving and editing a custom choice', () => {
     renderScreen('/new?step=world');
     fireEvent.click(button('Other'));
     fireEvent.click(button('Type it'));
     const field = () => screen.getByRole('textbox', { name: 'Your own world' });
     fireEvent.change(field(), { target: { value: 'Cloud city' } });
+    for (const name of ['Castle', 'Space', 'Ocean']) fireEvent.click(button(name));
     fireEvent.click(button('Add'));
+    expect(screen.getByRole('img', { name: '3 of 3 picked' })).toBeVisible();
+    expect(field()).toHaveValue('Cloud city');
+
+    fireEvent.click(button('Ocean'));
+    fireEvent.click(button('Add'));
+    expect(screen.getByText('“Cloud city”')).toBeVisible();
 
     fireEvent.click(button('Edit'));
     expect(field()).toHaveValue('Cloud city');
     fireEvent.change(field(), { target: { value: 'Moon base' } });
     fireEvent.click(button('Add'));
     expect(screen.getByText('“Moon base”')).toBeVisible();
-    expect(screen.getByRole('img', { name: '1 of 3 picked' })).toBeVisible();
+    expect(screen.getByRole('img', { name: '3 of 3 picked' })).toBeVisible();
   });
 
   it('leads the Art step with tabletop styles once Tabletop is the genre', async () => {

@@ -59,7 +59,7 @@ const testState: { step: StepKey; picks: NewGameChoices; sessionId?: string } = 
 };
 let testApiRegistered = false;
 
-export function NewGameScreen() {
+export function NewGameScreen({ canAnswerCommands = false }: { canAnswerCommands?: boolean }) {
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
   const [choices, setChoices] = useState<NewGameChoices>({});
@@ -329,6 +329,7 @@ export function NewGameScreen() {
             fonts={fonts}
             lookLabel={selectedFamily?.familyLabel ?? selectedFamily?.label}
             camera={camera}
+            canAnswerCommands={canAnswerCommands}
             onFinish={finish}
             onSession={(sessionId) => {
               testState.sessionId = sessionId;
@@ -528,6 +529,7 @@ function TalkStep({
   fonts,
   lookLabel,
   camera,
+  canAnswerCommands,
   onFinish,
   onSession,
 }: {
@@ -535,6 +537,7 @@ function TalkStep({
   fonts: NonNullable<ScopeChoices['fonts']>;
   lookLabel?: string;
   camera?: string;
+  canAnswerCommands: boolean;
   onFinish(input: {
     gameId: string;
     sessionId: string;
@@ -561,6 +564,7 @@ function TalkStep({
       <ScopeChat
         gameId="new-draft"
         choices={scopeChoicesFrom(choices, camera, Object.keys(fonts).length ? fonts : undefined)}
+        canAnswerCommands={canAnswerCommands}
         onFinish={onFinish}
         onSession={onSession}
       />

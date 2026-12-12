@@ -22,11 +22,13 @@ import './scope-chat.css';
 export function ScopeChat({
   gameId,
   choices,
+  canAnswerCommands = false,
   onSession,
   onFinish,
 }: {
   gameId: string;
   choices: ScopeChoices;
+  canAnswerCommands?: boolean;
   onSession?(sessionId: string): void;
   onFinish?(input: {
     gameId: string;
@@ -82,10 +84,12 @@ export function ScopeChat({
   );
 
   // Like any chat, the newest line stays in view.
-  const lastTurn = scopeSession.turns.at(-1)?.id;
+  const lastTurn = scopeSession.turns.at(-1);
+  const lastTurnId = lastTurn?.id;
+  const lastCommand = lastTurn?.quickReply?.command;
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [lastTurn, scopeSession.status]);
+  }, [lastTurnId, lastCommand, canAnswerCommands, scopeSession.status]);
 
   useEffect(() => {
     if (scopeSession.sessionId) onSession?.(scopeSession.sessionId);
@@ -147,7 +151,7 @@ export function ScopeChat({
       <div className="talk-log" ref={log} role="log" aria-live="polite">
         {scopeSession.turns.map(({ id, text, who, quickReply }) =>
           quickReply ? (
-            <ScopeQuickReply key={id} id={id} {...quickReply} />
+            <ScopeQuickReply key={id} id={id} canAnswer={canAnswerCommands} {...quickReply} />
           ) : (
             <GlassChatMessage className="talk-message" key={id} tone={who === 'you' ? 'self' : 'agent'}>
               {text}
