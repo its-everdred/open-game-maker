@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, relative, resolve, sep } from 'node:path';
+import { isStandaloneGame } from '../game-workspace.js';
 import { DECISIONS, reviewScreens } from './screens.js';
 
 /*
@@ -11,7 +12,7 @@ import { DECISIONS, reviewScreens } from './screens.js';
 
 const DESIGN_LINE = /^Design:[ \t]*\S/m;
 const SOURCE_PATH = /(?:games\/[a-z0-9][a-z0-9-]*\/design|docs\/design)\/[^\s`'"()<>[\]]+/g;
-const STANDALONE_SOURCE_PATH = /(?<![\w/.-])design\/[^\s`'"()<>[\]]+/g;
+const STANDALONE_SOURCE_PATH = /(?<![\w/.-])(?:\.\/)?design\/[^\s`'"()<>[\]]+/g;
 
 export type GateResult =
   { applies: false } | { applies: true; ok: true; sources: string[] } | { applies: true; ok: false; reason: string };
@@ -37,8 +38,8 @@ export function designGate(root: string, labels: string[], body: string): GateRe
     ...new Set(
       [
         ...(body.match(SOURCE_PATH) ?? []),
-        ...(existsSync(resolve(root, 'gm.manifest.json')) ? (body.match(STANDALONE_SOURCE_PATH) ?? []) : []),
-      ].map((path) => path.replace(/[.,;:]+$/, '')),
+        ...(isStandaloneGame(root) ? (body.match(STANDALONE_SOURCE_PATH) ?? []) : []),
+      ].map((path) => path.replace(/^\.\//, '').replace(/[.,;:]+$/, '')),
     ),
   ];
   if (!named.length)

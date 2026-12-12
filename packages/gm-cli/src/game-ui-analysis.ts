@@ -2,6 +2,8 @@ import { posix } from 'node:path';
 
 const hex =
   /#[a-f\d]{8}(?![\w-])|#[a-f\d]{6}(?![\w-])|#[a-f\d]{4}(?![\w-])|#[a-f\d]{3}(?![\w-])|\b0x[a-f\d]{6}(?:[a-f\d]{2})?(?![\w-])/i;
+const hashHex = /#[a-f\d]{8}(?![\w-])|#[a-f\d]{6}(?![\w-])|#[a-f\d]{4}(?![\w-])|#[a-f\d]{3}(?![\w-])/i;
+const numericHex = /\b0x[a-f\d]{6}(?:[a-f\d]{2})?(?![\w-])/i;
 
 /** Preserve line numbers and quoted text while removing comments from source evidence. */
 function withoutComments(text: string, file: string): string {
@@ -53,17 +55,23 @@ function withoutComments(text: string, file: string): string {
 function addedLineNumbers(diff: string): Set<number> {
   const result = new Set<number>();
   const removed = new Map<string, number>();
+  let inHunk = false;
   for (const row of diff.split('\n')) {
-    if (row.startsWith('-') && !row.startsWith('---')) removed.set(row.slice(1), (removed.get(row.slice(1)) ?? 0) + 1);
+    if (row.startsWith('@@ ')) inHunk = true;
+    else if (row.startsWith('diff --git ')) inHunk = false;
+    else if (inHunk && row.startsWith('-')) removed.set(row.slice(1), (removed.get(row.slice(1)) ?? 0) + 1);
   }
   let line = 0;
+  inHunk = false;
   for (const row of diff.split('\n')) {
     const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(row);
     if (hunk) {
       line = Number(hunk[1]);
+      inHunk = true;
       continue;
     }
-    if (row.startsWith('+++') || row.startsWith('---')) continue;
+    if (row.startsWith('diff --git ')) inHunk = false;
+    if (!inHunk) continue;
     if (row.startsWith('+')) {
       const text = row.slice(1);
       const same = removed.get(text) ?? 0;
@@ -116,10 +124,23 @@ export function referencesLibrary(
       if (target === source || target.startsWith(`${source}/`)) return true;
       if (!posix.extname(target))
         return ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts'].some((extension) => target + extension === source);
-      return target.endsWith('.js') && source === target.slice(0, -3) + '.ts';
+      for (const [output, inputs] of [
+        ['.js', ['.ts', '.tsx']],
+        ['.jsx', ['.tsx']],
+        ['.mjs', ['.mts']],
+        ['.cjs', ['.cts']],
+      ] as const)
+        if (target.endsWith(output) && inputs.some((input) => source === target.slice(0, -output.length) + input))
+          return true;
+      return false;
     });
   };
-  const imports = additions.matchAll(
+  const runtimeAdditions = additions
+    .replace(/\b(?:import|export)\s+type\s+[^;]*?\s+from\s*["'][^"']+["']\s*;?/g, '')
+    .replace(/\bimport\s*\{([^}]*)\}\s*from\s*["'][^"']+["']\s*;?/g, (statement, members: string) =>
+      members.split(',').every((member) => /^\s*type\b/.test(member)) ? '' : statement,
+    );
+  const imports = runtimeAdditions.matchAll(
     /(?:\bfrom\s*|\bimport\s*|\brequire\s*\(\s*|@import\s+(?:url\(\s*)?)["'](\.[^"']+)["']/g,
   );
   for (const match of imports) {
@@ -169,7 +190,12 @@ export function hasAddedRawHex(file: string, text: string, diff: string, library
       line = line.replace(/\b(?:href|xlink:href)\s*=\s*(['"])#[a-f\d]{3,8}\1/gi, '');
       line = line.replace(/\b(?:querySelector(?:All)?|getElementById)\s*\(\s*(?:"[^"]*"|'[^']*')/gi, '');
       line = line.replace(/https?:\/\/[^\s'"`<>]*#[a-f\d]{3,8}(?![\w-])/gi, '');
-      if (added.has(index + 1) && hex.test(line)) return true;
+      if (
+        added.has(index + 1) &&
+        (hashHex.test(line) ||
+          (numericHex.test(line) && /colou?r|tint|fill|stroke|background|shadow|palette/i.test(line)))
+      )
+        return true;
       continue;
     }
     const tokens = line.matchAll(/[{};]|(?:--[\w-]+|[a-z][\w-]*)\s*:|#[a-f\d]{3,8}(?![\w-])/gi);

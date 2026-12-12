@@ -1,9 +1,9 @@
-import { existsSync } from 'node:fs';
-import { join, posix } from 'node:path';
+import { posix } from 'node:path';
 
 import type { GmContext } from './command.js';
 import { markdownSection } from './decision-inventory.js';
 import { hasAddedRawHex, referencesLibrary } from './game-ui-analysis.js';
+import { isStandaloneGame } from './game-workspace.js';
 import { designGate } from './look/design-gate.js';
 import { workRead } from './work-io.js';
 
@@ -56,12 +56,12 @@ export async function gameUiPrCheck(
   const warnings: string[] = [];
   const uiIssues = issues.filter((issue) => issue.labels.some((label) => label.name.toLowerCase() === 'role:ui'));
   if (!uiIssues.length) return { problems, warnings };
-  const standalone = existsSync(join(ctx.cwd, 'gm.manifest.json'));
+  const standalone = isStandaloneGame(ctx.cwd);
   const relevant = changed.filter(
     (file) =>
       !testFile.test(file) &&
       (/^games\/[^/]+\/(?:(?:src|public|design)\/|index\.html$)/.test(file) ||
-        (standalone && /^(?:(?:src|public|design)\/|index\.html$)/.test(file))),
+        (standalone && !file.startsWith('games/'))),
   );
   const prefixes = [...new Set(relevant.map((file) => /^games\/([^/]+)\//.exec(file)?.[0] ?? ''))];
   for (const prefix of prefixes) {
@@ -70,7 +70,9 @@ export async function gameUiPrCheck(
     const gameFiles = relevant.filter((file) => {
       if (!file.startsWith(prefix)) return false;
       const local = file.slice(prefix.length);
-      return /^(?:(?:src|public)\/|index\.html$)/.test(local) && code.test(file);
+      return (
+        (prefix ? /^(?:(?:src|public)\/|index\.html$)/.test(local) : !local.startsWith('design/')) && code.test(file)
+      );
     });
     const show = async (revision: string, file: string) => {
       const entries = await workRead(ctx, 'git', ['-C', ctx.cwd, 'ls-tree', '--name-only', '-z', revision, '--', file]);
@@ -102,7 +104,11 @@ export async function gameUiPrCheck(
       libraryPaths.some((entry) => file === entry || file.startsWith(`${entry}/`));
     let used = changed.some(withinLibrary);
     const designSources = relevant.filter(
-      (file) => code.test(file) && sourcePaths.some((source) => file === source || file.startsWith(`${source}/`)),
+      (file) =>
+        code.test(file) &&
+        [`${prefix}${library.gallery}`, ...sourcePaths].some(
+          (source) => file === source || file.startsWith(`${source}/`),
+        ),
     );
     for (const file of [...new Set([...gameFiles, ...designSources])]) {
       const content = await show('HEAD', file);

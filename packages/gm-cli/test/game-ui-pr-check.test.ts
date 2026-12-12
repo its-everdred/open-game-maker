@@ -168,8 +168,8 @@ it('fails closed when linked ticket labels cannot be read for changed game code'
   f.git('rm', 'games/cellar/src/ui/panel.ts');
   f.file('games/cellar/src/engine.ts', 'export const speed = 2;\n');
   f.commit();
-  expect(await f.check()).toBe(0);
-  expect(f.errors.join('\n')).toContain('Could not check related work');
+  expect(await f.check()).toBe(1);
+  expect(f.errors.join('\n')).toContain('Could not read linked ticket labels');
 });
 
 it('checks critique and approved exports even if the game has no library', async () => {
@@ -342,7 +342,7 @@ it('checks standalone game code and its root-level approved design', async () =>
   f.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   f.file('src/ui/panel.ts', `export const view = '<div class="gc-chip"></div>';\n`);
   f.file('design/screen/export.html', '<div>Approved</div>');
-  f.issue(['role:ui', 'design:approved'], 'Design: design/screen/export.html');
+  f.issue(['role:ui', 'design:approved'], 'Design: ./design/screen/export.html');
   f.commit = () => {
     f.git('add', 'src', 'design');
     f.git('commit', '-qm', 'standalone ui');
@@ -350,7 +350,7 @@ it('checks standalone game code and its root-level approved design', async () =>
   f.commit();
   expect(await f.check()).toBe(1);
   expect(f.errors.join('\n')).toContain('UI review needs Design:');
-  f.file('pr.md', f.body + 'Design: design/screen/export.html\n');
+  f.file('pr.md', f.body + 'Design: ./design/screen/export.html\n');
   expect(await f.check()).toBe(0);
 });
 
@@ -426,4 +426,95 @@ it('requires UI review notes for a design-document-only round', async () => {
   f.file('pr.md', f.body.replace(/\n## UI review[\s\S]*/, ''));
   expect(await f.check()).toBe(1);
   expect(f.errors.join('\n')).toContain('Impeccable');
+});
+
+it('checks standalone UI code outside conventional source folders', async () => {
+  const f = fixture();
+  f.git('mv', 'games/cellar/design', 'design');
+  f.git('mv', 'games/cellar/src', 'src');
+  f.file('gm.manifest.json', '{}');
+  f.git('add', 'gm.manifest.json');
+  f.git('commit', '-qm', 'standalone game');
+  f.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  f.file('ui/menu.ts', "import '../src/ui/kit.css';\nconst color = '#abcdef';\n");
+  f.git('add', 'ui');
+  f.git('commit', '-qm', 'standalone menu');
+  expect(await f.check()).toBe(1);
+  expect(f.errors.join('\n')).toContain('raw hex colour');
+});
+
+it('does not count a type-only import as UI library use', async () => {
+  const f = fixture();
+  f.file(
+    'games/cellar/design/ui-library.json',
+    JSON.stringify({ gallery: 'design/ui/gallery.html', sources: ['src/ui/kit.ts'] }),
+  );
+  f.file('games/cellar/src/ui/kit.ts', 'export type ButtonConfig = string;\n');
+  f.git('add', 'games');
+  f.git('commit', '-qm', 'library types');
+  f.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  f.file(
+    'games/cellar/src/ui/panel.ts',
+    "import type { ButtonConfig } from './kit.js';\nexport const panel = '<button>OK</button>';\n",
+  );
+  f.commit();
+  expect(await f.check()).toBe(1);
+  expect(f.errors.join('\n')).toContain('touch or use its declared UI library');
+});
+
+it('checks colours in the declared gallery as well as library sources', async () => {
+  const f = fixture();
+  f.file('games/cellar/design/ui/gallery.html', '<div class="gc-chip"></div>\n<div style="color: #123456">New</div>\n');
+  f.commit();
+  expect(await f.check()).toBe(1);
+  expect(f.errors.join('\n')).toContain('raw hex colour');
+});
+
+it('does not lose added lines after a JavaScript increment', async () => {
+  const f = fixture();
+  f.file('games/cellar/src/ui/panel.ts', "import './kit.css';\n++tick;\nctx.fillStyle = '#ff0000';\n");
+  f.commit();
+  expect(await f.check()).toBe(1);
+  expect(f.errors.join('\n')).toContain('raw hex colour');
+});
+
+it('recognizes a JSX component imported using its JavaScript output extension', async () => {
+  const f = fixture();
+  f.file(
+    'games/cellar/design/ui-library.json',
+    JSON.stringify({ gallery: 'design/ui/gallery.html', sources: ['src/ui/kit.tsx'] }),
+  );
+  f.file('games/cellar/src/ui/kit.tsx', 'export const Button = () => null;\n');
+  f.file('games/cellar/src/ui/panel.tsx', "import { Button } from './kit.js';\n");
+  f.git('add', 'games');
+  f.git('commit', '-qm', 'tsx library import');
+  f.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  f.file('games/cellar/src/ui/panel.tsx', "import { Button } from './kit.js';\nexport const panel = <Button />;\n");
+  f.commit();
+  expect(await f.check()).toBe(0);
+  f.file('pr.md', f.body.replace(/\n## UI review[\s\S]*/, ''));
+  expect(await f.check()).toBe(1);
+});
+
+it('checks standalone external forks without a game manifest or library', async () => {
+  const f = fixture(false);
+  f.file('engine/main.ts', 'export const game = true;\n');
+  f.git('add', 'engine');
+  f.git('commit', '-qm', 'external fork');
+  f.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  f.file('ui/menu.ts', 'export const menu = true;\n');
+  f.git('add', 'ui');
+  f.git('commit', '-qm', 'external ui');
+  f.file('pr.md', f.body.replace(/\n## UI review[\s\S]*/, ''));
+  expect(await f.check()).toBe(1);
+  expect(f.errors.join('\n')).toContain('Impeccable');
+});
+
+it('does not mistake a numeric bitmask for a UI colour', async () => {
+  const f = fixture();
+  f.file('games/cellar/src/ui/panel.ts', "import './kit.css';\nexport const UINT32_MASK = 0xffffffff;\n");
+  f.commit();
+  expect(await f.check()).toBe(0);
+  f.file('pr.md', f.body.replace(/\n## UI review[\s\S]*/, ''));
+  expect(await f.check()).toBe(1);
 });
