@@ -40,7 +40,12 @@ export function registerGamepadStartOwner(isPlaying: () => boolean): () => void 
 }
 
 export function dispatchGamepadEscape(): boolean {
-  return press('Escape');
+  const focused = document.activeElement;
+  const hudDialog = document.querySelector('[data-gamepad-escape-target] [role="dialog"]');
+  return press(
+    'Escape',
+    focused?.closest('[role="dialog"], dialog') ? focused : (hudDialog ?? focused ?? document.body),
+  );
 }
 
 export function startGamepadPoller(): () => void {
@@ -113,9 +118,13 @@ function directions(snapshot: GamepadSnapshot, pressed: boolean[], state: PadSta
   }
 }
 
-function press(key: string): boolean {
-  const target = document.activeElement ?? document.body;
-  const event = new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true });
+function press(key: string, target = document.activeElement ?? document.body): boolean {
+  const event = new KeyboardEvent('keydown', {
+    key,
+    code: key === 'Escape' ? key : '',
+    bubbles: true,
+    cancelable: true,
+  });
   target.dispatchEvent(event);
   // a synthetic Enter has no default action: activate the focused control the way a real one would
   if (

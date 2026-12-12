@@ -62,7 +62,7 @@ const FACE_BUTTONS = {
 
 type DirectionalButtons = { up: HostButton; down: HostButton; left: HostButton; right: HostButton };
 type StickVector = { x: number; y: number };
-type HeldDirections = { dpad: HostButton[]; faceDiamond: HostButton[]; leftStick: StickVector };
+type HeldInputs = { buttons: HostButton[]; leftStick: StickVector };
 
 function normalizeDiagonal(vector: StickVector): StickVector {
   const { x, y } = vector;
@@ -104,7 +104,7 @@ export class GamepadPoller {
   private readonly blocked = new Map<number, Map<HostBinding, Set<ActionKinds[string]>>>();
   private readonly previous = new Map<
     number,
-    { actions: Record<string, ActionValue>; sentAt: number; held: HeldDirections }
+    { actions: Record<string, ActionValue>; sentAt: number; held: HeldInputs }
   >();
   private readonly getGamepads: () => readonly (StandardPad | null)[];
   private readonly raf: (callback: FrameRequestCallback) => number;
@@ -159,7 +159,7 @@ export class GamepadPoller {
   private releasePrevious(): void {
     for (const [playerIndex, previous] of this.previous) {
       const neutral = this.neutralActions(previous.actions);
-      this.blockButtons(playerIndex, previous.held.dpad);
+      this.blockButtons(playerIndex, previous.held.buttons);
       for (const [action, value] of Object.entries(previous.actions)) {
         const binding = this.mapping[action];
         const kind = this.actions[action];
@@ -199,8 +199,8 @@ export class GamepadPoller {
         if (!pad) continue;
         this.readSystemEdges(pad, playerIndex);
         this.releaseInactiveBindings(pad, playerIndex);
-        const held = this.heldDirections(pad);
-        this.blockButtons(playerIndex, held.dpad);
+        const held = this.heldInputs(pad);
+        this.blockButtons(playerIndex, held.buttons);
         for (const [action, kind] of Object.entries(this.actions)) {
           const binding = this.mapping[action];
           if (binding) this.blockHeld(playerIndex, binding, kind, held, this.bindingActive(pad, binding, kind));
@@ -278,8 +278,8 @@ export class GamepadPoller {
       }
       const actions = this.mapActions(pad, playerIndex);
       const previous = this.previous.get(playerIndex);
-      // Opposing directions can leave the action vector unchanged while the held buttons change.
-      const held = this.heldDirections(pad);
+      // Unassigned buttons and opposing directions can change without changing the actions.
+      const held = this.heldInputs(pad);
       if (previous && this.sameActions(previous.actions, actions) && at - previous.sentAt < 250) {
         previous.held = held;
         continue;
@@ -367,21 +367,21 @@ export class GamepadPoller {
     playerIndex: number,
     binding: HostBinding,
     kind: ActionKinds[string],
-    held: HeldDirections,
+    held: HeldInputs,
     active: boolean,
   ): void {
     if (binding === 'faceDiamond') {
-      if (held.faceDiamond.length) this.blockBinding(playerIndex, binding, kind);
-      this.blockButtons(playerIndex, held.faceDiamond);
+      if (Object.values(FACE_BUTTONS).some((button) => held.buttons.includes(button))) {
+        this.blockBinding(playerIndex, binding, kind);
+      }
     } else if (binding === 'leftStick') {
       if (this.stickActive(held.leftStick, kind)) this.blockBinding(playerIndex, binding, kind);
     } else if (binding !== 'dpad' && active) this.blockBinding(playerIndex, binding, kind);
   }
 
-  private heldDirections(pad: StandardPad): HeldDirections {
+  private heldInputs(pad: StandardPad): HeldInputs {
     return {
-      dpad: Object.values(DPAD_BUTTONS).filter((button) => this.buttonActive(pad, button)),
-      faceDiamond: Object.values(FACE_BUTTONS).filter((button) => this.buttonActive(pad, button)),
+      buttons: HOST_BUTTONS.filter((button) => this.buttonActive(pad, button)),
       leftStick: this.stick(pad, 0),
     };
   }

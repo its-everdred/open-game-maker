@@ -102,9 +102,8 @@ export function bindControlSet({
     if (stickless && mapping[second] === 'rightStick') degraded.push(second);
   }
 
-  const pool = (explicitDiamond || assignDiamond ? SHOULDERS : DEFAULT_GAMEPAD_BUTTONS).filter((button) =>
-    physical.has(button),
-  );
+  const diamond = explicitDiamond || assignDiamond;
+  const pool = DEFAULT_GAMEPAD_BUTTONS.filter((button) => physical.has(button) && !(diamond && FACE.includes(button)));
   const preferredConfirm = resolveConfirm(profile, confirmSetting);
   const preferredBack = preferredConfirm === 'south' ? 'east' : 'south';
   for (const { action, icon } of buttons) {

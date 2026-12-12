@@ -146,6 +146,30 @@ describe('GamepadPoller', () => {
     expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { move: { x: 0, y: -1 } } }));
   });
 
+  it('requires a fresh Select press when switching from host Back to a game action', () => {
+    const buttons = Array<number>(17).fill(0);
+    const select = HOST_BUTTONS.indexOf('select');
+    buttons[select] = 1;
+    const onSystemButton = vi.fn();
+    const frames = vi.fn();
+    const poller = new GamepadPoller({ getGamepads: () => [pad(0, buttons)], onSystemButton });
+    poller.setMapping(undefined, { jump: 'button' });
+    poller.onFrame(frames);
+    poller.poll(0);
+    expect(onSystemButton).toHaveBeenCalledExactlyOnceWith('back', 0);
+
+    poller.setMapping({ map: 'select' }, { map: 'button' }, true);
+    poller.poll(16);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { map: false } }));
+
+    buttons[select] = 0;
+    poller.poll(32);
+    buttons[select] = 1;
+    poller.poll(48);
+    expect(frames).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { map: true } }));
+    expect(onSystemButton).toHaveBeenCalledOnce();
+  });
+
   it('chooses the stronger direction and normalizes the D-pad diagonal', () => {
     const buttons = Array<number>(16).fill(0);
     let axes = [0, 0, 0, 0];

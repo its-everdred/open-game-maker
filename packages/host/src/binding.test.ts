@@ -105,6 +105,20 @@ it('reserves the face buttons for an explicitly mapped diamond during automatic 
   });
 });
 
+it('uses Select after the shoulders when a rig diamond reserves the face buttons', () => {
+  const set = { ...twoStick, buttons: ['attack', 'dodge', 'heal', 'charge', 'guard'].map(button) };
+  const { mapping } = bindControlSet({ set, actions: twoStickActions, explicit: { aim: 'faceDiamond' } });
+  expect(mapping).toEqual({
+    move: 'leftStick',
+    aim: 'faceDiamond',
+    attack: 'l1',
+    dodge: 'r1',
+    heal: 'l2',
+    charge: 'r2',
+    guard: 'select',
+  });
+});
+
 it.each([
   { name: 'legacy', set: undefined },
   { name: 'named', set: { ...twoStick, buttons: [button('attack')] } },
