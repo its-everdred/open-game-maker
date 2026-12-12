@@ -227,6 +227,55 @@ async function drag(page: Page, cells: readonly (readonly [number, number])[]) {
   await page.mouse.up();
 }
 
+test('places and saves a 3D model scene', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'the test uses the desktop viewport');
+  await openEditor(page);
+  const store = agentScene();
+  store.head = {
+    rev: 1,
+    doc: {
+      ...emptyScene('dusk-helm', 'goblin-cave', 'models-3d'),
+      bounds: { width: 8, height: 8 },
+      layers: { objects: { kind: 'objects', order: 0 } },
+    },
+  };
+  const saves = await installScene(page, store);
+  const asset = 't3:fixture/models/wall';
+  const modelUrl = '/api/v1/games/game/scenery/assets/0/hash/wall.glb';
+  await page.route('**/api/v1/games/game/editor/scenes/goblin-cave', (route) =>
+    route.fulfill({
+      json: {
+        rev: store.head.rev,
+        doc: store.head.doc,
+        author: 'agent:1208',
+        sprites: {},
+        models: { [asset]: modelUrl },
+      },
+    }),
+  );
+  await page.route(`**${modelUrl}`, (route) =>
+    route.fulfill({
+      contentType: 'model/gltf-binary',
+      body: readFileSync(new URL('../../../packages/sdk/test/fixtures/cube.meshopt.glb', import.meta.url)),
+    }),
+  );
+  await page.goto('/g/game?mode=edit&scene=goblin-cave&test', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('button', { name: 'Saved' })).toBeDisabled({ timeout: 30_000 });
+  const model = page.getByRole('option', { name: 'Wall' });
+  await expect(model.locator('img')).toBeVisible({ timeout: 30_000 });
+  await model.click();
+  await tap(page, 2, 4);
+  await page.getByRole('button', { name: 'Select and move' }).click();
+  await tap(page, 2, 4);
+  await page.getByRole('button', { name: 'Turn' }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: 'Saved' })).toBeDisabled();
+  expect(saves).toHaveLength(1);
+  expect(Object.values(store.head.doc.objects)).toEqual([
+    expect.objectContaining({ asset, layer: 'objects', pose: { x: 2, y: 4 }, rotation: 90, lockedBy: 'creator' }),
+  ]);
+});
+
 async function still(
   page: Page,
   name: string,

@@ -23,10 +23,12 @@ import type {
   SaveData,
   TargetRef,
 } from '@ogm/contracts/browser';
-import { hostToGameSchema, SDK_PROTOCOL, unknownControlKeys } from '@ogm/contracts/browser';
+import { BRIDGE_MAX_BYTES, hostToGameSchema, SDK_PROTOCOL, unknownControlKeys } from '@ogm/contracts/browser';
 
 import { ctx as appAudio, master, node, ramp, getVolume, isMuted, onChange } from '../../lib/sound/context';
 import { breadcrumb } from '../telemetry/telemetry';
+import { api } from '../../lib/api/client';
+import type { SceneHead, SceneRef } from '@ogm/contracts/browser';
 
 type FrameLike = Pick<GameFrame, 'dispose' | 'on' | 'send' | 'setMode' | 'setSettings' | 'restoreSave'> & {
   iframe?: HTMLIFrameElement;
@@ -150,6 +152,9 @@ export type MountGameFrameOptions = {
   /** Back had no handler in the game: reload it at its root screen. */
   onRootRequest?: () => void;
   draftGrant?: string;
+  sceneGrant?: string;
+  /** Renew a published scene grant without reloading the running game. */
+  refreshSceneGrant?: boolean;
   mode: 'play' | 'edit';
   gateEntryAudio?: boolean;
   design: { rev: number; doc: DesignDoc };
@@ -335,6 +340,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       ...(options.startupRestore ? { startupHold: true } : {}),
       playerIndex: 0,
       capabilities: [
+        'scenes',
         ...(options.hostBack ? ['host.back'] : []),
         ...(options.onPauseRequest ? ['host.pause', 'host.menuResume'] : []),
         ...(options.runOptions ? ['host.runOptions'] : []),
@@ -501,6 +507,116 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     if (disposed) return;
     current = { ...current, runOptions: request };
     publish();
+  });
+  let activeSceneRequests = 0;
+  const recentSceneRequests: number[] = [];
+  const queuedSceneRequests: Extract<GameToHost, { t: 'scenes.request' }>['payload'][] = [];
+  const sceneControllers = new Set<AbortController>();
+  let sceneGrant = options.sceneGrant ?? options.draftGrant;
+  let hasPlayerSceneGrant = Boolean(options.sceneGrant);
+  let sceneRateTimer: ReturnType<typeof setTimeout> | undefined;
+  let sceneGrantTimer: ReturnType<typeof setTimeout> | undefined;
+  async function renewSceneGrant() {
+    if (disposed) return;
+    const controller = new AbortController();
+    sceneControllers.add(controller);
+    const timeout = setTimeout(() => controller.abort(), 8_000);
+    try {
+      const result = await api<{ grant: string }>(
+        `/games/${encodeURIComponent(options.gameId)}/scene-access?build=${encodeURIComponent(options.buildId)}`,
+        { signal: controller.signal, maxResponseBytes: 4096 },
+      );
+      if (!disposed) {
+        sceneGrant = result.grant;
+        hasPlayerSceneGrant = true;
+      }
+    } catch {
+      // Keep the last valid grant across temporary failures or replacement of the running build.
+    } finally {
+      clearTimeout(timeout);
+      sceneControllers.delete(controller);
+      if (!disposed) sceneGrantTimer = setTimeout(renewSceneGrant, hasPlayerSceneGrant ? 5 * 60_000 : 30_000);
+    }
+  }
+  if (options.refreshSceneGrant)
+    sceneGrantTimer = setTimeout(renewSceneGrant, hasPlayerSceneGrant ? 5 * 60_000 : 30_000);
+  function startSceneRequest(request: Extract<GameToHost, { t: 'scenes.request' }>['payload']) {
+    const { requestId } = request;
+    activeSceneRequests++;
+    const controller = new AbortController();
+    sceneControllers.add(controller);
+    const timeout = setTimeout(() => controller.abort(), 8_000);
+    const root = `/games/${encodeURIComponent(options.gameId)}/scenes`;
+    const result =
+      request.kind === 'list'
+        ? api<{ scenes: SceneRef[]; grant?: string }>(`${root}?build=${encodeURIComponent(options.buildId)}`, {
+            signal: controller.signal,
+            maxResponseBytes: BRIDGE_MAX_BYTES - 1024,
+            ...(sceneGrant ? { headers: { 'x-ogm-scene-grant': sceneGrant } } : {}),
+          }).then(({ scenes, grant }) => {
+            if (grant) {
+              sceneGrant = grant;
+              hasPlayerSceneGrant = true;
+            }
+            return { kind: 'list' as const, scenes };
+          })
+        : api<{ head: SceneHead; grant?: string }>(
+            `${root}/${encodeURIComponent(request.ref.scene)}?build=${encodeURIComponent(options.buildId)}&rev=${request.ref.rev}&hash=${request.ref.hash}`,
+            {
+              signal: controller.signal,
+              maxResponseBytes: BRIDGE_MAX_BYTES - 1024,
+              ...(sceneGrant ? { headers: { 'x-ogm-scene-grant': sceneGrant } } : {}),
+            },
+          ).then(({ head, grant }) => {
+            if (grant) {
+              sceneGrant = grant;
+              hasPlayerSceneGrant = true;
+            }
+            return { kind: 'read' as const, head };
+          });
+    void result
+      .then((payload) => {
+        if (disposed) return;
+        // Include room for the envelope, so an oversized response fails instead of silently timing out.
+        if (new TextEncoder().encode(JSON.stringify(payload)).length > BRIDGE_MAX_BYTES - 1024) {
+          frame.send('scenes.result', { requestId, ok: false });
+        } else frame.send('scenes.result', { requestId, ok: true, ...payload });
+      })
+      .catch(() => {
+        if (!disposed) frame.send('scenes.result', { requestId, ok: false });
+      })
+      .finally(() => {
+        clearTimeout(timeout);
+        sceneControllers.delete(controller);
+        activeSceneRequests--;
+        drainSceneRequests();
+      });
+  }
+  function drainSceneRequests() {
+    if (disposed) return;
+    const now = performance.now();
+    while (recentSceneRequests[0] !== undefined && now - recentSceneRequests[0] >= 1_000) recentSceneRequests.shift();
+    while (queuedSceneRequests.length && activeSceneRequests < 4 && recentSceneRequests.length < 12) {
+      recentSceneRequests.push(now);
+      startSceneRequest(queuedSceneRequests.shift()!);
+    }
+    if (queuedSceneRequests.length && recentSceneRequests.length >= 12 && !sceneRateTimer) {
+      sceneRateTimer = setTimeout(
+        () => {
+          sceneRateTimer = undefined;
+          drainSceneRequests();
+        },
+        Math.max(1, 1_001 - (now - recentSceneRequests[0]!)),
+      );
+    }
+  }
+  const stopScenes = frame.on('scenes.request', (request) => {
+    if (activeSceneRequests + queuedSceneRequests.length >= 8) {
+      frame.send('scenes.result', { requestId: request.requestId, ok: false });
+      return;
+    }
+    queuedSceneRequests.push(request);
+    drainSceneRequests();
   });
   const stopBack = frame.on('host.back', (back) => {
     if (disposed) return;
@@ -764,6 +880,11 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopHostPause();
       stopPauseRequest();
       stopRunOptions();
+      stopScenes();
+      if (sceneRateTimer) clearTimeout(sceneRateTimer);
+      if (sceneGrantTimer) clearTimeout(sceneGrantTimer);
+      queuedSceneRequests.length = 0;
+      for (const controller of sceneControllers) controller.abort();
       stopBack();
       stopRootRequest();
       stopHd2d();

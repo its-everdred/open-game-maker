@@ -25,6 +25,7 @@ import {
   getScenerySource,
   postAnalyticsEvent,
   requestDraftGrant,
+  requestSceneGrant,
   NO_BUILD_ID,
   submitReapply,
   type DesignSnapshot,
@@ -73,7 +74,7 @@ import {
   createStableId,
   deleteEntityIntent,
 } from '../../features/editor/transactions';
-import { api } from '../../lib/api/client';
+import { ApiError, api } from '../../lib/api/client';
 import { pushToast } from '../../lib/notify/slice';
 import { set as setMusic } from '../../lib/sound';
 import { MapEditor } from '../../features/editor/map/MapEditor';
@@ -232,24 +233,26 @@ export function GameScreen({
       .catch(() => {});
     return () => controller.abort();
   }, [gameId, isGameRoute, loadedGameId, mode, queryClient]);
+  const designKey = [
+    'design',
+    gameId,
+    branch,
+    session?.user?.id,
+    session?.session?.id,
+    canEdit,
+    isAdmin || (verified && me.data?.platformRole === 'qa'),
+  ];
+  const loadDesign = async () => {
+    if (canInspect) return { snapshot: await getDesignSnapshot(gameId, branch), release: undefined };
+    const release = await getOptionalPublished(gameId);
+    if (!release.available)
+      return { snapshot: { ...(await getDesignSnapshot(gameId, 'main')), legacy: true }, release };
+    if (!release.modified || !release.value.buildId) throw new Error('not_published');
+    return { snapshot: await getBuildDesign(gameId, release.value.buildId), release };
+  };
   const design = useQuery({
-    queryKey: [
-      'design',
-      gameId,
-      branch,
-      session?.user?.id,
-      session?.session?.id,
-      canEdit,
-      isAdmin || (verified && me.data?.platformRole === 'qa'),
-    ],
-    queryFn: async () => {
-      if (canInspect) return { snapshot: await getDesignSnapshot(gameId, branch), release: undefined };
-      const release = await getOptionalPublished(gameId);
-      if (!release.available)
-        return { snapshot: { ...(await getDesignSnapshot(gameId, 'main')), legacy: true }, release };
-      if (!release.modified || !release.value.buildId) throw new Error('not_published');
-      return { snapshot: await getBuildDesign(gameId, release.value.buildId), release };
-    },
+    queryKey: designKey,
+    queryFn: loadDesign,
     enabled:
       gameId !== '' &&
       !accessPending &&
@@ -459,6 +462,46 @@ export function GameScreen({
       : 'draft';
   const needsGrant =
     build === 'draft' || game.data?.visibility === 'private' || account.data?.requireGameGrants !== false;
+  const needsSceneGrant =
+    (build === 'published' || (verified && me.data?.platformRole === 'qa')) &&
+    !!gameId &&
+    !!runningBuildId &&
+    runningBuildId !== NO_BUILD_ID;
+  const sceneGrant = useQuery({
+    queryKey: ['scene-grant', gameId, runningBuildId, session?.user?.id, session?.session?.id, frameAttempt],
+    queryFn: async () => {
+      try {
+        return await requestSceneGrant(gameId, runningBuildId!);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+          const rejectedDesign = queryClient.getQueryData(designKey);
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            const refreshed = await Promise.race([
+              loadDesign().catch(() => undefined),
+              new Promise<undefined>((resolve) => {
+                timer = setTimeout(() => resolve(undefined), 3_000);
+              }),
+            ]);
+            if (refreshed)
+              queryClient.setQueryData(designKey, (current: typeof refreshed | undefined) =>
+                current === rejectedDesign && current?.snapshot.buildId === runningBuildId ? refreshed : undefined,
+              );
+          } finally {
+            if (timer !== undefined) clearTimeout(timer);
+          }
+        }
+        throw error;
+      }
+    },
+    enabled: needsSceneGrant,
+    networkMode: 'always',
+    retry: false,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
   const draftGrant = useQuery({
     queryKey: ['draft-grant', gameId, runningBuildId],
     queryFn: () => requestDraftGrant(gameId, runningBuildId!),
@@ -757,6 +800,7 @@ export function GameScreen({
     /* A linked build plays as it was built: no request-only preview, stage or scenery stands in for it. */
     const framePreview = linkedSnapshot ? undefined : activePreview;
     const frameStage = linkedSnapshot ? undefined : activeStage;
+    if (needsSceneGrant && (sceneGrant.isPending || sceneGrant.isFetching)) return;
     if (needsGrant && !framePreview && !frameStage && snapshot.buildId !== NO_BUILD_ID) {
       if (grantError) setFrameState({ bridgeState: 'error', dropped: 0 });
       if (!frameGrant) return;
@@ -809,6 +853,8 @@ export function GameScreen({
               buildId: framePreview?.accessId ?? snapshot.buildId,
               ...(framePreview ? { preview: true } : {}),
               ...(needsGrant && !framePreview && frameGrant ? { draftGrant: frameGrant } : {}),
+              ...(sceneGrant.data?.grant ? { sceneGrant: sceneGrant.data.grant } : {}),
+              ...(needsSceneGrant && !framePreview ? { refreshSceneGrant: true } : {}),
               mode: mode === 'edit' ? 'play' : mode,
               ...(recordReplay || enableReplay ? { replay: { seed: replaySeed } } : {}),
               gateEntryAudio: holdingListRef.current || entryWasHeld.current,
@@ -867,6 +913,10 @@ export function GameScreen({
     branch,
     build,
     needsGrant,
+    needsSceneGrant,
+    sceneGrant.isPending,
+    sceneGrant.isFetching,
+    sceneGrant.data?.grant,
     frameAttempt,
     freshStart,
     gameId,
@@ -1465,6 +1515,7 @@ export function GameScreen({
       {mode === 'edit' && frameState.editorPanels?.map?.visible !== false && (
         <SceneStrip
           gameId={gameId}
+          dimension={frameState.manifest?.dimension}
           build={runningBuildId}
           scenarios={frameState.manifest?.scenarios}
           panelOpen={frameState.manifest?.editorPanels?.some((panel) => panel.id === 'map') ? panelMapOpen : undefined}

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -16,7 +16,7 @@ import {
   type SceneRevision,
   type Scenery,
 } from '@ogm/contracts';
-import { migrateScene } from '@ogm/design-log';
+import { migrateScene, sha256Canonical } from '@ogm/design-log';
 
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
 const runFile = promisify(execFile);
@@ -72,10 +72,12 @@ function inside(root: string, path: string): boolean {
   return part === '' || (!part.startsWith('..') && !isAbsolute(part));
 }
 
+class OutsideDirectoryError extends Error {}
+
 export async function contained(root: string, path: string): Promise<string> {
   const base = await realpath(root);
   const target = await realpath(resolve(base, path));
-  if (!inside(base, target)) throw new Error('file outside allowed directory');
+  if (!inside(base, target)) throw new OutsideDirectoryError('file outside allowed directory');
   return target;
 }
 
@@ -153,6 +155,8 @@ export type SceneSummary = {
   ticket?: string;
   /** Each agent ticket that wrote a revision, with the latest revision it wrote: what its review card opens. */
   agents: Record<string, number>;
+  /** Content identity for a repository head, used by runtime enumeration. */
+  hash?: string;
 };
 
 /** A scene's list entry from its committed log (revisions 1..rev in order). */
@@ -175,7 +179,12 @@ export function sceneSummary(id: string, log: readonly SceneRevision[]): SceneSu
 export type SceneFiles = { head: SceneHead; log: SceneRevision[] };
 
 /** One scene's committed head and log, read the way `gm scene pull` reads them; undefined when pull would refuse it. */
-async function readSceneIn(dir: string, id: string, game?: string): Promise<SceneFiles | undefined> {
+async function readSceneIn(
+  dir: string,
+  id: string,
+  game?: string | ReadonlySet<string>,
+  strictIO = false,
+): Promise<SceneFiles | undefined> {
   if (!SceneIdSchema.safeParse(id).success) return undefined;
   try {
     const head = JSON.parse(await readFile(await contained(dir, `${id}.scene.json`), 'utf8')) as {
@@ -185,7 +194,8 @@ async function readSceneIn(dir: string, id: string, game?: string): Promise<Scen
     const rev = head.rev;
     if (typeof rev !== 'number' || !Number.isInteger(rev) || rev < 1) return undefined;
     const doc = migrateScene(head.doc).doc;
-    if (doc.scene !== id || (game !== undefined && doc.game !== game)) return undefined;
+    if (doc.scene !== id || (typeof game === 'string' ? doc.game !== game : game !== undefined && !game.has(doc.game)))
+      return undefined;
     const lines = (await readFile(await contained(dir, `${id}.revs.jsonl`), 'utf8'))
       .split('\n')
       .filter((line) => line.trim())
@@ -193,7 +203,14 @@ async function readSceneIn(dir: string, id: string, game?: string): Promise<Scen
     const log = lines.map((line) => SceneRevisionSchema.parse(JSON.parse(line)));
     if (log.length !== rev || log.some((revision, index) => revision.rev !== index + 1)) return undefined;
     return { head: { rev, doc }, log };
-  } catch {
+  } catch (error) {
+    const failure = error as NodeJS.ErrnoException;
+    if (
+      strictIO &&
+      (error instanceof OutsideDirectoryError ||
+        (typeof failure.code === 'string' && typeof failure.syscall === 'string'))
+    )
+      throw error;
     return undefined;
   }
 }
@@ -201,17 +218,48 @@ async function readSceneIn(dir: string, id: string, game?: string): Promise<Scen
 async function scenesDir(checkout: string, gamePath: string): Promise<string | undefined> {
   const root = await contained(checkout, gamePath);
   try {
-    return await contained(root, 'scenes');
+    await lstat(join(root, 'scenes'));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw error;
   }
+  // Resolve separately so a dangling or escaping symlink is unavailable, not an absent directory.
+  return contained(root, 'scenes');
 }
 
 /** A scene document committed in the game's checkout (`scenes/<scene>.scene.json` and its log), if `gm scene pull` would accept it. */
-export async function readSceneFiles(checkout: string, gamePath: string, id: string): Promise<SceneFiles | undefined> {
+export async function readSceneFiles(
+  checkout: string,
+  gamePath: string,
+  id: string,
+  strictIO = false,
+): Promise<SceneFiles | undefined> {
   const dir = await scenesDir(checkout, gamePath);
-  return dir ? readSceneIn(dir, id) : undefined;
+  if (!dir || (strictIO && !(await sceneFilesExist(checkout, gamePath, id)))) return undefined;
+  return readSceneIn(dir, id, undefined, strictIO);
+}
+
+/** Reserve even invalid or incomplete repository scenes; creating over one would hide its history. */
+export async function sceneFilesExist(checkout: string, gamePath: string, id: string): Promise<boolean> {
+  if (!SceneIdSchema.safeParse(id).success) throw new Error('invalid scene id');
+  const root = await contained(checkout, gamePath);
+  try {
+    await lstat(join(root, 'scenes'));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+  // A dangling or escaping symlink is unavailable, not an empty scene directory.
+  const dir = await contained(root, 'scenes');
+  for (const suffix of ['scene.json', 'revs.jsonl']) {
+    try {
+      await lstat(join(dir, `${id}.${suffix}`));
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  return false;
 }
 
 /**
@@ -219,16 +267,25 @@ export async function readSceneFiles(checkout: string, gamePath: string, id: str
  * read the way `gm scene pull` reads it: the head holds a valid document for that scene, and its log holds revisions
  * 1..rev in order (lines after `rev` never committed). A scene that `gm scene pull` would refuse is left out.
  */
-export async function listSceneDocs(checkout: string, gamePath: string, game?: string): Promise<SceneSummary[]> {
+export async function listSceneDocs(
+  checkout: string,
+  gamePath: string,
+  game?: string | ReadonlySet<string>,
+  exclude: ReadonlySet<string> = new Set(),
+  withHash = false,
+  strictIO = false,
+): Promise<SceneSummary[]> {
   const dir = await scenesDir(checkout, gamePath);
   if (!dir) return [];
   const scenes: SceneSummary[] = [];
   for (const name of (await readdir(dir)).sort()) {
     if (!name.endsWith('.scene.json')) continue;
     const id = name.slice(0, -'.scene.json'.length);
-    const files = await readSceneIn(dir, id, game);
+    if (exclude.has(id)) continue;
+    const files = await readSceneIn(dir, id, game, strictIO);
     if (!files) continue;
-    scenes.push(sceneSummary(id, files.log));
+    const summary = sceneSummary(id, files.log);
+    scenes.push(withHash ? { ...summary, hash: sha256Canonical(files.head.doc) } : summary);
   }
   return scenes;
 }

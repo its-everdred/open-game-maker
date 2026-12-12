@@ -136,10 +136,15 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     bridge.send(envelope);
   };
 
+  const sceneHost: { current?: SdkHostApi } = {};
   const handleIncoming = (raw: Envelope<string, unknown>) => {
     const parsed = hostToGameSchema.safeParse(raw);
     if (!parsed.success) return;
     const envelope = parsed.data;
+    if (envelope.t === 'scenes.result' && sceneHost.current) {
+      sceneHost.current.receiveScenes(envelope.payload);
+      return;
+    }
     if (envelope.t === 'hello' && !helloSettled) {
       helloSettled = true;
       resolveHello(envelope);
@@ -200,6 +205,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
       : () => undefined;
   const rng = runtimeRng();
   const host = new SdkHostApi(send, (kind, payload) => events.push(++eventCursor, kind, payload), rng);
+  sceneHost.current = host;
   const designState: { current?: D } = {};
   try {
     host.setCapabilities(hello.payload.capabilities);
@@ -382,7 +388,10 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     }
     try {
       if (runtimeState.current) runtimeState.current.dispose();
-      else bridge.close();
+      else {
+        host.dispose();
+        bridge.close();
+      }
     } catch {
       // Teardown is best-effort on a failed boot; preserve the boot error.
     }

@@ -4,6 +4,7 @@ import type { Patch } from './bridge.js';
 import type { ActionFrame, ActionValue, ControlsLayout, Insets, TouchIcon, Vec3 } from './input.js';
 import { controlSetSchema, touchIconSchema, vec3Schema, viewIdSchema } from './input.js';
 import { netManifestSchema } from './net.js';
+import type { SceneHead, SceneRef } from './scene.js';
 import { ownedDataSchema } from './owned-data.js';
 
 export { ownedDataPathSchema, ownedDataSchema, type OwnedDataDeclaration } from './owned-data.js';
@@ -522,6 +523,8 @@ export type PlayerSettings = {
 /** A4 §6 host surface plus test-hook registration. */
 export interface HostApi {
   capabilities: ReadonlySet<string>;
+  /** Enumerate saved heads and read exactly a listed revision. A changed or unavailable head rejects. */
+  scenes?: { list(): Promise<readonly SceneRef[]>; read(ref: SceneRef): Promise<SceneHead> };
   /** Seeded random source for replayable game logic. The host supplies the seed for the session. */
   rng: { next(): number; int(n: number): number; seed(): number };
   input: { on(action: string, cb: (v: ActionValue) => void): () => void };

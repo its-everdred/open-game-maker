@@ -156,6 +156,17 @@ function harness(
 afterEach(() => vi.useRealTimers());
 
 describe('HostBridge', () => {
+  it('returns scene requests while the game is still mounting', () => {
+    const { bridge, sent } = harness(() => 'owner');
+    bridge.send('scenes.result', { requestId: 'scene-1', ok: true, kind: 'list', scenes: [] });
+    expect(sent).toEqual([
+      expect.objectContaining({
+        t: 'scenes.result',
+        payload: { requestId: 'scene-1', ok: true, kind: 'list', scenes: [] },
+      }),
+    ]);
+    bridge.close();
+  });
   it('allows mutations only for owner and editor roles', () => {
     expect(canApply('owner')).toBe(true);
     expect(canApply('editor')).toBe(true);
@@ -474,6 +485,128 @@ describe('HostBridge', () => {
     expect(onFatal).not.toHaveBeenCalled();
     vi.advanceTimersByTime(11);
     expect(onFatal).toHaveBeenCalledWith(expect.objectContaining({ code: 'ready-timeout' }));
+  });
+
+  it('keeps waiting while scene reads complete during startup, including unavailable scenes', () => {
+    vi.useFakeTimers();
+    const onFatal = vi.fn();
+    const { bridge, inbound } = harness(() => 'owner', { readyTimeoutMs: 10, onFatal });
+    for (let index = 1; index <= 5; index++) {
+      vi.advanceTimersByTime(8);
+      bridge.send('scenes.result', { requestId: `scene-${index}`, ok: false });
+    }
+    expect(onFatal).not.toHaveBeenCalled();
+    inbound(ready());
+    vi.advanceTimersByTime(20);
+    expect(onFatal).not.toHaveBeenCalled();
+    bridge.close();
+  });
+
+  it('still times out when startup repeatedly retries an unavailable scene', () => {
+    vi.useFakeTimers();
+    const onFatal = vi.fn();
+    const { bridge } = harness(() => 'owner', { readyTimeoutMs: 10, onFatal });
+    for (let index = 0; index < 1008; index++) {
+      vi.advanceTimersByTime(1);
+      bridge.send('scenes.result', { requestId: `scene-${index}`, ok: false });
+    }
+    vi.advanceTimersByTime(5);
+    expect(onFatal).toHaveBeenCalledWith(expect.objectContaining({ code: 'ready-timeout' }));
+    bridge.close();
+  });
+
+  it.each(['success', 'mixed', 'repeated-read'] as const)('bounds repeated %s scene results during startup', (kind) => {
+    vi.useFakeTimers();
+    const onFatal = vi.fn();
+    let now = 0;
+    const { bridge } = harness(() => 'owner', { readyTimeoutMs: 10, onFatal, now: () => now });
+    for (let index = 0; index <= 14; index++) {
+      now = index * 10_000;
+      vi.advanceTimersByTime(8);
+      if (onFatal.mock.calls.length > 0) break;
+      bridge.send(
+        'scenes.result',
+        kind === 'mixed' && index % 2 === 0
+          ? { requestId: `scene-${index}`, ok: false }
+          : kind === 'repeated-read'
+            ? {
+                requestId: `scene-${index}`,
+                ok: true,
+                kind: 'read',
+                head: {
+                  rev: 1,
+                  doc: {
+                    schemaVersion: 1,
+                    game: 'game',
+                    scene: 'room',
+                    packAdapter: 'models-3d',
+                    layers: {},
+                    objects: {},
+                    hd2d: {},
+                  },
+                },
+              }
+            : { requestId: `scene-${index}`, ok: true, kind: 'list', scenes: [] },
+      );
+    }
+    expect(onFatal).toHaveBeenCalledWith(expect.objectContaining({ code: 'ready-timeout' }));
+    bridge.close();
+  });
+
+  it('allows a large pool to keep making progress beyond two minutes', () => {
+    vi.useFakeTimers();
+    const onFatal = vi.fn();
+    let now = 0;
+    const { bridge, inbound } = harness(() => 'owner', { readyTimeoutMs: 10, onFatal, now: () => now });
+    for (let index = 0; index < 20; index++) {
+      now = index * 10_000;
+      vi.advanceTimersByTime(8);
+      bridge.send('scenes.result', {
+        requestId: `scene-${index}`,
+        ok: true,
+        kind: 'read',
+        head: {
+          rev: 1,
+          doc: {
+            schemaVersion: 1,
+            game: 'game',
+            scene: `scene-${index}`,
+            packAdapter: 'models-3d',
+            layers: {},
+            objects: {},
+            hd2d: {},
+          },
+        },
+      });
+    }
+    expect(onFatal).not.toHaveBeenCalled();
+    inbound(ready());
+    bridge.close();
+  });
+
+  it('lets a finite batch of unavailable scenes finish before startup fallback', () => {
+    vi.useFakeTimers();
+    const onFatal = vi.fn();
+    const { bridge, inbound } = harness(() => 'owner', { readyTimeoutMs: 30, onFatal });
+    for (let index = 0; index < 48; index++) {
+      vi.advanceTimersByTime(8);
+      bridge.send('scenes.result', { requestId: `scene-${index}`, ok: false });
+    }
+    expect(onFatal).not.toHaveBeenCalled();
+    inbound(ready());
+    bridge.close();
+  });
+
+  it('times out sustained slow scene failures even before the failure count is exhausted', () => {
+    vi.useFakeTimers();
+    const onFatal = vi.fn();
+    const { bridge } = harness(() => 'owner', { readyTimeoutMs: 30_000, onFatal });
+    for (let index = 0; index < 20; index++) {
+      vi.advanceTimersByTime(8_000);
+      bridge.send('scenes.result', { requestId: `scene-${index}`, ok: false });
+    }
+    expect(onFatal).toHaveBeenCalledWith(expect.objectContaining({ code: 'ready-timeout' }));
+    bridge.close();
   });
 
   it('still disposes after an error callback throws', () => {

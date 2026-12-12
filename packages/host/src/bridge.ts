@@ -64,6 +64,10 @@ export class HostBridge {
   private rejectReady!: (error: Error) => void;
   private readyPayload: ReadyPayload | undefined;
   private readyTimer: ReturnType<typeof setTimeout> | undefined;
+  private sceneActivityStartedAt: number | undefined;
+  private readonly startupScenes = new Set<string>();
+  private sceneStartupFailures = 0;
+  private sceneFailureStartedAt: number | undefined;
   private monitorTimer: ReturnType<typeof setInterval> | undefined;
   private observedDrops = 0;
   private closed = false;
@@ -118,9 +122,34 @@ export class HostBridge {
     }
     const parsed = hostToGameSchema.safeParse({ v: 1, id: this.nextId(), t: type, payload });
     if (!parsed.success) throw new TypeError(`invalid ${type} payload`);
-    if (!this.readyPayload) {
+    if (!this.readyPayload && type !== 'scenes.result') {
       this.queued.push(parsed.data);
       return true;
+    }
+    // Finished scene requests are startup progress, including failures a game may handle with a fallback.
+    if (!this.readyPayload && parsed.data.t === 'scenes.result') {
+      const now = this.now();
+      this.sceneActivityStartedAt ??= now;
+      if (parsed.data.payload.ok && parsed.data.payload.kind === 'read') {
+        const doc = parsed.data.payload.head.doc;
+        const key = `${doc.game}/${doc.scene}`;
+        if (!this.startupScenes.has(key) && this.startupScenes.size < 1_000) {
+          this.startupScenes.add(key);
+          this.sceneActivityStartedAt = now;
+        }
+      }
+      // A retry loop must not keep the loading screen alive forever, even if some requests succeed.
+      if (now - this.sceneActivityStartedAt < 120_000) {
+        if (parsed.data.payload.ok) {
+          this.sceneStartupFailures = 0;
+          this.sceneFailureStartedAt = undefined;
+          this.armReadyTimer();
+        } else {
+          // Give a failed pool time to settle, but bound both the number and duration of retries.
+          this.sceneFailureStartedAt ??= now;
+          if (this.sceneStartupFailures++ < 1_000 && now - this.sceneFailureStartedAt < 120_000) this.armReadyTimer();
+        }
+      }
     }
     this.transport.send(parsed.data);
     return true;
