@@ -8,6 +8,7 @@ import { buildIndex, cardFileGroups } from './build.js';
 import { catalogAssetVisible } from './catalog-state.js';
 import { catalogTaxonomy } from './catalog-taxonomy.js';
 import { atlasTaxonomy, taxonomyPackSets } from './catalog-taxonomy-data.js';
+import { atlasAssignment } from './atlas-taxonomy.js';
 import { loadCatalog } from './catalog-load.js';
 import {
   ATLAS_COLLECTION_ID,
@@ -18,7 +19,7 @@ import {
   searchAtlasPage,
 } from './atlas.js';
 import { captureStamps, changedPacks } from './index-stamps.js';
-import { taxonomyTreeBuilder } from './taxonomy.js';
+import { isMonsterSubject, taxonomyTreeBuilder } from './taxonomy.js';
 import { libraryFileFingerprint } from './taxonomy-snapshot.js';
 import type { CardIndex } from './types.js';
 
@@ -50,16 +51,19 @@ closeSync(openSync(temporary, 'wx', 0o600));
 
 try {
   // A fresh, read-only build includes recent cards without rewriting the shared card index.
+  console.error('taxonomy backfill: checking library inputs');
   const stamps = await captureStamps(root);
   const catalogBefore = statSync(`${root}/catalog.json`);
   const cardsBefore = await cardFingerprint(root);
   const filesBefore = await libraryFileFingerprint(root);
+  console.error('taxonomy backfill: indexing cards and catalogue');
   let cards: CardIndex | undefined = await buildIndex(root);
   const catalogue = await loadCatalog(root, cards);
   const cardErrors = cards.errors.length;
   cards = undefined;
   const packSets = taxonomyPackSets();
   const builder = taxonomyTreeBuilder();
+  console.error('taxonomy backfill: assigning assets');
   const db = new DatabaseSync(temporary);
   try {
     db.exec('CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID');
@@ -82,16 +86,20 @@ try {
       const { total } = searchAtlasPage(root, atlas.cards, {}, -1, 1, true, true);
       if (total) {
         const base = atlasTaxonomy(collection, packSets);
-        builder.add(base, total);
         const atlasDb = new DatabaseSync(path, { readOnly: true });
         try {
           let written = 0;
-          for (const row of atlasDb.prepare('SELECT row_id FROM sprites').iterate()) {
+          let monsters = 0;
+          for (const row of atlasDb.prepare('SELECT row_id, subject FROM sprites').iterate()) {
             const id = `t1:${ATLAS_PACK}/sprites/${row.row_id}@${ATLAS_VERSION}`;
-            insert.run(id, JSON.stringify({ ...base, id }));
+            const monster = typeof row.subject === 'string' && isMonsterSubject(row.subject);
+            if (monster) monsters++;
+            insert.run(id, JSON.stringify(atlasAssignment(base, id, monster)));
             written++;
           }
           if (written !== total) throw new Error('Atlas count changed during backfill');
+          if (monsters) builder.add(atlasAssignment(base, base.id, true), monsters);
+          if (total > monsters) builder.add(base, total - monsters);
         } finally {
           atlasDb.close();
         }
@@ -99,6 +107,7 @@ try {
     }
     const tree = builder.result();
     const report = { built: new Date().toISOString(), cardErrors, ...tree };
+    console.error('taxonomy backfill: verifying library inputs');
     const catalogAfter = statSync(`${root}/catalog.json`);
     if (
       catalogBefore.ino !== catalogAfter.ino ||
@@ -113,19 +122,22 @@ try {
     db.prepare('INSERT INTO metadata (key, value) VALUES (?, ?)').run('coverage', JSON.stringify(report));
     db.exec('COMMIT');
     db.close();
-    // Link is create-only: another backfill cannot be overwritten between the check and publication.
-    linkSync(temporary, output);
-    unlinkSync(temporary);
-    console.log(
-      JSON.stringify({
-        output,
-        total: report.total,
-        coverage: report.coverage,
-        eligible: report.eligible,
-        cardErrors: report.cardErrors,
-      }),
-    );
-    if (report.cardErrors) process.exitCode = 1;
+    const result = {
+      output: report.cardErrors ? null : output,
+      total: report.total,
+      coverage: report.coverage,
+      eligible: report.eligible,
+      cardErrors: report.cardErrors,
+    };
+    if (report.cardErrors) {
+      unlinkSync(temporary);
+      process.exitCode = 1;
+    } else {
+      // Link is create-only: another backfill cannot overwrite a published output.
+      linkSync(temporary, output);
+      unlinkSync(temporary);
+    }
+    console.log(JSON.stringify(result));
   } catch (error) {
     try {
       db.close();

@@ -26,8 +26,14 @@ export function taxonomyCardContext(
 }
 
 /** Repair the old generator's default on explicitly top-down SmallScaleInt packs. */
-export function taxonomyView(view: string | undefined, pack: string, tool?: string): string | undefined {
+export function taxonomyView(
+  view: string | undefined,
+  pack: string,
+  tool?: string,
+  authored = false,
+): string | undefined {
   if (
+    !authored &&
     view === 'iso' &&
     pack.startsWith('smallscaleint-') &&
     /(?:^|-)top-?down(?:-|$)/u.test(pack) &&
@@ -37,8 +43,17 @@ export function taxonomyView(view: string | undefined, pack: string, tool?: stri
   return view;
 }
 
-export function taxonomyCardView(card: ResolvedCard, pack: string): string | undefined {
-  return taxonomyView(card.sprite?.drawn_view, pack, card.provenance?.['*']?.tool);
+export function taxonomyCardView(card: ResolvedCard, pack: string, collection?: AssetCard): string | undefined {
+  if (card.sprite?.drawn_view !== undefined) {
+    const provenance = card.provenance?.['sprite.drawn_view'] ?? card.provenance?.sprite;
+    return taxonomyView(
+      card.sprite.drawn_view,
+      pack,
+      card.provenance?.['*']?.tool,
+      provenance?.locked === true || provenance?.by === 'human',
+    );
+  }
+  return collection?.collection_info?.drawn_view;
 }
 
 /** Assign a newly ingested card using its own facts and permitted collection inheritance. */
@@ -52,7 +67,7 @@ export function cardTaxonomy(card: ResolvedCard, pack: string, fallbackSet?: str
     styleFamily,
     set: card.resolved.set ?? fallbackSet,
     pixelArt: card.image?.pixel_art,
-    drawnView: taxonomyCardView(card, pack),
+    drawnView: taxonomyCardView(card, pack, collection),
     pov,
     genres: card.describe?.genre,
     moods: card.describe?.moods,

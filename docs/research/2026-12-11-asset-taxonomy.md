@@ -29,8 +29,12 @@ and pack-specific readers. Its readers may create individual cards from local
 file names, headers and manifests. Before this migration, `smallscaleint.py`
 wrote `isometric-2d` plus the `smallscaleint` set; some
 collection tags also carried that family while explicitly listing top-down
-views. The builders now retain the set and perspective data without writing
-the old family. The taxonomy converts an old isometric label to a pixel-art
+views. The builders now retain the set and, where all sprites share an
+unambiguous view, `collection_info.drawn_view`, without writing the old
+family. An individual sprite's view overrides the collection default. The
+catalogue keeps a derived legacy style alias for existing game selection; the
+taxonomy itself uses the compatibility set and view facet. The taxonomy
+converts an old isometric label to a pixel-art
 view only when no explicit sprite view or conflicting pack view exists.
 Existing locked source cards remain source evidence; the versioned taxonomy
 assignment is the migrated representation. The old SmallScaleInt generator
@@ -63,7 +67,8 @@ there is no suitable licensed image.
 - **Content:** use asset-level kind, subject and role evidence; inherited
   collection subjects are candidates for review, not proof that every item is a
   character or monster. Known monster subject tags identify monsters without
-  assuming that every enemy role is a monster.
+  assuming that every enemy role is a monster. Atlas sprites use their own
+  exact subject rather than assigning every icon to the same content node.
 - **View and camera:** use a 2D asset's explicit `drawn_view` for the hard
   isometric, top-down and side facets, or an unambiguous legacy isometric
   label as described above. `pov_fit` expresses compatibility, not necessarily
@@ -95,7 +100,19 @@ assignment per browseable asset, including the lazy atlas. The report gives
 assigned and eligible counts per level or facet; their difference is unknown
 coverage. A changed card, pack manifest, extracted tree or atlas during the scan
 prevents publication. The report also records card validation errors, and the
-command exits unsuccessfully if any exist.
+command reports the incomplete counts without publishing a database if any exist.
+
+The game-scoped `/api/v1/games/<game-id>/assets/taxonomy` endpoint returns
+counted nodes and facets. Its `/assets` child accepts a complete pack-branch
+path (`type`, `pack`, and the appropriate visual or audio levels) and returns
+bounded pages using the same scope, decision state, view, camera and licence
+filters. A cursor is invalidated when the branch, game selection, catalogue
+generation, style-family registry or atlas database revision changes.
+
+Inside a game workspace, `gm assets allow --decision <id> --json` reports the
+effective allowed, not-yet or disliked state and any matching decision's
+timestamp, note and source card. An inherited pack choice is resolved using the
+same exclusions as the API.
 
 ## Current library sample
 

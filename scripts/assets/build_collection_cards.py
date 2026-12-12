@@ -307,7 +307,17 @@ def card(pj: Path, tags: dict, table: dict, old: dict | None) -> dict:
         out["previews"] = {"thumb": f"packs/{pid}/icon.png"}
     else:
         out["flags"] = ["missing-preview"]
+    legacy_iso = out["describe"].get("style_family") == "isometric-2d"
     smallscaleint.decorate_collection(out, pid, pj.parent)
+    views = out["describe"].get("pov_fit", [])
+    drawn_view = (t or {}).get("view")
+    if not drawn_view and legacy_iso and all(view == "iso" for view in views) and "top-down" not in pid and "topdown" not in pid:
+        drawn_view = "iso"
+    if drawn_view:
+        out["collection_info"]["drawn_view"] = drawn_view
+        out["provenance"]["collection_info.drawn_view"] = {
+            "by": "code", "tool": TOOL, "at": NOW, "input": "unambiguous legacy drawn view",
+        }
     if out["describe"].get("style_family") == "isometric-2d":
         out["describe"].pop("style_family")
         out["provenance"].pop("describe.style_family", None)

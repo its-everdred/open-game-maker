@@ -5,6 +5,7 @@ import {
   AssetDecisions,
   AssetPackRules,
   AssetScope,
+  changedSelectionDecisions,
   EMPTY_ASSET_SCOPE,
   serializeAssetAllowlist,
   serializeAssetDecisions,
@@ -92,16 +93,27 @@ export async function updateAssetAllowlist(
     }
     let decisions: AssetDecisions = { version: 1, assets: [] };
     if (wantsDecisions) {
+      let contents: { content: string; encoding: string; sha?: string } | undefined;
       try {
-        const result = await github.request<{ content: string; encoding: string }>(
+        const result = await github.request<{ content: string; encoding: string; sha?: string }>(
           'GET /repos/{owner}/{repo}/contents/{path}',
           { owner: repository.owner, repo: repository.name, path: decisionsPath, ref: base },
         );
-        if (result.data.encoding !== 'base64')
-          return refused('denylist', 'invalid asset decisions encoding', decisionsPath);
-        decisions = AssetDecisions.parse(JSON.parse(Buffer.from(result.data.content, 'base64').toString('utf8')));
+        contents = result.data;
       } catch (error) {
         if (!(error instanceof GitHubRequestError && error.status === 404)) throw error;
+      }
+      if (contents) {
+        if (contents.encoding === 'none' && contents.sha && /^[a-f0-9]{40}$/iu.test(contents.sha)) {
+          const blob = await github.request<{ content: string; encoding: string }>(
+            'GET /repos/{owner}/{repo}/git/blobs/{file_sha}',
+            { owner: repository.owner, repo: repository.name, file_sha: contents.sha },
+          );
+          contents = blob.data;
+        }
+        if (contents.encoding !== 'base64')
+          return refused('denylist', 'invalid asset decisions encoding', decisionsPath);
+        decisions = AssetDecisions.parse(JSON.parse(Buffer.from(contents.content, 'base64').toString('utf8')));
       }
     }
     const scopeResult = (value: AssetScope) => (op.includeScope ? { scope: value } : {});
@@ -124,12 +136,23 @@ export async function updateAssetAllowlist(
         ...scopeResult(scope),
         ...decisionsResult(decisions),
       };
-    const next = updateList(current, op.additions, op.removals);
+    const previousDecisions = new Map(decisions.assets.map((entry) => [entry.id, entry]));
+    const stale = new Set(
+      (op.decisions ?? [])
+        .filter((entry) => {
+          const previous = previousDecisions.get(entry.id);
+          return previous !== undefined && Date.parse(previous.at) > Date.parse(entry.at);
+        })
+        .map((entry) => entry.id),
+    );
+    const fresh = <T extends { id: string }>(entries: readonly T[]) => entries.filter((entry) => !stale.has(entry.id));
+    const freshIds = (ids: readonly string[] | undefined) => ids?.filter((id) => !stale.has(id));
+    const next = updateList(current, fresh(op.additions), freshIds(op.removals));
     const nextRules = updateAssetPackRules(rules, {
       packAdditions: op.packAdditions,
       packRemovals: op.packRemovals,
-      exclusions: op.exclusions,
-      restore: op.restore,
+      exclusions: freshIds(op.exclusions),
+      restore: freshIds(op.restore),
     });
     const content = serializeAssetAllowlist(next);
     const rulesContent = serializeAssetPackRules(nextRules);
@@ -138,7 +161,10 @@ export async function updateAssetAllowlist(
     const scopeContent = op.scope ? serializeAssetScope(op.scope) : undefined;
     const nextScope = scopeContent ? (JSON.parse(scopeContent) as AssetScope) : scope;
     const scopeChanged = scopeContent !== undefined && scopeContent !== serializeAssetScope(scope);
-    const nextDecisions = updateAssetDecisions(decisions, op.decisions ?? []);
+    const decisionUpdates = op.preserveUnchangedDecisions
+      ? changedSelectionDecisions(current, next, rules, nextRules, fresh(op.decisions ?? []))
+      : fresh(op.decisions ?? []);
+    const nextDecisions = updateAssetDecisions(decisions, decisionUpdates);
     const decisionsContent = serializeAssetDecisions(nextDecisions);
     const decisionsChanged = decisionsContent !== serializeAssetDecisions(decisions);
     if (!listChanged && !rulesChanged && !scopeChanged && !decisionsChanged)

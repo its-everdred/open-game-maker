@@ -192,6 +192,24 @@ it('reads intake peaks for audio in the inspiration library', async () => {
   }
 }, 60_000);
 
+it.skipIf(!available)(
+  'does not follow nested files when generating an inspiration waveform on demand (requires ffmpeg)',
+  async () => {
+    const { root, asset, catalog } = await library();
+    try {
+      const directory = join(root, 'inspiration/sample/1/extracted');
+      await mkdir(directory, { recursive: true });
+      await copyFile(fixture, join(directory, 'nested.wav'));
+      await writeFile(join(directory, 'sound.wav'), "ffconcat version 1.0\nfile 'nested.wav'\nduration 1.0\n");
+      catalog.recovered.get(asset.id)!.sourcePath = 'inspiration/sample/1/extracted/sound.wav';
+      expect(await waveformCache(root).get(asset, catalog)).toBeUndefined();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  60_000,
+);
+
 it('retries transient decoder failures and refuses inaccessible source media', async () => {
   const { root, asset, catalog } = await library();
   const now = vi.spyOn(Date, 'now').mockReturnValue(0);

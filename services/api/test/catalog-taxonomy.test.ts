@@ -71,6 +71,14 @@ it('serves authorized game-scoped taxonomy counts with pack exclusions', async (
           note: 'Too loud',
           sourceCard: 'review-42',
         },
+        {
+          id: 'one',
+          state: 'disliked' as const,
+          at: '2026-12-11T20:00:00.000Z',
+          decidedBy: creator,
+          note: 'Wrong tone',
+          sourceCard: 'review-42',
+        },
       ],
     },
   }));
@@ -96,7 +104,47 @@ it('serves authorized game-scoped taxonomy counts with pack exclusions', async (
   expect(await notYet.json()).toMatchObject({ scope: 'all', total: 0 });
   const allowedState = await app.request(`${url}?scope=all&state=allowed`, { headers: asUser(creator) });
   expect(await allowedState.json()).toMatchObject({ scope: 'all', total: 2 });
+  const concurrent = await Promise.all([
+    app.request(`${url}?scope=all&license=CC0-1.0`, { headers: asUser(creator) }),
+    app.request(`${url}?scope=allowed&license=CC0-1.0`, { headers: asUser(creator) }),
+  ]);
+  expect(concurrent.map((response) => response.status)).toEqual([200, 200]);
   expect((await app.request(`${url}?view=unknown`, { headers: asUser(creator) })).status).toBe(400);
+  const branch = `${url}/assets?type=visual&look=pixel-art&family=unknown&content=unknown&pack=pack`;
+  expect((await app.request(branch, { headers: asUser(other) })).status).toBe(404);
+  const firstPage = await app.request(`${branch}&scope=all&limit=1`, { headers: asUser(creator) });
+  expect(firstPage.status).toBe(200);
+  const firstBody = (await firstPage.json()) as { assets: { id: string }[]; nextCursor: string };
+  expect(firstBody.assets.map(({ id }) => id)).toEqual(['one']);
+  expect(firstBody.nextCursor).toBeTruthy();
+  const secondPage = await app.request(`${branch}&scope=all&limit=1&cursor=${firstBody.nextCursor}`, {
+    headers: asUser(creator),
+  });
+  expect(await secondPage.json()).toMatchObject({ assets: [{ id: 'two' }], nextCursor: null });
+  const allowedPage = await app.request(branch, { headers: asUser(creator) });
+  expect(await allowedPage.json()).toMatchObject({ assets: [{ id: 'one' }], nextCursor: null });
+  const dislikedPage = await app.request(`${branch}&scope=all&state=disliked`, { headers: asUser(creator) });
+  expect(await dislikedPage.json()).toMatchObject({ assets: [{ id: 'two' }], nextCursor: null });
+  const sidePage = await app.request(`${branch}&scope=all&view=side`, { headers: asUser(creator) });
+  expect(await sidePage.json()).toMatchObject({ assets: [], nextCursor: null });
+  expect(
+    (
+      await app.request(`${branch}&scope=all&state=disliked&cursor=${firstBody.nextCursor}`, {
+        headers: asUser(creator),
+      })
+    ).status,
+  ).toBe(409);
+  catalog.assets.push({
+    ...asset,
+    id: 'track',
+    kind: 'music',
+    genres: ['ambient'],
+    pack: { id: 'audio' },
+  } as unknown as CatalogIndex['assets'][number]);
+  const audio = await app.request(`${url}/assets?scope=all&type=audio&audioKind=music&audioStyle=ambient&pack=audio`, {
+    headers: asUser(creator),
+  });
+  expect(await audio.json()).toMatchObject({ assets: [{ id: 'track' }], nextCursor: null });
   const decisionUrl = `/api/v1/games/${game}/assets/decisions`;
   expect((await app.request(`${decisionUrl}?id=one`, { headers: asUser(other) })).status).toBe(404);
   const states = await app.request(`${decisionUrl}?id=one&id=two`, { headers: asUser(creator) });
@@ -112,6 +160,9 @@ it('serves authorized game-scoped taxonomy counts with pack exclusions', async (
     body: JSON.stringify({ ids: ['one'], state: 'disliked', note: 'Wrong tone', sourceCard: 'review-42' }),
   });
   expect(decision.status).toBe(200);
+  expect(await decision.json()).toMatchObject({
+    assets: [{ id: 'one', state: 'disliked', at: '2026-12-11T20:00:00.000Z', sourceCard: 'review-42' }],
+  });
   expect(execute).toHaveBeenLastCalledWith(
     expect.objectContaining({
       removals: ['one'],
@@ -127,4 +178,42 @@ it('serves authorized game-scoped taxonomy counts with pack exclusions', async (
       ],
     }),
   );
+  // A completed decision changes both the allowed selection and the cached
+  // state-filtered trees on the next request.
+  execute.mockResolvedValue({
+    ok: true,
+    sha: 'next-commit',
+    allowlist: { version: 1, assets: [{ id: 'three', addedBy: creator }] },
+    packRules: { version: 1, packs: [{ id: 'pack', addedBy: creator }], excluded: ['one', 'two'] },
+    decisions: {
+      version: 1,
+      assets: [
+        {
+          id: 'two',
+          state: 'disliked',
+          at: '2026-12-11T20:00:00.000Z',
+          decidedBy: creator,
+          note: 'Too loud',
+          sourceCard: 'review-42',
+        },
+        {
+          id: 'one',
+          state: 'disliked',
+          at: '2026-12-11T20:00:00.000Z',
+          decidedBy: creator,
+          note: 'Wrong tone',
+          sourceCard: 'review-42',
+        },
+      ],
+    },
+  });
+  expect(await (await app.request(url, { headers: asUser(creator) })).json()).toMatchObject({ total: 1 });
+  expect(
+    await (await app.request(`${url}?scope=all&state=disliked`, { headers: asUser(creator) })).json(),
+  ).toMatchObject({ total: 2 });
+  expect(
+    await (await app.request(`${branch}&scope=all&state=disliked`, { headers: asUser(creator) })).json(),
+  ).toMatchObject({
+    assets: [{ id: 'one' }, { id: 'two' }],
+  });
 }, 60_000);

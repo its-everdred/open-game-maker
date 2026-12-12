@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { generateWaveform, isWaveformPeaks, type CatalogAsset, type CatalogIndex } from '@ogm/asset-cards';
+import { generateIntakeWaveform, isWaveformPeaks, type CatalogAsset, type CatalogIndex } from '@ogm/asset-cards';
 import { resolveCatalogMediaFile } from './media.js';
 import { readIntakeWaveform } from './intake-waveforms.js';
 
@@ -27,7 +27,7 @@ function invalidAudio(error: unknown): boolean {
 }
 
 /** Persistent by file identity and revision; concurrent requests share bounded decoding work. */
-export function waveformCache(root: string, generate = generateWaveform, maxQueued = 256) {
+export function waveformCache(root: string, generate = generateIntakeWaveform, maxQueued = 256) {
   const pending = new Map<string, Promise<number[] | undefined>>();
   const retryAfter = new Map<string, number>();
   const memory = new Map<string, number[]>();

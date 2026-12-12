@@ -1,6 +1,14 @@
-import { ATLAS_COLLECTION_ID, cardById, isAtlasSpriteId, toCatalogAsset, type CatalogIndex } from '@ogm/asset-cards';
+import {
+  ATLAS_COLLECTION_ID,
+  cardById,
+  existingAtlasIds,
+  isAtlasSpriteId,
+  toCatalogAsset,
+  type CatalogIndex,
+} from '@ogm/asset-cards';
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { assetDecisionResolver } from '@ogm/contracts';
 
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
@@ -62,6 +70,23 @@ function assetById(index: CatalogIndex, id: string) {
     : undefined;
 }
 
+/** Resolve decision subjects once, including lazy atlas rows in one SQLite query. */
+function decisionAssets(index: CatalogIndex, ids: readonly string[]) {
+  const result = new Map<string, { pack: { id: string }; cardType?: string }>();
+  const atlasIds = ids.filter(isAtlasSpriteId);
+  for (const id of ids) {
+    if (isAtlasSpriteId(id)) continue;
+    const asset = assetById(index, id);
+    if (asset && asset.cardType !== 'collection') result.set(id, asset);
+  }
+  const atlas = index.atlas;
+  const pack = index.packs.find((entry) => entry.id === 'angais-pixel-art-atlas');
+  const collection = atlas?.cards.collections[ATLAS_COLLECTION_ID];
+  if (atlas && pack && collection && collection.status !== 'quarantined' && collection.status !== 'rejected')
+    for (const id of existingAtlasIds(atlas.root, atlasIds)) result.set(id, { pack });
+  return result;
+}
+
 export function allowlistRoutes(
   index: () => Promise<CatalogIndex | undefined>,
   commitFor?: (c: ApiBindings['Variables']['deps']) => CommitClient,
@@ -75,8 +100,8 @@ export function allowlistRoutes(
         return c.json({ error: 'invalid_assets' }, 400);
       const catalog = await index();
       if (!catalog) return c.json({ error: 'catalog_unavailable' }, 503);
-      if (ids.some((id) => !assetById(catalog, id) || assetById(catalog, id)?.cardType === 'collection'))
-        return c.json({ error: 'unknown_asset' }, 400);
+      const resolved = decisionAssets(catalog, ids);
+      if (ids.some((id) => !resolved.has(id))) return c.json({ error: 'unknown_asset' }, 400);
       const deps = c.get('deps');
       const client =
         commitFor?.(deps) ?? new HttpCommitClient(deps.config.commitInternalUrl, deps.config.commitServiceToken);
@@ -95,26 +120,13 @@ export function allowlistRoutes(
         });
       if (!result) return c.json({ error: 'commit_unavailable' }, 502);
       if (!result.ok || !result.allowlist || !result.decisions) return c.json({ error: 'allowlist_unavailable' }, 502);
-      const explicit = new Map(result.decisions.assets.map((entry) => [entry.id, entry]));
-      const listed = new Map(result.allowlist.assets.map((entry) => [entry.id, entry]));
-      const packs = new Set(result.packRules?.packs.map((entry) => entry.id) ?? []);
-      const excluded = new Set(result.packRules?.excluded ?? []);
+      const resolve = assetDecisionResolver(
+        result.allowlist,
+        result.packRules ?? { version: 1, packs: [], excluded: [] },
+        result.decisions,
+      );
       return c.json({
-        assets: ids.map((id) => {
-          const asset = assetById(catalog, id)!;
-          const record = explicit.get(id);
-          const allowed = !excluded.has(id) && (listed.has(id) || packs.has(asset.pack.id));
-          const state = allowed ? 'allowed' : record?.state === 'disliked' ? 'disliked' : 'not-yet';
-          const matching = record?.state === state ? record : undefined;
-          return {
-            id,
-            state,
-            at: matching?.at ?? null,
-            note: matching?.note ?? (state === 'allowed' ? listed.get(id)?.note : undefined) ?? null,
-            sourceCard: matching?.sourceCard ?? null,
-            decidedBy: matching?.decidedBy ?? (state === 'allowed' ? listed.get(id)?.addedBy : undefined) ?? null,
-          };
-        }),
+        assets: ids.map((id) => resolve(id, resolved.get(id)!.pack.id)),
       });
     })
     .patch('/games/:gameId/assets/decisions', async (c) => {
@@ -124,8 +136,8 @@ export function allowlistRoutes(
       const body = await parseBody(c, decisionChange);
       const catalog = await index();
       if (!catalog) return c.json({ error: 'catalog_unavailable' }, 503);
-      if (body.ids.some((id) => !assetById(catalog, id) || assetById(catalog, id)?.cardType === 'collection'))
-        return c.json({ error: 'unknown_asset' }, 400);
+      const resolved = decisionAssets(catalog, body.ids);
+      if (body.ids.some((id) => !resolved.has(id))) return c.json({ error: 'unknown_asset' }, 400);
       const at = new Date().toISOString();
       const decisions = body.ids.map((id) => ({
         id,
@@ -157,7 +169,10 @@ export function allowlistRoutes(
         });
       if (!result) return c.json({ error: 'commit_unavailable' }, 502);
       if (!result.ok) return c.json(result, 403);
-      return c.json({ ok: true, sha: result.sha, assets: decisions });
+      if (!result.decisions) return c.json({ error: 'decisions_unavailable' }, 502);
+      const saved = new Map(result.decisions.assets.map((entry) => [entry.id, entry]));
+      if (body.ids.some((id) => !saved.has(id))) return c.json({ error: 'decisions_unavailable' }, 502);
+      return c.json({ ok: true, sha: result.sha, assets: body.ids.map((id) => saved.get(id)!) });
     })
     .get('/games/:gameId/assets/allowlist', async (c) => {
       const game = authorizedGame(c, 'game.edit');
@@ -255,13 +270,8 @@ export function allowlistRoutes(
       const body = await parseBody(c, change);
       const catalog = await index();
       if (!catalog) return c.json({ error: 'catalog_unavailable' }, 503);
-      if (
-        body.ids.some((id) => {
-          const asset = assetById(catalog, id);
-          return !asset || asset.cardType === 'collection';
-        })
-      )
-        return c.json({ error: 'unknown_asset' }, 400);
+      const resolved = decisionAssets(catalog, body.ids);
+      if (body.ids.some((id) => !resolved.has(id))) return c.json({ error: 'unknown_asset' }, 400);
       const deps = c.get('deps');
       const client =
         commitFor?.(deps) ?? new HttpCommitClient(deps.config.commitInternalUrl, deps.config.commitServiceToken);
@@ -284,6 +294,7 @@ export function allowlistRoutes(
             ...(body.note ? { note: body.note } : {}),
             ...(body.sourceCard ? { sourceCard: body.sourceCard } : {}),
           })),
+          preserveUnchangedDecisions: true,
         })
         .catch((error: unknown) => {
           if (error instanceof CommitUnavailable) return null;
@@ -316,6 +327,7 @@ export function allowlistRoutes(
             ...(body.note ? { note: body.note } : {}),
             ...(body.sourceCard ? { sourceCard: body.sourceCard } : {}),
           })),
+          preserveUnchangedDecisions: true,
         })
         .catch((error: unknown) => {
           if (error instanceof CommitUnavailable) return null;

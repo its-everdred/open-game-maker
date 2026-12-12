@@ -1,67 +1,71 @@
-import { POV_IDS, type CatalogIndex, type CatalogTaxonomyOptions, type PovId } from '@ogm/asset-cards';
+import {
+  TAXONOMY,
+  TaxonomyCursorExpired,
+  catalogTaxonomyPage,
+  type CatalogIndex,
+  type TaxonomyBranch,
+} from '@ogm/asset-cards';
 import { Hono } from 'hono';
 
 import type { ApiBindings } from '../app/types.js';
-import { authorizedGame } from '../games/authorize.js';
-import { CommitUnavailable, HttpCommitClient, type CommitClient } from '../releases/commit-client.js';
 import { cachedTaxonomyTree } from './taxonomy-cache.js';
+import { taxonomyOptions, type TaxonomyCommitFor } from './taxonomy-options.js';
 
-export function taxonomyRoutes(
-  index: () => Promise<CatalogIndex | undefined>,
-  commitFor?: (deps: ApiBindings['Variables']['deps']) => CommitClient,
-): Hono<ApiBindings> {
-  return new Hono<ApiBindings>().get('/games/:gameId/assets/taxonomy', async (c) => {
-    const game = authorizedGame(c, 'game.edit');
-    const scope = c.req.query('scope') ?? 'allowed';
-    const view = c.req.query('view');
-    const camera = c.req.query('camera');
-    const license = c.req.query('license');
-    const state = c.req.query('state');
-    if (scope !== 'allowed' && scope !== 'all') return c.json({ error: 'invalid_scope' }, 400);
-    if (view !== undefined && view !== 'iso' && view !== 'topdown' && view !== 'side')
-      return c.json({ error: 'invalid_view' }, 400);
-    if (camera !== undefined && !POV_IDS.includes(camera as PovId)) return c.json({ error: 'invalid_camera' }, 400);
-    if (license !== undefined && (license.length === 0 || license.length > 200))
-      return c.json({ error: 'invalid_license' }, 400);
-    if (state !== undefined && state !== 'allowed' && state !== 'not-yet' && state !== 'disliked')
-      return c.json({ error: 'invalid_state' }, 400);
-    const catalog = await index();
-    if (!catalog) return c.json({ error: 'catalog_unavailable' }, 503);
-    const options: CatalogTaxonomyOptions = { view, camera, license, state, all: scope === 'all' };
-    if (scope === 'allowed' || state !== undefined) {
-      const deps = c.get('deps');
-      const client =
-        commitFor?.(deps) ?? new HttpCommitClient(deps.config.commitInternalUrl, deps.config.commitServiceToken);
-      const result = await client
-        .execute({
-          kind: 'update_asset_allowlist',
-          gameId: game.id,
-          additions: [],
-          removals: [],
-          includePackRules: true,
-          ...(state !== undefined ? { includeDecisions: true } : {}),
-        })
-        .catch((error: unknown) => {
-          if (error instanceof CommitUnavailable) return null;
-          throw error;
-        });
-      if (!result) return c.json({ error: 'commit_unavailable' }, 502);
-      if (!result.ok || !result.allowlist) return c.json({ error: 'allowlist_unavailable' }, 502);
-      if (state !== undefined && !result.decisions) return c.json({ error: 'decisions_unavailable' }, 502);
-      options.allowedIds = result.allowlist.assets.map((entry) => entry.id);
-      options.allowedPacks = result.packRules?.packs.map((entry) => entry.id) ?? [];
-      options.excludedIds = result.packRules?.excluded ?? [];
-      options.dislikedIds = result.decisions?.assets
-        .filter((entry) => entry.state === 'disliked')
-        .map((entry) => entry.id);
-    }
-    const pending = cachedTaxonomyTree(catalog, options);
-    if (!pending) {
-      c.header('Retry-After', '2');
-      return c.json({ error: 'taxonomy_busy' }, 503);
-    }
-    const tree = await pending;
-    c.header('Cache-Control', 'private, no-store');
-    return c.json({ scope, ...tree });
-  });
+export function taxonomyRoutes(index: () => Promise<CatalogIndex | undefined>, commitFor?: TaxonomyCommitFor) {
+  return new Hono<ApiBindings>()
+    .get('/games/:gameId/assets/taxonomy', async (c) => {
+      const request = await taxonomyOptions(c, commitFor);
+      if (request instanceof Response) return request;
+      const catalog = await index();
+      if (!catalog) return c.json({ error: 'catalog_unavailable' }, 503);
+      const pending = cachedTaxonomyTree(catalog, request.options);
+      if (!pending) {
+        c.header('Retry-After', '2');
+        return c.json({ error: 'taxonomy_busy' }, 503);
+      }
+      const tree = await pending;
+      c.header('Cache-Control', 'private, no-store');
+      return c.json({ scope: request.scope, ...tree });
+    })
+    .get('/games/:gameId/assets/taxonomy/assets', async (c) => {
+      const request = await taxonomyOptions(c, commitFor);
+      if (request instanceof Response) return request;
+      const type = c.req.query('type');
+      const pack = c.req.query('pack');
+      const look = c.req.query('look');
+      const family = c.req.query('family');
+      const content = c.req.query('content');
+      const audioKind = c.req.query('audioKind');
+      const audioStyle = c.req.query('audioStyle');
+      const validLabel = (value: string | undefined) => !!value && value.length <= 200;
+      const known = (value: string | undefined, labels: { id: string }[]) =>
+        value === 'unknown' || (!!value && labels.some((label) => label.id === value));
+      if (
+        (type !== 'visual' && type !== 'audio' && type !== 'other') ||
+        !pack ||
+        !/^[a-z0-9][a-z0-9-]*$/u.test(pack) ||
+        (type === 'visual' &&
+          (!known(look, TAXONOMY.looks) || !validLabel(family) || !known(content, TAXONOMY.content))) ||
+        (type === 'visual' && (audioKind !== undefined || audioStyle !== undefined)) ||
+        (type === 'audio' && (!known(audioKind, TAXONOMY.audio) || !validLabel(audioStyle))) ||
+        (type === 'audio' && (look !== undefined || family !== undefined || content !== undefined)) ||
+        (type === 'other' && [look, family, content, audioKind, audioStyle].some((value) => value !== undefined))
+      )
+        return c.json({ error: 'invalid_taxonomy_branch' }, 400);
+      const limitText = c.req.query('limit') ?? '50';
+      const limit = Number(limitText);
+      if (!/^\d+$/u.test(limitText) || !Number.isInteger(limit) || limit < 1 || limit > 100)
+        return c.json({ error: 'invalid_limit' }, 400);
+      const catalog = await index();
+      if (!catalog) return c.json({ error: 'catalog_unavailable' }, 503);
+      const branch: TaxonomyBranch = { type, pack, look, family, content, audioKind, audioStyle };
+      try {
+        const page = await catalogTaxonomyPage(catalog, request.options, branch, limit, c.req.query('cursor'));
+        c.header('Cache-Control', 'private, no-store');
+        return c.json({ scope: request.scope, ...page });
+      } catch (error) {
+        if (error instanceof TaxonomyCursorExpired) return c.json({ error: 'cursor_expired', restart: true }, 409);
+        throw error;
+      }
+    });
 }

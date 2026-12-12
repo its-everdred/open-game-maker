@@ -442,6 +442,15 @@ class Library(unittest.TestCase):
         self.assertTrue((self.root / item["previews"]["thumb"]).is_file())
         self.assertTrue(validator_ok(self.root / "packs" / pack / "collection.card.json", cards[0]))
 
+    def test_unambiguous_isometric_tag_becomes_a_drawn_view(self):
+        pack = "kenney-isometric-nature"
+        add_pack(self.root, pack, "kenney", "CC0-1.0", {"Tiles/tree.png": png(16, 16)})
+        self.assertEqual(bcc.run(self.root, only=pack)["failures"], {})
+        card = card_of(self.root, pack)
+        self.assertNotIn("style_family", card["describe"])
+        self.assertEqual(card["collection_info"]["drawn_view"], "iso")
+        self.assertTrue(validator_ok(self.root / "packs" / pack / "collection.card.json"))
+
     def test_smallscaleint_sheet_thumbnail_crops_the_measured_south_row(self):
         pack = "smallscaleint-2d-character-knight"
         pack_dir = self.root / "packs" / pack

@@ -7,7 +7,7 @@ import { catalogMedia, catalogMediaRefs, type CatalogMedia } from './catalog-med
 import { clipMedia } from './catalog-clip-media.js';
 import { sourceMedia } from './catalog-source-media.js';
 import { randomUUID } from 'node:crypto';
-import { generatedSets, rememberCatalogTaxonomy, searchableStatus, sourceTop } from './catalog-state.js';
+import { catalogStyle, generatedSets, rememberCatalogTaxonomy, searchableStatus, sourceTop } from './catalog-state.js';
 
 import { assetScopeMatcher, scopeHasWholePack, type AssetScopePack, type ResolvedAssetScope } from '@ogm/contracts';
 
@@ -204,8 +204,7 @@ function* buildCatalogSteps(
       pack.rights = { ...card.resolved.rights, attribution: card.rights?.attribution ?? null };
       pack.aiGenerated = card.generation?.method === 'ai';
       const version = /@([^@/]+)$/.exec(card.id)?.[1];
-      if (version && card.resolved.style_family)
-        collectionStyles.set(`${pack.id}\0${version}`, card.resolved.style_family);
+      if (version && catalogStyle(card)) collectionStyles.set(`${pack.id}\0${version}`, catalogStyle(card)!);
       addCatalogCounts(pack, card.collection_info?.counts ?? {});
       const kinds = [
         ...new Set(
@@ -391,7 +390,7 @@ export function toCatalogAsset(
     license: card.resolved.license,
     rights: { ...card.resolved.rights, attribution: (card.rights ?? collection?.rights)?.attribution ?? null },
     aiGenerated: card.generation?.method === 'ai',
-    style: card.resolved.style_family ?? null,
+    style: catalogStyle(card, collection),
     ...(catalogType(card.kind, card.subkind) ? { type: catalogType(card.kind, card.subkind) } : {}),
     tags: [
       ...new Set([

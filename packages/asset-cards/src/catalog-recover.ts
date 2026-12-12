@@ -85,7 +85,11 @@ const cardSchema = z.object({
   style_family: z.string().max(80).optional().catch(undefined),
   cameras,
   provenance: z
-    .object({ '*': z.object({ tool: z.string().max(120).optional() }).optional() })
+    .object({
+      '*': z.object({ tool: z.string().max(120).optional() }).optional(),
+      sprite: z.object({ by: z.string().optional(), locked: z.boolean().optional() }).optional(),
+      'sprite.drawn_view': z.object({ by: z.string().optional(), locked: z.boolean().optional() }).optional(),
+    })
     .optional()
     .catch(undefined),
   rights: z.unknown().optional(),
@@ -156,7 +160,12 @@ const collectionSchema = z.object({
   rights: z.unknown(),
   license: z.string().optional(),
   generation: z.object({ method: z.literal('ai') }).optional(),
-  collection_info: z.object({ counts: z.record(z.string(), z.number().int().nonnegative()).optional() }).optional(),
+  collection_info: z
+    .object({
+      counts: z.record(z.string(), z.number().int().nonnegative()).optional(),
+      drawn_view: z.enum(['iso', 'topdown', 'side']).optional().catch(undefined),
+    })
+    .optional(),
 });
 
 export type RecoveredMedia = {
@@ -269,7 +278,14 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
         license: card.license ?? parent.data.license ?? 'NOASSERTION',
         rights,
         aiGenerated: (card.generation ?? parent.data.generation)?.method === 'ai',
-        style: card.describe?.style_family ?? parent.data.describe?.style_family ?? null,
+        style:
+          card.describe?.style_family ??
+          parent.data.describe?.style_family ??
+          (parent.data.collection_info?.drawn_view === 'iso' ||
+          card.describe?.set === 'smallscaleint' ||
+          parent.data.describe?.set === 'smallscaleint'
+            ? 'isometric-2d'
+            : null),
         tags: [],
         previews: catalogMediaRefs(card.id, previews, !!sourcePath && rights.uses.includes('in-game')),
         usedIn: [],
@@ -303,7 +319,15 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
           styleFamily: context.styleFamily,
           set: card.describe?.set ?? parent.data.describe?.set,
           pixelArt: card.image?.pixel_art,
-          drawnView: taxonomyView(card.sprite?.drawn_view, pack.id, card.provenance?.['*']?.tool),
+          drawnView: card.sprite?.drawn_view
+            ? taxonomyView(
+                card.sprite.drawn_view,
+                pack.id,
+                card.provenance?.['*']?.tool,
+                (card.provenance?.['sprite.drawn_view'] ?? card.provenance?.sprite)?.locked === true ||
+                  (card.provenance?.['sprite.drawn_view'] ?? card.provenance?.sprite)?.by === 'human',
+              )
+            : parent.data.collection_info?.drawn_view,
           pov: context.pov,
           genres: card.describe?.genre,
           moods: card.describe?.moods,

@@ -188,6 +188,18 @@ export function readSelection(
   throw new CommandError('asset selection changed while reading; retry the command');
 }
 
+/** Read decisions with the same stable selection revision used by the search path. */
+export function readDecisionSelection(file: string): { list: List; rules: Rules; decisions: Decisions } {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const before = readPackRules(file);
+    const list = readAllowlist(file);
+    const decisions = readAssetDecisions(file);
+    const after = readPackRules(file);
+    if (JSON.stringify(before) === JSON.stringify(after)) return { list, rules: after, decisions };
+  }
+  throw new CommandError('asset selection changed while reading; retry the command');
+}
+
 function recoverSelection(file: string): void {
   const transaction = `${file}.transaction`;
   if (!existsSync(transaction)) return;

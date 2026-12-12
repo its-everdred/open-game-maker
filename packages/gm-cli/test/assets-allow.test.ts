@@ -126,6 +126,26 @@ describe('gm assets allow', () => {
     expect(JSON.parse(readFileSync(decisions, 'utf8')).assets[0]).toMatchObject({ id: ORC, state: 'not-yet' });
   }, 120_000);
 
+  it('preserves an active dislike on a no-op removal and reports its provenance', async () => {
+    const { game, file } = gameWorkspace();
+    mkdirSync(join(file, '..'), { recursive: true });
+    const prior = {
+      id: ORC,
+      state: 'disliked',
+      at: '2026-12-01T00:00:00.000Z',
+      decidedBy: 'creator',
+      note: 'Not the right look',
+      sourceCard: 'review-42',
+    };
+    const path = join(file, '..', 'assets.decisions.json');
+    writeFileSync(path, JSON.stringify({ version: 1, assets: [prior] }));
+    expect((await gm(['assets', 'allow', '--remove', ORC], { cwd: game })).code).toBe(0);
+    expect(JSON.parse(readFileSync(path, 'utf8')).assets).toEqual([prior]);
+    const result = await gm(['assets', 'allow', '--decision', ORC, '--json'], { cwd: game });
+    expect(result.code, result.err.join('\n')).toBe(0);
+    expect(JSON.parse(result.out[0]!)).toEqual(prior);
+  }, 120_000);
+
   it('does not overwrite existing attribution or replace malformed files', async () => {
     const { game, file } = gameWorkspace();
     const env = { OGM_ASSETS_ROOT: preparedLibrary() };

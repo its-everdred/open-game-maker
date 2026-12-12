@@ -3,6 +3,10 @@ export { catalogAudioSourceHash, catalogTaxonomy } from './catalog-taxonomy.js';
 export { cardTaxonomy } from './taxonomy-card.js';
 export { generateIntakeWaveform, generateWaveform, isWaveformPeaks, WAVEFORM_BUCKETS } from './waveform.js';
 export { catalogTaxonomyTree, type CatalogTaxonomyOptions } from './catalog-taxonomy-tree.js';
+export { catalogTaxonomyPage, TaxonomyCursorExpired } from './catalog-taxonomy-page.js';
+export type { TaxonomyBranch, TaxonomyPageAsset } from './catalog-taxonomy-page.js';
+export { atlasRevision } from './atlas-taxonomy.js';
+export { existingAtlasIds } from './atlas-batch.js';
 export { TAXONOMY, classifyTaxonomy, taxonomyTree, taxonomyTreeBuilder } from './taxonomy.js';
 export type { TaxonomyAssignment, TaxonomyEvidence, TaxonomyFilter, TaxonomyNode } from './taxonomy.js';
 export { CATALOG_KINDS, catalogKind, type CatalogKind } from './catalog-kind.js';
@@ -75,6 +79,7 @@ export {
   type StyleSetPack,
   type StyleSetTraits,
   type StyleShowcase,
+  styleFamiliesRevision,
 } from './families.js';
 export { coverageTable, recompute } from './families-coverage.js';
 export { LICENSES, licenseFor, type LicenseRow } from './licenses.js';

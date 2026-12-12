@@ -1,4 +1,4 @@
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
@@ -88,6 +88,37 @@ it('does not expose draft audio recovered from an older card in ordinary search'
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+it('preserves a human-locked view on a recovered top-down pack card', async () => {
+  const root = libraryCopy();
+  try {
+    const id = 'smallscaleint-2d-zombie-pack-2-top-down';
+    const pack = join(root, 'packs', id);
+    renameSync(join(root, 'packs', 'kenney-mini-dungeon'), pack);
+    const collectionPath = join(pack, 'collection.card.json');
+    const cardPath = join(pack, 'cards', 'character-orc.card.json');
+    const collection = JSON.parse(readFileSync(collectionPath, 'utf8'));
+    collection.id = `t1:${id}@2.0`;
+    const card = JSON.parse(readFileSync(cardPath, 'utf8'));
+    card.id = `t1:${id}/orc@2.0`;
+    card.collection = collection.id;
+    card.kind = 'sprite';
+    card.sprite = { drawn_view: 'iso' };
+    card.legacy_metadata = true;
+    card.provenance = {
+      '*': { by: 'code', tool: 'smallscaleint-layout@0.1', at: '2026-12-01T00:00:00Z' },
+      'sprite.drawn_view': { by: 'human', locked: true, at: '2026-12-01T00:00:00Z' },
+    };
+    writeFileSync(collectionPath, JSON.stringify(collection));
+    writeFileSync(cardPath, JSON.stringify(card));
+    writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id }] }));
+    const index = await loadCatalog(root);
+    const asset = index.assets.find((entry) => entry.id === card.id)!;
+    expect(catalogTaxonomy(asset).views).toEqual(['iso']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 60_000);
 
 it('retains measured font metadata when a compatible older card is recovered', async () => {
   const root = libraryCopy();

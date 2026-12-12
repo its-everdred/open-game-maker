@@ -26,8 +26,11 @@ const MIME: Record<string, string> = {
   '.gif': 'image/gif',
   '.mp4': 'video/mp4',
   '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
+  '.aif': 'audio/aiff',
+  '.aiff': 'audio/aiff',
   '.flac': 'audio/flac',
   '.m4a': 'audio/mp4',
   '.glb': 'model/gltf-binary',
@@ -206,7 +209,7 @@ export async function resolveCatalogMediaFile(
             : PREVIEWS.has(role)
               ? recovered.previews[role as Exclude<CatalogMediaRole, 'source'>]
               : undefined;
-    const inspirationAudio = role === 'source' && !!path && /\.(?:wav|ogg|mp3|flac|m4a|aif|aiff)$/iu.test(path);
+    const inspirationAudio = role === 'source' && !!path && MIME[extname(path).toLowerCase()]?.startsWith('audio/');
     file =
       role === 'source' || sourceFile
         ? await safeSourceFile(assetsRoot, path, inspirationAudio)

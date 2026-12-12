@@ -5,6 +5,12 @@ import { cardTaxonomy } from '../src/taxonomy-card.js';
 import type { ResolvedCard } from '../src/types.js';
 
 describe('asset taxonomy', () => {
+  it('classifies nested visual subkinds by their top-level category', () => {
+    expect(classifyTaxonomy({ id: 'tile', pack: 'p', kind: 'sprite', subkind: 'tile/terrain' }).content).toBe(
+      'environment',
+    );
+  });
+
   it('keeps a pixel-art view separate from the SmallScaleInt family', () => {
     expect(
       classifyTaxonomy({
@@ -123,6 +129,11 @@ describe('asset taxonomy', () => {
       resolved: { pov_fit: ['iso', 'topdown'] },
     } as unknown as ResolvedCard;
     expect(cardTaxonomy(card, pack).views).toEqual(['topdown']);
+    card.provenance = {
+      '*': { by: 'code', tool: 'smallscaleint-layout@0.1', at: '2026-12-01T00:00:00Z' },
+      'sprite.drawn_view': { by: 'human', locked: true, at: '2026-12-01T00:00:00Z' },
+    };
+    expect(cardTaxonomy(card, pack).views).toEqual(['iso']);
     card.provenance = { '*': { by: 'human' } };
     expect(cardTaxonomy(card, pack).views).toEqual(['iso']);
   });

@@ -3,9 +3,10 @@ import { cp, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFi
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 
 import { licenseFor } from '@ogm/asset-cards';
+import type { AssetCard } from '@ogm/contracts';
 
 import { createCards } from './cards.js';
-import { publishCards } from './importer-publish.js';
+import { publishCards, refreshPublishedTaxonomy } from './importer-publish.js';
 import { confirmCollection } from './confirm.js';
 import { identify } from './identify.js';
 import { LINE, sha256File } from './hashwalk.js';
@@ -367,6 +368,10 @@ export async function importPack(options: ImportOptions) {
           if (options.vendor !== undefined) card.collection_info.vendor = options.vendor;
           await writeJson(cardPath, card);
         }
+        const refreshedCollection = JSON.parse(
+          await readFile(join(packRoot, 'collection.card.json'), 'utf8'),
+        ) as AssetCard;
+        await refreshPublishedTaxonomy(packRoot, refreshedCollection, writeJson);
         const status =
           tier === 2
             ? 'imported'

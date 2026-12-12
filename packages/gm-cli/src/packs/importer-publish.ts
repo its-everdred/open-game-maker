@@ -56,7 +56,8 @@ export async function publishTaxonomy(
   if (!pack || !/^[a-z0-9][a-z0-9-]*$/u.test(pack)) throw new Error('Collection has no valid pack ID');
   const fallbackSet = setFor(pack)?.id;
   const collections = { [cards.collection.id]: cards.collection };
-  const assets = cards.assets.map((card) => {
+  const ordered = [...cards.assets].sort((a, b) => a.id.localeCompare(b.id));
+  const assets = ordered.map((card) => {
     try {
       return cardTaxonomy(resolve(card, collections), pack, fallbackSet, cards.collection);
     } catch {
@@ -65,7 +66,7 @@ export async function publishTaxonomy(
     }
   });
   const source = createHash('sha256')
-    .update(JSON.stringify([cards.collection, cards.assets]))
+    .update(JSON.stringify([cards.collection, ordered]))
     .digest('hex');
   await writeJson(join(packRoot, 'taxonomy.v1.json'), { version: 1, source, assets });
 }
@@ -76,12 +77,6 @@ export async function refreshPublishedTaxonomy(
   collection: AssetCard,
   writeJson: (path: string, value: unknown) => Promise<void>,
 ): Promise<void> {
-  try {
-    await readFile(join(packRoot, 'taxonomy.v1.json'));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
-    throw error;
-  }
   const directory = join(packRoot, 'cards');
   const entries = await readdir(directory, { withFileTypes: true, recursive: true }).catch(
     (error: NodeJS.ErrnoException) => {

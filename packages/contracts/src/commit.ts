@@ -74,6 +74,7 @@ export const CommitOp = z.discriminatedUnion('kind', [
       includePackRules: z.boolean().optional(),
       decisions: z.array(AssetDecision).max(100).optional(),
       includeDecisions: z.boolean().optional(),
+      preserveUnchangedDecisions: z.boolean().optional(),
       /** Replaces the game's `assets.scope.json` (#2382). */
       scope: AssetScope.optional(),
       includeScope: z.boolean().optional(),

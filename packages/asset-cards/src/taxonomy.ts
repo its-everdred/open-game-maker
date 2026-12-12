@@ -22,7 +22,7 @@ export type TaxonomyEvidence = {
   pack: string;
   kind: string;
   subkind?: string;
-  styleFamily?: string;
+  styleFamily?: string | null;
   set?: string;
   pixelArt?: boolean;
   drawnView?: string;
@@ -70,7 +70,7 @@ const visualKinds = new Set([
 const imageKinds = new Set(['sprite', 'sheet', 'tile', 'map', 'vfx', 'effect', 'ui', 'ui-kit', 'font']);
 const views = new Set<string>(['iso', 'topdown', 'side']);
 const knownViews = new Set<string>(['iso', 'topdown', 'side', 'front', 'three-quarter']);
-const monsterSubjects = new Set([
+export const MONSTER_SUBJECTS = [
   'monster',
   'monsters',
   'orc',
@@ -100,7 +100,11 @@ const monsterSubjects = new Set([
   'slime',
   'golem',
   'golems',
-]);
+] as const;
+const monsterSubjects = new Set<string>(MONSTER_SUBJECTS);
+export function isMonsterSubject(subject: string): boolean {
+  return monsterSubjects.has(subject.trim().toLowerCase());
+}
 const unique = (values: readonly string[]) => [...new Set(values.filter(Boolean))].sort();
 
 function contentOf(
@@ -111,11 +115,7 @@ function contentOf(
 ): Content | null {
   if (kind === 'ui' || kind === 'ui-kit' || kind === 'font') return 'ui';
   if (subkind === 'monster') return 'monsters';
-  if (
-    ['character', 'creature', 'humanoid'].includes(subkind) &&
-    subjects.some((subject) => monsterSubjects.has(subject.toLowerCase()))
-  )
-    return 'monsters';
+  if (['character', 'creature', 'humanoid'].includes(subkind) && subjects.some(isMonsterSubject)) return 'monsters';
   if (['character', 'hero', 'npc'].includes(subkind)) return 'characters';
   if (
     ['environment', 'terrain', 'building', 'nature', 'kit', 'background', 'tile', 'map'].includes(subkind) ||
@@ -131,7 +131,7 @@ function contentOf(
 /** Classify only supported facts: absence is unknown, not an invented tag. */
 export function classifyTaxonomy(evidence: TaxonomyEvidence): TaxonomyAssignment {
   const rawKind = evidence.kind.toLowerCase();
-  const subkind = (evidence.subkind ?? '').toLowerCase();
+  const subkind = (evidence.subkind ?? '').toLowerCase().split('/')[0] ?? '';
   const kind = rawKind === 'inspiration' && subkind === 'map' ? 'map' : rawKind;
   const audio = ['audio', 'music', 'sfx', 'ambience', 'voice'].includes(kind);
   const visual = visualKinds.has(kind);
