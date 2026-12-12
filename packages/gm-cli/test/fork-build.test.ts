@@ -277,3 +277,31 @@ it('stages only the locked library assets for a standalone build', async () => {
     ),
   ).resolves.toBeUndefined();
 });
+
+it('requires independent authorization for blob entries in a fork lockfile', async () => {
+  const game = tempDir('fork-blob-grant-');
+  const bin = tempDir('fork-blob-bin-');
+  writeFileSync(join(bin, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  writeFileSync(
+    join(game, 'assets.lock.json'),
+    JSON.stringify({
+      version: 1,
+      family: 'chunky-low-poly',
+      pov: 'iso',
+      assets: [
+        {
+          id: 't3:demo/portrait',
+          sha256: 'a'.repeat(64),
+          path: 'source-assets/portrait.png',
+          source: 'blob',
+          license: 'LicenseRef-made-by-agent',
+          rights: { uses: ['in-game'], audience: 'public', redistribution: 'free', attribution: null },
+          added: '2026-12-04',
+        },
+      ],
+    }),
+  );
+  await expect(
+    buildForkSnapshot(game, { PATH: `${bin}:/usr/bin:/bin`, HOME: game }, join(game, '.gm/out')),
+  ).rejects.toThrow('has no trusted per-game authorization');
+});

@@ -70,25 +70,26 @@ export function rethrowAmbiguousGame(error: unknown): void {
 export function gameDir(cwd: string, root: string = workspaceRoot(cwd)): string {
   let dir = resolve(cwd);
   const top = resolve(root);
-  // A root build recipe explicitly makes the entire checkout one fork. Otherwise, preserve the nearest-game rule.
+  // A root build recipe explicitly makes the entire checkout one fork.
   if (existsSync(join(top, '.ogm-build.json'))) return top;
-  while (dir.startsWith(top)) {
-    const manifest =
-      existsSync(join(dir, 'gm.manifest.json')) ||
-      (dir !== top && existsSync(join(dir, 'package.json')) && existsSync(join(dir, 'manifest.json')));
-    if (manifest) {
-      if (
-        dir !== top &&
-        existsSync(join(top, 'package.json')) &&
-        (hasRootGame(top) || existsSync(join(top, 'manifest.json')))
-      )
-        throw new AmbiguousGameError();
-      return dir;
+  const prefix = top.endsWith(sep) ? top : top + sep;
+  let candidate: string | undefined;
+  while (dir !== top && dir.startsWith(prefix)) {
+    // A generic package manifest does not displace an enclosing game's explicit marker.
+    if (existsSync(join(dir, 'gm.manifest.json'))) {
+      candidate = dir;
+      break;
     }
-    if (dir === top) break;
+    if (!candidate && existsSync(join(dir, 'package.json')) && existsSync(join(dir, 'manifest.json'))) candidate = dir;
     dir = dirname(dir);
   }
-  return top;
+  if (
+    candidate &&
+    existsSync(join(top, 'package.json')) &&
+    (hasRootGame(top) || existsSync(join(top, 'manifest.json')))
+  )
+    throw new AmbiguousGameError();
+  return candidate ?? top;
 }
 
 export function jobContext(options: { cwd: string; job?: string; environmentJob?: string | null }): {

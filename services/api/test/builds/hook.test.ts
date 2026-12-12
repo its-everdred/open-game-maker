@@ -2,6 +2,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import {
   chmodSync,
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -230,6 +231,34 @@ describe('before_remove hook to a playable build', () => {
     }
   }, 120_000);
 
+  it('does not archive tracked asset changes through a linked parent', async () => {
+    const { app } = hookWorld();
+    const api = await serveApi(app);
+    const { dir } = workspace(
+      "import { renameSync, symlinkSync } from 'node:fs';\n" +
+        "renameSync('public/assets', 'public/previous');\n" +
+        "symlinkSync('../alternate', 'public/assets');\n" +
+        COPY_WEB,
+    );
+    try {
+      mkdirSync(join(dir, 'public/assets'), { recursive: true });
+      mkdirSync(join(dir, 'alternate'));
+      writeFileSync(join(dir, 'public/assets/source'), 'original');
+      writeFileSync(join(dir, 'alternate/source'), 'other fixture');
+      execFileSync('git', ['-C', dir, 'add', 'public/assets/source', 'alternate/source']);
+      execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'track assets']);
+      const hook = await runHook(dir, api.base);
+      expect(hook.stderr).not.toContain('build upload: HTTP 202');
+      const historyRoot = join(dirname(hook.secretFile), 'generated-asset-history');
+      const stash = readdirSync(historyRoot)[0]!;
+      expect(readFileSync(join(historyRoot, stash, 'tracked/public/assets/source'), 'utf8')).toBe('original');
+      expect(existsSync(join(historyRoot, stash, 'changed-tracked/public/assets/source'))).toBe(false);
+    } finally {
+      await api.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   it('stages and publishes an npm fork job at the reviewed source revision', async () => {
     const { deps, app } = hookWorld();
     const api = await serveApi(app);
@@ -282,6 +311,12 @@ describe('before_remove hook to a playable build', () => {
       writeFileSync(join(dir, '.claude/skills/gm-core/SKILL.md'), 'injected skill');
       mkdirSync(join(dir, '.gm/context'), { recursive: true });
       writeFileSync(join(dir, '.gm/context/preview.json'), '{}');
+      writeFileSync(join(dir, '.git/info/exclude'), 'logs/\n.aiur-runtime/\n.claude/settings.local.json\n');
+      mkdirSync(join(dir, 'logs'));
+      mkdirSync(join(dir, '.aiur-runtime'));
+      writeFileSync(join(dir, 'logs/worker.log'), 'workspace log');
+      writeFileSync(join(dir, '.aiur-runtime/state'), 'workspace state');
+      writeFileSync(join(dir, '.claude/settings.local.json'), '{}');
       const protectedFile = join(protectedDir, 'keep');
       writeFileSync(protectedFile, 'do not truncate');
       symlinkSync(protectedFile, join(dir, '.gm/fork-build.lock'));
@@ -312,6 +347,39 @@ describe('before_remove hook to a playable build', () => {
       await api.close();
       rmSync(dir, { recursive: true, force: true });
       rmSync(protectedDir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it('rejects an npm test build that leaves no fresh output', async () => {
+    const { deps, app } = hookWorld();
+    const api = await serveApi(app);
+    const { dir } = workspace(COPY_WEB, 'gm test');
+    const bin = mkdtempSync(join(tmpdir(), 'ogm-hook-test-bin-'));
+    try {
+      const npmDir = dirname(realpathSync(process.execPath));
+      writeFileSync(join(bin, 'gm'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+      writeFileSync(join(dir, '.ogm-build.json'), '{"version":1,"packageManager":"npm"}');
+      writeFileSync(
+        join(dir, 'package-lock.json'),
+        JSON.stringify({ name: 'fixture', lockfileVersion: 3, requires: true, packages: { '': { name: 'fixture' } } }),
+      );
+      const packageFile = join(dir, 'package.json');
+      const pkg = JSON.parse(readFileSync(packageFile, 'utf8'));
+      pkg.scripts['ogm:test-build'] = 'node -e ""';
+      writeFileSync(packageFile, JSON.stringify(pkg));
+      execFileSync('git', ['-C', dir, 'add', '-A']);
+      execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'npm fork']);
+      const sha = execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+      const hook = await runHook(dir, api.base, { PATH: `${bin}:${npmDir}:${HOOK_PATH}` });
+      expect(hook.stderr).not.toContain('build upload:');
+      const record = deps.sqlite.prepare('SELECT checks_json FROM publish_checks WHERE git_sha = ?').get(sha) as {
+        checks_json: string;
+      };
+      expect(JSON.parse(record.checks_json)).toContainEqual({ name: 'test-mode build', result: 'failed' });
+    } finally {
+      await api.close();
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(bin, { recursive: true, force: true });
     }
   }, 120_000);
 
@@ -541,6 +609,43 @@ describe('before_remove hook to a playable build', () => {
       completeRun(deps);
       expect(await publishStaged(deps, ids.job)).toBeNull();
       expect(jobState(deps)).toBe('running');
+    } finally {
+      await api.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a linked file inside a production snapshot before attempting an upload', async () => {
+    const { deps, app } = hookWorld();
+    const api = await serveApi(app);
+    const { dir, sha } = workspace(
+      COPY_WEB + "import { symlinkSync } from 'node:fs';\nsymlinkSync('index.html', 'dist/linked.html');\n",
+    );
+    try {
+      const hook = await runHook(dir, api.base);
+      expect(hook.stderr).not.toContain('build upload:');
+      const record = deps.sqlite.prepare('SELECT checks_json FROM publish_checks WHERE git_sha = ?').get(sha) as {
+        checks_json: string;
+      };
+      expect(JSON.parse(record.checks_json)).toContainEqual({ name: 'production snapshot', result: 'failed' });
+    } finally {
+      await api.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('requires the package script metadata to be a regular JSON file', async () => {
+    const { app } = hookWorld();
+    const api = await serveApi(app);
+    const { dir } = workspace();
+    try {
+      renameSync(join(dir, 'package.json'), join(dir, 'package-source.json'));
+      symlinkSync('package-source.json', join(dir, 'package.json'));
+      execFileSync('git', ['-C', dir, 'add', 'package.json', 'package-source.json']);
+      execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'link metadata']);
+      const hook = await runHook(dir, api.base);
+      expect(hook.stderr).toContain('game package.json must be a regular JSON file');
+      expect(hook.stderr).not.toContain('build upload:');
     } finally {
       await api.close();
       rmSync(dir, { recursive: true, force: true });

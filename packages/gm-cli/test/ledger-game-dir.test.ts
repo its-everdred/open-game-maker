@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -24,6 +24,29 @@ describe('gameDir', () => {
   it("answers the game's own folder from anywhere inside it", () => {
     expect(gameDir(blobs, repo)).toBe(blobs);
     expect(gameDir(join(blobs, 'src'), repo)).toBe(blobs);
+  });
+
+  it('uses a generic package manifest only without an enclosing game marker', () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'gm-package-gamedir-'));
+    try {
+      const game = join(workspace, 'games', 'example');
+      const tool = join(game, 'tools', 'gallery');
+      mkdirSync(tool, { recursive: true });
+      writeFileSync(join(tool, 'package.json'), '{}');
+      writeFileSync(join(tool, 'manifest.json'), '{}');
+      expect(gameDir(tool, workspace)).toBe(tool);
+
+      const rootManifest = join(workspace, 'manifest.json');
+      writeFileSync(join(workspace, 'package.json'), '{}');
+      writeFileSync(rootManifest, '{}');
+      expect(() => gameDir(tool, workspace)).toThrow('ambiguous game location');
+      rmSync(rootManifest);
+
+      writeFileSync(join(game, 'gm.manifest.json'), '{}');
+      expect(gameDir(tool, workspace)).toBe(game);
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
   });
 
   it('answers the repository root for a one-game repository or outside any game', () => {

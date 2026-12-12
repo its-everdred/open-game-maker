@@ -62,6 +62,12 @@ it('isolates a root pnpm preview and permits ignored injected skills', async () 
   writeFileSync(join(root, '.claude/skills/gm-core/SKILL.md'), 'injected');
   mkdirSync(join(root, '.gm/context'), { recursive: true });
   writeFileSync(join(root, '.gm/context/preview.json'), JSON.stringify({ token }));
+  writeFileSync(join(root, '.git/info/exclude'), '/.aiur-runtime/\n/logs/\n/.claude/settings.local.json\n');
+  writeFileSync(join(root, '.claude/settings.local.json'), '{}');
+  for (const directory of ['.aiur-runtime', 'logs']) {
+    mkdirSync(join(root, directory));
+    writeFileSync(join(root, directory, 'state'), 'Aiur runtime data');
+  }
   const marker = join(area, 'sandbox-ran');
   const historyRoot = join(area, 'history');
   mkdirSync(historyRoot, { mode: 0o700 });

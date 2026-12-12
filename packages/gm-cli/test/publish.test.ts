@@ -564,7 +564,14 @@ describe('gm publish', () => {
       writeFileSync(join(upstream, 'package.json'), JSON.stringify(pkg));
       writeFileSync(
         join(upstream, 'test-build.cjs'),
-        "require('node:fs').writeFileSync(process.env.OGM_BUILD_OUTPUT_DIR + '/test-only', 'test');\n",
+        [
+          "const fs = require('node:fs');",
+          'const output = process.env.OGM_BUILD_OUTPUT_DIR;',
+          "if (fs.existsSync(output + '/index.html')) throw new Error('test build inherited production output');",
+          'fs.mkdirSync(output, { recursive: true });',
+          "fs.writeFileSync(output + '/test-only', 'test');",
+          '',
+        ].join('\n'),
       );
       writeFileSync(join(bin, 'gm'), '#!/bin/sh\ntest "$1" = test && test -f "$OGM_BUILD_OUTPUT_DIR/test-only"\n', {
         mode: 0o755,
@@ -575,6 +582,17 @@ describe('gm publish', () => {
       const tested = await publish(['blobs', '--api', api, '--checkout', copy, '--sha', testSha], { home });
       expect(tested.code, tested.err.join('\n')).toBe(0);
       expect(tested.pnpm).toContain('gamebuilder run ogm:test-build');
+
+      appendFileSync(
+        join(upstream, 'test-build.cjs'),
+        "require('node:fs').symlinkSync('test-only', process.env.OGM_BUILD_OUTPUT_DIR + '/test-link');\n",
+      );
+      git(upstream, 'commit', '-qam', 'include a link in test output');
+      const linkedSha = git(upstream, 'rev-parse', 'HEAD');
+      const linked = await publish(['blobs', '--api', api, '--checkout', copy, '--sha', linkedSha], { home });
+      expect(linked.code).toBe(1);
+      expect(linked.err.join('\n')).toContain('fork publish builds cannot contain symbolic links');
+      expect(requests.some(({ url }) => url.endsWith('/builds'))).toBe(false);
     } finally {
       gameRepoPath = 'games/blobs';
     }

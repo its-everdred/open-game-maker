@@ -28,9 +28,11 @@ import {
   trustedExecutable,
   writePublishSandbox,
 } from './publish-sandbox.js';
-import { legacyBlobGrants, stagePublishAssets, stagingError } from './publish-assets.js';
+import { stagePublishAssets, stagingError } from './publish-assets.js';
 
 const FORK_BUILD_TIMEOUT_MS = 30 * 60 * 1000;
+const AIUR_RUNTIME_DIRS = ['.aiur-runtime', 'logs'];
+const AIUR_LOCAL_SETTINGS = '.claude/settings.local.json';
 
 /** A repository-root game may opt into its own lockfile and build script. */
 export function forkBuildRecipe(root: string, game: string): { packageManager: 'npm' } | null {
@@ -208,6 +210,8 @@ export function assertForkRevision(
       ':(exclude)node_modules/**',
       ':(exclude)public/a/**',
       ':(exclude)public/assets/**',
+      ...AIUR_RUNTIME_DIRS.map((name) => `:(exclude)${name}/**`),
+      `:(exclude)${AIUR_LOCAL_SETTINGS}`,
       ...['.claude', '.codex', '.agents'].flatMap((name) => [
         `:(exclude)${name}/skills/gm-*`,
         `:(exclude)${name}/skills/gm-*/**`,
@@ -407,6 +411,7 @@ export async function buildForkSnapshot(
       .filter((path) => path !== scratch);
     if (historyRoot) denied.push(historyRoot);
     denied.push(...['.claude', '.codex', '.agents'].map((name) => join(game, name, 'skills')).filter(existsSync));
+    denied.push(...[...AIUR_RUNTIME_DIRS, AIUR_LOCAL_SETTINGS].map((name) => join(game, name)).filter(existsSync));
     for (const value of [env.OGM_ASSETS_ROOT, env.OGM_BLOB_ROOT, env.GM_ASSET_CACHE_DIR]) {
       if (!value) continue;
       const path = resolve(game, value);
@@ -427,9 +432,7 @@ export async function buildForkSnapshot(
         game,
         stagedAssets,
         env.OGM_ASSETS_ROOT ? resolve(game, env.OGM_ASSETS_ROOT) : null,
-        env.OGM_BLOB_ROOT ? resolve(game, env.OGM_BLOB_ROOT) : null,
-        'public',
-        await legacyBlobGrants(game),
+        null,
       );
     } catch (error) {
       throw new CommandError(stagingError(error));
@@ -552,6 +555,7 @@ export async function buildForkSnapshot(
       }
     }
     for (const { source, backup } of savedTracked) {
+      ensureForkDirectory(game, dirname(source));
       if (!sameFile(source, backup)) throw new Error('tracked file changed');
     }
     if (saved.length) {

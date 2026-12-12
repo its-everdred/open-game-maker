@@ -946,8 +946,14 @@ describe('preview builds', () => {
       const workspace = join(home, 'workspace');
       const store = join(home, 'store');
       const bin = join(home, 'bin');
+      const workspaceBin = join(workspace, '.aiur-runtime', 'build-bin');
+      const linkedBin = join(home, 'linked-bin');
       mkdirSync(workspace);
       mkdirSync(bin);
+      mkdirSync(workspaceBin, { recursive: true });
+      mkdirSync(linkedBin);
+      writeFileSync(join(workspaceBin, 'pnpm'), '#!/bin/sh\nexit 19\n', { mode: 0o755 });
+      symlinkSync(join(workspaceBin, 'pnpm'), join(linkedBin, 'pnpm'));
       mkdirSync(join(store, 'npm-cache', 'castle-game'), { recursive: true });
       mkdirSync(join(store, 'npm-cache', 'other-game'), { recursive: true });
       writeFileSync(join(store, 'npm-cache', 'castle-game', 'package'), 'own-cache');
@@ -970,7 +976,7 @@ describe('preview builds', () => {
         cwd: workspace,
         env: {
           HOME: home,
-          PATH: `${bin}:/usr/bin:/bin`,
+          PATH: `${workspaceBin}:${linkedBin}:${bin}:/usr/bin:/bin`,
           AIUR_HOOK_TICKET_IDENTIFIER: '12',
           THIS_REPOSITORY_URL: `https://github.com/${REPO}.git`,
         },

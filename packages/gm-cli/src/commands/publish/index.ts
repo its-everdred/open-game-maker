@@ -43,7 +43,7 @@ import {
 import { safePublishTestScript } from '../../publish-test-script.js';
 import { publishSparsePaths } from '../../publish-worktree.js';
 import { coreOf } from '../../publish-core.js';
-import { assertForkBuildOutput, forkBuildRecipe } from '../../fork-build.js';
+import { assertForkBuildOutput, assertRegularBuildFiles, forkBuildRecipe } from '../../fork-build.js';
 import {
   failedTestFiles,
   hostSaturated,
@@ -661,10 +661,15 @@ export const command: GmCommand = {
         ctx.err(`asset cache not kept: ${error instanceof Error ? error.message : String(error)}`);
       }
       const dist = join(game, 'dist');
+      const validateForkOutput = () => {
+        if (!recipe) return;
+        assertForkBuildOutput(game, dist);
+        assertRegularBuildFiles(dist, 'fork publish builds');
+      };
       let productionHash: string;
       const productionSnapshot = join(scratch, 'production-dist');
       try {
-        if (recipe) assertForkBuildOutput(game, dist);
+        validateForkOutput();
         productionHash = publishBuildHash(dist);
         cpSync(dist, productionSnapshot, { recursive: true, verbatimSymlinks: true });
         for (const file of recipe ? ['assets.lock.json'] : FROM_REPO) {
@@ -698,6 +703,7 @@ export const command: GmCommand = {
       let testBuildHash: string | undefined;
       if (needsTestBuild) {
         checks.push({ name: 'test configuration', result: 'passed' });
+        if (recipe) rmSync(dist, { recursive: true, force: true });
         const testBuild = exec(
           manager,
           recipe ? ['run', 'ogm:test-build'] : ['exec', 'vite', 'build', '--mode', 'test', '--base=./'],
@@ -710,6 +716,12 @@ export const command: GmCommand = {
           throw new CommandError(`the game's test-mode build failed:\n${testBuild.failure}`);
         }
         checks.push({ name: 'test-mode build', result: 'passed' });
+        try {
+          validateForkOutput();
+        } catch (error) {
+          await failCheck('test-mode archive');
+          throw error;
+        }
         const testArchive = join(scratch, 'test-build.tgz');
         const packed = exec('tar', ['--format=ustar', '-czf', testArchive, '-C', join(game, 'dist'), '.'], workRoot);
         if (!packed.ok) {
@@ -765,6 +777,12 @@ export const command: GmCommand = {
         );
       if (!test.ok) throw new CommandError(`the game's tests failed:\n${test.failure}`);
       checks.push({ name: `${manager} run test`, result: 'passed' });
+      try {
+        validateForkOutput();
+      } catch (error) {
+        await failCheck(needsTestBuild ? 'test build integrity' : 'production build integrity');
+        throw error;
+      }
       if (needsTestBuild && publishBuildHash(dist) !== testBuildHash) {
         await failCheck('test build integrity');
         throw new CommandError('the game checks changed the test build');

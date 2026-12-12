@@ -374,9 +374,11 @@ before_remove: |
       done
       generated+=(':(exclude).gm/publish-assets.*/**' ':(exclude).gm/publish-cache.*/**' \
         ':(exclude).gm/publish-npm-cache.*/**' ':(exclude).gm/publish-previous.*/**' \
-        ':(exclude).gm/fork-build.lock' ':(exclude)node_modules/**' ':(exclude)dist/**')
+        ':(exclude).gm/fork-build.lock' ':(exclude)node_modules/**' ':(exclude)dist/**' \
+        ':(exclude)logs/**' ':(exclude).aiur-runtime/**' ':(exclude).claude/settings.local.json')
       ignored="$(git -C "$workspace_root" ls-files --others --ignored --exclude-standard -- . \
         ':(exclude).gm/**' ':(exclude)node_modules/**' ':(exclude)dist/**' \
+        ':(exclude)logs/**' ':(exclude).aiur-runtime/**' ':(exclude).claude/settings.local.json' \
         ':(exclude).claude/skills/gm-*' ':(exclude).codex/skills/gm-*' ':(exclude).agents/skills/gm-*' "${ignored_generated[@]}")" || return 1
       [ -z "$ignored" ] || return 1
     fi
@@ -450,7 +452,8 @@ before_remove: |
         allowed="$(node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$allowed")"
         sandbox_args+=(-c "permissions.gamebuilder.filesystem.${allowed}=\"write\"")
       done
-      for denied in "$root/.claude/skills" "$root/.codex/skills" "$root/.agents/skills"; do
+      for denied in "$root/.claude/skills" "$root/.codex/skills" "$root/.agents/skills" \
+        "$root/logs" "$root/.aiur-runtime" "$root/.claude/settings.local.json"; do
         [ -e "$denied" ] || continue
         denied="$(node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$denied")"
         sandbox_args+=(-c "permissions.gamebuilder.filesystem.${denied}=\"deny\"")
@@ -574,6 +577,7 @@ before_remove: |
             catch(e) {if(e.code!=="ENOENT")throw e;fs.cpSync(backup,target,{dereference:false,verbatimSymlinks:true,preserveTimestamps:true,force:false,errorOnExist:true})}
           }
           for(const name of JSON.parse(fs.readFileSync(path.join(stash,"tracked.json"),"utf8"))) {
+            parent(name,false);
             const source=path.join(root,name), backup=path.join(stash,"tracked",name);
             if(!same(source,backup)) {
               const changed=path.join(stash,"changed-tracked",name); fs.mkdirSync(path.dirname(changed),{recursive:true});
@@ -603,6 +607,22 @@ before_remove: |
       echo "game source is not clean at the recorded commit: nothing uploaded" >&2
       echo "commit untracked source files or ignore/remove generated public asset outputs" >&2
     fi
+    if [ "$source_result" = passed ] && ! package_scripts="$(node -e '
+      const fs=require("node:fs");
+      let fd;
+      try {
+        fd=fs.openSync("package.json",fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
+        if(!fs.fstatSync(fd).isFile()) throw Error("invalid package file");
+        const scripts=JSON.parse(fs.readFileSync(fd,"utf8")).scripts;
+        const test=typeof scripts?.test==="string" ? scripts.test : "";
+        const npmTestBuild=typeof scripts?.["ogm:test-build"]==="string" && scripts["ogm:test-build"].trim()!=="";
+        process.stdout.write(JSON.stringify({test,npmTestBuild}));
+      } catch { process.exitCode=1; }
+      finally { if(fd!==undefined) fs.closeSync(fd); }
+    ')"; then
+      source_result=failed
+      echo "game package.json must be a regular JSON file: nothing uploaded" >&2
+    fi
     skill_hash="$(cd "$workspace_root" && skill_fingerprint)" || source_result=failed
     rm -rf dist
     mkdir -p "$root/.gm"
@@ -629,6 +649,26 @@ before_remove: |
     test_artifact_hash=''
     test_build_hash=''
     stage=''
+    build_output_safe() {
+      node -e '
+        const fs=require("node:fs"), path=require("node:path");
+        const root=process.argv[1];
+        function regularTree(dir) {
+          for(const entry of fs.readdirSync(dir)) {
+            const child=path.join(dir,entry), stat=fs.lstatSync(child);
+            if(stat.isDirectory()) regularTree(child);
+            else if(!stat.isFile() || stat.nlink!==1) throw Error("invalid build entry");
+          }
+        }
+        try {
+          if(!fs.lstatSync(root).isDirectory() || fs.realpathSync(root)!==root) throw Error("invalid build directory");
+          regularTree(root);
+        } catch { process.exit(1); }
+      ' "$1"
+    }
+    build_hash() {
+      tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -cf - -C "$1" . | sha256sum | cut -d ' ' -f 1
+    }
     snapshot_result=not-run
     integrity_result=not-run
     production_hash=''
@@ -663,22 +703,20 @@ before_remove: |
     if [ "$assets_ready" = 1 ] && [ "$install_ready" = 1 ] && game_package run build >&2; then
       build_result=passed
       snapshot_result=failed
-      if [ -d dist ] && [ "$(realpath dist)" = "$root/dist" ]; then
+      if build_output_safe "$root/dist"; then
         stage="$(mktemp -d)"
-        if cp -PR dist/. "$stage/"; then
+        snapshot="$stage/dist"
+        if cp -PR --preserve=mode dist "$snapshot" && build_output_safe "$snapshot" && production_hash="$(build_hash "$snapshot")"; then
           snapshot_result=passed
           for file in manifest.json design/design.json achievements.json assets.lock.json; do
             if [ "$build_manager" = npm ] && [ "$file" != assets.lock.json ]; then continue; fi
             if [ -f "$file" ] && [ "$(realpath "$file")" = "$root/$file" ]; then
-              mkdir -p "$stage/$(dirname "$file")" && cp -P "$file" "$stage/$file" || snapshot_result=failed
+              mkdir -p "$snapshot/$(dirname "$file")" && cp -P "$file" "$snapshot/$file" || snapshot_result=failed
             fi
           done
         fi
       fi
-      if [ "$snapshot_result" = passed ]; then
-        if ! production_hash="$(tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -cf - -C dist . | sha256sum | cut -d ' ' -f 1)"; then snapshot_result=failed; fi
-      fi
-      test_script="$(node -e 'try{process.stdout.write(require("./package.json").scripts?.test || "")}catch{}')"
+      test_script="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).test)' "$package_scripts")"
       needs_test_build="$(node -e 'process.stdout.write(/^\s*gm\s+test(?:\s|$)/u.test(process.argv[1]) ? "1" : "0")' "$test_script")"
       if [ "$needs_test_build" = 1 ]; then
         if node -e 'const words=process.argv[1].trim().split(/\s+/); if(words.shift()!=="gm" || words.shift()!=="test")process.exit(1); while(words.length){const word=words.shift();if(word==="--json")continue;const m=/^--(inputs|ticks|deadline|out)(?:=([A-Za-z0-9_./:-]+))?$/.exec(word);if(!m)process.exit(1);const value=m[2] ?? words.shift();if(!value || value.startsWith("-") || !/^[A-Za-z0-9_./:-]+$/.test(value))process.exit(1)}' "$test_script"; then
@@ -687,18 +725,18 @@ before_remove: |
           test_config_result=failed
           echo "gm test must use the default dist directory and simple arguments" >&2
         fi
-        if [ "$build_manager" = npm ] && ! node -e 'try{if(!require("./package.json").scripts?.["ogm:test-build"])process.exit(1)}catch{process.exit(1)}'; then
+        if [ "$build_manager" = npm ] && ! node -e 'if(!JSON.parse(process.argv[1]).npmTestBuild)process.exit(1)' "$package_scripts"; then
           test_config_result=failed
           echo "an npm fork using gm test needs an ogm:test-build script" >&2
         fi
       fi
       if [ "$snapshot_result" = passed ] && [ "$needs_test_build" = 1 ] && [ "$test_config_result" = passed ]; then
         test_mode_result=failed
-        if { [ "$build_manager" = npm ] && game_package run ogm:test-build >&2; } || { [ "$build_manager" = pnpm ] && game_package exec vite build --mode test --base=./ >&2; }; then
+        if { { [ "$build_manager" = npm ] && rm -rf dist && game_package run ogm:test-build >&2; } ||
+             { [ "$build_manager" = pnpm ] && game_package exec vite build --mode test --base=./ >&2; }; } && build_output_safe "$root/dist"; then
           test_archive="$(mktemp)"
-          if tar --format=ustar -czf "$test_archive" -C dist .; then
+          if tar --format=ustar -czf "$test_archive" -C dist . && test_build_hash="$(build_hash dist)"; then
             test_artifact_hash="$(sha256sum "$test_archive" | cut -d ' ' -f 1)"
-            test_build_hash="$(tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -cf - -C dist . | sha256sum | cut -d ' ' -f 1)"
             test_mode_result=passed
           fi
           rm -f "$test_archive"
@@ -710,12 +748,9 @@ before_remove: |
       fi
       if [ "$test_result" = passed ]; then
         integrity_result=passed
-        if [ "$needs_test_build" = 1 ]; then
-          after_hash="$(tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -cf - -C dist . | sha256sum | cut -d ' ' -f 1)" || integrity_result=failed
-          if [ -z "$test_build_hash" ] || [ "$after_hash" != "$test_build_hash" ]; then integrity_result=failed; fi
-        else
-          if ! after_hash="$(tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -cf - -C dist . | sha256sum | cut -d ' ' -f 1)"; then integrity_result=failed; fi
-          if [ -z "$production_hash" ] || [ "$after_hash" != "$production_hash" ]; then integrity_result=failed; fi
+        if ! build_output_safe "$root/dist" || ! after_hash="$(build_hash dist)" ||
+           [ "$after_hash" != "${test_build_hash:-$production_hash}" ]; then
+          integrity_result=failed
         fi
       fi
       if [ "$test_result" != passed ] || [ "$snapshot_result" != passed ] || [ "$integrity_result" = failed ]; then
@@ -736,7 +771,7 @@ before_remove: |
     fi
     artifact_hash=''
     if [ "$source_result" = passed ] && [ "$test_result" = passed ] && [ "$snapshot_result" = passed ] && [ "$integrity_result" = passed ]; then
-      if tar --format=ustar -czf "$stage.tgz" -C "$stage" .; then
+      if tar --format=ustar -czf "$stage.tgz" -C "$snapshot" .; then
         artifact_hash="$(sha256sum "$stage.tgz" | cut -d ' ' -f 1)"
       fi
     fi
