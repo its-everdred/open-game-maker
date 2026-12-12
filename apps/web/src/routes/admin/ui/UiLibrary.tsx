@@ -6,6 +6,7 @@ import { GlassOrb, GlassSegmented, GlassTag } from '../../../components/glass';
 import { GlowBackdrop } from '../../../features/commands-inbox/GlowBackdrop';
 import { LightThemePicker, ThemeSwitch } from '../../../features/settings/ThemeControls';
 import { isLightTheme, useTheme, type LightTheme } from '../../../features/settings/theme';
+import { FONT_SPECIMEN_STYLESHEET } from './canvas-catalogue';
 import { COLLECTIONS, type Entry, type Status } from './catalogue';
 import './ui-library.css';
 
@@ -31,6 +32,7 @@ export function UiLibrary() {
 
   return (
     <div className="ui-library">
+      <link rel="stylesheet" href={FONT_SPECIMEN_STYLESHEET} />
       <header className="ui-library-head">
         <GlassOrb aria-label="Back to admin" onClick={() => navigate('/admin')}>
           <Icon name="arrowLeft" />

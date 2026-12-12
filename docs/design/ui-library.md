@@ -12,11 +12,13 @@ components out (grid, gap, position). If the library lacks a variant, add it to 
 ## Find a component
 
 Open the catalogue at **`/admin/ui`** (admin and maintainer accounts). Each collection has a stable link to paste into a
-ticket or chat: `/admin/ui#buttons`, `#cards`, `#modals`, `#forms`, `#progress`, `#navigation`, `#chat`, `#assets`.
+ticket or chat: `/admin/ui#buttons`, `#cards`, `#modals`, `#forms`, `#progress`, `#navigation`, `#chat`, `#assets`,
+`#new-game`, and `#editor`.
 Each entry shows the component live in dark and in the selected light palette, side by side, with its import line.
 Choose phone or desktop width in the catalogue. The Light mode switch and the Sunrise and Prism picker also appear in
-Settings. The app starts in dark mode and remembers the theme and last light palette on this device. The data is
-`apps/web/src/routes/admin/ui/catalogue.tsx`; a new library export must be added there (its test fails otherwise).
+Settings. The app starts in dark mode and remembers the theme and last light palette on this device. Register new
+exports in `apps/web/src/routes/admin/ui/catalogue.tsx` or its `canvas-catalogue.tsx` collections. The catalogue tests
+check export coverage.
 
 ## Rules (the catalogue repeats them per collection)
 
