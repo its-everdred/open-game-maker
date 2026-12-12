@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 
+import type { AdminAllowedUser, AllowListRole } from '../src/routes/admin/types';
 import { installAuthRoutes } from './fixtures/auth-routes';
 
 const ids = {
@@ -11,6 +12,8 @@ const ids = {
 
 const owner = account('u1', 'owner@example.com', 'admin');
 const player = account(ids.member, 'member@example.com', 'player');
+const ownerName = 'Taylor';
+const memberName = 'Casey';
 const game = {
   id: ids.game,
   ownerId: 'u1',
@@ -228,6 +231,92 @@ test('keeps primary admin actions at least 64 pixels tall', async ({ page }) => 
   expect(box?.height).toBeGreaterThanOrEqual(64);
 });
 
+test('walks Settings, Admin and Users across portrait and landscape', async ({ page }) => {
+  await installAuthRoutes(page, { signedIn: true });
+  const requests = await installAdminRoutes(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/settings');
+
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue(ownerName);
+  const left = page.getByRole('group', { name: 'Touch buttons side' }).getByRole('button', { name: 'Left' });
+  await left.click();
+  await page.reload();
+  await expect(left).toHaveAttribute('aria-pressed', 'true');
+  const viewAs = page.getByRole('group', { name: 'View as' });
+  await expect(viewAs.getByRole('button', { name: 'Admin' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Back', exact: true }).press('Enter');
+  await expect(page).toHaveURL(/\/all$/);
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('link', { name: 'Admin', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Game oversight' })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: game.title })).toBeVisible();
+  await page.getByRole('link', { name: 'Users', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/users$/);
+
+  const member = page.getByRole('button').filter({ hasText: memberName });
+  await expect(member).toContainText('Editor');
+  const type = page.getByRole('dialog', { name: memberName });
+  await member.focus();
+  await page.keyboard.press('Enter');
+  await expect(type.getByRole('button', { name: 'Player' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(type).toBeHidden();
+  await expect(member).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(type.getByRole('button', { name: 'Editor' })).toHaveAttribute('aria-pressed', 'true');
+  await type.getByRole('button', { name: 'Player' }).click();
+  await type.getByRole('button', { name: 'Done' }).click();
+  await expect(type).toBeHidden();
+  await expect(member).toContainText('Player');
+  expect(requests.userRoleChanges).toEqual([{ email: player.email, role: 'player' }]);
+
+  await page.getByRole('button', { name: 'Invite user' }).click();
+  await expect(page.getByRole('heading', { name: 'Invite', exact: true })).toBeVisible();
+  const inviteEmail = 'tester@example.com';
+  const email = page.getByRole('textbox', { name: 'Email' });
+  const editor = page.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'Editor' });
+  await email.fill(inviteEmail);
+  await editor.click();
+
+  // A draft started in portrait belongs in the same inline form when the phone rotates.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(member).toBeVisible();
+  await expect(email).toHaveCount(1);
+  await expect(email).toHaveValue(inviteEmail);
+  await expect(editor).toHaveAttribute('aria-pressed', 'true');
+  const [userBox, emailBox] = await Promise.all([member.boundingBox(), email.boundingBox()]);
+  if (!userBox || !emailBox) throw new Error('Both the user list and invite form must be on screen');
+  expect(emailBox.x).toBeGreaterThan(userBox.x + userBox.width);
+
+  await member.click();
+  await expect(type.getByRole('button', { name: 'Player' })).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.keyboard.press('Escape');
+  await expect(type).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Invite', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeFocused();
+  await expect(email).toHaveValue(inviteEmail);
+  await expect(editor).toHaveAttribute('aria-pressed', 'true');
+
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.getByRole('button', { name: 'Send invite' }).click();
+  await expect(page.getByRole('button').filter({ hasText: inviteEmail })).toContainText('Invited · Editor');
+  expect(requests.userInvites).toEqual([{ email: inviteEmail, role: 'maker' }]);
+  await expect(email).toHaveValue('');
+
+  await page.setViewportSize({ width: 568, height: 320 });
+  await expect(editor).toBeInViewport({ ratio: 1 });
+  await editor.click();
+  await expect(editor).toHaveAttribute('aria-pressed', 'true');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(email).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Invite user' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+});
+
 async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintainer' | 'none' = 'admin') {
   const requests = {
     buildGets: 0,
@@ -238,9 +327,29 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
     inviteRevokes: 0,
     releaseFlag: undefined as undefined | (() => void),
     settingsPatches: [] as unknown[],
+    userInvites: [] as { email: string; role: AllowListRole }[],
+    userRoleChanges: [] as { email: string; role: AllowListRole }[],
   };
   let currentGame = { ...game };
   let currentSettings = { ...settings, slots: { ...settings.slots } };
+  const allowedUsers: AdminAllowedUser[] = [
+    {
+      email: owner.email,
+      name: ownerName,
+      role: 'admin',
+      addedBy: owner.userId,
+      addedAt: '2026-11-01T00:00:00.000Z',
+      lastSignInAt: '2026-11-01T08:00:00.000Z',
+    },
+    {
+      email: player.email,
+      name: memberName,
+      role: 'maker',
+      addedBy: owner.userId,
+      addedAt: '2026-11-01T00:00:00.000Z',
+      lastSignInAt: '2026-11-01T08:00:00.000Z',
+    },
+  ];
   let invitations = [
     {
       id: ids.invite,
@@ -264,7 +373,31 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
         user: { id: 'u1', email: owner.email },
         platformRole,
         capability: 'creator',
+        name: ownerName,
       });
+    }
+    if (path === '/api/v1/admin/users' && request.method() === 'GET') {
+      return json(route, { users: allowedUsers });
+    }
+    if (path === '/api/v1/admin/users' && request.method() === 'POST') {
+      const payload = request.postDataJSON() as { email: string; role: AllowListRole };
+      requests.userInvites.push(payload);
+      const user = {
+        ...payload,
+        addedBy: owner.userId,
+        addedAt: '2026-11-02T00:00:00.000Z',
+        lastSignInAt: null,
+      };
+      allowedUsers.push(user);
+      return json(route, { user }, 201);
+    }
+    if (path === `/api/v1/admin/users/${encodeURIComponent(player.email)}` && request.method() === 'PATCH') {
+      const payload = request.postDataJSON() as { role: AllowListRole };
+      requests.userRoleChanges.push({ email: player.email, ...payload });
+      const user = allowedUsers.find((entry) => entry.email === player.email);
+      if (!user) return json(route, { error: 'user_not_found' }, 404);
+      user.role = payload.role;
+      return json(route, { user });
     }
     if (path === '/api/v1/admin/invites' && request.method() === 'GET') {
       return json(route, { invitations });

@@ -72,7 +72,7 @@ it('keeps the landscape invite type independent and does not close a replacement
       />
     </MemoryRouter>,
   );
-  const invite = container.querySelector('.glass-users-landscape-invite') as HTMLElement;
+  const invite = container.querySelector('.glass-users-form') as HTMLElement;
   fireEvent.click(within(invite).getByRole('button', { name: 'Editor', hidden: true }));
   fireEvent.click(screen.getByRole('button', { name: /Alexis/ }));
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Alexis' })).getByRole('button', { name: 'Done' }));

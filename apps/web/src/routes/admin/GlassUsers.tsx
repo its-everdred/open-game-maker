@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router';
 
 import { GlassButton, GlassInput, GlassOrb, GlassSheet } from '../../components/glass/Glass';
@@ -20,6 +20,16 @@ const label = (role: AllowListRole | 'qa') =>
   role === 'qa' ? 'QA' : role === 'maker' ? 'Editor' : role === 'admin' ? 'Admin' : 'Player';
 const name = (user: AdminAllowedUser) => user.name || user.email;
 const hasJoined = (user: AdminAllowedUser) => user.name != null || user.lastSignInAt !== null;
+
+const landscapeQuery = '(orientation: landscape) and (max-height: 600px)';
+function subscribeLandscape(onChange: () => void) {
+  const media = window.matchMedia?.(landscapeQuery);
+  media?.addEventListener('change', onChange);
+  return () => media?.removeEventListener('change', onChange);
+}
+function landscapeSnapshot() {
+  return window.matchMedia?.(landscapeQuery).matches ?? false;
+}
 
 function MailIcon() {
   return (
@@ -60,29 +70,38 @@ export function GlassUsers({
   onResend(user: AdminAllowedUser): void;
 }) {
   const navigate = useNavigate();
-  const [inviting, setInviting] = useState(false);
+  const landscape = useSyncExternalStore(subscribeLandscape, landscapeSnapshot, () => false);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [selected, setSelected] = useState<AdminAllowedUser | null>(null);
+  const inviting = inviteOpen && !landscape && !selected;
+  const back = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!selected) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    sheet.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
-    return () => previous?.focus();
+    const firstButton = sheet.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
+    (firstButton ?? sheet.current)?.focus();
+    return () => (previous?.isConnected ? previous : back.current)?.focus();
   }, [selected]);
   const [email, setEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<AllowListRole>('player');
   const [editRole, setEditRole] = useState<AllowListRole>('player');
-  const panelId = useRef(0);
+  const inviteGeneration = useRef(0);
+  const userSheetGeneration = useRef(0);
   const active = users.filter(hasJoined);
   const invited = users.filter((user) => !hasJoined(user));
   const openUser = (user: AdminAllowedUser) => {
-    panelId.current += 1;
+    userSheetGeneration.current += 1;
     setSelected(user);
     setEditRole(user.role === 'qa' ? 'player' : user.role);
   };
-  const close = () => {
-    panelId.current += 1;
-    setInviting(false);
+  const closeInvite = () => {
+    inviteGeneration.current += 1;
+    setInviteRole('player');
+    setInviteOpen(false);
+  };
+  const closeUser = () => {
+    userSheetGeneration.current += 1;
     setSelected(null);
   };
   const segment = (role: AllowListRole, setRole: (value: AllowListRole) => void, isSelf = false) => (
@@ -94,8 +113,20 @@ export function GlassUsers({
       onValueChange={(value) => setRole(value as AllowListRole)}
     />
   );
+  const tabs = (
+    <nav className="glass-users-tabs" aria-label="Admin sections">
+      <GlassSegmented
+        label="Admin sections"
+        value="users"
+        options={ADMIN_SECTIONS}
+        onValueChange={(value) => {
+          if (value !== 'users') navigate(`/admin/${value}`);
+        }}
+      />
+    </nav>
+  );
   return (
-    <div className={`${kit.g} game-access glass-users`}>
+    <div className={`${kit.g} game-access glass-users`} data-landscape={landscape || undefined}>
       <div className={`${kit.glows} game-access-glows`} aria-hidden="true">
         <i />
         <i />
@@ -103,7 +134,12 @@ export function GlassUsers({
         <i />
       </div>
       <div className={`${kit.top} game-access-top`}>
-        <GlassOrb size="sm" onClick={() => (inviting ? close() : navigate('/admin'))} aria-label="Back">
+        <GlassOrb
+          ref={back}
+          size="sm"
+          onClick={() => (inviting ? closeInvite() : navigate('/admin'))}
+          aria-label="Back"
+        >
           <svg
             viewBox="0 0 24 24"
             width="18"
@@ -119,17 +155,9 @@ export function GlassUsers({
           </svg>
         </GlassOrb>
         <h1 className={kit.h1}>{inviting ? 'Invite' : 'Admin'}</h1>
-        {!inviting && (
-          <GlassOrb
-            size="sm"
-            className="glass-users-add"
-            aria-label="Invite user"
-            onClick={() => {
-              panelId.current += 1;
-              setInviteRole('player');
-              setInviting(true);
-            }}
-          >
+        {landscape && tabs}
+        {!inviting && !landscape && (
+          <GlassOrb size="sm" aria-label="Invite user" onClick={() => setInviteOpen(true)}>
             <svg
               viewBox="0 0 24 24"
               width="18"
@@ -146,54 +174,9 @@ export function GlassUsers({
           </GlassOrb>
         )}
       </div>
-      {inviting ? (
-        <form
-          className="game-access-body glass-users-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const panel = panelId.current;
-            void onInvite(email.trim(), inviteRole)
-              .then(() => {
-                if (panel !== panelId.current) return;
-                setEmail('');
-                setInviteRole('player');
-                close();
-              })
-              .catch(() => {});
-          }}
-        >
-          <div className="game-access-card">
-            <label className="glass-users-input">
-              <MailIcon />
-              <GlassInput
-                type="email"
-                placeholder="Email"
-                aria-label="Email"
-                required
-                disabled={busy}
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </label>
-            <div className="glass-users-segment-wrap">{segment(inviteRole, setInviteRole)}</div>
-          </div>
-          {error && <p role="alert">{error}</p>}
-          <GlassButton tone="go" block className="glass-users-primary" type="submit" disabled={busy}>
-            Send invite
-          </GlassButton>
-        </form>
-      ) : (
+      {!inviting && (
         <div className="game-access-body">
-          <nav className="glass-users-tabs" aria-label="Admin sections">
-            <GlassSegmented
-              label="Admin sections"
-              value="users"
-              options={ADMIN_SECTIONS}
-              onValueChange={(value) => {
-                if (value !== 'users') navigate(`/admin/${value}`);
-              }}
-            />
-          </nav>
+          {!landscape && tabs}
           {[
             ['Users', active],
             ['Invited', invited],
@@ -255,65 +238,74 @@ export function GlassUsers({
               </section>
             );
           })}
-          {error && <p role="alert">{error}</p>}
+          {error && !landscape && !selected && <p role="alert">{error}</p>}
         </div>
       )}
-      {!inviting && (
-        <form
-          className="glass-users-landscape-invite"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const panel = panelId.current;
-            void onInvite(email.trim(), inviteRole)
-              .then(() => {
-                if (panel !== panelId.current) return;
-                setEmail('');
-                setInviteRole('player');
-              })
-              .catch(() => {});
-          }}
-        >
-          <div className="game-access-caption">Invite</div>
-          <div className="game-access-card">
-            <label className="glass-users-input">
-              <MailIcon />
-              <GlassInput
-                type="email"
-                placeholder="Email"
-                aria-label="Email"
-                required
-                disabled={busy}
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </label>
-            <div className="glass-users-segment-wrap">{segment(inviteRole, setInviteRole)}</div>
-          </div>
-          <GlassButton tone="go" block className="glass-users-primary" type="submit" disabled={busy}>
-            Send invite
-          </GlassButton>
-          {error && <p role="alert">{error}</p>}
-        </form>
-      )}
+      <form
+        className="glass-users-form"
+        hidden={!inviting && !landscape}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const generation = inviteGeneration.current;
+          void onInvite(email.trim(), inviteRole)
+            .then(() => {
+              if (generation !== inviteGeneration.current) return;
+              setEmail('');
+              setInviteRole('player');
+              setInviteOpen(false);
+            })
+            .catch(() => {});
+        }}
+      >
+        {landscape && <div className="game-access-caption">Invite</div>}
+        <div className="game-access-card">
+          <label className="glass-users-input">
+            <MailIcon />
+            <GlassInput
+              type="email"
+              placeholder="Email"
+              aria-label="Email"
+              required
+              disabled={busy}
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </label>
+          <div className="glass-users-segment-wrap">{segment(inviteRole, setInviteRole)}</div>
+        </div>
+        {error && !selected && <p role="alert">{error}</p>}
+        <GlassButton tone="go" block className="glass-users-primary" type="submit" disabled={busy}>
+          Send invite
+        </GlassButton>
+      </form>
       {selected && (
         <>
-          <div className="glass-users-scrim" onClick={close} />
+          <div className="glass-users-scrim" onClick={closeUser} />
           <GlassSheet
             ref={sheet}
             className="glass-users-sheet"
             role="dialog"
             aria-modal="true"
             aria-label={name(selected)}
+            tabIndex={-1}
             onKeyDown={(event) => {
               if (event.key === 'Escape') {
                 event.preventDefault();
-                close();
+                closeUser();
               }
               if (event.key !== 'Tab') return;
               const buttons = Array.from(
                 event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'),
               );
-              if (!buttons.length) return;
+              if (!buttons.length) {
+                event.preventDefault();
+                return;
+              }
+              if (event.target === event.currentTarget) {
+                event.preventDefault();
+                (event.shiftKey ? buttons.at(-1) : buttons[0])?.focus();
+                return;
+              }
               if (event.shiftKey && document.activeElement === buttons[0]) {
                 event.preventDefault();
                 buttons.at(-1)?.focus();
@@ -333,11 +325,11 @@ export function GlassUsers({
               className="glass-users-primary"
               disabled={busy}
               onClick={() => {
-                const panel = panelId.current;
-                if (selected.role === 'qa') return close();
+                const generation = userSheetGeneration.current;
+                if (selected.role === 'qa') return closeUser();
                 void onChange(selected, editRole)
                   .then(() => {
-                    if (panel === panelId.current) close();
+                    if (generation === userSheetGeneration.current) closeUser();
                   })
                   .catch(() => {});
               }}
@@ -356,7 +348,7 @@ export function GlassUsers({
                 disabled={busy}
                 onClick={() => {
                   onRemove(selected);
-                  close();
+                  closeUser();
                 }}
               >
                 Remove user

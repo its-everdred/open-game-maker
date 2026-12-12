@@ -61,6 +61,11 @@ Instance users have a Player, Editor, or Admin type. An owner sets Hide, Play, o
 Player users cannot receive Edit access. Editor type permits creating games but does not itself grant access to
 another owner's game.
 
+**2026-12-11 (#2583).** The full UX export records the production Settings and Admin oversight screens as the
+reference. Instance invites start on `/admin/users`: the phone portrait view opens the invite form from its header,
+and the short landscape view shows that same form beside the users list. Rotating preserves the email and type.
+The app shell keeps its logo and Menu above the Users header so Back and Invite user stay reachable.
+
 ## Layout rules for screens without their own landscape or desktop artboard
 
 - Phone landscape (≤540 px tall): two columns; list or detail left, media or chat right; top bar 60 px; orbs 40 px.
