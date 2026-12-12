@@ -1,0 +1,118 @@
+import { readdirSync } from 'node:fs';
+
+import { describe, expect, it } from 'vitest';
+import { toJSONSchema } from 'zod';
+
+import {
+  comparePlayerVersions,
+  deviceLibraryPath,
+  exportsPath,
+  handheldGameStampSchema,
+  handheldLibrarySchema,
+  handheldSchemas,
+  type HandheldGameStamp,
+  type HandheldLibrary,
+} from '../src/handheld.js';
+import { loadJson } from './helpers.js';
+
+const fixtureDirectory = new URL('../fixtures/handheld/', import.meta.url);
+const validFiles = readdirSync(fixtureDirectory, { withFileTypes: true })
+  .flatMap((entry) =>
+    entry.isDirectory()
+      ? readdirSync(new URL(`${entry.name}/`, fixtureDirectory)).map((file) => `${entry.name}/${file}`)
+      : [entry.name],
+  )
+  .filter((file) => file.endsWith('.json'))
+  .sort();
+
+function stemOf(file: string): keyof typeof handheldSchemas {
+  return `handheld.${file.split(/[./]/)[0]}.v1` as keyof typeof handheldSchemas;
+}
+
+const invalidCases = [
+  ['export-blocked.empty-blockers.json', 'details.blockers'],
+  ['export-blocked.invalid-license.json', 'details.blockers.1.license'],
+  ['export-compat.missing-shareable.json', 'checks.2.modes.shareable'],
+  ['export-request.unknown-target.json', 'target'],
+  ['export-response.partial-release.json', 'releaseId'],
+  ['export-response.shareable-with-pairing.json', 'includesPairing'],
+  ['game-stamp.invalid-game-id.json', 'gameId'],
+  ['game-stamp.partial-release.json', 'releaseId'],
+  ['library.duplicate-game.json', 'games.1.gameId'],
+  ['library.invalid-game-hash.json', 'games.0.sha256'],
+  ['library.invalid-game-url.json', 'games.0.url'],
+  ['library.invalid-runtime-url.json', 'runtime.url'],
+  ['library.invalid-runtime-version.json', 'runtime.version'],
+  ['library.partial-release.json', 'games.0.releaseId'],
+  ['pak-manifest.duplicate-board.json', 'scoreboards.1.key'],
+  ['pak-manifest.includes-build-id.json', 'buildId'],
+  ['pak-manifest.invalid-score-unit.json', 'scoreboards.0.unit'],
+  ['pak-manifest.missing-entry.json', 'files.game.js'],
+  ['pak-manifest.missing-rom.json', 'files.rom/LanternLab.gba'],
+  ['pak-manifest.over-save-cap.json', 'saves.maxBytes'],
+  ['pak-manifest.over-size-cap.json', 'sizeBytes'],
+  ['pak-manifest.path-escape.json', 'files.../evil.js'],
+  ['pak-manifest.size-mismatch.json', 'sizeBytes'],
+  ['pak-manifest.trailing-dot.json', 'files.assets./jump.mp3'],
+  ['pak-manifest.wrong-logical-width.json', 'logical.w'],
+  ['player-release.invalid-source-commit.json', 'sources.quickjsNg'],
+] as const;
+
+describe('handheld fixtures', () => {
+  it('covers every emitted schema and negative fixture', () => {
+    expect([...new Set(validFiles.map(stemOf))].sort()).toEqual(Object.keys(handheldSchemas).sort());
+    const negativeFiles = readdirSync(new URL('../fixtures/handheld-negative/', import.meta.url));
+    expect(negativeFiles.filter((file) => file.endsWith('.json')).sort()).toEqual(
+      invalidCases.map(([file]) => file).sort(),
+    );
+  });
+
+  it.each(validFiles)('round-trips %s', (file) => {
+    const schema = handheldSchemas[stemOf(file)];
+    const fixture = loadJson(`fixtures/handheld/${file}`);
+    const parsed = schema.parse(fixture);
+    expect(schema.parse(JSON.parse(JSON.stringify(parsed)))).toEqual(fixture);
+  });
+
+  it.each(invalidCases)('rejects %s at %s', (file, expectedPath) => {
+    const schema = handheldSchemas[stemOf(file)];
+    const result = schema.safeParse(loadJson(`fixtures/handheld-negative/${file}`));
+    expect(result.success).toBe(false);
+    const issue = result.error?.issues[0];
+    const path = issue?.code === 'unrecognized_keys' ? [...issue.path, ...issue.keys] : issue?.path;
+    expect(path?.join('.')).toBe(expectedPath);
+  });
+
+  it.each(Object.entries(handheldSchemas))('schemas/%s.json matches its Zod source', (stem, schema) => {
+    expect(loadJson(`schemas/${stem}.json`)).toEqual({
+      ...toJSONSchema(schema, { target: 'draft-2020-12' }),
+      $id: `https://open-game-maker-2000.local/schemas/${stem}.json`,
+    });
+  });
+});
+
+describe('handheld contract', () => {
+  it('accepts an installed game before it has a release', () => {
+    const fixture = loadJson<HandheldGameStamp>('fixtures/handheld/game-stamp.json');
+    const { releaseId: _releaseId, releaseSeq: _releaseSeq, version: _version, ...unreleased } = fixture;
+    expect(handheldGameStampSchema.parse(unreleased)).toEqual(unreleased);
+  });
+
+  it('keeps the library readable when no Player release is available', () => {
+    const fixture = loadJson<HandheldLibrary>('fixtures/handheld/library.json');
+    const library = { ...fixture, runtime: null };
+    expect(handheldLibrarySchema.parse(library)).toEqual(library);
+  });
+
+  it('compares Player versions numerically', () => {
+    expect(comparePlayerVersions('0.10.0', '0.9.9')).toBe(1);
+    expect(comparePlayerVersions('0.9.9', '0.10.0')).toBe(-1);
+    expect(comparePlayerVersions('0.3.1', '0.3.1')).toBe(0);
+  });
+
+  it('builds handheld API paths', () => {
+    expect(exportsPath('g_x')).toBe('/games/g_x/exports');
+    expect(exportsPath('g_x', 'exp_y')).toBe('/games/g_x/exports/exp_y');
+    expect(deviceLibraryPath()).toBe('/devices/me/library');
+  });
+});
