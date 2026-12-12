@@ -1,0 +1,98 @@
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+
+import {
+  EditorPicker,
+  GlassButton,
+  type EditorAssetSelection,
+  type EditorPickerAsset,
+} from '../../../components/glass';
+import { assetPickerOptions } from '../../../features/editor/asset-picker-options';
+import { catalogueAsset } from '../../catalogue/api';
+
+const examples = {
+  animation: {
+    title: 'Hero · attack',
+    cards: ['t1:kenney-mini-dungeon/character-human@2.0'],
+    initialClip: 'attack-melee-right',
+  },
+  music: {
+    title: 'Arena · music',
+    cards: [
+      't1:sidetrax-64-ambient-music-02/cluster-b@v1',
+      't1:sidetrax-79-drama-02/silencia@v1',
+      't1:humble-audio-16-bit-action-platformer-music/audio-achieving-victory-16-bit-wav-51c99f0c96@v1',
+    ],
+    initialClip: undefined,
+  },
+};
+
+type Kind = keyof typeof examples;
+
+/** Open the real player only when requested so browsing the library does not start media or WebGL. */
+export function EditorPickerDemo({ kind }: { kind: Kind }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div>
+        <GlassButton aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'Close preview' : 'Open preview'}
+        </GlassButton>
+      </div>
+      {open && <PickerPreview kind={kind} />}
+    </>
+  );
+}
+
+function PickerPreview({ kind }: { kind: Kind }) {
+  const example = examples[kind];
+  const preview = useQuery({
+    queryKey: ['editor-picker-demo', kind],
+    queryFn: async ({ signal }) => {
+      const cards = await Promise.allSettled(example.cards.map((id) => catalogueAsset(id, signal)));
+      const assets = cards.flatMap((card) => (card.status === 'fulfilled' ? assetPickerOptions(card.value, kind) : []));
+      const options = kind === 'animation' ? assets.filter((asset) => asset.clip?.startsWith('attack-')) : assets;
+      if (options.length < 2) throw new Error('The preview needs at least two playable choices.');
+      return options;
+    },
+    retry: false,
+  });
+
+  if (preview.isPending) return <p role="status">Loading preview…</p>;
+  if (preview.isLoadingError) {
+    return (
+      <div className="ui-demo-row">
+        <p role="alert">Preview unavailable.</p>
+        <GlassButton onClick={() => void preview.refetch()}>Retry</GlassButton>
+      </div>
+    );
+  }
+  const initial = preview.data.find((asset) => asset.clip === example.initialClip) ?? preview.data[0]!;
+  return <PickerExample kind={kind} assets={preview.data} initial={initial} />;
+}
+
+function PickerExample({
+  kind,
+  assets,
+  initial,
+}: {
+  kind: Kind;
+  assets: readonly EditorPickerAsset[];
+  initial: EditorAssetSelection;
+}) {
+  const [history, setHistory] = useState<EditorAssetSelection[]>([]);
+  return (
+    <div className="ui-demo-editor-picker">
+      <EditorPicker
+        title={examples[kind].title}
+        kind={kind}
+        assets={assets}
+        current={history.at(-1) ?? initial}
+        addDisabled
+        onAdd={() => undefined}
+        onUndo={() => setHistory((previous) => previous.slice(0, -1))}
+        onSwap={(value) => setHistory((previous) => [...previous, value])}
+      />
+    </div>
+  );
+}
