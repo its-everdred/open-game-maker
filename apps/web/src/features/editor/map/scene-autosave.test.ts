@@ -103,6 +103,44 @@ it('keeps failed edits dirty and allows a later retry', async () => {
   expect(current.rev).toBe(2);
 });
 
+it('saves an undo when the preceding write committed but its reply was lost', async () => {
+  const original = { name: 'before' };
+  const edited = { name: 'edited' };
+  let current = { rev: 1, doc: edited, saved: original };
+  let loseReply!: (reason: Error) => void;
+  const write = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          loseReply = reject;
+        }),
+    )
+    .mockResolvedValueOnce({ rev: 2, doc: edited })
+    .mockResolvedValueOnce({ rev: 3, doc: original });
+  const queue = new SceneAutosave({
+    read: () => current,
+    write,
+    saved: (sent, result) => {
+      current = { rev: result.rev, doc: rebaseSceneEdit(sent, current.doc, result.doc), saved: result.doc };
+    },
+    failed: vi.fn(),
+  });
+  const saving = queue.flush();
+  await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
+  current = { ...current, doc: original };
+  loseReply(new TypeError('connection lost'));
+  await saving;
+
+  await queue.flush();
+  expect(write.mock.calls.map(([rev, doc]) => [rev, doc])).toEqual([
+    [1, edited],
+    [1, edited],
+    [2, original],
+  ]);
+  expect(current).toEqual({ rev: 3, doc: original, saved: original });
+});
+
 it('aborts a stalled save and leaves it available for retry', async () => {
   const old = { name: 'old' };
   const edited = { name: 'edited' };

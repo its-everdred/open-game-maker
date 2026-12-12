@@ -504,6 +504,26 @@ describe('editor session', () => {
     await expect(failed.getState().flush()).resolves.toBe(false);
   });
 
+  it('retries the design refresh on Play after a transient lease-loss failure', async () => {
+    const authoritative = snapshot(5);
+    const getSnapshot = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(authoritative);
+    const applyDesign = vi.fn();
+    const store = createEditorSession({
+      sessionId: 'session-a',
+      leaseToken: 8,
+      snapshot: snapshot(),
+      api: { postTransaction: vi.fn(), getSnapshot },
+      applyDesign,
+    });
+
+    await store.getState().loseLease('another device');
+    expect(applyDesign).not.toHaveBeenCalled();
+    await expect(store.getState().flush()).resolves.toBe(true);
+    expect(getSnapshot).toHaveBeenCalledTimes(2);
+    expect(store.getState()).toMatchObject({ headRev: 5, readOnly: true, error: 'Editing moved to another device' });
+    expect(applyDesign).toHaveBeenCalledWith(authoritative.doc, [], authoritative.rev);
+  });
+
   it('waits for the authoritative refresh when a lease is lost during play handoff', async () => {
     let finish!: (value: DesignSnapshot) => void;
     const getSnapshot = vi.fn(

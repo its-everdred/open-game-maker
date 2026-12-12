@@ -29,7 +29,9 @@ describe('game frame adapter', () => {
       send: vi.fn(),
       dispose: vi.fn(),
       changeLiveMode: vi.fn().mockResolvedValue(undefined),
-      applyLiveDesign: vi.fn().mockRejectedValue(new Error('design refused')),
+      applyLiveDesign: vi.fn(({ patches }: { patches: readonly unknown[] }) =>
+        patches.length ? Promise.reject(new Error('design refused')) : Promise.resolve(),
+      ),
     };
     let options: GameFrameOptions | undefined;
     const initial: DesignDoc = { schemaVersion: 1, globals: {}, entities: {} };
@@ -49,11 +51,13 @@ describe('game frame adapter', () => {
     options!.onReady!({ ...manifest, capabilities: ['live-edit'] } as GameManifest, [], false);
     await controller.switchLiveMode!('edit');
     const design = { ...initial, globals: { speed: 2 } };
+    const patches = [{ op: 'add' as const, path: ['globals', 'speed'], value: 2 }];
+    controller.applyDesign(1, design, patches);
     controller.applyDesign(2, design, []);
 
     await expect(controller.switchLiveMode!('play')).rejects.toThrow('design refused');
     expect(frame.changeLiveMode.mock.calls).toEqual([['edit']]);
-    expect(frame.applyLiveDesign).toHaveBeenLastCalledWith({ rev: 2, doc: design, patches: [] });
+    expect(frame.applyLiveDesign).toHaveBeenLastCalledWith({ rev: 2, doc: design, patches });
 
     frame.applyLiveDesign.mockResolvedValue(undefined);
     await controller.switchLiveMode!('play');
@@ -691,6 +695,47 @@ describe('game frame adapter', () => {
     expect(request.mock.calls[1]?.[1]).toMatchObject({ seed: 7, state: { seed: 7, state: 20 } });
     expect(request.mock.calls[2]?.[1]).toEqual({ ms: (24 * 1000) / 60 });
     expect(request.mock.calls[4]?.[1]).toEqual({ ms: (25 * 1000) / 60 });
+    controller.dispose();
+  });
+
+  it('rejects replay operations before restoring state into a live edit hold', async () => {
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn(() => vi.fn()),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      dispose: vi.fn(),
+      request: vi.fn().mockResolvedValue(undefined),
+      changeLiveMode: vi.fn().mockResolvedValue(undefined),
+    };
+    let options: GameFrameOptions | undefined;
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      allowLiveEdit: true,
+      design: { rev: 1, doc: {} as DesignDoc },
+      create: (value) => {
+        options = value;
+        return frame;
+      },
+    });
+    options!.onReady!({ ...manifest, capabilities: ['live-edit'] } as GameManifest, [], false);
+    await controller.switchLiveMode!('edit');
+    const device = { w: 390, h: 844, dpr: 1 };
+    const recorder = new ReplayRecorder(
+      { game: 'game', buildId: 'build', seed: 7, mode: 'play', device, replayable: true },
+      device,
+    );
+    recorder.keyframe(0, { score: 0 });
+    const replay = recorder.capture();
+
+    await expect(controller.seekReplay!(replay, 1)).rejects.toThrow('live edit');
+    await expect(controller.verifyReplay!(replay)).rejects.toThrow('live edit');
+    expect(frame.request).not.toHaveBeenCalled();
     controller.dispose();
   });
 

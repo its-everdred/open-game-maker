@@ -242,6 +242,10 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   let pendingDesignPreview: { payload: LiveDesign } | undefined;
   const liveAllowed = () =>
     typeof options.allowLiveEdit === 'function' ? options.allowLiveEdit() : options.allowLiveEdit === true;
+  const requireReplayAvailable = () => {
+    if (liveEditing || (transitionPending && requestedLiveMode === 'edit'))
+      throw new Error('Replay cannot replace the running game during live edit');
+  };
   const usesLiveDesignQueue = () =>
     frame.applyLiveDesign !== undefined &&
     current.manifest?.capabilities.includes('live-edit') === true &&
@@ -259,8 +263,13 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   };
   const confirmDesign = async (payload: LiveDesign) => {
     if (!liveAllowed() || !frame.applyLiveDesign) throw new Error('live edit is unavailable');
-    unconfirmedDesign = payload;
-    await frame.applyLiveDesign(payload);
+    // A persisted revision can reuse the optimistic document with no patches. Retry any unconfirmed work for it.
+    const next =
+      !payload.patches.length && unconfirmedDesign && unconfirmedDesign.doc === payload.doc
+        ? { ...payload, patches: unconfirmedDesign.patches }
+        : payload;
+    unconfirmedDesign = next;
+    await frame.applyLiveDesign(next);
     unconfirmedDesign = undefined;
   };
   const drainScenes = async () => {
@@ -719,6 +728,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     captureSave: () => frame.captureSave?.() ?? Promise.reject(new Error('Snapshot capture unavailable')),
     captureReplay: () => frame.captureReplay?.() ?? Promise.resolve(undefined),
     seekReplay: async (replay, targetTick) => {
+      requireReplayAvailable();
       if (!frame.request) throw new Error('game frame does not support replay');
       const record = parseReplay(replay);
       if (!record.meta.replayable) throw new Error('replay is marked non-replayable');
@@ -742,6 +752,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       });
     },
     verifyReplay: async (replay) => {
+      requireReplayAvailable();
       if (!frame.request) throw new Error('game frame does not support replay');
       const record = parseReplay(replay);
       if (record.meta.game !== options.gameId || record.meta.buildId !== options.buildId)

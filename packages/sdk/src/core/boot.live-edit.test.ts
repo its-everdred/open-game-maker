@@ -155,6 +155,52 @@ it('waits for an asynchronous scene edit before acknowledging it or resuming pla
   runtime.dispose();
 });
 
+it('discards local gameplay input received while an asynchronous switch to play is pending', async () => {
+  const game = createCounterGame().module;
+  game.manifest = { ...game.manifest, capabilities: ['live-edit'] };
+  let finishPlay!: () => void;
+  const playReady = new Promise<void>((resolve) => {
+    finishPlay = resolve;
+  });
+  const setMode = (mode: 'play' | 'edit') => (mode === 'play' ? playReady : undefined);
+  const mount = game.mount;
+  game.mount = async (...args) => ({ ...(await mount(...args)), liveEdit: { setMode, applyScene: vi.fn() } });
+  const pending = boot(game, { hostOrigin: 'https://app.test', headless: true });
+  await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
+  bridge.onMessage!(
+    message('hello', 'hello', { protocol: 1, capabilities: [], mode: 'play', build: 'draft', playerIndex: 0 }),
+  );
+  const runtime = await pending;
+  try {
+    const canvas = document.createElement('canvas');
+    runtime.attachInput({
+      canvas,
+      mapping: { keyboard: { KeyG: 'go' }, touch: 'stick', gamepad: {}, pointerLock: false },
+    });
+    const tap = () => {
+      canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG' }));
+      canvas.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyG' }));
+    };
+
+    bridge.onMessage!(message('edit', 'mode:edit'));
+    bridge.onMessage!(message('play', 'mode:play'));
+    tap();
+    expect(runtime.clock.advance(17)).toBe(0);
+    finishPlay();
+    await vi.waitFor(() =>
+      expect(bridge.send).toHaveBeenCalledWith(expect.objectContaining({ t: 'mode.changed', replyTo: 'play' })),
+    );
+
+    runtime.clock.advance(17);
+    expect(runtime.instance.serialize().data.counter).toBe(0);
+    tap();
+    runtime.clock.advance(17);
+    expect(runtime.instance.serialize().data.counter).toBe(1);
+  } finally {
+    runtime.dispose();
+  }
+});
+
 it('reports a rejected asynchronous scene hook as a failed acknowledgement', async () => {
   const game = createCounterGame().module;
   game.manifest = { ...game.manifest, capabilities: ['live-edit'] };

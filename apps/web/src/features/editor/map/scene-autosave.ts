@@ -59,25 +59,29 @@ export function rebaseSceneEdit<T>(sent: T, edited: T, saved: T): T {
 
 /** One writer per scene: a later edit starts from the revision returned by the preceding save. */
 export class SceneAutosave<T> {
-  private running: Promise<void> | undefined;
+  private running: Promise<boolean> | undefined;
+  private unconfirmed: Snapshot<T> | undefined;
 
   constructor(
     private readonly io: {
       read(): Snapshot<T> | undefined;
+      canWrite?(): boolean;
       write(rev: number, doc: T, signal: AbortSignal): Promise<{ rev: number; doc: T }>;
+      mayHaveSaved?(error: unknown): boolean;
       saved(sent: T, result: { rev: number; doc: T }): void;
       failed(): void;
     },
     private readonly timeoutMs = 15_000,
   ) {}
 
-  flush(): Promise<void> {
+  flush(): Promise<boolean> {
     if (this.running) return this.running;
     this.running = Promise.resolve().then(async () => {
       try {
         for (;;) {
-          const snapshot = this.io.read();
-          if (!snapshot || snapshot.doc === snapshot.saved) return;
+          const snapshot = this.unconfirmed ?? this.io.read();
+          if (!snapshot || snapshot.doc === snapshot.saved) return true;
+          if (this.io.canWrite?.() === false) return false;
           const abort = new AbortController();
           let timer: ReturnType<typeof setTimeout> | undefined;
           const timeout = new Promise<never>((_resolve, reject) => {
@@ -89,13 +93,19 @@ export class SceneAutosave<T> {
           let result: { rev: number; doc: T };
           try {
             result = await Promise.race([this.io.write(snapshot.rev, snapshot.doc, abort.signal), timeout]);
+          } catch (error) {
+            // The server may have committed the write. Confirm it before saving later edits, including Undo.
+            if (this.io.mayHaveSaved?.(error) !== false) this.unconfirmed = snapshot;
+            throw error;
           } finally {
             clearTimeout(timer);
           }
+          this.unconfirmed = undefined;
           this.io.saved(snapshot.doc, result);
         }
       } catch {
         this.io.failed();
+        return false;
       } finally {
         this.running = undefined;
       }

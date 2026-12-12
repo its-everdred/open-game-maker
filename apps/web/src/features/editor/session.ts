@@ -78,6 +78,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
   let queueGeneration = 0;
   const gestures = new Set<Promise<void>>();
   let readOnlyRefreshed = false;
+  let retryLeaseRefresh: (() => Promise<void>) | undefined;
   let reviewRequired = false;
   let queuedEdits = 0;
   let retained: { intent: EditorIntent; mode: HistoryMode; uncertain: boolean; baseRev: number } | undefined;
@@ -131,6 +132,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
       });
       const drain = async () => {
         let retried = false;
+        let retriedLeaseRefresh = false;
         for (;;) {
           await Promise.all(gestures);
           if (expired) return false;
@@ -171,6 +173,11 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
           } else if (reviewRequired) {
             if (reviewBaseline) reviewNoticeSeen = true;
             return false;
+          }
+          if (!retriedLeaseRefresh && !readOnlyRefreshed && retryLeaseRefresh) {
+            retriedLeaseRefresh = true;
+            void enqueue(retryLeaseRefresh).catch(() => undefined);
+            continue;
           }
           if (!retried && (retained || waiting.length) && !get().readOnly && !reviewRequired) {
             retried = true;
@@ -839,6 +846,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
     redoHistory = [];
     pending = undefined;
     readOnlyRefreshed = false;
+    retryLeaseRefresh = undefined;
     reviewRequired ||= unconfirmed;
     if (rejected) reviewIntents.push(rejected);
     const message = holder ? `Editing moved to ${holder}` : 'The edit lease was lost';
@@ -866,6 +874,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
       readOnlyRefreshed = true;
     } catch {
       if (!isActive()) return;
+      if (options.liveEdit) retryLeaseRefresh = () => becomeReadOnly(holder);
       store.setState({
         saved: 'read-only',
         readOnly: true,

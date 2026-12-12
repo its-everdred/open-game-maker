@@ -532,9 +532,12 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
               return;
             }
             const wasHeld = editHeld;
-            active.discardPendingInput();
-            if (mode === 'edit') active.clock.setEditHeld(true);
+            if (mode === 'edit') {
+              active.discardPendingInput();
+              active.clock.setEditHeld(true);
+            }
             const success = () => {
+              if (mode === 'play') active.discardPendingInput();
               editHeld = mode === 'edit';
               active.clock.setEditHeld(editHeld);
               active.setMode(mode);

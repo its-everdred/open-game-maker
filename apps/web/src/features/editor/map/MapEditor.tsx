@@ -3,6 +3,7 @@ import type { SceneDoc } from '@ogm/contracts/browser';
 
 import { Icon } from '../../../components/Icon';
 import { GlassMenuItem, GlassOrb, GlassPane } from '../../../components/glass';
+import { ApiError } from '../../../lib/api/client';
 import { pushToast } from '../../../lib/notify/slice';
 import { getEditorScene, saveEditorScene, type EditorScene } from '../api';
 import { editorSfx } from '../sfx';
@@ -46,10 +47,9 @@ function autosaveFor(key: string, gameId: string, scene: string, canWrite: () =>
         const draft = drafts.get(key);
         return draft && { rev: draft.rev, doc: draft.history.present, saved: draft.saved };
       },
-      write: (baseRev, doc, signal) => {
-        if (!entry!.canWrite()) return Promise.reject(new Error('edit access was revoked'));
-        return saveEditorScene(gameId, scene, { baseRev, doc, label: 'Map maker' }, signal);
-      },
+      canWrite: () => entry!.canWrite(),
+      write: (baseRev, doc, signal) => saveEditorScene(gameId, scene, { baseRev, doc, label: 'Map maker' }, signal),
+      mayHaveSaved: (error) => !(error instanceof ApiError) || error.status === 408 || error.status >= 500,
       saved: (sent, result) => {
         const latest = drafts.get(key);
         if (!latest) return;
@@ -145,7 +145,7 @@ export function MapEditor({
   useEffect(() => {
     if (!registerFlush || !onLiveScene || !sceneAvailable) return;
     registerFlush(async () => {
-      await autosaveFor(key, gameId, scene, canWrite).flush();
+      if (!(await autosaveFor(key, gameId, scene, canWrite).flush())) return undefined;
       const current = drafts.get(key);
       return canWrite() && current?.history.present === current?.saved ? current?.saved : undefined;
     });

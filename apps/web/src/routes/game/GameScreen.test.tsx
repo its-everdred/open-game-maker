@@ -1032,7 +1032,14 @@ describe('GameScreen', () => {
     expect(container.querySelector('.game-screen.is-editing')).toBeVisible();
     expect(host.controller.dispose).not.toHaveBeenCalled();
   });
-  it('releases the edit hold when browser history returns to play on the same route', async () => {
+  it.each([true, false])('waits for the game when browser history requests Play (accepted: %s)', async (accepted) => {
+    let replyToPlay!: () => void;
+    host.controller.switchLiveMode.mockImplementation(async (mode: string) => {
+      if (mode === 'edit') return;
+      return new Promise<void>((resolve, reject) => {
+        replyToPlay = () => (accepted ? resolve() : reject(new Error('refused')));
+      });
+    });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const router = createMemoryRouter(
       [
@@ -1053,13 +1060,23 @@ describe('GameScreen', () => {
       </QueryClientProvider>,
     );
     await readyPlayFrame(undefined, false, [], false, ['live-edit']);
-    await waitFor(() => expect(host.controller.switchLiveMode).toHaveBeenCalledWith('edit'));
+    await waitFor(() => expect(editorApi.openTransactionStream).toHaveBeenCalledWith('game', 'main', 4));
     host.controller.setMode.mockClear();
+    editorApi.releaseLease.mockClear();
 
     await act(async () => router.navigate(-1));
 
-    expect(container.querySelector('.game-screen.is-playing')).toBeVisible();
-    expect(host.controller.setMode).toHaveBeenCalledWith('play');
+    await waitFor(() => expect(host.controller.switchLiveMode).toHaveBeenCalledWith('play'));
+    expect(container.querySelector('.game-screen.is-editing')).toBeVisible();
+    expect(host.controller.setMode).not.toHaveBeenCalledWith('play');
+    expect(editorApi.releaseLease).not.toHaveBeenCalled();
+
+    await act(async () => replyToPlay());
+
+    await waitFor(() => expect(router.state.location.search).toBe(accepted ? '?mode=play' : '?mode=edit'));
+    expect(container.querySelector(accepted ? '.game-screen.is-playing' : '.game-screen.is-editing')).toBeVisible();
+    expect(host.controller.switchLiveMode.mock.calls.filter(([mode]) => mode === 'play')).toHaveLength(1);
+    if (!accepted) expect(editorApi.releaseLease).not.toHaveBeenCalled();
     expect(host.mountGameFrame).toHaveBeenCalledTimes(1);
     expect(host.controller.dispose).not.toHaveBeenCalled();
   });
