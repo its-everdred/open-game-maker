@@ -5,8 +5,7 @@ import { cropAround } from './point-capture';
 // Point at it (#2490): what the owner tapped, named the way the UI library names it, so the Executor's ticket can say
 // "GlassButton on /all" instead of "the thing at the bottom".
 
-// The library's root class for each component (apps/web/src/components/glass). Most follow `ogm-glass-<name>`; these
-// are the ones that don't, or that two components share.
+// Use the component's public name when its root class doesn't follow `ogm-glass-<name>` or shares another component's class.
 const NAMED = new Map([
   ['ogm-glass-menu-item', 'GlassMenuItem'],
   ['ogm-glass-message', 'GlassChatMessage'],
@@ -19,7 +18,24 @@ const NAMED = new Map([
   ['ogm-dialog', 'GlassDialog'],
   ['ogm-choice-picture', 'GlassPictureChoice'],
   ['ogm-asset-flag', 'GlassAssetFlag'],
+  ['ogm-slider-field', 'GlassSlider'],
+  ['ogm-want-buttons', 'GlassWantButtons'],
+  ['ogm-adjust-tile', 'GlassAdjustTile'],
+  ['ogm-drill-tally', 'GlassDrillTally'],
+  ['new-dots', 'GlassStepDots'],
+  ['ogm-summary-row', 'GlassSummaryRow'],
+  ['new-font-preview', 'GlassFontPreview'],
+  ['new-font-tile', 'GlassFontTile'],
+  ['ogm-dev-panel', 'GlassDevPanel'],
+  ['ogm-dev-panel-actions', 'GlassDevPanelActions'],
+  ['ogm-dev-control-group', 'GlassDevControlGroup'],
+  ['ogm-dev-control', 'GlassDevControl'],
+  ['ogm-dev-swatches', 'GlassDevSwatches'],
+  ['ogm-dev-action', 'GlassDevAction'],
+  ['ogm-editor-picks', 'GlassEditorPicks'],
+  ['ogm-editor-pick', 'GlassEditorPick'],
   ['catalogue-tile', 'AssetTile'],
+  ['catalogue-audio-tile', 'AudioAssetTile'],
   ['catalogue-chip', 'CatalogueChip'],
   ['catalogue-licence', 'LicenceBadge'],
   ['catalogue-used', 'UsedInBadge'],

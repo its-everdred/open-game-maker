@@ -175,6 +175,98 @@ it('fails the two-way check when the end voice control is unavailable', async ()
   );
 });
 
+it('checks the dictation POST to the running ticket opened by the QA account', async () => {
+  type FakeResponse = {
+    url(): string;
+    request(): { method(): string; postDataJSON(): { text: string } };
+    ok(): boolean;
+  };
+  const origin = 'https://app.example.test';
+  const text = 'Make the sky blue.';
+  const response = (path: string): FakeResponse => ({
+    url: () => `${origin}${path}`,
+    request: () => ({ method: () => 'POST', postDataJSON: () => ({ text }) }),
+    ok: () => true,
+  });
+  const waitForResponse = vi.fn(async (matches: (item: FakeResponse) => boolean) => {
+    const item = response('/api/v1/games/qa-game/tickets/879/conversation');
+    if (!matches(item) || matches(response('/api/v1/games/qa-game/tickets/880/conversation')))
+      throw new Error('The check did not wait for the QA voice ticket POST');
+    return item;
+  });
+  const locator = {
+    and: () => locator,
+    click: async () => {},
+    dispatchEvent: async () => {},
+    getAttribute: async () => 'true',
+    getByRole: (_role: string, options: { pressed?: boolean }) =>
+      options.pressed !== undefined
+        ? {
+            tap: async () => {},
+            waitFor: async () => {
+              throw new Error('End stubbed live step');
+            },
+          }
+        : locator,
+    isVisible: async () => true,
+    locator: () => locator,
+    tap: async () => {},
+    waitFor: async () => {},
+  };
+  const page = {
+    evaluate: vi.fn(),
+    getByRole: locator.getByRole,
+    goto: vi.fn(async (url: string) => {
+      if (url.endsWith('/new?step=talk')) throw new Error('Skip New Game in this test');
+    }),
+    locator: () => locator,
+    on: (event: string, connect: (socket: unknown) => void) => {
+      if (event !== 'websocket') return;
+      page.evaluate
+        .mockImplementationOnce(async () => 0)
+        .mockImplementationOnce(async () => {
+          connect({
+            url: () => `${origin}/ws/voice?mode=dictate`,
+            on: (_signal: string, emit: (item: { payload: string }) => void) => {
+              emit({ payload: frame({ type: 'transcript', kind: 'final', text }) });
+              emit({ payload: frame({ type: 'ended' }) });
+            },
+          });
+        });
+    },
+    screenshot: async () => {},
+    url: () => `${origin}/all`,
+    waitForFunction: vi.fn(),
+    waitForResponse,
+    waitForTimeout: vi.fn(),
+  };
+  const context = {
+    addCookies: vi.fn(),
+    addInitScript: vi.fn(),
+    close: async () => {},
+    grantPermissions: vi.fn(),
+    newPage: async () => page,
+    route: vi.fn(),
+  };
+  const browser = { newContext: async () => context } as unknown as Parameters<typeof voiceE2e>[0];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ draftId: 'd_qa-voice', gameId: 'qa-game', jobId: 'j_qa-voice' })),
+  );
+
+  const result = await voiceE2e(browser, {
+    origin,
+    api: 'https://api.example.test',
+    internalToken: 'test',
+    cookie: { name: 'session', value: 'test' },
+    out: tempDir(),
+    stamp: 'run-1',
+    timeoutMs: 1,
+  });
+  expect(waitForResponse).toHaveBeenCalledOnce();
+  expect(result.steps[1]).toEqual({ name: 'dictation', ok: true, detail: text });
+});
+
 it.each([false, true])('records each voice failure even when screenshot capture fails: %s', async (captureFails) => {
   const out = tempDir();
   const locator = {
@@ -210,7 +302,7 @@ it.each([false, true])('records each voice failure even when screenshot capture 
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
       String(input).includes('/voice-fixtures') && init?.method === 'POST'
-        ? Response.json({ draftId: 'd_qa-voice', jobId: 'j_qa-voice' })
+        ? Response.json({ draftId: 'd_qa-voice', gameId: 'qa-game', jobId: 'j_qa-voice' })
         : Response.json({}),
     ),
   );

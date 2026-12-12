@@ -766,6 +766,46 @@ it('ends Executor voice when a replacement socket rejects the session', async ()
   expect(await findByRole('alert')).toHaveTextContent('Voice could not start. (voice: internal)');
 });
 
+it.each(['', 'Adjust the button.'])('ends an expired Executor call with restart guidance (%j)', async (initialText) => {
+  fake.end.mockClear();
+  const close = vi.fn();
+  const { container, findByRole } = render(
+    <AiurComposer
+      jobId="executor-thread"
+      voiceTarget={executorTarget}
+      postText={vi.fn()}
+      openExecutorVoice={() => ({
+        point: async () => undefined,
+        hasPendingPoint: () => false,
+        delivered: vi.fn(),
+        close,
+      })}
+    />,
+  );
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.voice).toBeDefined());
+  await act(async () => {
+    await composer.adapters.voice!.start({ onEnd: vi.fn(), initialText });
+  });
+  act(() => fake.listeners.get('voice:state')!({ state: 'listening', capabilities: { text: true } }));
+  fake.end.mockImplementationOnce(() => fake.listeners.get('voice:ended')?.({ reason: 'user_end' }));
+  act(() => {
+    fake.listeners.get('voice:error')!({
+      code: 'session_expired',
+      message: 'The voice session expired. Start another call.',
+    });
+  });
+
+  expect(fake.end).toHaveBeenCalledOnce();
+  expect(close).toHaveBeenCalledOnce();
+  expect(composer).not.toHaveAttribute('data-live-call');
+  expect(composer.value).toBe('');
+  const alert = await findByRole('alert');
+  expect(alert).toHaveTextContent('The voice session expired. Start another call.');
+  if (initialText)
+    expect(alert).toHaveTextContent('The voice message may have arrived. Check the thread before resending.');
+});
+
 it.each([
   { rejected: false, alert: 'The voice message may have arrived.', draft: '' },
   { rejected: true, alert: 'Message not sent.', draft: 'Adjust the button.' },

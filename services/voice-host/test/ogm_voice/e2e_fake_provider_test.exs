@@ -42,7 +42,12 @@ defmodule OgmVoice.E2EFakeProviderTest do
     render_dir = Path.join(System.tmp_dir!(), "ogm_voice_e2e_#{System.unique_integer([:positive])}")
 
     {stub, api_url} =
-      ApiStub.start!(self(), Map.get(context, :api_status, 200), 0, Map.get(context, :api_body))
+      ApiStub.start!(
+        self(),
+        Map.get(context, :api_status, 200),
+        Map.get(context, :api_delay_ms, 0),
+        Map.get(context, :api_body)
+      )
 
     on_exit(fn ->
       Process.exit(stub, :shutdown)
@@ -200,6 +205,44 @@ defmodule OgmVoice.E2EFakeProviderTest do
     :ok = FakeProvider.emit(provider, %Events.UserTranscript{text: "And the label", final?: true})
     assert_receive {:api_stub, "POST", "/internal/voice/transcript", [@internal_secret], resumed_body}, 2_000
     assert %{"conversation_id" => ^id, "turn_id" => "user-3", "text" => "And the label"} = Jason.decode!(resumed_body)
+
+    resumed = WsClient.send_json(resumed, %{v: 1, type: "end"})
+    assert {%{"type" => "ended"}, _ws} = WsClient.await(resumed, &match?(%{"type" => "ended"}, &1))
+  end
+
+  @tag api_status: 404, api_delay_ms: 100, api_body: ~s({"error":"voice_target_not_found"})
+  test "Executor voice reports an expired API binding without retrying its queued turns", %{port: port} do
+    target = %{
+      "kind" => "executor",
+      "game_id" => "core",
+      "creator_id" => "u1",
+      "session_id" => "b9d268fe-178c-4c7b-a71e-9ab813479700"
+    }
+
+    {:ok, ws} = WsClient.connect(port, "/?token=" <> token("u1", target: target))
+    ws = WsClient.send_json(ws, %{v: 1, type: "start", target: target})
+    {_, ws} = WsClient.await(ws, &match?(%{"type" => "state", "state" => "listening"}, &1))
+    ws = WsClient.send_json(ws, %{v: 1, type: "text", text: "First turn"})
+    assert_receive {:api_stub, "POST", "/internal/voice/transcript", [@internal_secret], body}
+    assert %{"text" => "First turn"} = Jason.decode!(body)
+    ws = WsClient.send_json(ws, %{v: 1, type: "text", text: "Queued turn"})
+
+    {error, ws} = WsClient.await(ws, &(&1["type"] in ["delivery", "error"]))
+
+    assert %{
+             "type" => "error",
+             "code" => "session_expired",
+             "message" => "The voice session expired. Start another call."
+           } =
+             error
+
+    Mint.HTTP.close(ws.conn)
+    {:ok, resumed} = WsClient.connect(port, "/?token=" <> token("u1", target: target, nonce: "renewed"))
+    resumed = WsClient.send_json(resumed, %{v: 1, type: "start", target: target})
+    {replayed, resumed} = WsClient.await(resumed, &(&1["type"] in ["delivery", "error"]))
+    assert replayed == error
+    resumed = WsClient.send_json(resumed, %{v: 1, type: "text", text: "Late turn"})
+    refute_receive {:api_stub, "POST", "/internal/voice/transcript", _, _}, 350
 
     resumed = WsClient.send_json(resumed, %{v: 1, type: "end"})
     assert {%{"type" => "ended"}, _ws} = WsClient.await(resumed, &match?(%{"type" => "ended"}, &1))

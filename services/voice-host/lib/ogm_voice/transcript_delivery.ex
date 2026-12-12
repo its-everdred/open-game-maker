@@ -80,6 +80,7 @@ defmodule OgmVoice.TranscriptDelivery do
         queue: :queue.new(),
         delivering?: false,
         ended?: false,
+        expired?: false,
         ready?: target["kind"] != "edit" or not is_nil(target["job_id"]),
         pending_agent: []
       }
@@ -181,7 +182,7 @@ defmodule OgmVoice.TranscriptDelivery do
       {empty, _conversations} when empty == "" or (is_nil(input) and empty in ["…", "..."]) ->
         state
 
-      {_text, %{^conversation_id => %{ended?: false} = conversation}} ->
+      {_text, %{^conversation_id => %{ended?: false, expired?: false} = conversation}} ->
         sequence = conversation.user_sequence + 1
 
         payload = %{
@@ -244,6 +245,10 @@ defmodule OgmVoice.TranscriptDelivery do
         send(self(), {:deliver, conversation_id})
         {:noreply, put_conversation(state, conversation_id, conversation)}
 
+      :session_expired ->
+        notify_expiration(conversation.socket, conversation_id)
+        deliver(conversation_id, %{conversation | expired?: true, queue: :queue.new()}, state)
+
       _failure ->
         retry_or_drop(conversation_id, conversation, item, state)
     end
@@ -301,6 +306,14 @@ defmodule OgmVoice.TranscriptDelivery do
     end
   end
 
+  # Only an explicit missing binding is terminal. A proxy or old deployment can also return 404.
+  defp delivery_result({:ok, 404, body}, %{"kind" => "executor"}) when is_binary(body) do
+    case Jason.decode(body) do
+      {:ok, %{"error" => "voice_target_not_found"}} -> :session_expired
+      _other -> :error
+    end
+  end
+
   defp delivery_result(_reply, %{"kind" => "executor"}), do: :error
   defp delivery_result({:ok, status, _body}, _target) when status in 200..299, do: {:ok, nil}
   defp delivery_result({:ok, status}, _target) when status in 200..299, do: {:ok, nil}
@@ -316,6 +329,14 @@ defmodule OgmVoice.TranscriptDelivery do
   end
 
   defp notify_socket(conversation, _conversation_id, _item, _receipt), do: conversation
+
+  defp notify_expiration(socket, conversation_id) when is_pid(socket),
+    do: send(socket, {:executor_session_expired, conversation_id})
+
+  defp notify_expiration(_socket, _conversation_id), do: :ok
+
+  defp replay_receipts(%{expired?: true}, conversation_id, socket),
+    do: notify_expiration(socket, conversation_id)
 
   defp replay_receipts(conversation, conversation_id, socket) when is_pid(socket) do
     for receipt <- Enum.uniq([conversation.first_receipt, conversation.last_receipt]),

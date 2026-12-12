@@ -24,6 +24,7 @@ const VIEWPORT = { width: 390, height: 844 };
 export const IPHONE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1';
 const TITLE = 'QA voice';
+const QA_VOICE_TICKET = '879';
 export const LABELS = {
   voice: 'Voice',
   send: 'Send',
@@ -419,8 +420,8 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
     if (!webkit) await context.grantPermissions(['local-network-access'], { origin: config.origin });
     // A dead run's build would list beside this one; the seed replaces it.
     const fixture = await internal(config, '/voice-fixtures', { method: 'POST', body: JSON.stringify({ run }) });
-    if (typeof fixture.draftId !== 'string' || typeof fixture.jobId !== 'string')
-      throw new StepFailed('voice fixture did not return the draft and build IDs');
+    if (typeof fixture.draftId !== 'string' || typeof fixture.gameId !== 'string')
+      throw new StepFailed('voice fixture did not return the draft and game IDs');
     await context.addCookies([{ ...config.cookie, url: config.origin }]);
     await context.addInitScript(installFakeMic, clips);
     // Software WebKit drawing the glass on a loaded host starves the page, so taps never settle (#2131).
@@ -483,9 +484,16 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
       await openChat(page, config.origin);
       frames.length = 0;
       const firstSocket = dictationSockets.length;
-      const text = await dictateOn(page, dialog, `/api/v1/jobs/${encodeURIComponent(fixture.jobId)}/chat`, wait, () => {
-        cost.audioSentSeconds += CLIP_SECONDS.dictate;
-      });
+      // Activity opens the fixture's ticket conversation for the QA account, whose job list is hidden.
+      const text = await dictateOn(
+        page,
+        dialog,
+        `/api/v1/games/${encodeURIComponent(fixture.gameId)}/tickets/${QA_VOICE_TICKET}/conversation`,
+        wait,
+        () => {
+          cost.audioSentSeconds += CLIP_SECONDS.dictate;
+        },
+      );
       if (!(await until(() => dictationAttemptHealth(dictationSockets.slice(firstSocket)), wait)))
         throw new StepFailed('dictation socket did not settle cleanly');
       await still('dictation');

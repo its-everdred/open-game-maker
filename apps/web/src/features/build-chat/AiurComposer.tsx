@@ -417,20 +417,21 @@ export function AiurComposer({
                 let openingPending = initialText;
                 let openingAttempted = false;
                 let socketStarted = false;
+                let expirationMessage: string | undefined;
                 const restoreOpening = () => {
                   if (openingPending && element.isConnected) {
                     element.value = [openingPending, element.value.trim()].filter(Boolean).join(' ');
                     openingPending = '';
                   }
                 };
-                const executorError = (action: 'voice' | 'send', code: string, message: string) => {
+                const executorError = (action: 'voice' | 'send', code: string, message: string, guidance?: string) => {
                   const failure = describeComposerError({ action, error: codedError(code, message) });
-                  setError(failure.text);
+                  setError(guidance ? `${guidance} ${failure.text}` : failure.text);
                   reportComposerError(action, failure, 'executor');
                 };
-                const openingOutcomeUnknown = () => {
+                const openingOutcomeUnknown = (guidance?: string) => {
                   openingPending = '';
-                  executorError('send', 'delivery_unknown', 'The first voice turn was not acknowledged.');
+                  executorError('send', 'delivery_unknown', 'The first voice turn was not acknowledged.', guidance);
                 };
                 voiceStarting.current = true;
                 const releaseLive = beginLiveVoice();
@@ -454,7 +455,7 @@ export function AiurComposer({
                   releaseLive();
                   if (releaseLiveRef.current === releaseLive) releaseLiveRef.current = undefined;
                   if (openingPending && openingAttempted) {
-                    openingOutcomeUnknown();
+                    openingOutcomeUnknown(expirationMessage);
                   } else {
                     restoreOpening();
                   }
@@ -488,7 +489,11 @@ export function AiurComposer({
                   );
                 }
                 voice.on('error', (frame) => {
-                  if (frame.code === 'mic_lost' || frame.code === 'session_expired') {
+                  if (frame.code === 'session_expired') {
+                    expirationMessage = frame.message;
+                    setError(frame.message);
+                    if (executor && voiceRef.current === voice) voice.end();
+                  } else if (frame.code === 'mic_lost') {
                     setError(frame.message);
                   } else if (executor && socketStarted) {
                     if (frame.code === 'unsupported_frame' && openingAttempted) {

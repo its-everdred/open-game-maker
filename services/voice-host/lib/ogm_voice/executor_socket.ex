@@ -51,6 +51,13 @@ defmodule OgmVoice.ExecutorSocket do
     push(Map.put(receipt, "type", "delivery"), state)
   end
 
+  def handle_info({:executor_session_expired, id}, %{conversation_id: id} = state) do
+    push(
+      %{"type" => "error", "code" => "session_expired", "message" => "The voice session expired. Start another call."},
+      state
+    )
+  end
+
   def handle_info({:voice_conversation, _id, %kind{}}, state)
       when kind in [Events.AgentAudio, Events.AgentText, Events.AgentTextTiming, Events.Interruption],
       do: {:ok, state}
