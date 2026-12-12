@@ -40,6 +40,7 @@ it('batches cards, settles at the viewport centre, and disables motion when requ
   const [first, second] = [...container.children] as HTMLElement[];
   first!.getBoundingClientRect = () => ({ top: 0, height: window.innerHeight }) as DOMRect;
   second!.getBoundingClientRect = () => ({ top: window.innerHeight, height: 100 }) as DOMRect;
+  Object.defineProperty(second, 'offsetHeight', { value: 100 });
   expect(requestFrame).toHaveBeenCalledTimes(1);
   runFrame();
   expect(first!.style.getPropertyValue('--scroll-tilt')).toBe('0.00deg');
@@ -60,7 +61,35 @@ it('batches cards, settles at the viewport centre, and disables motion when requ
   expect(media.removeEventListener).toHaveBeenCalledTimes(1);
 });
 
-it('updates card tilt throughout a layout glide without a scroll event', async () => {
+it('centres the tilt in the visible viewport as a zoomed page pans and resizes', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  const height = window.innerHeight;
+  const viewport = Object.assign(new EventTarget(), { height: height / 2, offsetTop: height / 8 });
+  vi.stubGlobal('visualViewport', viewport);
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+  const runFrame = () => {
+    expect(frames).toHaveLength(1);
+    frames.shift()!(0);
+  };
+  const { container } = render(<GlassScrollParallax />);
+  const card = container.firstElementChild as HTMLElement;
+  card.getBoundingClientRect = () => new DOMRect(0, height / 4, 300, height / 4);
+  runFrame();
+  expect(card.style.getPropertyValue('--scroll-tilt')).toBe('0.00deg');
+
+  viewport.offsetTop = height / 4;
+  viewport.dispatchEvent(new Event('scroll'));
+  runFrame();
+  expect(card.style.getPropertyValue('--scroll-tilt')).toBe('1.50deg');
+
+  viewport.height = height / 4;
+  viewport.dispatchEvent(new Event('resize'));
+  runFrame();
+  expect(card.style.getPropertyValue('--scroll-tilt')).toBe('0.00deg');
+});
+
+it('updates tilt and keeps art inside the frame throughout a scaled layout glide', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   const frames: FrameRequestCallback[] = [];
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
@@ -71,9 +100,11 @@ it('updates card tilt throughout a layout glide without a scroll event', async (
   };
   const { container } = render(<GlassScrollParallax />);
   const card = container.firstElementChild as HTMLElement;
-  const height = window.innerHeight / 2;
-  let top = 0;
-  card.getBoundingClientRect = () => new DOMRect(0, top, 300, height);
+  Object.defineProperty(card, 'offsetHeight', { value: 100 });
+  const halfHeight = window.innerHeight / 2;
+  let center = halfHeight / 2;
+  let measuredHeight = 100;
+  card.getBoundingClientRect = () => new DOMRect(0, center - measuredHeight / 2, 300, measuredHeight);
   runFrame();
   expect(card.style.getPropertyValue('--scroll-tilt')).toBe('1.50deg');
 
@@ -83,12 +114,15 @@ it('updates card tilt throughout a layout glide without a scroll event', async (
     finish = resolve;
   });
   refreshScrollParallaxDuring([{ finished }]);
+  measuredHeight = 200;
   runFrame();
-  top = height / 2;
+  expect(card.style.getPropertyValue('--scroll-art-shift')).toBe('-1.00px');
+  center = halfHeight;
   runFrame();
   expect(card.style.getPropertyValue('--scroll-tilt')).toBe('0.00deg');
 
-  top = height;
+  center = halfHeight * 1.5;
+  measuredHeight = 100;
   finish(animation);
   await finished;
   await Promise.resolve();
