@@ -35,6 +35,7 @@ export type GameSummary = {
   lastPlayedAt?: string | null;
   logoInArt?: boolean;
   logoUrl?: string | null;
+  logoMeta?: { aiGenerated: boolean; source: string };
   logoImage?: DisplayImage | null;
   coverImage?: DisplayImage | null;
   slotImages?: Partial<Record<SlotId, Partial<Record<ViewportId, DisplayImage>>>>;

@@ -148,7 +148,7 @@ describe('NewGameScreen', () => {
     expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('ogm-glass-button');
     expect(button('Skip')).toHaveClass('ogm-glass-button', 'ogm-tone-go');
     expect(container.querySelector('.new-game-head > h1')).toHaveTextContent('Genre');
-    expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 10');
+    expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 11');
     expect(screen.queryByText(/Create your game|Game setup|Choose a template/)).toBeNull();
   });
 
@@ -262,6 +262,8 @@ describe('NewGameScreen', () => {
     expect(await screen.findByRole('heading', { name: 'Fonts' })).toBeVisible();
     fireEvent.click(button('Skip'));
     expect(await screen.findByRole('heading', { name: 'Sound' })).toBeVisible();
+    fireEvent.click(button('Skip'));
+    expect(screen.getByRole('heading', { name: 'Logo' })).toBeVisible();
     fireEvent.click(button('Skip'));
     expect(await screen.findByRole('heading', { name: 'Talk it through' })).toBeVisible();
   });
@@ -518,7 +520,7 @@ describe('NewGameScreen', () => {
     renderScreen('/new?step=sound');
 
     expect(await screen.findByRole('heading', { name: 'Sound' })).toBeVisible();
-    expect(document.querySelector('.new-dots')).toHaveAttribute('aria-label', 'Step 9 of 10');
+    expect(document.querySelector('.new-dots')).toHaveAttribute('aria-label', 'Step 9 of 11');
     // Artists are the packs' vendors, A–Z; each pack shows how many of its songs match.
     const artists = (await screen.findAllByRole('heading', { level: 2 }, { timeout: 10_000 })).map(
       (node) => node.textContent,
@@ -543,7 +545,7 @@ describe('NewGameScreen', () => {
     expect(screen.getByRole('button', { name: 'Like Wilder' })).toHaveAttribute('aria-pressed', 'true');
     // A like is a choice the creator made here, so the step moves on with Next rather than Skip.
     fireEvent.click(button('Next'));
-    expect(await screen.findByRole('heading', { name: 'Talk it through' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Logo' })).toBeVisible();
   });
 
   it('narrows the Sound list by genre from the sort and filter sheet (#1693)', async () => {

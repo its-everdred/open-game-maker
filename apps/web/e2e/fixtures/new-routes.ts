@@ -10,6 +10,8 @@ const scopeJobId = 'j_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f';
 export type NewRouteState = {
   admissions: Array<Record<string, unknown>>;
   gameCreations: number;
+  gameRequests: Array<Record<string, unknown>>;
+  logoRequests: Array<Record<string, unknown>>;
   draftAttachments: Array<Record<string, unknown>>;
   draftCompletions: number;
   scopeMessages: string[];
@@ -21,6 +23,8 @@ export async function installNewRoutes(page: Page): Promise<NewRouteState> {
   const state: NewRouteState = {
     admissions: [],
     gameCreations: 0,
+    gameRequests: [],
+    logoRequests: [],
     draftAttachments: [],
     draftCompletions: 0,
     scopeMessages: [],
@@ -94,9 +98,22 @@ export async function installNewRoutes(page: Page): Promise<NewRouteState> {
   await page.route('**/api/v1/games', async (route) => {
     if (route.request().method() === 'POST') {
       state.gameCreations += 1;
+      state.gameRequests.push(route.request().postDataJSON() as Record<string, unknown>);
       return json(route, { id: gameId }, 201);
     }
     return json(route, { games: [] });
+  });
+  await page.route('**/api/v1/new-game/logos', (route) => {
+    state.logoRequests.push(route.request().postDataJSON() as Record<string, unknown>);
+    return json(route, {
+      id: `logo-batch-${state.logoRequests.length}`,
+      status: 'ready',
+      options: Array.from({ length: 4 }, (_, option) => ({
+        index: option + 4,
+        url: `/e2e/logo-${option}.svg`,
+        meta: { aiGenerated: true, source: 'browser fixture' },
+      })),
+    });
   });
   await page.route('**/api/v1/games/*/assets/allowlist', (route) => {
     const method = route.request().method();

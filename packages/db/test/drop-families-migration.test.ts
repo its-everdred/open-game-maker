@@ -42,16 +42,25 @@ it('drops families and family_members and keeps every game, grant, access row, a
         ('l1', 'u1', 'j1', 'reservation', 700, 't', '2026-12-09'), ('l2', 'u1', 'j1', 'usage', 300, 't', '2026-12-09');
     `);
     const rows = () =>
-      Object.fromEntries(KEPT.map((table) => [table, sqlite.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()]));
+      Object.fromEntries(
+        KEPT.map((table) => [
+          table,
+          sqlite.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all() as Record<string, unknown>[],
+        ]),
+      );
     const before = rows();
 
     expect(migrate({ sqlite }).applied).toEqual([
       migration,
       '20261210221222_variant_offers.sql',
       '20261211004418_play_snapshots.sql',
+      '20261212094040_new_game_logos.sql',
     ]);
 
-    expect(rows()).toEqual(before);
+    expect(rows()).toEqual({
+      ...before,
+      games: before.games!.map((row) => ({ ...row, new_game_logo: null })),
+    });
     expect(sqlite.prepare('SELECT sum(amount_micro_usd) FROM budget_ledger').pluck().get()).toBe(1000);
     expect(
       sqlite

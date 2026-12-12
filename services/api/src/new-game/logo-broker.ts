@@ -1,0 +1,113 @@
+import { mkdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { buildPackIndex, loadFamilies, packOf, packsOfFamily } from '@ogm/asset-cards';
+import sharp from 'sharp';
+import { z } from 'zod';
+import { safeMediaFile } from '../catalog/media.js';
+
+const inbox = '.gm-mock';
+const output = `${inbox}/new-game-logos`;
+const maxBytes = 16 * 1024 * 1024;
+export const logoOptionCount = 4;
+const resultSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), model: z.literal('codex-cli'), cost_usd: z.literal(0) }),
+  z.object({ ok: z.literal(false) }),
+]);
+
+export type LogoBrokerResult = { state: 'pending' | 'failed' } | { state: 'ready'; images: Buffer[]; source: string };
+
+/** Only pack thumbnails with explicit style-reference rights are suitable as generator inputs. */
+export async function logoLookReferences(assetsRoot: string, lookId: string): Promise<string[]> {
+  const families = loadFamilies();
+  const set = families.flatMap(({ sets }) => sets).find(({ id }) => id === lookId);
+  const family = families.find(({ id, creation_choice }) => id === lookId && creation_choice);
+  const packs = set?.packs.map(({ id }) => id) ?? (family ? packsOfFamily(family) : []);
+  if (packs.length === 0) return [];
+  const { cards, collections } = await buildPackIndex(assetsRoot, packs.slice(0, 4));
+  const root = await realpath(join(assetsRoot, 'packs'));
+  const references = new Set<string>();
+  for (const card of [...Object.values(collections), ...cards]) {
+    if (!card.resolved.rights.uses.includes('style-reference')) continue;
+    const thumb = card.previews?.thumb;
+    const pack = packOf(card.id);
+    if (!pack || typeof thumb !== 'string' || !thumb.startsWith(`packs/${pack}/`)) continue;
+    const file = await safeMediaFile(root, thumb.slice(6));
+    if (file && file.bytes <= maxBytes && ['image/png', 'image/jpeg', 'image/webp'].includes(file.mime)) {
+      references.add(file.path);
+    }
+    if (references.size === 4) break;
+  }
+  return [...references];
+}
+
+/** The broker calls the existing signed-in image generator, with its paid comparison disabled. */
+export async function enqueueLogoSheet(
+  workspace: string,
+  request: { id: string; title: string; references: string[] },
+): Promise<void> {
+  const directory = join(workspace, inbox, 'requests');
+  const privateDirectory = { recursive: true, mode: 0o700 };
+  await Promise.all([mkdir(directory, privateDirectory), mkdir(join(workspace, inbox, 'done'), privateDirectory)]);
+  const path = join(directory, request.id);
+  await writeFile(
+    `${path}.tmp`,
+    JSON.stringify({
+      id: request.id,
+      kind: 'new-game-logo',
+      title: request.title,
+      refs: request.references,
+      out: output,
+      aspect: '1:1',
+    }),
+    { mode: 0o600 },
+  );
+  await rename(`${path}.tmp`, `${path}.json`);
+}
+
+export async function readLogoSheet(workspace: string, id: string): Promise<LogoBrokerResult> {
+  try {
+    const path = join(workspace, inbox, 'done', `${id}.json`);
+    const result = resultSchema.safeParse(JSON.parse(await readFile(path, 'utf8')));
+    if (!result.success || !result.data.ok) return { state: 'failed' };
+    const imagePath = join(workspace, output, `${id}.png`);
+    const info = await stat(imagePath);
+    if (!info.isFile() || info.size > maxBytes) return { state: 'failed' };
+    const image = sharp(await readFile(imagePath), { limitInputPixels: 4_194_304 });
+    const { width, height, format, hasAlpha } = await image.metadata();
+    if (format !== 'png' || !hasAlpha || width < 128 || height < 128) return { state: 'failed' };
+    const cellWidth = Math.floor(width / 2);
+    const cellHeight = Math.floor(height / 2);
+    const cells = await Promise.all(
+      Array.from({ length: logoOptionCount }, (_, index) =>
+        image
+          .clone()
+          .extract({
+            left: (index % 2) * cellWidth,
+            top: Math.floor(index / 2) * cellHeight,
+            width: cellWidth,
+            height: cellHeight,
+          })
+          .png()
+          .toBuffer(),
+      ),
+    );
+    const images = await Promise.all(
+      cells.map(async (cell) => {
+        const crop = sharp(cell);
+        const alpha = (await crop.stats()).channels[3];
+        // A stray pixel from a neighboring cell should not turn a missing logo into a selectable tile.
+        if (!alpha || alpha.min > 12 || alpha.max < 32 || alpha.mean < 255 * 0.005) return null;
+        return crop
+          .trim({ background: '#00000000', threshold: 1 })
+          .extend({ top: 12, bottom: 12, left: 12, right: 12, background: '#00000000' })
+          .png()
+          .toBuffer();
+      }),
+    );
+    if (images.some((image) => image === null)) return { state: 'failed' };
+    return { state: 'ready', images: images.filter((image) => image !== null), source: 'mock-broker/codex-cli' };
+  } catch (error) {
+    return { state: (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'pending' : 'failed' };
+  }
+}

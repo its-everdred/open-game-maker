@@ -438,5 +438,33 @@ assert error and 'pack ok-card is outside cellar' in error, error
         self.assertFalse(self.marker.exists())
 
 
+class NewGameLogo(unittest.TestCase):
+    def test_private_logo_queue_uses_only_the_free_renderer_for_rights_checked_pack_refs(self):
+        request_id = '4cc67cc1-4a49-4fbc-af20-82755a408c69'
+        base = WS / '.gm-mock'
+        path = base / 'requests' / (request_id + '.json')
+        receipt = base / 'done' / (request_id + '.json')
+        req = {'id': request_id, 'kind': 'new-game-logo', 'title': 'Lantern Bay', 'aspect': '1:1',
+               'refs': [ref('ok-card'), 'assets-local/packs/ok-card/tiles/b.png'], 'out': 'previews'}
+        write(Path(str(path) + '.taken'), req)
+        with (mock.patch.object(mb, 'LOGO_WORKSPACE', str(WS)),
+              mock.patch.object(mb, 'generate_logo_sheet', return_value=(PNG, 0, 'codex-cli', '')) as logo,
+              mock.patch.object(mb, 'bakeoff') as paid):
+            mb.handle(str(WS), str(path))
+            self.assertEqual(json.loads(receipt.read_text())['model'], 'codex-cli')
+            logo.assert_called_once()
+            paid.assert_not_called()
+            req['refs'][0] = ref('noai-card')
+            write(Path(str(path) + '.taken'), req)
+            mb.handle(str(WS), str(path))
+            self.assertIn('does not allow AI reference use', json.loads(receipt.read_text())['error'])
+            logo.assert_called_once()
+            expired = time.time() - mb.LOGO_MAX_AGE_SECONDS - 1
+            os.utime(str(path) + '.taken', (expired, expired))
+            mb.handle(str(WS), str(path))
+            self.assertEqual(json.loads(receipt.read_text())['error'], 'queued logo request expired')
+            logo.assert_called_once()
+
+
 if __name__ == '__main__':
     unittest.main()

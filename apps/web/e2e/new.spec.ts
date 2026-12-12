@@ -132,10 +132,24 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await activate(page, 'Skip');
   await expect(page.getByRole('heading', { name: 'Sound' })).toBeVisible();
   await activate(page, 'Skip');
+  await expect(page.getByRole('heading', { name: 'Logo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Logo option 1' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('textbox', { name: 'Game title' }).fill('Moonlit Delivery');
+  await activate(page, 'New logo options');
+  await activate(page, 'Logo option 3');
+  await expect(page.getByRole('img', { name: 'Moonlit Delivery logo' })).toHaveAttribute('src', '/e2e/logo-2.svg');
+  await activate(page, 'Next');
 
   await expect(page.getByText('“Moonlit”')).toBeVisible();
   await expect(page.getByText('Three small islands will make a good first version.')).toBeVisible();
-  expect(routes.scopeRequests[0]).toMatchObject({ choices: { family: 'smallscaleint', pov: 'isometric' } });
+  expect(routes.logoRequests.at(-1)).toMatchObject({
+    title: 'Moonlit Delivery',
+    lookId: 'smallscaleint',
+    refresh: true,
+  });
+  expect(routes.scopeRequests[0]).toMatchObject({
+    choices: { family: 'smallscaleint', pov: 'isometric', title: 'Moonlit Delivery' },
+  });
   expect(routes.gameCreations).toBe(0);
   await page.getByRole('textbox', { name: 'Message the builder' }).fill('Keep the first version small.');
   await activate(page, 'Send');
@@ -154,6 +168,10 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await activate(page, 'Finish');
   await expect(page.getByRole('button', { name: 'Queue for the reset' })).toBeVisible();
   expect(routes.gameCreations).toBe(1);
+  expect(routes.gameRequests[0]).toMatchObject({
+    title: 'Moonlit Delivery',
+    logo: { requestId: 'logo-batch-2', index: 6 },
+  });
   expect(routes.allowlistChanges).toEqual([{ method: 'POST', ids: ['e2e:smallscaleint-knight'] }]);
   await activate(page, 'Queue for the reset');
   await expect(page).toHaveURL(/\/all\?spotlight=g_/, { timeout: 5_000 });
@@ -450,6 +468,7 @@ test('form step titles and questions are centered on the screen', async ({ page 
     'adjust',
     'summary',
     'fonts',
+    'logo',
     'talk',
   ]) {
     await page.goto(`/new?test&step=${step}`, { waitUntil: 'domcontentloaded' });
@@ -461,9 +480,12 @@ test('form step titles and questions are centered on the screen', async ({ page 
       { width: 1180, height: 820 },
     ]) {
       await page.setViewportSize(viewport);
-      const title = page.locator('.new-game-head > h1');
+      const title = page.locator('.new-game-head > h1, .new-logo-heading > h1');
       await expect(title).not.toBeEmpty();
-      const [titleBox, backBox] = await Promise.all([title.boundingBox(), page.locator('.new-back').boundingBox()]);
+      const [titleBox, backBox] = await Promise.all([
+        title.boundingBox(),
+        page.locator('.new-back, .new-logo-back').boundingBox(),
+      ]);
       const textLeft = await title.evaluate((element) => {
         const range = document.createRange();
         range.selectNodeContents(element);

@@ -1,0 +1,171 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { AgreedScope, ScopeChoices } from '@ogm/contracts';
+
+import type { AdmissionResult } from '../../features/scope-chat/admit';
+import { NewGameScreen } from './NewGameScreen';
+
+const scope: AgreedScope = {
+  session_id: 'draft-1',
+  revision: 1,
+  title: 'Builder suggested title',
+  summary: 'Explore a small island.',
+  scope: { included: ['island'], excluded: [] },
+  tickets: [{ key: 'explore', title: 'Explore', skills: [], dependsOn: [], acceptanceCriteria: ['Play the island.'] }],
+  complexity: 1,
+  open_questions: [],
+  ideas: [],
+};
+
+vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: null }) }));
+vi.mock('../../features/scope-chat', () => ({
+  ScopeChat: ({
+    choices,
+    onFinish,
+  }: {
+    choices: ScopeChoices;
+    onFinish(input: {
+      sessionId: string;
+      scope: AgreedScope;
+      attempt: number;
+      start: 'now';
+      retainDraft(): void;
+    }): Promise<AdmissionResult>;
+  }) => (
+    <>
+      <output aria-label="Scope choices">{JSON.stringify(choices)}</output>
+      <button
+        onClick={() => void onFinish({ sessionId: 'draft-1', scope, attempt: 1, start: 'now', retainDraft() {} })}
+      >
+        Finish
+      </button>
+    </>
+  ),
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const button = (name: string) => screen.getByRole('button', { name });
+
+function batch(id: string, status: 'pending' | 'ready', generated: boolean) {
+  return {
+    id,
+    status,
+    options: Array.from({ length: 4 }, (_, option) => ({
+      index: option + (generated ? 4 : 0),
+      url: `/logos/${id}/${generated ? 'generated' : 'wordmark'}-${option}.svg`,
+      meta: { aiGenerated: generated, source: generated ? 'test-broker' : 'test-wordmark' },
+    })),
+  };
+}
+
+function visitLogo(
+  getLogo: (path: string, request?: Record<string, unknown>) => Response | Promise<Response>,
+  entry = '/new?step=logo',
+) {
+  const requests: { path: string; body?: Record<string, unknown> }[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input);
+      const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
+      requests.push({ path, body });
+      if (path.startsWith('/api/v1/new-game/logos')) return getLogo(path, body);
+      if (path.endsWith('/style-families')) return Response.json([]);
+      if (path.endsWith('/audio-styles')) return Response.json({ families: [] });
+      if (path.endsWith('/games')) return Response.json({ id: 'game-1' }, { status: 201 });
+      if (path.endsWith('/jobs')) return Response.json({ jobId: 'job-1' }, { status: 202 });
+      return new Response(null, { status: 204 });
+    }),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[entry]}>
+        <Routes>
+          <Route path="/new" element={<NewGameScreen />} />
+          <Route path="/games" element={<h1>Games</h1>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return requests;
+}
+
+it('passes the regenerated logo pick and edited title through Talk to game creation', async () => {
+  const requests = visitLogo(
+    (_path, request) => Response.json(batch(request?.refresh ? 'edited' : 'initial', 'ready', true)),
+    '/new?step=sound',
+  );
+  fireEvent.click(button('Skip'));
+  expect(screen.getByRole('img', { name: 'Step 10 of 11' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Logo option 1' })).toHaveAttribute('aria-pressed', 'true');
+  expect(button('Logo option 1')).toHaveAccessibleDescription('AI-generated');
+  fireEvent.change(screen.getByRole('textbox', { name: 'Game title' }), { target: { value: ' Lantern Hollow ' } });
+  expect(button('Next')).toBeDisabled();
+  fireEvent.submit(screen.getByRole('textbox', { name: 'Game title' }).closest('form')!);
+  fireEvent.click(await screen.findByRole('button', { name: 'Logo option 3' }));
+  expect(screen.getByRole('img', { name: 'Lantern Hollow logo' })).toHaveAttribute(
+    'src',
+    '/logos/edited/generated-2.svg',
+  );
+  fireEvent.click(button('Next'));
+  expect(screen.getByLabelText('Scope choices')).toHaveTextContent('"title":"Lantern Hollow"');
+  fireEvent.click(button('Back'));
+  expect(button('Logo option 3')).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(button('Next'));
+  fireEvent.click(button('Finish'));
+  await screen.findByRole('heading', { name: 'Games' });
+  expect(requests).toContainEqual({ path: '/api/v1/new-game/logos', body: { title: 'Lantern Hollow', refresh: true } });
+  expect(requests.find(({ path }) => path === '/api/v1/games')?.body).toMatchObject({
+    title: 'Lantern Hollow',
+    logo: { requestId: 'edited', index: 6 },
+  });
+  expect(requests.find(({ path }) => path === '/api/v1/jobs')?.body).toMatchObject({
+    plan: { title: 'Lantern Hollow' },
+  });
+});
+
+it('skips a pending request without sending the non-default tile the creator previewed', async () => {
+  const requests = visitLogo(() => Response.json(batch('logos', 'pending', false)));
+  const third = await screen.findByRole('button', { name: 'Logo option 3' });
+  expect(third).not.toHaveAccessibleDescription();
+  fireEvent.click(third);
+  fireEvent.click(button('Skip'));
+  fireEvent.click(button('Finish'));
+  await screen.findByRole('heading', { name: 'Games' });
+  expect(requests.find(({ path }) => path === '/api/v1/games')?.body?.logo).toEqual({ requestId: 'logos' });
+});
+
+it('keeps a wordmark pick unchanged when the generated options finish in the background', async () => {
+  let finishGeneration!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => {
+    finishGeneration = resolve;
+  });
+  const requests = visitLogo((path) =>
+    path === '/api/v1/new-game/logos' ? Response.json(batch('logos', 'pending', false)) : pending,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Logo option 2' }));
+  await waitFor(() => expect(requests.some(({ path }) => path.endsWith('/logos/logos'))).toBe(true));
+  await act(async () => finishGeneration(Response.json(batch('logos', 'ready', true))));
+  expect(screen.getByRole('img', { name: 'New game logo' })).toHaveAttribute('src', '/logos/logos/wordmark-1.svg');
+  fireEvent.click(button('Next'));
+  fireEvent.click(button('Finish'));
+  await screen.findByRole('heading', { name: 'Games' });
+  expect(requests.find(({ path }) => path === '/api/v1/games')?.body?.logo).toEqual({ requestId: 'logos', index: 1 });
+});
+
+it('lets Skip move on before a logo request returns and asks game creation for its default', async () => {
+  const requests = visitLogo(() => new Promise<Response>(() => {}));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Game title' }), { target: { value: '' } });
+  expect(button('Next')).toBeDisabled();
+  expect(button('New logo options')).toBeDisabled();
+  fireEvent.click(button('Skip'));
+  fireEvent.click(button('Finish'));
+  await screen.findByRole('heading', { name: 'Games' });
+  expect(requests.find(({ path }) => path === '/api/v1/games')?.body).toMatchObject({ title: 'New game', logo: {} });
+});
