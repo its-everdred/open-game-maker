@@ -1,8 +1,10 @@
+import { destroy, init } from '@noriginmedia/norigin-spatial-navigation';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const auth = vi.hoisted(() => ({
+  REPO_VISIBILITY_KEY: 'ogm.repoVisibility',
   authErrorMessage: (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback),
   connectGitHubInstallation: vi.fn(),
   getGitHubStatus: vi.fn(),
@@ -67,6 +69,19 @@ describe('ConnectGitHubScreen', () => {
 
     expect(auth.gitHubInstallUrl).toHaveBeenCalledWith('/all');
     expect(assign).toHaveBeenCalledWith('https://github.com/apps/ogm/installations/new?state=%2Fall');
+  });
+
+  it('preserves native Enter activation with spatial navigation enabled', async () => {
+    init({ shouldFocusDOMNode: true });
+    try {
+      renderConnect('/connect/github?next=%2Fsettings');
+      const button = await screen.findByRole('button', { name: 'Connect GitHub' });
+      button.focus();
+
+      expect(fireEvent.keyDown(button, { key: 'Enter', code: 'Enter', keyCode: 13 })).toBe(true);
+    } finally {
+      destroy();
+    }
   });
 
   it('connects the installation GitHub returns with and shows the login', async () => {
@@ -143,6 +158,33 @@ describe('ConnectGitHubScreen', () => {
 
     expect(auth.setRepoVisibilityDefault).toHaveBeenCalledWith('public');
     expect(screen.getByRole('button', { name: 'Public' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps the saved visibility after a failed write and lets the creator retry', async () => {
+    auth.getGitHubStatus.mockResolvedValue({ connected: true, login: 'octocat' });
+    auth.setRepoVisibilityDefault.mockImplementationOnce(() => {
+      throw new DOMException('Storage access denied', 'SecurityError');
+    });
+    renderConnect('/connect/github?next=%2Fsettings');
+
+    const publicOption = await screen.findByRole('button', { name: 'Public' });
+    fireEvent.click(publicOption);
+    expect(screen.getByRole('button', { name: 'Private', pressed: true })).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not save the default game visibility.');
+
+    fireEvent.click(publicOption);
+    expect(publicOption).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('reflects visibility changes saved in another tab', async () => {
+    auth.getGitHubStatus.mockResolvedValue({ connected: true, login: 'octocat' });
+    renderConnect('/connect/github?next=%2Fsettings');
+
+    expect(await screen.findByRole('button', { name: 'Private', pressed: true })).toBeVisible();
+    auth.getRepoVisibilityDefault.mockReturnValue('public');
+    fireEvent(window, new StorageEvent('storage', { key: 'ogm.repoVisibility' }));
+    expect(screen.getByRole('button', { name: 'Public', pressed: true })).toBeVisible();
   });
 
   it('keeps visibility tiles to a bare label like the prototype option tiles', async () => {

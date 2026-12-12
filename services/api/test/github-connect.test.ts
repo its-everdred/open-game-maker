@@ -8,10 +8,9 @@ import type { GitHubInstallationLookup } from '../src/app/registry.js';
 import { GitHubOAuthUnavailableError } from '../src/github/installations.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
 
-// Creators never connect GitHub: the instance operator installed the App on the instance repository once, so a
-// game is created without a github_connections row. The connect routes stay for the maintainer GitHub panel, and
-// the connect screen knows only the installation id and the OAuth code GitHub hands back. The commit service alone
-// holds the App credentials and answers the login only when that code proves the creator controls the installation.
+// Game creation uses the operator's instance repository without a creator's GitHub connection. The connect screen
+// receives an installation ID and an OAuth code from GitHub. The commit service holds the App credentials and
+// returns a login only when that code proves the creator controls the installation.
 
 const user = (userId: string): TestUser => ({
   kind: 'user',
@@ -175,6 +174,32 @@ describe('GitHub connection revalidation', () => {
       expect.objectContaining({ userId: creator.userId, login: 'new-login' }),
     ]);
   });
+
+  it.each([null, 'renamed-old-login'])(
+    'keeps a replacement connection when a stale lookup returns %s',
+    async (login) => {
+      const started = Promise.withResolvers<void>();
+      const revalidation = Promise.withResolvers<string | null>();
+      const { app, deps } = await appWith(
+        async (id) => (id === '4242' ? 'old-login' : 'new-login'),
+        async () => {
+          started.resolve();
+          return revalidation.promise;
+        },
+      );
+      expect((await connect(app, '4242')).status).toBe(200);
+
+      const staleStatus = status(app);
+      await started.promise;
+      expect((await connect(app, '4243')).status).toBe(200);
+      revalidation.resolve(login);
+
+      expect(await staleStatus).toEqual({ connected: true, login: 'new-login' });
+      expect(deps.db.select().from(schema.githubConnections).all()).toEqual([
+        expect.objectContaining({ userId: creator.userId, installationId: '4243', login: 'new-login' }),
+      ]);
+    },
+  );
 
   it('keeps the stored connection when GitHub cannot be reached', async () => {
     const { app, deps } = await appWith(

@@ -5,7 +5,7 @@ import { magicLinkClient } from 'better-auth/client/plugins';
 import { api, ApiError } from './client';
 import { clearViewAs } from './view-as';
 
-const visibilityKey = 'ogm.repoVisibility';
+export const REPO_VISIBILITY_KEY = 'ogm.repoVisibility';
 export const AUTH_REQUEST_TIMEOUT_MS = 30_000;
 
 export const authClient = createAuthClient({
@@ -98,7 +98,11 @@ const installStateKey = 'ogm.githubInstallState';
 export function gitHubInstallUrl(next: string, slug = import.meta.env.VITE_GITHUB_APP_SLUG): string | null {
   if (!slug) return null;
   const nonce = crypto.randomUUID();
-  sessionStorage.setItem(installStateKey, nonce);
+  try {
+    sessionStorage.setItem(installStateKey, nonce);
+  } catch {
+    return null;
+  }
   const url = new URL(`https://github.com/apps/${encodeURIComponent(slug)}/installations/new`);
   url.searchParams.set('state', `${nonce}:${next}`);
   return url.href;
@@ -106,23 +110,28 @@ export function gitHubInstallUrl(next: string, slug = import.meta.env.VITE_GITHU
 
 // The `next` of an install this tab started, or null for a callback it did not start. Single use.
 export function readGitHubInstallState(state: string | null): string | null {
-  const nonce = sessionStorage.getItem(installStateKey);
   const separator = state?.indexOf(':') ?? -1;
-  if (!state || !nonce || separator < 0 || state.slice(0, separator) !== nonce) return null;
-  sessionStorage.removeItem(installStateKey);
-  return state.slice(separator + 1);
+  if (!state || separator < 0) return null;
+  try {
+    const nonce = sessionStorage.getItem(installStateKey);
+    if (!nonce || state.slice(0, separator) !== nonce) return null;
+    sessionStorage.removeItem(installStateKey);
+    return state.slice(separator + 1);
+  } catch {
+    return null;
+  }
 }
 
 export function getRepoVisibilityDefault(): RepoVisibility {
   try {
-    return localStorage.getItem(visibilityKey) === 'public' ? 'public' : 'private';
+    return localStorage.getItem(REPO_VISIBILITY_KEY) === 'public' ? 'public' : 'private';
   } catch {
     return 'private';
   }
 }
 
 export function setRepoVisibilityDefault(value: RepoVisibility): void {
-  localStorage.setItem(visibilityKey, value);
+  localStorage.setItem(REPO_VISIBILITY_KEY, value);
 }
 
 export function safeNext(value: string | null, fallback: string): string {

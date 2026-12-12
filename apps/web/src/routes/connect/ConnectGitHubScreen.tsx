@@ -4,15 +4,13 @@ import { useNavigate, useSearchParams } from 'react-router';
 import {
   connectGitHubInstallation,
   getGitHubStatus,
-  getRepoVisibilityDefault,
   gitHubInstallUrl,
   readGitHubInstallState,
   safeNext,
-  setRepoVisibilityDefault,
-  type RepoVisibility,
 } from '../../lib/api/auth';
 import { GlassButton, GlassPane } from '../../components/glass/Glass';
 import { GlassOption } from '../../components/glass/GlassMedia';
+import { useRepoVisibilityPreference } from '../../features/settings/useRepoVisibilityPreference';
 import './connect.css';
 
 type Status = { kind: 'loading' | 'disconnected' | 'error' } | { kind: 'connected'; login?: string };
@@ -29,7 +27,7 @@ export function ConnectGitHubScreen() {
     state: params.get('state'),
   }));
   const [status, setStatus] = useState<Status>({ kind: 'loading' });
-  const [visibility, setVisibility] = useState<RepoVisibility>(getRepoVisibilityDefault);
+  const { visibility, chooseVisibility, visibilityError } = useRepoVisibilityPreference();
   const [linking, setLinking] = useState(false);
   const [error, setError] = useState('');
   const mounted = useRef(true);
@@ -107,13 +105,14 @@ export function ConnectGitHubScreen() {
     window.location.assign(url);
   }
 
-  function choose(value: RepoVisibility) {
-    setVisibility(value);
-    setRepoVisibilityDefault(value);
-  }
-
   return (
-    <main className="auth-screen connect-screen">
+    <main
+      className="auth-screen connect-screen"
+      onKeyDown={(event) => {
+        // Preserve native Enter activation before spatial navigation handles the key.
+        if (event.key === 'Enter') event.stopPropagation();
+      }}
+    >
       <GlassPane strong className="auth-card connect-card">
         <h1>Connect GitHub</h1>
 
@@ -145,16 +144,21 @@ export function ConnectGitHubScreen() {
                 icon={null}
                 accent="info"
                 selected={visibility === 'public'}
-                onClick={() => choose('public')}
+                onClick={() => chooseVisibility('public')}
               />
               <GlassOption
                 label="Private"
                 icon={null}
                 accent="info"
                 selected={visibility === 'private'}
-                onClick={() => choose('private')}
+                onClick={() => chooseVisibility('private')}
               />
             </fieldset>
+            {visibilityError && (
+              <p className="auth-error" role="alert">
+                {visibilityError}
+              </p>
+            )}
             <GlassButton tone="go" size="lg" block onClick={() => navigate(next, { replace: true })}>
               Continue
             </GlassButton>

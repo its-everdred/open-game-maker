@@ -21,6 +21,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('auth client helpers', () => {
@@ -139,6 +140,23 @@ describe('auth client helpers', () => {
     expect(readGitHubInstallState('someone-else:/games')).toBeNull();
     expect(readGitHubInstallState(null)).toBeNull();
     expect(readGitHubInstallState(state)).toBe('/g/1?x=a:b');
+    expect(readGitHubInstallState(state)).toBeNull();
+  });
+
+  it('does not start a GitHub install when the tab cannot store the nonce', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage access denied', 'SecurityError');
+    });
+
+    expect(gitHubInstallUrl('/settings', 'ogm-app')).toBeNull();
+  });
+
+  it.each(['getItem', 'removeItem'] as const)('rejects callback state when sessionStorage.%s fails', (method) => {
+    const state = new URL(gitHubInstallUrl('/settings', 'ogm-app') ?? '').searchParams.get('state');
+    vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+      throw new DOMException('Storage access denied', 'SecurityError');
+    });
+
     expect(readGitHubInstallState(state)).toBeNull();
   });
 

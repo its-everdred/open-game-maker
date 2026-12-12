@@ -3,12 +3,8 @@ import { Link } from 'react-router';
 
 import { Icon } from '../../components/Icon';
 import { GlassRow, GlassSegmented } from '../../components/glass';
-import {
-  getGitHubStatus,
-  getRepoVisibilityDefault,
-  setRepoVisibilityDefault,
-  type GitHubStatus,
-} from '../../lib/api/auth';
+import { useRepoVisibilityPreference } from '../../features/settings/useRepoVisibilityPreference';
+import { getGitHubStatus, type GitHubStatus } from '../../lib/api/auth';
 
 const visibilityOptions = [
   {
@@ -57,8 +53,7 @@ const visibilityOptions = [
 
 export function SettingsGitHub() {
   const [connection, setConnection] = useState<GitHubStatus>();
-  const [visibility, setVisibility] = useState(getRepoVisibilityDefault);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const { visibility, chooseVisibility, visibilityError } = useRepoVisibilityPreference();
 
   useEffect(() => {
     let active = true;
@@ -74,23 +69,6 @@ export function SettingsGitHub() {
       active = false;
     };
   }, []);
-
-  useEffect(() => {
-    const syncVisibility = () => setVisibility(getRepoVisibilityDefault());
-    window.addEventListener('storage', syncVisibility);
-    return () => window.removeEventListener('storage', syncVisibility);
-  }, []);
-
-  function chooseVisibility(value: string) {
-    if (value !== 'public' && value !== 'private') return;
-    try {
-      setRepoVisibilityDefault(value);
-      setVisibility(value);
-      setSaveFailed(false);
-    } catch {
-      setSaveFailed(true);
-    }
-  }
 
   let label = 'GitHub connection';
   if (connection?.connected) label = connection.login ? `Connected as @${connection.login}` : 'Connected to GitHub';
@@ -128,7 +106,7 @@ export function SettingsGitHub() {
           </GlassRow>
         )}
       </div>
-      {saveFailed && <small role="alert">Could not save the default game visibility.</small>}
+      {visibilityError && <small role="alert">{visibilityError}</small>}
     </section>
   );
 }

@@ -6,9 +6,9 @@ order: 1
 kicker: Get started
 pair: assets
 ---
-## Set the default repository visibility
+## Set a visibility preference
 
-Open **Settings → GitHub** to connect your account. Once connected, **New games** sets the default repository visibility for future games. The default is **Private**.
+After connecting in **Settings → GitHub**, use **New games** to set visibility for asset checks. The default is **Private**. The operator controls access to the shared GitHub repository.
 
 ## Say what you want
 
