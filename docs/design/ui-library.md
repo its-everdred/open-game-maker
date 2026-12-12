@@ -20,7 +20,7 @@ with its import line. Register new exports in `apps/web/src/routes/admin/ui/cata
 
 ## Rules (the catalogue repeats them per collection)
 
-- Words on a button: `GlassButton`. An icon alone: `GlassOrb` (needs `aria-label`). One filled (tone) button per view.
+- Words on a button: `GlassButton`. An icon alone: `GlassOrb` (needs `aria-label`). Use one primary role colour per view and the light pill for the passkey option.
 - A surface that groups content: `GlassPane`; a picture card: `GlassCover`.
 - A blocking question: `GlassDialog`; a panel over the screen: `GlassSheet`; a list of actions: `GlassMenu` +
   `GlassMenuItem`.

@@ -193,13 +193,13 @@ export const COLLECTIONS: Collection[] = [
   {
     id: 'buttons',
     title: 'Buttons',
-    rule: 'Words go on a GlassButton, an icon alone goes in a GlassOrb. One filled (tone) button per view; the rest stay glass.',
+    rule: 'Words go on a GlassButton, an icon alone goes in a GlassOrb. Use one primary role colour and the light pill for the passkey option.',
     entries: [
       {
         id: 'glass-button',
         name: 'GlassButton',
         status: 'preferred',
-        rule: 'Every button with words. tone="glass" by default; a tone (go, create, danger) only for the one main action. A toggle takes pressed (on is solid).',
+        rule: 'Every button with words. Use role colour on the main action, light for the signed passkey option, and glass otherwise. A toggle takes pressed (on is solid).',
         importLine: lib('GlassButton'),
         exports: ['GlassButton'],
         material: 'glass',
@@ -224,6 +224,7 @@ export const COLLECTIONS: Collection[] = [
                 Glassy
               </GlassButton>
               <GlassButton tone="ghost">Ghost</GlassButton>
+              <GlassButton tone="light">Use a passkey</GlassButton>
               <GlassButton shape="card">Card</GlassButton>
             </Row>
             <Row>
