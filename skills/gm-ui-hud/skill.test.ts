@@ -103,6 +103,7 @@ describe('gm-ui-hud skill', () => {
     expect(text).toContain('at least 16 CSS px');
     /* On-screen buttons must never hide what the player needs (#600); the zone covers the host overlay's footprint. */
     expect(text).toContain('must never cover important content');
+    expect(text).toContain('Viewport.controlsInset');
     expect(text).toContain('140 × 200 CSS px');
     expect(text).toContain('qa/journeys/hud-clear.json');
     expect(text).toMatch(/title, play, paused, won, and lost/);

@@ -10,6 +10,7 @@ export interface ViewportTrackerOptions {
   cancelRaf?: (handle: number) => void;
   observe?: (element: Element, callback: () => void) => () => void;
   readStyle?: (element: Element) => SafeStyle;
+  readControlsInset?: (bounds: DOMRectReadOnly) => Insets;
   dpr?: () => number;
   visualViewport?: VisualViewport | null;
 }
@@ -49,10 +50,12 @@ export class ViewportTracker {
   }
 
   sendNow(): void {
-    const bounds = this.options.container.getBoundingClientRect();
-    const visual = this.visualViewport;
-    const width = visual?.width ? Math.min(bounds.width, visual.width) : bounds.width;
-    const height = visual?.height ? Math.min(bounds.height, visual.height) : bounds.height;
+    if (this.scheduled !== undefined) {
+      this.cancelRaf(this.scheduled);
+      this.scheduled = undefined;
+    }
+    const bounds = this.visibleBounds(this.options.container.getBoundingClientRect());
+    const { width, height } = bounds;
     const style = this.readStyle(this.probe);
     const safe: Insets = {
       top: this.pixels(style.paddingTop),
@@ -60,12 +63,14 @@ export class ViewportTracker {
       bottom: this.pixels(style.paddingBottom),
       left: this.pixels(style.paddingLeft),
     };
+    const controlsInset = this.options.readControlsInset?.(bounds);
     this.options.send({
       w: Math.max(0, Math.round(width)),
       h: Math.max(0, Math.round(height)),
       dpr: Math.max(0.01, this.dpr()),
       orientation: width >= height ? 'landscape' : 'portrait',
       safe,
+      ...(controlsInset ? { controlsInset } : {}),
     });
   }
 
@@ -77,13 +82,23 @@ export class ViewportTracker {
     this.probe.remove();
   }
 
-  private readonly schedule = (): void => {
+  readonly schedule = (): void => {
     if (this.scheduled !== undefined) return;
     this.scheduled = this.raf(() => {
       this.scheduled = undefined;
       this.sendNow();
     });
   };
+
+  private visibleBounds(bounds: DOMRectReadOnly): DOMRectReadOnly {
+    const visual = this.visualViewport;
+    if (!visual?.width || !visual.height) return bounds;
+    const left = Math.max(bounds.left, visual.offsetLeft);
+    const top = Math.max(bounds.top, visual.offsetTop);
+    const right = Math.min(bounds.right, visual.offsetLeft + visual.width);
+    const bottom = Math.min(bounds.bottom, visual.offsetTop + visual.height);
+    return new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
+  }
 
   private readonly defaultObserver = (element: Element, callback: () => void): (() => void) => {
     if (typeof ResizeObserver === 'undefined') return () => undefined;

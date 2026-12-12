@@ -1,5 +1,5 @@
 import type { GameManifest, OnScreenControlsMode } from '@ogm/contracts/game';
-import type { ActionFrame, ActionValue, ControlsLayout, RigInputMapping } from '@ogm/contracts/input';
+import type { ActionFrame, ActionValue, ControlsLayout, Insets, RigInputMapping } from '@ogm/contracts/input';
 
 import { actionIcon, actionLabel, iconForWords, TOUCH_ICON_SVG } from '@ogm/contracts/touch-icons';
 
@@ -64,6 +64,7 @@ export interface TouchOverlayOptions {
   canTouch?: () => boolean;
   physical?: boolean;
   onVisibilityChange?: (visible: boolean) => void;
+  onGeometryChange?: () => void;
   onModalityChange?: (modality: InputModality) => void;
   window?: Window;
   document?: Document;
@@ -150,7 +151,7 @@ export class TouchOverlay {
     if (this.inputs.controls || this.inputs.touchGroups || menuChanged) this.render();
     else {
       this.applyLayout();
-      this.refreshVisibility();
+      this.refreshGeometry();
     }
   }
 
@@ -173,6 +174,27 @@ export class TouchOverlay {
 
   get visible(): boolean {
     return !this.options.layer.hidden;
+  }
+
+  controlsInset(bounds: DOMRectReadOnly): Insets {
+    const inset: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+    if (!this.visible) return inset;
+    for (const control of this.options.layer.querySelectorAll<HTMLElement>('[data-stick], [data-action]')) {
+      if (!this.shown(control)) continue;
+      const box = control.getBoundingClientRect();
+      // A floating stick follows a moving thumb. Its resting position remains the HUD reservation.
+      const [x = 0, y = 0] = (control.style.translate ?? '').split(' ').map((value) => Number.parseFloat(value) || 0);
+      const left = Math.max(bounds.left, box.left - x);
+      const right = Math.min(bounds.right, box.right - x);
+      const top = Math.max(bounds.top, box.top - y);
+      const bottom = Math.min(bounds.bottom, box.bottom - y);
+      if (right <= left || bottom <= top) continue;
+      const side = control.dataset.ogmMid;
+      if (side === 'left') inset.left = Math.max(inset.left, Math.ceil(right - bounds.left));
+      else if (side === 'right') inset.right = Math.max(inset.right, Math.ceil(bounds.right - left));
+      else inset.bottom = Math.max(inset.bottom, Math.ceil(bounds.bottom - top));
+    }
+    return inset;
   }
 
   setVisibilityMode(mode: OnScreenControlsMode): void {
@@ -222,9 +244,9 @@ export class TouchOverlay {
     this.outsideMenu = [];
     const controls = this.inputs.controls;
     const selected = controls && Object.hasOwn(controls, this.layout) ? controls[this.layout] : undefined;
-    if (this.inputs.controls && !selected) return this.refreshVisibility();
+    if (this.inputs.controls && !selected) return this.refreshGeometry();
     const entries = Object.entries(this.inputs.actions);
-    if (!selected && this.touch === 'tap') return this.refreshVisibility();
+    if (!selected && this.touch === 'tap') return this.refreshGeometry();
     const touchGroups = !controls && this.layout === 'gameplay' ? this.inputs.touchGroups : undefined;
     /* A tap set whose buttons name a side lines them up at the edges like touch groups (#1749). */
     const sided =
@@ -249,7 +271,7 @@ export class TouchOverlay {
           layer.append(button);
         });
       }
-      return this.refreshVisibility();
+      return this.refreshGeometry();
     }
     const sticks = selected
       ? [selected.stick, ...(selected.layout === 'two-stick' ? [selected.secondStick] : [])].filter(
@@ -341,7 +363,7 @@ export class TouchOverlay {
       layer.append(button);
     });
     this.applyLayout();
-    this.refreshVisibility();
+    this.refreshGeometry();
   }
 
   private createStick(
@@ -867,6 +889,12 @@ export class TouchOverlay {
 
   private applyLayout(): void {
     for (const control of this.outsideMenu) control.style.visibility = this.layout === 'menu' ? 'hidden' : '';
+  }
+
+  private refreshGeometry(): void {
+    const wasVisible = this.visible;
+    this.refreshVisibility();
+    if (wasVisible && this.visible) this.options.onGeometryChange?.();
   }
 
   private refreshVisibility(releaseOnHide = false): void {
