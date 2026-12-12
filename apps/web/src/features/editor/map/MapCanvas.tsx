@@ -146,7 +146,7 @@ export function MapCanvas({
   sprites: Sprites;
   selected?: TileRef;
   /** A piece drawn half-clear where it would land (painting, or a drag in progress). */
-  ghost?: { asset: string; facing: string; rotation?: number; cell: Cell };
+  ghost?: { asset: string; facing: string; rotation?: number; cell: Cell; offsetY?: number };
   hover?: Cell;
   /** Screen space the editor's own bars cover, kept clear when the map is fitted. */
   inset: { top: number; bottom: number };
@@ -292,7 +292,13 @@ export function MapCanvas({
     if (selected) outline(parseCell(selected.cell), color('--map-select'));
     if (ghost) {
       context.globalAlpha = 0.6;
-      drawPiece({ ...ghost, ...ghost.cell, center: pack.cellCenter(doc, ghost.cell), anchorY: pack.anchorY });
+      const center = pack.cellCenter(doc, ghost.cell);
+      drawPiece({
+        ...ghost,
+        ...ghost.cell,
+        center: { ...center, y: center.y + (ghost.offsetY ?? 0) },
+        anchorY: pack.anchorY,
+      });
       context.globalAlpha = 1;
     }
   });

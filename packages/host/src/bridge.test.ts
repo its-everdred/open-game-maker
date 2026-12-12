@@ -46,7 +46,9 @@ function ready(id = 'ready-1'): Envelope<'ready', unknown> {
 
 function harness(
   role: () => 'owner' | 'editor' | 'player' | 'watcher',
-  options: Partial<Pick<HostBridgeOptions, 'monitorIntervalMs' | 'now' | 'onFatal' | 'readyTimeoutMs'>> = {},
+  options: Partial<
+    Pick<HostBridgeOptions, 'monitorIntervalMs' | 'now' | 'onFatal' | 'onSceneStartupProgress' | 'readyTimeoutMs'>
+  > = {},
   captureUnavailable = false,
   captureResponse?: unknown,
 ) {
@@ -490,28 +492,33 @@ describe('HostBridge', () => {
   it('keeps waiting while scene reads complete during startup, including unavailable scenes', () => {
     vi.useFakeTimers();
     const onFatal = vi.fn();
-    const { bridge, inbound } = harness(() => 'owner', { readyTimeoutMs: 10, onFatal });
+    const onSceneStartupProgress = vi.fn();
+    const { bridge, inbound } = harness(() => 'owner', { readyTimeoutMs: 10, onFatal, onSceneStartupProgress });
     for (let index = 1; index <= 5; index++) {
       vi.advanceTimersByTime(8);
       bridge.send('scenes.result', { requestId: `scene-${index}`, ok: false });
     }
     expect(onFatal).not.toHaveBeenCalled();
     inbound(ready());
+    bridge.send('scenes.result', { requestId: 'scene-after-ready', ok: false });
     vi.advanceTimersByTime(20);
     expect(onFatal).not.toHaveBeenCalled();
+    expect(onSceneStartupProgress).toHaveBeenCalledTimes(5);
     bridge.close();
   });
 
   it('still times out when startup repeatedly retries an unavailable scene', () => {
     vi.useFakeTimers();
     const onFatal = vi.fn();
-    const { bridge } = harness(() => 'owner', { readyTimeoutMs: 10, onFatal });
+    const onSceneStartupProgress = vi.fn();
+    const { bridge } = harness(() => 'owner', { readyTimeoutMs: 10, onFatal, onSceneStartupProgress });
     for (let index = 0; index < 1008; index++) {
       vi.advanceTimersByTime(1);
       bridge.send('scenes.result', { requestId: `scene-${index}`, ok: false });
     }
     vi.advanceTimersByTime(5);
     expect(onFatal).toHaveBeenCalledWith(expect.objectContaining({ code: 'ready-timeout' }));
+    expect(onSceneStartupProgress).toHaveBeenCalledTimes(1_000);
     bridge.close();
   });
 

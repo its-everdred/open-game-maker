@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import type { GameFrameOptions } from '@gm/host';
 import type { DesignDoc, SceneDoc } from '@ogm/contracts/browser';
 
 const hash = 'a'.repeat(64);
@@ -11,6 +12,44 @@ afterEach(() => {
   api.mockReset();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+it('keeps the frame loading while the bridge reports scene startup progress', () => {
+  vi.useFakeTimers();
+  let frameOptions!: GameFrameOptions;
+  const onLoadStalled = vi.fn();
+  const controller = mountGameFrame({
+    container: document.createElement('div'),
+    gamesOrigin: 'http://127.0.0.1:10001',
+    gameId: 'game',
+    buildId: 'build',
+    mode: 'play',
+    design: { rev: 0, doc: {} as DesignDoc },
+    onLoadStalled,
+    create: (options) => {
+      frameOptions = options;
+      return {
+        bridge: { dropped: 0 },
+        on: () => vi.fn(),
+        setMode: vi.fn(),
+        setSettings: vi.fn(),
+        send: vi.fn(),
+        dispose: vi.fn(),
+      };
+    },
+  });
+  frameOptions.onLoad?.({ t: 'load.progress', payload: { phase: 'ready', loaded: 5, total: 10, cachedBytes: 2 } });
+  vi.advanceTimersByTime(15_000);
+  frameOptions.onSceneStartupProgress?.();
+  vi.advanceTimersByTime(15_000);
+  frameOptions.onSceneStartupProgress?.();
+  vi.advanceTimersByTime(19_999);
+  expect(controller.state()).toMatchObject({ bridgeState: 'connecting', load: { loaded: 5, done: false } });
+  expect(onLoadStalled).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(controller.state()).toMatchObject({ bridgeState: 'error', errorCode: 'load-stalled' });
+  expect(onLoadStalled).toHaveBeenCalledWith(expect.objectContaining({ fetchedBytes: 3, cachedBytes: 2 }));
+  controller.dispose();
 });
 
 it('forwards scene requests for the mounted game and returns unavailable reads', async () => {

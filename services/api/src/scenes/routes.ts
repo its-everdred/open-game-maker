@@ -59,17 +59,23 @@ export async function sharedScene(
 ): Promise<SceneStore | undefined> {
   const db = c.get('deps').db;
   const stored = readScene(db, game.id, scene);
-  if (stored) return stored;
+  if (stored && stored.head.rev > 0) return stored;
   const target = checkoutOf(c, game);
   const files = target ? await readSceneFiles(target.checkout, target.path, scene).catch(() => undefined) : undefined;
   /* A scene file copied from another game must not become this game's shared scene. */
   if (
-    !files ||
-    !sceneGameSlugs(db, game).has(files.head.doc.game) ||
-    seedRefusal(files, { game: files.head.doc.game, scene })
+    files &&
+    sceneGameSlugs(db, game).has(files.head.doc.game) &&
+    !seedRefusal(files, { game: files.head.doc.game, scene })
   )
-    return undefined;
-  return seedScene(db, game.id, files, new Date());
+    return seedScene(db, game.id, files, new Date(), { replaceUnsaved: true });
+  if (!stored) return undefined;
+
+  // A blank workspace may continue once the repository is known to have no saved history for this ID.
+  const reserved = await repositorySceneExists(c, game, scene);
+  const current = readScene(db, game.id, scene) ?? stored;
+  if (reserved && current.head.rev === 0) throw new HttpError(503, 'scene_source_unavailable');
+  return current;
 }
 
 /** Runtime reads never seed or change the editor's shared store. */
@@ -80,15 +86,28 @@ async function runtimeScene(c: { get(key: 'deps'): ApiBindings['Variables']['dep
   if (!target) throw new HttpError(503, 'scene_source_unavailable');
   let files: Awaited<ReturnType<typeof readSceneFiles>>;
   try {
-    files = await readSceneFiles(target.checkout, target.path, scene, true);
+    files = await readSceneFiles(target.checkout, target.path, scene, {
+      gameSlugs: sceneGameSlugs(c.get('deps').db, game),
+      strict: true,
+    });
   } catch {
     throw new HttpError(503, 'scene_source_unavailable');
   }
-  return files &&
-    sceneGameSlugs(c.get('deps').db, game).has(files.head.doc.game) &&
-    !seedRefusal(files, { game: files.head.doc.game, scene })
-    ? files.head
-    : undefined;
+  return files?.head;
+}
+
+async function repositorySceneExists(
+  c: { get(key: 'deps'): ApiBindings['Variables']['deps'] },
+  game: GameRow,
+  scene: string,
+): Promise<boolean> {
+  const target = checkoutOf(c, game);
+  if (!target) throw new HttpError(503, 'scene_source_unavailable');
+  try {
+    return await sceneFilesExist(target.checkout, target.path, scene);
+  } catch {
+    throw new HttpError(503, 'scene_source_unavailable');
+  }
 }
 
 /** A missing or unreadable repository must never be mistaken for a free scene id. */
@@ -97,16 +116,9 @@ async function assertSceneAbsent(
   game: GameRow,
   scene: string,
 ): Promise<void> {
-  if (readSceneHead(c.get('deps').db, game.id, scene)) throw new HttpError(409, 'scene_conflict');
-  const target = checkoutOf(c, game);
-  if (!target) throw new HttpError(503, 'scene_source_unavailable');
-  let exists: boolean;
-  try {
-    exists = await sceneFilesExist(target.checkout, target.path, scene);
-  } catch {
-    throw new HttpError(503, 'scene_source_unavailable');
+  if (readSceneHead(c.get('deps').db, game.id, scene) || (await repositorySceneExists(c, game, scene))) {
+    throw new HttpError(409, 'scene_conflict');
   }
-  if (exists) throw new HttpError(409, 'scene_conflict');
 }
 
 /** An agent may seed or create only when the repository is known not to contain this scene. */

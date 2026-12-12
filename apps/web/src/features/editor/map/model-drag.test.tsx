@@ -87,6 +87,61 @@ it('selects a tall model without moving it, and drags from the point where it wa
   expect(canvas.current.doc.objects.wall!.pose).toEqual({ x: 5, y: 4 });
 });
 
+it('previews an elevated model at the same height where it will land', async () => {
+  const doc: SceneDoc = {
+    ...scene,
+    scene: 'drag-elevated-model',
+    objects: { wall: { ...scene.objects.wall!, pose: { x: 4, y: 4, elevation: 2 }, rotation: 45 } },
+  };
+  vi.mocked(getEditorScene).mockResolvedValueOnce({ rev: 1, doc, author: null, sprites: {} });
+  render(<MapEditor gameId={doc.game} scene={doc.scene} />);
+  await screen.findByRole('button', { name: 'Saved' });
+
+  const pack = modelPack(doc);
+  const { center: point } = pack.draw(doc)[0]!;
+  const dest = { x: 5, y: 4 };
+  const ground = pack.cellCenter(doc, dest);
+  const heightOffset = point.y - pack.cellCenter(doc, { x: 4, y: 4 }).y;
+  const end = { point: { x: ground.x, y: ground.y + heightOffset } };
+  await act(async () => {
+    canvas.current.onPress({ point, pick: { layer: 'objects', cell: '4,4', objectId: 'wall' } });
+    canvas.current.onDrag(end);
+  });
+  expect(canvas.current.ghost).toMatchObject({ cell: dest, rotation: 45, offsetY: heightOffset });
+
+  await act(async () => canvas.current.onRelease(end));
+  expect(pack.draw(canvas.current.doc)[0]!.center).toEqual(end.point);
+});
+
+it('does not paint a sprite into an objects layer', async () => {
+  const doc: SceneDoc = {
+    ...scene,
+    scene: 'sprite-object-layer',
+    packAdapter: 'smallscaleint',
+    layers: { decor: { kind: 'objects', order: 0 } },
+    objects: {},
+  };
+  vi.mocked(getEditorScene).mockResolvedValueOnce({
+    rev: 1,
+    doc,
+    author: null,
+    sprites: { 'stone-a1': { facings: { E: '/stone.png' } } },
+  });
+  render(<MapEditor gameId={doc.game} scene={doc.scene} />);
+  await screen.findByRole('button', { name: 'Saved' });
+  fireEvent.click(screen.getByRole('tab', { name: 'Decor' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Stone a1' }));
+
+  const cell = { x: 1, y: 1 };
+  const at = { cell, point: canvas.current.pack.cellCenter(doc, cell) };
+  await act(async () => {
+    canvas.current.onPress(at);
+    canvas.current.onRelease(at);
+  });
+  expect(canvas.current.doc.objects).toEqual({});
+  expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled();
+});
+
 it('copies a selected model beside its restored position after undoing a move', async () => {
   render(<MapEditor gameId="game" scene="undo-model-move" />);
   await screen.findByRole('button', { name: 'Saved' });

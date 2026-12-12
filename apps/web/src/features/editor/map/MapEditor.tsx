@@ -176,7 +176,7 @@ function MapEditorReady({
   const commit = (next: SceneDoc) => setDraft({ ...draft, history: record(draft.history, next) });
   const paintLayer = (asset: string) => {
     const base = pack.layerFor(asset);
-    return doc.layers[base] || adapter.id === SCENE_MODEL_PACK_ADAPTER ? base : undefined;
+    return adapter.id === SCENE_MODEL_PACK_ADAPTER || doc.layers[base]?.kind === 'tiles' ? base : undefined;
   };
   let selected = selection;
   if (selection?.objectId) {
@@ -298,15 +298,22 @@ function MapEditorReady({
     { id: 'erase', label: 'Erase', icon: 'eraser' },
     { id: 'layers', label: 'Layers', icon: 'layers' },
   ];
+  const draggedModel =
+    tool === 'select' && dragTo && selected?.objectId
+      ? pack.draw(doc).find((item) => item.unit === `object:${selected.objectId}`)
+      : undefined;
   const ghost =
     tool === 'select' && dragTo && selectedTile
       ? {
           asset: selectedTile.asset,
-          facing: selected?.objectId
-            ? (pack.draw(doc).find((item) => item.unit === `object:${selected.objectId}`)?.facing ?? 'E')
-            : (selectedTile.facing ?? 'E'),
+          facing: draggedModel?.facing ?? selectedTile.facing ?? 'E',
           cell: dragTo,
-          ...(selected?.objectId ? { rotation: doc.objects[selected.objectId]?.rotation ?? 0 } : {}),
+          ...(draggedModel
+            ? {
+                rotation: draggedModel.rotation ?? 0,
+                offsetY: draggedModel.center.y - pack.cellCenter(doc, draggedModel).y,
+              }
+            : {}),
         }
       : tool === 'paint' && armed && hover && !stroke.current
         ? { asset: armed, facing: adapter.facings(armed)[0] ?? 'E', cell: hover }

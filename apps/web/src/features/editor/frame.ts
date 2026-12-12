@@ -255,6 +255,10 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       cachedBytes: lastLoadProgress.cachedBytes,
     });
   };
+  const armLoadStall = () => {
+    clearLoadStall();
+    loadStallTimer = setTimeout(stallLoad, 20_000);
+  };
   const handleLoad = (event: GameLoadEvent) => {
     if (disposed) return;
     if (current.bridgeState === 'error') {
@@ -294,8 +298,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     loadObserved = true;
     clearFirstFrameTimer();
     lastLoadProgress = event.payload;
-    clearLoadStall();
-    loadStallTimer = setTimeout(stallLoad, 20_000);
+    armLoadStall();
     current = {
       ...current,
       load: {
@@ -427,6 +430,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
           });
       },
       onLoad: handleLoad,
+      onSceneStartupProgress: () => {
+        if (loadStallTimer !== undefined) armLoadStall();
+      },
       onSaveWrite: options.onSaveWrite,
       onEvent: options.onEvent,
       onFault: options.onFault,

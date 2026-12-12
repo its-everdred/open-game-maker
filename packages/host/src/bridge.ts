@@ -36,6 +36,7 @@ export interface HostBridgeOptions {
   requestTimeoutMs?: number;
   monitorIntervalMs?: number;
   now?: () => number;
+  onSceneStartupProgress?: () => void;
   onFatal?: (failure: HostFailure) => void;
   transportFactory?: TransportFactory;
 }
@@ -126,6 +127,7 @@ export class HostBridge {
       this.queued.push(parsed.data);
       return true;
     }
+    let sceneStartupProgress = false;
     // Finished scene requests are startup progress, including failures a game may handle with a fallback.
     if (!this.readyPayload && parsed.data.t === 'scenes.result') {
       const now = this.now();
@@ -143,15 +145,19 @@ export class HostBridge {
         if (parsed.data.payload.ok) {
           this.sceneStartupFailures = 0;
           this.sceneFailureStartedAt = undefined;
-          this.armReadyTimer();
+          sceneStartupProgress = true;
         } else {
           // Give a failed pool time to settle, but bound both the number and duration of retries.
           this.sceneFailureStartedAt ??= now;
-          if (this.sceneStartupFailures++ < 1_000 && now - this.sceneFailureStartedAt < 120_000) this.armReadyTimer();
+          sceneStartupProgress = this.sceneStartupFailures++ < 1_000 && now - this.sceneFailureStartedAt < 120_000;
         }
       }
     }
     this.transport.send(parsed.data);
+    if (sceneStartupProgress) {
+      this.armReadyTimer();
+      this.options.onSceneStartupProgress?.();
+    }
     return true;
   }
 

@@ -90,13 +90,25 @@ export function seedRefusal(
 }
 
 /**
- * Start the shared store from a scene the repository already holds (its committed head and log), keeping its history
- * so agents' bases still resolve. A store that already exists wins: it is never overwritten by a file copy.
+ * Seed the shared store with committed history so agents' bases still resolve. A repository seed may replace a
+ * revision-zero placeholder. A saved shared head always wins.
  */
-export function seedScene(db: Db, gameId: string, files: SceneStore, now: Date): SceneStore {
+export function seedScene(
+  db: Db,
+  gameId: string,
+  files: SceneStore,
+  now: Date,
+  options: { replaceUnsaved?: boolean } = {},
+): SceneStore {
   return db.transaction((tx) => {
-    const existing = readScene(tx, gameId, files.head.doc.scene);
-    if (existing) return existing;
+    const scene = files.head.doc.scene;
+    const existing = readScene(tx, gameId, scene);
+    if (existing) {
+      if (!options.replaceUnsaved || existing.head.rev > 0 || files.head.rev === 0) return existing;
+      tx.delete(schema.sceneHeads)
+        .where(and(eq(schema.sceneHeads.gameId, gameId), eq(schema.sceneHeads.scene, scene)))
+        .run();
+    }
     insertStore(tx, gameId, files, now);
     return files;
   });

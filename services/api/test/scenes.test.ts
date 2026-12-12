@@ -102,6 +102,24 @@ describe('shared scene store', () => {
     );
   });
 
+  it.each([
+    ['a malformed head', 'scene.json', '{invalid'],
+    ['a malformed log', 'revs.jsonl', '{invalid'],
+    ['a truncated log', 'revs.jsonl', ''],
+  ])('reports %s in a saved repository scene as unavailable', async (_reason, suffix, content) => {
+    const { root, game } = checkout();
+    const { app } = await makeApp(setup(root));
+    const headers = asUser(ids.creator);
+    const base = `/api/v1/games/${ids.game}/scenes`;
+    const ref = { scene: 'goblin-cave', rev: 1, hash: sha256Canonical(cave()) };
+    const read = `${base}/${ref.scene}?rev=${ref.rev}&hash=${ref.hash}`;
+    expect(await (await app.request(base, { headers })).json()).toEqual({ scenes: [ref] });
+
+    writeFileSync(join(game, 'scenes', `goblin-cave.${suffix}`), content);
+    expect((await app.request(base, { headers })).status).toBe(503);
+    expect((await app.request(read, { headers })).status).toBe(503);
+  });
+
   it('reports repository scene files outside the scenes directory as unavailable', async () => {
     const { root, game } = checkout();
     const log = join(game, 'scenes', 'goblin-cave.revs.jsonl');
@@ -194,18 +212,18 @@ describe('shared scene store', () => {
     expect(deps.db.select().from(schema.sceneHeads).all()).toEqual([]);
   });
 
-  it('reads a saved repository head when an unsaved shared head exists', async () => {
+  it('uses saved repository history when an unsaved shared head exists', async () => {
     const { root, game } = checkout();
     const deps = setup(root);
     const scenes = join(game, 'scenes');
     renameSync(scenes, `${scenes}-pending`);
     const internal = agentApp(deps);
+    const agentUrl = '/internal/jobs/by-ticket/1300/scenes/goblin-cave/scoped';
+    const agentHeaders = { authorization: 'Bearer own', 'x-ogm-scene-game': 'dusk-helm' };
     const blank = { head: { rev: 0, doc: emptyScene('dusk-helm', 'goblin-cave', 'smallscaleint') }, log: [] };
-    const seed = await internal.request(
-      '/internal/jobs/by-ticket/1300/scenes/goblin-cave/scoped/seed',
-      json(blank, { authorization: 'Bearer own', 'x-ogm-scene-game': 'dusk-helm' }),
-    );
+    const seed = await internal.request(`${agentUrl}/seed`, json(blank, agentHeaders));
     expect(seed.status).toBe(200);
+    expect(await (await internal.request(agentUrl, { headers: agentHeaders })).json()).toEqual(blank);
     renameSync(`${scenes}-pending`, scenes);
 
     const { app } = await makeApp(deps);
@@ -218,6 +236,18 @@ describe('shared scene store', () => {
     expect(await response.json()).toEqual({ head: { rev: 1, doc: cave() } });
     expect(deps.db.select().from(schema.sceneHeads).all()).toMatchObject([{ rev: 0 }]);
     expect(deps.db.select().from(schema.sceneRevisions).all()).toEqual([]);
+
+    const editor = `/api/v1/games/${ids.game}/editor/scenes/goblin-cave`;
+    expect(await (await app.request(editor, { headers })).json()).toMatchObject({ rev: 1, doc: cave() });
+    expect(await (await internal.request(agentUrl, { headers: agentHeaders })).json()).toMatchObject({
+      head: { rev: 1, doc: cave() },
+      log: [{ rev: 1, author: 'agent:1208' }],
+    });
+    const edited = cave();
+    edited.layers.floor!.tiles!['1,0'] = { asset: GROUND, facing: 'E' };
+    const save = await app.request(`${editor}/revisions`, json({ baseRev: 1, doc: edited }, headers));
+    expect(save.status).toBe(200);
+    expect(await save.json()).toMatchObject({ rev: 2, saved: true });
   });
 
   it('lists, reads and opens an unseeded repository scene after its game is renamed', async () => {

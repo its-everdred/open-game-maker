@@ -52,6 +52,7 @@ export interface GameFrameOptions {
   /** Enable a bounded session recording. `seed` must be the host-selected game seed. */
   replay?: { seed: number; maxEntries?: number };
   onLoad?: (event: GameLoadEvent) => void;
+  onSceneStartupProgress?: () => void;
   onAudioRelay?: (payload: AudioRelayPayload) => void;
   /** Play the game's sound on this AudioContext instead of inside the frame (#1636, #1668: on iPhone a game frame's own
    * Web Audio cannot start without a tap inside it). The games host's injected audio-output script mirrors the game's
@@ -203,6 +204,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     ...(isPreview ? { opaqueOrigin: true } : {}),
     role: options.role,
     readyTimeoutMs: options.readyTimeoutMs,
+    onSceneStartupProgress: options.onSceneStartupProgress,
     onFatal: dispose,
     hello: {
       protocol: SDK_PROTOCOL,
