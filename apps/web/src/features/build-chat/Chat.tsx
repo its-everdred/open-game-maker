@@ -227,7 +227,7 @@ export function Chat({
         </div>
       )}
       <div style={{ display: tab === 'chat' ? 'contents' : 'none' }}>
-        <MessageList messages={messages} visible={(editor?.open ?? true) && tab === 'chat'} />
+        <MessageList messages={messages} editor={editor != null} visible={(editor?.open ?? true) && tab === 'chat'} />
       </div>
     </>
   );

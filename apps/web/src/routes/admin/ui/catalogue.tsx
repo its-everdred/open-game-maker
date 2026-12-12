@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { AiurComposer as ComposerElement } from '@aiur/conversation';
 
 import { Icon } from '../../../components/Icon';
 import { Pill } from '../../../components/Pill';
@@ -119,23 +120,33 @@ function EditorStripDemo() {
 function EditorComposerDemo() {
   const [conversation, setConversation] = useState(false);
   const [message, setMessage] = useState('');
+  const draftRef = useRef<ComposerElement>(null);
+  useEffect(() => {
+    const composer = draftRef.current;
+    if (!composer) return;
+    composer.adapters = {
+      ...composer.adapters,
+      dictation: { start: async () => ({ stop: async () => 'Make the torches warmer' }) },
+      voice: { start: async () => ({ stop: async () => {} }) },
+    };
+  }, []);
   return (
     <div className="ui-demo-chat">
       {conversation && (
-        <>
+        <GlassPane strong className="ogm-editor-chat-surface ogm-editor-chat-thread">
+          <div className="ogm-editor-chat-handle" aria-hidden />
           <GlassOrb size="sm" aria-label="Minimise" onClick={() => setConversation(false)}>
             <Icon name="minus" />
           </GlassOrb>
           <GlassChatMessage tone="agent">Spikes now guard the doors.</GlassChatMessage>
-        </>
+        </GlassPane>
       )}
       {message && <GlassChatMessage tone="self">{message}</GlassChatMessage>}
       <AiurComposer
         editor={{ open: conversation, onOpen: () => setConversation(true) }}
         jobId="preview"
         postText={async (_jobId, text) => setMessage(text)}
-        dictationTarget={{ kind: 'edit', game_id: 'preview', creator_id: 'preview', session_id: 'preview' }}
-        voicePending
+        draftRef={draftRef}
       />
     </div>
   );
@@ -772,7 +783,7 @@ export const COLLECTIONS: Collection[] = [
         id: 'editor-composer',
         name: 'GlassComposerChrome editor variant',
         status: 'use',
-        rule: 'Keep Ask for a change, conversation, dictation and live voice visible in the editor through AiurComposer.',
+        rule: 'Keep Ask for a change in the editor. Voice starts dictation and reveals Talk live in the same AiurComposer.',
         importLine: lib('GlassComposerChrome'),
         exports: [],
         material: 'glass',

@@ -6,6 +6,7 @@ import { Icon } from '../../components/Icon';
 import { Chat } from '../../features/build-chat/Chat';
 import type { StreamedChatMessage } from '../../features/build-chat/stream';
 import { useSession } from '../../lib/api/session';
+import { useFocusable } from '../../lib/input';
 
 export type ConversationView = {
   open: boolean;
@@ -39,6 +40,7 @@ export function EditConversation({
   view: ConversationView;
 }) {
   const { data: session } = useSession();
+  const { ref: minimiseRef, focusSelf: focusMinimise } = useFocusable({ focusable: view.open });
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const lastCompleted = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -97,12 +99,17 @@ export function EditConversation({
               <Icon name="activity" />
             </Link>
             <GlassOrb
+              ref={minimiseRef}
               size="sm"
               aria-label="Minimise"
               aria-expanded
               aria-controls={view.threadId}
               data-edit-chat-toggle=""
               onClick={view.onClose}
+              onFocus={() => focusMinimise()}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.stopPropagation();
+              }}
             >
               <svg
                 viewBox="0 0 24 24"

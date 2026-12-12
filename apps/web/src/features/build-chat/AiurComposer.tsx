@@ -9,21 +9,18 @@ import {
 } from '@ogm/voice-client';
 import type { VoiceTarget } from '@ogm/contracts';
 import { MAX_CHAT_ATTACHMENTS } from '@ogm/contracts/browser';
-import {
-  defineComposer,
-  type AiurComposer as ComposerElement,
-  type ComposerErrorDetail,
-  type VoiceSession,
-} from '@aiur/conversation';
+import { defineComposer, type AiurComposer as ComposerElement, type ComposerErrorDetail } from '@aiur/conversation';
 import { GlassComposerChrome, GlassOrb } from '../../components/glass';
 import {
   editorComposerShadow,
   editorDictationIcon,
   editorLiveIcon,
+  editorMutedIcon,
 } from '../../components/glass/editor-composer-shadow';
 import { attachmentType, isLargeTextPaste, uploadChatAttachment, type UploadAttachment } from './attachments';
 import type { Composer } from './Composer';
 import { codedError, describeComposerError, reportComposerError } from './composer-errors';
+import { EditorComposerFocus } from './EditorComposerFocus';
 import { connectDictation, probeVoice, voiceProbeFailure, voiceReconnectToken, type VoiceAvailability } from './voice';
 import type { StreamedChatMessage } from './stream';
 import { beginLiveVoice } from '../voice-preferences/live';
@@ -87,7 +84,6 @@ export function AiurComposer({
   const editorStyle = editor !== undefined;
   const ref = useRef<ComposerElement>(null);
   const voiceRef = useRef<VoiceClient | undefined>(undefined);
-  const directVoice = useRef<VoiceSession | undefined>(undefined);
   const releaseLiveRef = useRef<(() => void) | undefined>(undefined);
   const microphoneMuted = useRef(false);
   const voiceStarting = useRef(false);
@@ -123,7 +119,6 @@ export function AiurComposer({
   useEffect(
     () => () => {
       voiceRef.current?.end();
-      directVoice.current = undefined;
       releaseLiveRef.current?.();
       releaseLiveRef.current = undefined;
       cancelDictation.current?.();
@@ -212,12 +207,17 @@ export function AiurComposer({
     if (draftOnly) style.textContent += '\n.attach, .send, .voice { display:none !important; }';
     if (!attachmentsEnabled) style.textContent += '\n.attach { display:none !important; }';
     const chatSlot = editorStyle ? document.createElement('slot') : undefined;
+    const transcriptSlot = editorStyle ? document.createElement('slot') : undefined;
     if (chatSlot) {
       chatSlot.name = 'editor-chat';
       element.shadowRoot?.querySelector('[part="actions"]')?.prepend(chatSlot);
     }
+    if (transcriptSlot) {
+      transcriptSlot.name = 'editor-transcript';
+      element.shadowRoot?.querySelector('[part="actions"]')?.before(transcriptSlot);
+    }
     element.shadowRoot?.append(style);
-    element.classList.add('build-chat-aiur-composer');
+    if (!editorStyle) element.classList.add('build-chat-aiur-composer');
     const composerProperties: Record<string, string> = {
       '--aiur-composer-bg': 'var(--glass-fill)',
       '--aiur-composer-fg': 'var(--ink)',
@@ -230,7 +230,7 @@ export function AiurComposer({
       '--aiur-composer-radius': '28px',
       '--aiur-composer-font': 'Nunito, system-ui, sans-serif',
       '--aiur-composer-shadow': 'var(--pop)',
-      '--aiur-composer-button-size': '40px',
+      ...(!editorStyle && { '--aiur-composer-button-size': '40px' }),
     };
     for (const [property, value] of Object.entries(composerProperties)) element.style.setProperty(property, value);
     const cardStyle = document.createElement('style');
@@ -253,6 +253,9 @@ export function AiurComposer({
     const fileInput = element.shadowRoot?.querySelector<HTMLInputElement>('input[type="file"]');
     const microphone = element.shadowRoot?.querySelector<HTMLButtonElement>('[part="mic"]');
     const twoWay = element.shadowRoot?.querySelector<HTMLButtonElement>('[part="voice"]');
+    const closeVoice = editorStyle
+      ? element.shadowRoot?.querySelector<HTMLButtonElement>('[part="cancel"]')
+      : undefined;
     const discardPrepared = () => {
       window.clearTimeout(preparedTimer.current);
       if (typeof preparedCapture.current?.close === 'function') void preparedCapture.current.close();
@@ -279,7 +282,7 @@ export function AiurComposer({
     if (editorStyle && twoWay) twoWay.innerHTML = editorLiveIcon;
     else if (twoWay)
       twoWay.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 7.5h9a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2h-5l-4 3v-4a2 2 0 0 1-2-2V9.5a2 2 0 0 1 2-2Z" fill="var(--blue-b)" stroke="var(--blue-b)" stroke-width="1.5"/><path d="M12 3.5h7.5A2 2 0 0 1 21.5 5.5V11a2 2 0 0 1-2 2H18v4l-4-4h-2a2 2 0 0 1-2-2V5.5a2 2 0 0 1 2-2Z" fill="none" stroke="var(--ink)" stroke-width="2"/></svg>`;
-    const isLive = () => element.hasAttribute('data-voice-live') || element.hasAttribute('data-editor-voice-live');
+    const isLive = () => element.hasAttribute('data-voice-live');
     const isVoiceActive = () => element.hasAttribute('data-recording') || isLive();
     const syncMicrophone = () => {
       if (!microphone) return;
@@ -290,10 +293,14 @@ export function AiurComposer({
         microphone.setAttribute('aria-label', microphoneMuted.current ? 'Unmute microphone' : 'Mute microphone');
         microphone.dataset.muted = String(microphoneMuted.current);
         element.toggleAttribute('data-mic-muted', microphoneMuted.current);
-        microphone.style.opacity = microphoneMuted.current ? '0.58' : '1';
+        if (editorStyle) {
+          microphone.innerHTML = microphoneMuted.current ? editorMutedIcon : editorDictationIcon;
+          if (element.shadowRoot?.activeElement?.matches('[part="stop"]')) microphone.focus();
+        } else microphone.style.opacity = microphoneMuted.current ? '0.58' : '1';
       } else {
         microphone.removeAttribute('aria-pressed');
-        microphone.setAttribute('aria-label', 'Dictate');
+        microphone.setAttribute('aria-label', editorStyle ? 'Voice' : 'Dictate');
+        if (editorStyle) microphone.innerHTML = editorDictationIcon;
         delete microphone.dataset.muted;
         element.removeAttribute('data-mic-muted');
         microphone.style.opacity = '';
@@ -310,7 +317,7 @@ export function AiurComposer({
     };
     const microphonePointer = (event: Event) => {
       if (!microphone || !event.composedPath().includes(microphone)) return;
-      if (!isVoiceActive() && !(editorStyle && voiceStarting.current)) return;
+      if (!isVoiceActive()) return;
       const pointer = event as PointerEvent;
       if (pointer.button > 0) return;
       pointer.preventDefault();
@@ -319,32 +326,49 @@ export function AiurComposer({
     };
     const microphoneKeyboard = (event: Event) => {
       if (!microphone || !event.composedPath().includes(microphone)) return;
-      if (!isVoiceActive() && !(editorStyle && voiceStarting.current)) return;
+      if (!isVoiceActive()) return;
       if ((event as MouseEvent).detail !== 0) return;
       event.preventDefault();
       event.stopPropagation();
       toggleMicrophone();
     };
     const syncEditorVoice = () => {
-      if (!editorStyle || !twoWay || !element.adapters.voice) return;
-      if (twoWay.hidden) twoWay.hidden = false;
-      twoWay.setAttribute('aria-label', isLive() ? 'End voice conversation' : 'Talk live');
-      twoWay.setAttribute('aria-pressed', String(isLive()));
+      if (!editorStyle || !twoWay) return;
+      const label = isLive() ? 'End voice conversation' : 'Talk live';
+      if (twoWay.getAttribute('aria-label') !== label) twoWay.setAttribute('aria-label', label);
+      if (!closeVoice) return;
+      const hide = !isVoiceActive();
+      if (closeVoice.hidden !== hide) closeVoice.hidden = hide;
+      closeVoice.setAttribute('aria-label', 'Close voice');
     };
+    const endLiveFromClose = (event: Event) => {
+      if (!isLive()) return;
+      event.stopImmediatePropagation();
+      twoWay?.click();
+      element.focus();
+    };
+    closeVoice?.addEventListener('click', endLiveFromClose, true);
     const stateObserver = new MutationObserver(() => {
       syncMicrophone();
       syncEditorVoice();
     });
     stateObserver.observe(element, {
       attributes: true,
-      attributeFilter: ['data-recording', 'data-voice-live', 'data-editor-voice-live'],
+      attributeFilter: ['data-recording', 'data-voice-live'],
     });
     if (microphone) stateObserver.observe(microphone, { attributes: true, attributeFilter: ['hidden'] });
-    if (editorStyle && twoWay) stateObserver.observe(twoWay, { attributes: true, attributeFilter: ['hidden'] });
+    if (editorStyle && twoWay) stateObserver.observe(twoWay, { attributes: true, attributeFilter: ['aria-label'] });
+    if (closeVoice) stateObserver.observe(closeVoice, { attributes: true, attributeFilter: ['hidden'] });
     syncMicrophone();
     element.addEventListener('pointerdown', microphonePointer, true);
     element.addEventListener('click', microphoneKeyboard, true);
-    const draftKey = (event: KeyboardEvent) => {
+    const composerKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && closeVoice && isVoiceActive()) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeVoice.click();
+        return;
+      }
       if (!draftOnly || event.key !== 'Enter' || event.shiftKey || event.isComposing || !input) return;
       event.preventDefault();
       event.stopPropagation();
@@ -352,7 +376,7 @@ export function AiurComposer({
       input.setRangeText('\n', input.selectionStart, input.selectionEnd, 'end');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     };
-    element.addEventListener('keydown', draftKey, true);
+    element.addEventListener('keydown', composerKey, true);
     const paste = (event: ClipboardEvent) => {
       if (draftOnly || !attachmentsEnabled) return;
       const clipboard = event.clipboardData;
@@ -520,7 +544,8 @@ export function AiurComposer({
                   }
                 });
                 try {
-                  if (input) input.readOnly = true;
+                  if (editorStyle) element.toggleAttribute('disabled', true);
+                  else if (input) input.readOnly = true;
                   await voice.startFromGesture();
                   if (voiceRef.current === voice) setVoiceLive(true);
                 } catch (error) {
@@ -531,7 +556,8 @@ export function AiurComposer({
                   throw error;
                 } finally {
                   voiceStarting.current = false;
-                  if (input) input.readOnly = false;
+                  if (editorStyle) element.removeAttribute('disabled');
+                  else if (input) input.readOnly = false;
                 }
                 return {
                   stop: async () => {
@@ -616,59 +642,7 @@ export function AiurComposer({
       pendingAdmission.current = undefined;
       setError('');
     };
-    // The pinned element switches to live voice from dictation. The editor also offers the same adapter from idle.
-    const toggleDirectVoice = (event: Event) => {
-      if (
-        !twoWay ||
-        !event.composedPath().includes(twoWay) ||
-        element.hasAttribute('data-recording') ||
-        element.hasAttribute('data-voice-live')
-      )
-        return;
-      const voice = element.adapters.voice;
-      if (!voice) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (element.disabled || voiceStarting.current || input?.readOnly) return;
-      const clear = () => {
-        directVoice.current = undefined;
-        element.removeAttribute('data-editor-voice-live');
-      };
-      const fail = (error: unknown) => {
-        element.dispatchEvent(new CustomEvent('aiur-composer-error', { detail: { action: 'voice', error } }));
-      };
-      if (directVoice.current) {
-        const session = directVoice.current;
-        clear();
-        void session.stop().catch(fail);
-        return;
-      }
-      let ended = false;
-      // Do this before the microphone permission prompt or the socket handshake can yield.
-      element.setAttribute('disabled', '');
-      void voice
-        .start({
-          initialText: '',
-          onEnd: () => {
-            ended = true;
-            clear();
-          },
-        })
-        .then((session) => {
-          if (ended || !element.isConnected) return;
-          directVoice.current = session;
-          element.setAttribute('data-editor-voice-live', '');
-        })
-        .catch(fail)
-        .finally(() => {
-          element.removeAttribute('disabled');
-          syncEditorVoice();
-        });
-    };
-    if (editorStyle) {
-      syncEditorVoice();
-      element.addEventListener('click', toggleDirectVoice, true);
-    }
+    syncEditorVoice();
     const onError = (event: Event) => {
       discardPrepared();
       const detail = (event as CustomEvent<ComposerErrorDetail>).detail;
@@ -685,11 +659,12 @@ export function AiurComposer({
       element.removeEventListener('aiur-composer-error', onError);
       element.removeEventListener('pointerdown', microphonePointer, true);
       element.removeEventListener('click', microphoneKeyboard, true);
-      element.removeEventListener('keydown', draftKey, true);
+      element.removeEventListener('keydown', composerKey, true);
       element.removeEventListener('click', prepareVoiceCapture, true);
-      element.removeEventListener('click', toggleDirectVoice, true);
+      closeVoice?.removeEventListener('click', endLiveFromClose, true);
       stateObserver.disconnect();
       chatSlot?.remove();
+      transcriptSlot?.remove();
       cardStyle.remove();
       element.classList.remove('build-chat-aiur-composer');
       input?.removeEventListener('paste', paste);
@@ -717,6 +692,30 @@ export function AiurComposer({
     const caption = captionsById.get(id);
     return caption ? [caption] : [];
   });
+  const transcript = (voiceLive || voiceDropped) && (
+    <section
+      slot={editor ? 'editor-transcript' : undefined}
+      className="build-chat-messages build-chat-voice"
+      aria-label="Live voice conversation"
+      role="log"
+      aria-live="polite"
+    >
+      {orderedCaptions.map((caption) => (
+        <p
+          className={`build-chat-row text ${caption.speaker === 'you' ? 'creator' : 'agent'}`}
+          key={caption.id}
+          aria-label={caption.speaker}
+        >
+          {caption.speaker === 'agent'
+            ? caption.text
+                .replace(VOICE_TAG, '')
+                .replace(/\s+([.,!?])/g, '$1')
+                .trim()
+            : caption.text}
+        </p>
+      ))}
+    </section>
+  );
   const composer = createElement(
     'aiur-composer',
     { ref, placeholder, 'data-editor-sheet': editor?.open ? '' : undefined },
@@ -740,38 +739,24 @@ export function AiurComposer({
           strokeLinejoin="round"
           aria-hidden
         >
-          <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-5 4v-4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
+          <path d="M12 5v14M5 12h14" />
         </svg>
       </GlassOrb>
     ) : undefined,
+    editor ? transcript : undefined,
   );
   return (
     <>
       <div className="build-chat-composer-stack">
-        {(voiceLive || voiceDropped) && (
-          <section
-            className="build-chat-messages build-chat-voice"
-            aria-label="Live voice conversation"
-            role="log"
-            aria-live="polite"
-          >
-            {orderedCaptions.map((caption) => (
-              <p
-                className={`build-chat-row text ${caption.speaker === 'you' ? 'creator' : 'agent'}`}
-                key={caption.id}
-                aria-label={caption.speaker}
-              >
-                {caption.speaker === 'agent'
-                  ? caption.text
-                      .replace(VOICE_TAG, '')
-                      .replace(/\s+([.,!?])/g, '$1')
-                      .trim()
-                  : caption.text}
-              </p>
-            ))}
-          </section>
+        {!editor && transcript}
+        {editor ? (
+          <GlassComposerChrome variant="editor">
+            {composer}
+            <EditorComposerFocus composerRef={ref} open={editor.open} />
+          </GlassComposerChrome>
+        ) : (
+          composer
         )}
-        {editor ? <GlassComposerChrome variant="editor">{composer}</GlassComposerChrome> : composer}
         {readAloud && <ReadAloudToggle />}
         {error && <p role="alert">{error}</p>}
       </div>

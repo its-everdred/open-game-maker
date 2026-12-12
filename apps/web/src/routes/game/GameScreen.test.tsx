@@ -114,10 +114,15 @@ const host = vi.hoisted(() => {
 vi.mock('../../features/editor/api', () => editorApi);
 // MapEditor has its own tests for editing a scene; this stateful stand-in checks that navigation keeps it mounted.
 vi.mock('../../features/editor/map/MapEditor', async () => {
-  const { useState } = await import('react');
+  const { useEffect, useState } = await import('react');
   return {
-    MapEditor: () => {
+    MapEditor: ({ scene, onOpen }: { scene: string; onOpen?(open: boolean): void }) => {
       const [draft, setDraft] = useState('original');
+      useEffect(() => {
+        if (scene !== 'cave') return;
+        onOpen?.(true);
+        return () => onOpen?.(false);
+      }, [scene, onOpen]);
       return <input aria-label="Map draft" value={draft} onChange={(event) => setDraft(event.target.value)} />;
     },
   };
@@ -835,8 +840,12 @@ describe('GameScreen', () => {
     host.controller.resume.mockClear();
     const editorUnderlay = document.querySelector('[data-game-underlay]')!;
     expect(editorUnderlay).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Add from the catalogue' }));
+    const openCatalogue = screen.getByRole('button', { name: 'Add from the catalogue' });
+    fireEvent.click(screen.getByRole('button', { name: 'Search assets' }));
+    expect(screen.getByRole('dialog', { name: 'Map' })).toBeInTheDocument();
+    fireEvent.click(openCatalogue);
     expect(await screen.findByTestId('catalogue-child')).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: 'Map' })).toBeNull();
     expect(document.querySelector('.editor-asset-picker')).toBeNull();
     expect(document.querySelector('[data-game-underlay]')).toHaveAttribute('inert');
     expect(editorUnderlay).not.toBeVisible();
@@ -849,6 +858,7 @@ describe('GameScreen', () => {
     expect(host.controller.pause).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Return to editor' }));
     expect(editorUnderlay).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: 'Map' })).toBeNull();
     expect(screen.getByRole('slider', { name: 'Brightness' })).toHaveValue('0.6');
     expect(screen.getByRole('textbox', { name: 'Map draft' })).toHaveValue('unsaved map');
     expect(host.controller.setMode).toHaveBeenLastCalledWith('play');
@@ -1900,7 +1910,7 @@ describe('GameScreen', () => {
     expect(within(editor).getByRole('button', { name: 'Forest' })).toBeInTheDocument();
 
     fireEvent.click(await within(strip).findByRole('button', { name: /^Cave,/ }));
-    expect(await screen.findByLabelText('Map')).toBeInTheDocument();
+    expect(await screen.findByRole('textbox', { name: 'Map draft' })).toBeInTheDocument();
     expect(within(strip).queryByRole('button', { name: 'Skeleton' })).not.toBeInTheDocument();
     fireEvent.click(within(strip).getByRole('button', { name: 'Chest' }));
     expect(within(screen.getByRole('dialog', { name: 'Map' })).getByRole('searchbox')).toHaveValue('Chest');

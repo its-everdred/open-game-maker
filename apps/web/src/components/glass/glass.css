@@ -555,6 +555,9 @@ textarea.ogm-glass-input {
   border-radius: var(--ogm-component-message-radius);
   font: var(--ogm-component-message-font);
 }
+.ogm-glass-message > p {
+  margin: 0;
+}
 .ogm-message-agent {
   align-self: flex-start;
   border-bottom-left-radius: var(--ogm-component-message-tail-radius);

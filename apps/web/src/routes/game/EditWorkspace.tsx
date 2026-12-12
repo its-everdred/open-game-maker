@@ -1,5 +1,15 @@
-import { useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { FocusZone } from '../../lib/input';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { FocusContext } from '@noriginmedia/norigin-spatial-navigation';
+import { FocusZone, useFocusable } from '../../lib/input';
 import { EDITOR_FOCUS_ZONES } from '../../features/editor/focus';
 import type { StreamedChatMessage } from '../../features/build-chat/stream';
 import { GlassOrb, GlassPane } from '../../components/glass';
@@ -51,7 +61,12 @@ export function EditWorkspace({
   const workspaceRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
-  const chatRef = useRef<HTMLElement>(null);
+  const chatZone = useFocusable({
+    focusKey: `editor-composer-${threadId}`,
+    focusable: editing,
+    trackChildren: true,
+  });
+  const chatRef: RefObject<HTMLElement | null> = chatZone.ref;
   const swipeFrom = useRef<number | undefined>(undefined);
   const restoreFocus = useRef(false);
   useEffect(() => {
@@ -110,36 +125,47 @@ export function EditWorkspace({
                 {strip}
               </div>
             )}
-            <aside
-              className={open ? 'edit-workspace-chat is-open' : 'edit-workspace-chat'}
-              ref={chatRef}
-              onKeyDown={(event) => {
-                if (open && event.key === 'Escape' && !event.defaultPrevented) {
-                  event.stopPropagation();
-                  onClose();
-                }
-              }}
-            >
-              {open && <GlassPane strong className="edit-workspace-chat-surface" aria-hidden />}
-              {open && !docked && (
-                <div
-                  className="edit-workspace-chat-handle"
-                  aria-hidden="true"
-                  onPointerDown={(event) => {
-                    swipeFrom.current = event.clientY;
-                    event.currentTarget.setPointerCapture?.(event.pointerId);
-                  }}
-                  onPointerUp={(event) => {
-                    if (swipeFrom.current !== undefined && event.clientY - swipeFrom.current >= SWIPE_CLOSE) onClose();
-                    swipeFrom.current = undefined;
-                  }}
-                  onPointerCancel={() => {
-                    swipeFrom.current = undefined;
-                  }}
-                />
-              )}
-              {chat({ open, unread: !open && lastReply > seen, threadId, onOpen, onClose })}
-            </aside>
+            <FocusContext.Provider value={chatZone.focusKey}>
+              <aside
+                className={open ? 'edit-workspace-chat is-open' : 'edit-workspace-chat'}
+                ref={chatRef}
+                data-focus-zone={chatZone.focusKey}
+                onKeyDown={(event) => {
+                  if (open && event.key === 'Escape' && !event.defaultPrevented) {
+                    event.stopPropagation();
+                    onClose();
+                  }
+                }}
+              >
+                {open && (
+                  <GlassPane
+                    strong
+                    className="edit-workspace-chat-surface ogm-editor-chat-surface"
+                    data-docked={docked ? '' : undefined}
+                    aria-hidden
+                  />
+                )}
+                {open && !docked && (
+                  <div
+                    className="edit-workspace-chat-handle ogm-editor-chat-handle"
+                    aria-hidden="true"
+                    onPointerDown={(event) => {
+                      swipeFrom.current = event.clientY;
+                      event.currentTarget.setPointerCapture?.(event.pointerId);
+                    }}
+                    onPointerUp={(event) => {
+                      if (swipeFrom.current !== undefined && event.clientY - swipeFrom.current >= SWIPE_CLOSE)
+                        onClose();
+                      swipeFrom.current = undefined;
+                    }}
+                    onPointerCancel={() => {
+                      swipeFrom.current = undefined;
+                    }}
+                  />
+                )}
+                {chat({ open, unread: !open && lastReply > seen, threadId, onOpen, onClose })}
+              </aside>
+            </FocusContext.Provider>
           </div>
         )}
         {editing && editor != null && (

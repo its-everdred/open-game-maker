@@ -320,10 +320,8 @@ export function GameScreen({
     (canEdit || isAdmin) && me.data?.platformRole !== 'qa',
   );
   useEffect(() => setEditorPlaying(true), [gameId, mode]);
-  useEffect(() => {
-    setPicksQuery(null);
-    setPickedPrefab(undefined);
-  }, [gameId, branch, mode]);
+  useEffect(() => setPicksQuery(null), [gameId, branch, mode, isGameRoute]);
+  useEffect(() => setPickedPrefab(undefined), [gameId, branch, mode]);
   const fallbackInFlight = useRef(false);
   const [adopted, setAdopted] = useState<{ gameId: string; branch: string; snapshot: DesignSnapshot }>();
   const [pendingBuild, setPendingBuild] = useState<{ snapshot: DesignSnapshot; report: ReapplyReport }>();
@@ -1888,7 +1886,7 @@ export function GameScreen({
                     }
                   : undefined
               }
-              picksQuery={picksQuery}
+              picksQuery={isGameRoute ? picksQuery : null}
               onOpenPicks={setPicksQuery}
               onClosePicks={() => setPicksQuery(null)}
             />

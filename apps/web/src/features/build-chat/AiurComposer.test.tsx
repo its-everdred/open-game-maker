@@ -78,7 +78,9 @@ it('uses one editor composer for the chat orb, typed input and dictation', async
   const composer = container.querySelector('aiur-composer')!;
   await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
   const orb = getByRole('button', { name: 'Chat' });
-  expect(composer.shadowRoot!.querySelector('slot')?.assignedElements()).toEqual([orb]);
+  expect(composer.shadowRoot!.querySelector<HTMLSlotElement>('slot[name="editor-chat"]')?.assignedElements()).toEqual([
+    orb,
+  ]);
   orb.click();
   expect(onOpen).toHaveBeenCalledOnce();
 
@@ -104,7 +106,7 @@ it('uses one editor composer for the chat orb, typed input and dictation', async
   expect(postText).toHaveBeenLastCalledWith('job-1', 'Make it rain', undefined);
 });
 
-it('starts and ends two-way voice directly from the idle editor input without clearing its draft', async () => {
+it('reveals live voice during editor dictation and closes it from the same composer', async () => {
   fake.start.mockClear();
   fake.end.mockClear();
   fake.voiceMuted.mockClear();
@@ -114,30 +116,42 @@ it('starts and ends two-way voice directly from the idle editor input without cl
   const composer = container.querySelector('aiur-composer')!;
   const voice = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="voice"]')!;
   const mic = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
+  const closeVoice = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="cancel"]')!;
+  expect(mic).toHaveAttribute('aria-label', 'Voice');
+  expect(voice.hidden).toBe(true);
+  expect(closeVoice.hidden).toBe(true);
+  await act(async () => mic.click());
+  expect(composer).toHaveAttribute('data-recording');
   expect(voice).toHaveAttribute('aria-label', 'Talk live');
   expect(voice.hidden).toBe(false);
-  composer.value = 'Keep this draft';
-  await act(async () => {});
-  await act(async () => voice.click());
+  expect(closeVoice).toHaveAttribute('aria-label', 'Close voice');
+  await act(async () => {
+    voice.click();
+    fake.listeners.get('transcript')!({ kind: 'final', text: 'Make it rain' });
+  });
   expect(fake.start).toHaveBeenCalledOnce();
-  expect(composer).not.toHaveAttribute('data-recording');
+  expect(composer).toHaveAttribute('data-voice-live');
   expect(voice).toHaveAttribute('aria-label', 'End voice conversation');
+  expect(closeVoice.hidden).toBe(false);
 
   rerender(
     <AiurComposer jobId="job-1" voiceTarget={voiceTarget} postText={vi.fn()} editor={{ open: true, onOpen() {} }} />,
   );
-  expect(getByRole('log', { name: 'Live voice conversation' })).toBeVisible();
+  const transcript = getByRole('log', { name: 'Live voice conversation' });
+  expect(
+    composer.shadowRoot!.querySelector<HTMLSlotElement>('slot[name="editor-transcript"]')?.assignedElements(),
+  ).toEqual([transcript]);
   mic.click();
   expect(fake.voiceMuted).toHaveBeenCalledWith(true);
-  await act(async () => voice.click());
+  await act(async () => closeVoice.click());
   expect(fake.end).toHaveBeenCalledOnce();
-  expect(mic).toHaveAttribute('aria-label', 'Dictate');
-  expect(voice).toHaveAttribute('aria-label', 'Talk live');
-  expect(composer.value).toBe('Keep this draft');
+  expect(mic).toHaveAttribute('aria-label', 'Voice');
+  expect(voice.hidden).toBe(true);
+  expect(closeVoice.hidden).toBe(true);
 });
 
-it('blocks dictation and sending while a direct live call awaits microphone permission', async () => {
-  let deny: (error: Error) => void;
+it('blocks dictation and sending while the editor switches to live voice', async () => {
+  let deny: (error: Error) => void = () => {};
   fake.start.mockImplementationOnce(
     () =>
       new Promise<void>((_, reject) => {
@@ -152,9 +166,11 @@ it('blocks dictation and sending while a direct live call awaits microphone perm
   const voice = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="voice"]')!;
   const mic = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
   const input = composer.shadowRoot!.querySelector('textarea')!;
-  composer.value = 'Keep this draft';
-  await act(async () => {});
-  voice.click();
+  await act(async () => mic.click());
+  await act(async () => {
+    voice.click();
+    fake.listeners.get('transcript')!({ kind: 'final', text: 'Keep this request' });
+  });
   expect(input).toBeDisabled();
   mic.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, composed: true, button: 0 }));
   expect(composer).not.toHaveAttribute('data-recording');
@@ -163,8 +179,37 @@ it('blocks dictation and sending while a direct live call awaits microphone perm
   await act(async () => deny(new DOMException('Permission denied', 'NotAllowedError')));
   expect(await findByRole('alert')).toBeVisible();
   expect(input).toBeEnabled();
-  expect(voice).toHaveAttribute('aria-label', 'Talk live');
-  expect(composer.value).toBe('Keep this draft');
+  expect(voice.hidden).toBe(true);
+  expect(composer.value).toBe('Keep this request');
+});
+
+it('keeps editor voice styling isolated and consumes Escape before the surrounding sheet', async () => {
+  const onKeyDown = vi.fn();
+  const { container } = render(
+    <div onKeyDown={onKeyDown}>
+      <AiurComposer jobId="job-1" voiceTarget={voiceTarget} postText={vi.fn()} editor={{ open: true, onOpen() {} }} />
+      <AiurComposer jobId="job-2" postText={vi.fn()} />
+    </div>,
+  );
+  const [editorComposer, ordinaryComposer] = container.querySelectorAll('aiur-composer');
+  expect(ordinaryComposer).toHaveClass('build-chat-aiur-composer');
+  expect(editorComposer).not.toHaveClass('build-chat-aiur-composer');
+  const mic = editorComposer!.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
+  editorComposer!.value = 'Preserve the draft';
+  await act(async () => mic.click());
+  expect(editorComposer).toHaveAttribute('data-recording');
+
+  const input = editorComposer!.shadowRoot!.querySelector('textarea')!;
+  const escape = () =>
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', composed: true, bubbles: true }));
+  await act(async () => {
+    escape();
+  });
+  expect(editorComposer).not.toHaveAttribute('data-recording');
+  expect(editorComposer!.value).toBe('Preserve the draft');
+  expect(onKeyDown).not.toHaveBeenCalled();
+  escape();
+  expect(onKeyDown).toHaveBeenCalledOnce();
 });
 
 it('keeps a short microphone tap recording when event delivery is delayed', async () => {

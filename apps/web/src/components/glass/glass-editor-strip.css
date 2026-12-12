@@ -7,8 +7,13 @@
   min-inline-size: 0;
   align-items: center;
   gap: var(--ogm-editor-strip-gap);
+  overflow: hidden;
   padding: var(--ogm-editor-strip-gap);
   border-radius: var(--ogm-editor-strip-radius);
+}
+
+.ogm-glass-pane.ogm-editor-strip::before {
+  background: var(--ogm-glass-edge);
 }
 
 .ogm-editor-strip-thumbnails {
@@ -69,6 +74,8 @@
 }
 
 .ogm-glass-button.ogm-editor-strip-search {
+  /* Four 64px thumbnails and Search use 2px of the trailing padding in the 390px artboard. */
+  margin-inline-end: -2px;
   background: var(--ogm-component-button-fill);
 }
 
