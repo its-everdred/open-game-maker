@@ -13,6 +13,7 @@ import {
   type Bridge,
   type HostBridgeOptions as TransportOptions,
 } from '@ogm/iframe-bridge';
+import { z } from 'zod';
 
 export type Role = 'owner' | 'editor' | 'player' | 'watcher';
 export type HostFailure = { code: string; message: string };
@@ -44,9 +45,50 @@ export function canApply(role: Role): boolean {
   return role === 'owner' || role === 'editor';
 }
 
-function parseInbound(raw: unknown): Envelope<string, unknown> | null {
+const readyPadEnvelope = z.looseObject({
+  t: z.literal('ready'),
+  payload: z.looseObject({
+    manifest: z.looseObject({
+      portable: z.looseObject({ pad: z.record(z.string(), z.unknown()) }),
+    }),
+  }),
+});
+const ignoredStartBindings = Symbol('ignoredStartBindings');
+type InboundEnvelope = Envelope<string, unknown> & { [ignoredStartBindings]?: string[] };
+
+function parseInbound(raw: unknown): InboundEnvelope | null {
   const message = gameToHostSchema.safeParse(raw);
   if (message.success) return message.data;
+  // Start is invalid at authoring time. Recover a built game's handshake so the host can still pause it.
+  const ready = readyPadEnvelope.safeParse(raw);
+  if (ready.success) {
+    const { payload } = ready.data;
+    const { manifest } = payload;
+    const { portable } = manifest;
+    const padPath = ['payload', 'manifest', 'portable', 'pad'];
+    const onlyReservedStart = message.error.issues.every(({ code, path }) => {
+      const action = path[padPath.length];
+      return (
+        code === 'invalid_value' &&
+        path.length === padPath.length + 1 &&
+        padPath.every((part, index) => path[index] === part) &&
+        typeof action === 'string' &&
+        portable.pad[action] === 'start'
+      );
+    });
+    if (onlyReservedStart) {
+      const startActions = Object.keys(portable.pad).filter((action) => portable.pad[action] === 'start');
+      const pad = { ...portable.pad };
+      for (const action of startActions) delete pad[action];
+      const recovered = gameToHostSchema.safeParse({
+        ...ready.data,
+        payload: { ...payload, manifest: { ...manifest, portable: { ...portable, pad } } },
+      });
+      if (recovered.success) {
+        return { ...recovered.data, [ignoredStartBindings]: startActions };
+      }
+    }
+  }
   const hello = gameHelloSchema.safeParse(raw);
   return hello.success ? hello.data : null;
 }
@@ -245,7 +287,7 @@ export class HostBridge {
     this.queued.length = 0;
   }
 
-  private receive(message: Envelope<string, unknown>): void {
+  private receive(message: InboundEnvelope): void {
     if (this.closed || message.t === 'hello') return;
     const parsed = gameToHostSchema.safeParse(message);
     if (!parsed.success) return;
@@ -254,6 +296,8 @@ export class HostBridge {
         return this.fatal('protocol-mismatch', `expected protocol ${SDK_PROTOCOL}`);
       }
       if (this.readyPayload) return;
+      const ignored = message[ignoredStartBindings];
+      if (ignored) console.error(`Ignoring portable.pad actions ${JSON.stringify(ignored)} bound to reserved start`);
       this.readyPayload = parsed.data.payload;
       if (this.readyTimer) clearTimeout(this.readyTimer);
       this.resolveReady(parsed.data.payload);

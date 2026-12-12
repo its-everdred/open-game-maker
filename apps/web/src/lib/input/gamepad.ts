@@ -1,6 +1,6 @@
 // The app's only gamepad reader. Every animation frame it hands a snapshot of each pad to onFrame subscribers (OGM-075
 // forwards them into a game) and, while no game is in play mode, turns presses into the key presses the menus already
-// understand: d-pad or left stick to arrows, A to Enter, B to Escape, LB/RB to the previous/next focus zone.
+// understand: d-pad or left stick to arrows, A to Enter, B or Start to Escape, LB/RB to the previous/next focus zone.
 export type GamepadSnapshot = {
   index: number;
   axes: number[];
@@ -14,12 +14,14 @@ type PadState = { buttons: boolean[]; held: Partial<Record<Dir, { since: number;
 const DEAD_ZONE = 0.5;
 const REPEAT_AFTER = 400;
 const REPEAT_EVERY = 120;
-const BUTTON_KEYS: Record<number, string> = { 0: 'Enter', 1: 'Escape' };
+const START_BUTTON = 9;
+const BUTTON_KEYS: Record<number, string> = { 0: 'Enter', 1: 'Escape', [START_BUTTON]: 'Escape' };
 const ZONE_BUTTONS: Record<number, 'prev' | 'next'> = { 4: 'prev', 5: 'next' };
 export const ZONE_EVENT = 'ogm:zone';
 
 const subscribers = new Set<(f: GamepadSnapshot) => void>();
 const pads = new Map<number, PadState>();
+const startOwners = new Set<() => boolean>();
 let playMode = false;
 
 export function onFrame(cb: (f: GamepadSnapshot) => void): () => void {
@@ -29,6 +31,16 @@ export function onFrame(cb: (f: GamepadSnapshot) => void): () => void {
 
 export function setPlayMode(on: boolean): void {
   playMode = on;
+}
+
+/** A playing frame handles Start itself, including dismissal of its host menus. */
+export function registerGamepadStartOwner(isPlaying: () => boolean): () => void {
+  startOwners.add(isPlaying);
+  return () => startOwners.delete(isPlaying);
+}
+
+export function dispatchGamepadEscape(): boolean {
+  return press('Escape');
 }
 
 export function startGamepadPoller(): () => void {
@@ -64,6 +76,7 @@ function poll(t: number): void {
     if (!playMode) {
       pressed.forEach((down, i) => {
         if (!down || state.buttons[i]) return;
+        if (i === START_BUTTON && [...startOwners].some((isPlaying) => isPlaying())) return;
         if (BUTTON_KEYS[i]) press(BUTTON_KEYS[i]);
         else if (ZONE_BUTTONS[i]) window.dispatchEvent(new CustomEvent(ZONE_EVENT, { detail: ZONE_BUTTONS[i] }));
       });
@@ -100,9 +113,9 @@ function directions(snapshot: GamepadSnapshot, pressed: boolean[], state: PadSta
   }
 }
 
-function press(key: string): void {
+function press(key: string): boolean {
   const target = document.activeElement ?? document.body;
-  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  const event = new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true });
   target.dispatchEvent(event);
   // a synthetic Enter has no default action: activate the focused control the way a real one would
   if (
@@ -113,4 +126,5 @@ function press(key: string): void {
   ) {
     target.click();
   }
+  return event.defaultPrevented;
 }

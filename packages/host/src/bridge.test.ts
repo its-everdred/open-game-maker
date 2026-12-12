@@ -17,7 +17,7 @@ const hello: Extract<HostToGame, { t: 'hello' }>['payload'] = {
 
 const liveHandshakes = join(process.cwd(), '../contracts/fixtures/live-builds/bridge');
 
-function ready(id = 'ready-1'): Envelope<'ready', unknown> {
+function ready(id = 'ready-1', portable?: unknown): Envelope<'ready', unknown> {
   return {
     v: 1,
     id,
@@ -38,6 +38,7 @@ function ready(id = 'ready-1'): Envelope<'ready', unknown> {
         gizmos: {},
         saves: false,
         overrides: { aliases: {}, retired: [] },
+        ...(portable === undefined ? {} : { portable }),
       },
       marks: [['boot', 1]],
     },
@@ -156,6 +157,35 @@ function harness(
 afterEach(() => vi.useRealTimers());
 
 describe('HostBridge', () => {
+  it('drops a reserved Start binding from ready and retains valid portable bindings', async () => {
+    const { bridge, inbound, validator } = harness(() => 'owner');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const portable = {
+      standard: 1,
+      targets: ['web'],
+      requires: [],
+      render: { default: { api: 'canvas2d', fit: 'responsive' } },
+      pad: { jump: 'select', pause: 'start' },
+    };
+    try {
+      expect(validator(ready('invalid', { ...portable, pad: { ...portable.pad, jump: 'unknown' } }))).toBeNull();
+      expect(validator(ready('invalid-key', { ...portable, pad: { ...portable.pad, '': 'start' } }))).toBeNull();
+      expect(error).not.toHaveBeenCalled();
+
+      const message = validator(ready('valid', portable));
+      expect(message).not.toBeNull();
+      expect(error).not.toHaveBeenCalled();
+      inbound(message);
+      const { manifest } = await bridge.whenReady;
+      expect(manifest.portable).toHaveProperty('pad', { jump: 'select' });
+      inbound(validator(ready('duplicate', portable)));
+      expect(error).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/portable\.pad.*pause.*start/u));
+    } finally {
+      bridge.close();
+      error.mockRestore();
+    }
+  });
+
   it('allows mutations only for owner and editor roles', () => {
     expect(canApply('owner')).toBe(true);
     expect(canApply('editor')).toBe(true);
