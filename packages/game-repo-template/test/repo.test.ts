@@ -36,9 +36,9 @@ describe('renderRepoTemplate', () => {
     expect(files.has('src/sim/relay.ts')).toBe(true);
     for (const profile of ['web', 'mini', 'deck']) expect(files.has(`qa/journeys/profile-${profile}.json`)).toBe(true);
     expect([...files.values()].some((content) => content.includes('@gm/pack-'))).toBe(false);
-    const workflow = parse(files.get('.github/workflows/ci.yml')!);
-    expect(workflow.jobs.required.steps).toContainEqual({ run: 'pnpm run test:profiles' });
-    expect(workflow.jobs.required.steps).toContainEqual({ run: 'pnpm run test:mini-export' });
+    expect(JSON.parse(files.get('package.json')!)).toMatchObject({
+      scripts: { 'test:profiles': expect.any(String), 'test:mini-export': expect.any(String) },
+    });
   });
 
   it('renders a small game without copied skills, even when installed dependencies exist', () => {

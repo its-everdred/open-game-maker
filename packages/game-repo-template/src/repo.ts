@@ -53,16 +53,12 @@ export function renderRepoTemplate(ref: string, ctx: TemplateCtx, root: string =
   const values = { gameId: ctx.gameId };
   const scaffoldFiles = engine === 'portable-2d' ? portableScaffold(ctx.gameId) : scaffold(engine, root, values);
   const scaffoldPaths = new Set(scaffoldFiles.map((file) => file.path));
-  const workflow = readTemplate('ci.yml');
 
   const files: TemplateFile[] = [
     ...(!scaffoldPaths.has('.github/pull_request_template.md')
       ? [{ path: '.github/pull_request_template.md', content: readTemplate('pull_request_template.md') }]
       : []),
-    {
-      path: '.github/workflows/ci.yml',
-      content: engine === 'portable-2d' ? workflow + readTemplate('portable-ci-steps.txt') : workflow,
-    },
+    { path: '.github/workflows/ci.yml', content: readTemplate('ci.yml') },
     { path: 'AGENTS.md', content: fill(readTemplate('AGENTS.md'), values) },
     ...(!scaffoldPaths.has('README.md')
       ? [{ path: 'README.md', content: fill(readTemplate('README.md'), values) }]

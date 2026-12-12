@@ -7,7 +7,13 @@ import { ScoreRowSchema, type ScoreRow } from '@ogm/contracts/scores';
 const identity = 'gm-profile-verification';
 
 /** Local state for the verification origin. The isolated BrowserContext owns its lifetime. */
-export function profileState(options: { profile: Profile; game: string; saves: boolean; scores: boolean }) {
+export function profileState(options: {
+  profile: Profile;
+  game: string;
+  saves: boolean;
+  scores: boolean;
+  onError: (error: unknown) => void;
+}) {
   let manifest: GameManifest | undefined;
   let client: SaveClient<unknown> | undefined;
   let saving = Promise.resolve();
@@ -46,6 +52,7 @@ export function profileState(options: { profile: Profile; game: string; saves: b
           const result = await current.put('auto', { ...value, reason: 'checkpoint' });
           if (result.state !== 'saved_local') throw new Error('Profile verification could not store the game save');
         });
+        void saving.catch(options.onError);
       }
     },
     async suspend(frame: GameFrame) {

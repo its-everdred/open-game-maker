@@ -27,7 +27,13 @@ const profile = profileSchema.safeParse(query.get('verify-profile'));
 const saves = query.get('verify-save') === '1';
 const scores = query.get('verify-score') === '1';
 const state = profile.success
-  ? profileState({ profile: profile.data, game: query.get('verify-game') ?? 'local', saves, scores })
+  ? profileState({
+      profile: profile.data,
+      game: query.get('verify-game') ?? 'local',
+      saves,
+      scores,
+      onError: reportHostError,
+    })
   : undefined;
 
 type ReplayFrameBridge = {
