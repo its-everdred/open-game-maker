@@ -5,11 +5,12 @@ vi.mock('node:child_process', () => ({ execFileSync: exec }));
 import { checkedPlay } from './play-gate.ts';
 
 const url = 'https://app.example.test/g/game/play?build=one&scenario=one';
-const config = { command: '/usr/bin/gm', origins: ['https://app.example.test'] };
+const config = { command: '/usr/bin/gm', origins: ['https://app.example.test'], storageState: '/private/qa.json' };
 const pass = {
   url,
   browser: 'webkit',
   verdict: 'pass',
+  sessionRole: 'qa',
   durationMs: 60_000,
   viewport: { width: 390, height: 844, deviceScaleFactor: 3, hasTouch: true },
 };
@@ -18,17 +19,29 @@ beforeEach(() => exec.mockReset());
 it('accepts only a passing iPhone WebKit check for the exact URL', () => {
   exec.mockReturnValue(JSON.stringify(pass));
   expect(checkedPlay(url, config)).toBe(true);
-  expect(exec).toHaveBeenCalledWith(config.command, ['qa', 'review-play', url, '--json'], expect.any(Object));
+  expect(exec).toHaveBeenCalledWith(
+    config.command,
+    ['qa', 'review-play', url, '--json', '--require-qa', '--storage-state', config.storageState],
+    expect.any(Object),
+  );
   for (const bad of [
     { ...pass, browser: 'chromium' },
     { ...pass, url: url.replace('one', 'two') },
     { ...pass, durationMs: 59_999 },
     { ...pass, verdict: 'fail' },
+    { ...pass, sessionRole: 'none' },
     { ...pass, viewport: { ...pass.viewport, deviceScaleFactor: 2 } },
   ]) {
     exec.mockReturnValue(JSON.stringify(bad));
     expect(checkedPlay(url, config)).toBe(false);
   }
+});
+
+it('fails closed and records the reason when the QA storage state is not configured', () => {
+  const record = vi.fn();
+  expect(checkedPlay(url, { command: config.command, origins: config.origins }, record)).toBe(false);
+  expect(record).toHaveBeenCalledWith(expect.objectContaining({ verdict: 'fail', failure: 'session_missing' }));
+  expect(exec).not.toHaveBeenCalled();
 });
 
 it('fails closed without a checker, for another origin, and on checker failure', () => {

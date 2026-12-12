@@ -7,13 +7,17 @@ export function checkedPlay(url: string, config?: PlayGateConfig, record?: (repo
   if (!config || !URL.canParse(url) || !config.origins.includes(new URL(url).origin)) return false;
   const target = new URL(url);
   if (/^\/(?:g|play)\//u.test(target.pathname) && !target.searchParams.get('build')) return false;
+  if (!config.storageState) {
+    record?.({ url, verdict: 'fail', failure: 'session_missing', reason: 'review QA session is missing' });
+    return false;
+  }
   try {
-    const args = ['qa', 'review-play', url, '--json'];
-    if (config.storageState) args.push('--storage-state', config.storageState);
+    const args = ['qa', 'review-play', url, '--json', '--require-qa', '--storage-state', config.storageState];
     const result = JSON.parse(execFileSync(config.command, args, { encoding: 'utf8', timeout: 12 * 60_000 })) as {
       url?: unknown;
       browser?: unknown;
       verdict?: unknown;
+      sessionRole?: unknown;
       durationMs?: unknown;
       generation?: unknown;
       viewport?: { width?: unknown; height?: unknown; deviceScaleFactor?: unknown; hasTouch?: unknown };
@@ -23,6 +27,7 @@ export function checkedPlay(url: string, config?: PlayGateConfig, record?: (repo
       result.url === url &&
       result.browser === 'webkit' &&
       result.verdict === 'pass' &&
+      result.sessionRole === 'qa' &&
       typeof result.durationMs === 'number' &&
       result.durationMs >= 60_000 &&
       result.viewport?.width === 390 &&

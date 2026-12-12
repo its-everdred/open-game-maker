@@ -34,3 +34,16 @@ it('prints the unchecked scenario note with a pass', async () => {
     'scenario unchecked: the build declares no scenarios',
   ]);
 });
+
+it('requires the QA role when requested by the review relay', async () => {
+  const out = vi.fn();
+  checkReviewPlay.mockResolvedValue({ verdict: 'fail', failure: 'qa_role_required', reason: 'wrong role' });
+  const ctx = { json: true, out, fields: null, config: {} } as unknown as GmContext;
+  expect(
+    await command.run(ctx, ['https://app.example.test/play/game'], { 'storage-state': 'qa.json', 'require-qa': true }),
+  ).not.toBe(0);
+  expect(checkReviewPlay).toHaveBeenCalledWith('https://app.example.test/play/game', 'qa.json', undefined, {
+    requireQa: true,
+  });
+  expect(JSON.parse(out.mock.calls[0]![0])).toMatchObject({ failure: 'qa_role_required' });
+});

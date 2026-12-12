@@ -1,0 +1,173 @@
+import { EventEmitter } from 'node:events';
+import { afterEach, expect, it, vi } from 'vitest';
+
+const launchWebkit = vi.hoisted(() => vi.fn());
+vi.mock('../src/browser.js', () => ({ launchWebkit }));
+vi.mock('../src/browser-scope.js', () => ({ pageExceededMemory: async () => false }));
+import { checkReviewPlay } from '../src/review-play.js';
+
+const origin = 'https://app.example.test';
+const url = `${origin}/g/game/play?build=b1`;
+
+function setup(
+  options: {
+    status?: number;
+    role?: string;
+    denial?: string;
+    denialGame?: string;
+    denialMethod?: string;
+    playAvailable?: boolean;
+    frame?: boolean;
+  } = {},
+) {
+  const tap = vi.fn(async () => {});
+  const page = Object.assign(new EventEmitter(), {
+    goto: vi.fn(async () => {
+      if (options.denial) {
+        page.emit('response', {
+          url: () => `${origin}/api/v1/games/${options.denialGame ?? 'game'}`,
+          status: () => 403,
+          request: () => ({ method: () => options.denialMethod ?? 'GET' }),
+          json: async () => ({ error: options.denial }),
+        });
+      }
+      return { ok: () => true };
+    }),
+    getByRole: vi.fn(() => ({
+      waitFor: vi.fn(async () => {
+        if (options.denial && !options.playAvailable) throw new Error('timeout waiting for Play');
+      }),
+      tap,
+    })),
+    frames: () => [],
+    locator: vi.fn(() => ({ count: async () => (options.frame ? 1 : 0) })),
+    evaluate: vi.fn(async () => ({ seen: options.frame ?? true, connected: true })),
+  });
+  const get = vi.fn(async () => ({
+    status: () => options.status ?? 200,
+    ok: () => (options.status ?? 200) === 200,
+    json: async () => ({ user: { id: 'qa-user' }, platformRole: options.role ?? 'qa' }),
+  }));
+  const context = {
+    request: { get },
+    addInitScript: vi.fn(),
+    addCookies: vi.fn(),
+    newPage: vi.fn(async () => page),
+    close: vi.fn(async () => {}),
+  };
+  const browser = Object.assign(new EventEmitter(), {
+    newContext: vi.fn(async () => context),
+    close: vi.fn(async () => {}),
+  });
+  launchWebkit.mockResolvedValue(browser);
+  return { page, context, browser, tap, get };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+
+it('fails without a configured QA session before launching a browser', async () => {
+  expect(await checkReviewPlay(url, undefined, undefined, { requireQa: true })).toMatchObject({
+    verdict: 'fail',
+    failure: 'session_missing',
+  });
+  expect(launchWebkit).not.toHaveBeenCalled();
+});
+
+it('distinguishes expired sessions and sessions without the QA role', async () => {
+  const expired = setup({ status: 401 });
+  expect(await checkReviewPlay(url, 'expired.json', undefined, { requireQa: true })).toMatchObject({
+    verdict: 'fail',
+    failure: 'session_expired',
+  });
+  expect(expired.context.newPage).not.toHaveBeenCalled();
+  const ungranted = setup({ role: 'none' });
+  expect(await checkReviewPlay(url, 'player.json', undefined, { requireQa: true })).toMatchObject({
+    verdict: 'fail',
+    failure: 'qa_role_required',
+  });
+  expect(ungranted.context.newPage).not.toHaveBeenCalled();
+});
+
+it('checks an authorized QA session on the exact URL in iPhone WebKit for a full minute', async () => {
+  vi.useFakeTimers();
+  const { page, get, tap } = setup();
+  const pending = checkReviewPlay(url, 'qa.json', undefined, { requireQa: true });
+  await vi.advanceTimersByTimeAsync(61_000);
+  expect(await pending).toMatchObject({ verdict: 'pass', sessionRole: 'qa', browser: 'webkit' });
+  expect(get).toHaveBeenCalledWith(`${origin}/api/v1/me`, expect.objectContaining({ maxRedirects: 0 }));
+  expect(page.goto).toHaveBeenCalledWith(url, expect.any(Object));
+  expect(tap).toHaveBeenCalledOnce();
+});
+
+it('does not pass if the QA session expires during the observation', async () => {
+  vi.useFakeTimers();
+  const { get } = setup();
+  get.mockResolvedValueOnce({
+    status: () => 200,
+    ok: () => true,
+    json: async () => ({ user: { id: 'qa-user' }, platformRole: 'qa' }),
+  });
+  get.mockResolvedValueOnce({
+    status: () => 401,
+    ok: () => false,
+    json: async () => ({ user: { id: 'qa-user' }, platformRole: 'qa' }),
+  });
+  const pending = checkReviewPlay(url, 'qa.json', undefined, { requireQa: true });
+  await vi.advanceTimersByTimeAsync(61_000);
+  expect(await pending).toMatchObject({ verdict: 'fail', failure: 'session_expired' });
+});
+
+it('reports a missing storage-state file without exposing its path', async () => {
+  setup();
+  const browser = await launchWebkit();
+  browser.newContext.mockRejectedValue(new Error('ENOENT: private session path'));
+  const result = await checkReviewPlay(url, 'missing.json', undefined, { requireQa: true });
+  expect(result).toMatchObject({ verdict: 'fail', failure: 'session_missing' });
+  expect(JSON.stringify(result)).not.toContain('private session path');
+});
+
+it('reports a coming-soon API denial instead of a missing Play button or boot failure', async () => {
+  const { tap } = setup({ denial: 'coming_soon' });
+  expect(await checkReviewPlay(url, undefined, 'session=redacted')).toMatchObject({
+    verdict: 'fail',
+    failure: 'coming_soon',
+  });
+  expect(tap).not.toHaveBeenCalled();
+});
+
+it('reports the coming-soon denial on a slug play link before any game frame loads', async () => {
+  vi.useFakeTimers();
+  setup({ denial: 'coming_soon', denialGame: 'resolve/restorebound', frame: false });
+  const pending = checkReviewPlay(`${origin}/play/restorebound?build=b1`, undefined, 'session=redacted');
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect(await pending).toMatchObject({ verdict: 'fail', failure: 'coming_soon' });
+});
+
+it('does not mistake a denied play-telemetry POST for a failed game frame', async () => {
+  vi.useFakeTimers();
+  setup({ denial: 'forbidden', denialMethod: 'POST', playAvailable: true, frame: false });
+  const pending = checkReviewPlay(url, 'qa.json');
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect(await pending).toMatchObject({ verdict: 'fail', failure: 'frame_missing' });
+});
+
+it('does not attribute a denial for another game to the review target', async () => {
+  setup({ denial: 'coming_soon', denialGame: 'other' });
+  expect(await checkReviewPlay(url)).toMatchObject({ verdict: 'fail', failure: 'play_missing' });
+});
+
+it('separates a missing game frame from a frame that never reports readiness', async () => {
+  vi.useFakeTimers();
+  const missing = setup({ frame: false });
+  let pending = checkReviewPlay(url);
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect(await pending).toMatchObject({ verdict: 'fail', failure: 'frame_missing' });
+  missing.page.evaluate.mockResolvedValue({ seen: false, connected: true });
+  missing.page.locator.mockReturnValue({ count: async () => 1 });
+  pending = checkReviewPlay(url);
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect(await pending).toMatchObject({ verdict: 'fail', failure: 'first_frame_missing' });
+});

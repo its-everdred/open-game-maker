@@ -117,6 +117,8 @@ it('rejects a live generation that changes during observation', async () => {
   const response = (version: string) => ({
     url: () => 'https://example.test/api/v1/games/game/live/42',
     ok: () => true,
+    status: () => 200,
+    request: () => ({ method: () => 'GET' }),
     json: async () => ({ version }),
   });
   const page = Object.assign(new EventEmitter(), {
