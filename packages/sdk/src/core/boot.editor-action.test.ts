@@ -127,10 +127,12 @@ it('keeps transient arena state out of saved games and the last safe snapshot', 
   game.mount = async (...args) => ({
     ...(await mount(...args)),
     serialize: () => ({ saveSchemaVersion: 1, data: { counter: value, entities: {}, players: [] } }),
+    restore: (save) => {
+      value = save.data.counter;
+    },
     canSaveNow: () => safe,
     editorArena: ({ phase }) => {
       if (phase === 'play') value = 99;
-      if (phase === 'reset') value = 0;
     },
   });
   const pending = boot(game, { hostOrigin: 'https://app.test', headless: true });
@@ -150,6 +152,7 @@ it('keeps transient arena state out of saved games and the last safe snapshot', 
   bridge.onMessage!(message('mode.set', { mode: 'edit' }));
   bridge.onMessage!(message('editor.arena', { phase: 'reset', layout: [] }));
   bridge.onMessage!(message('editor.arena', { phase: 'close', layout: [] }));
+  expect(value).toBe(0);
   bridge.onMessage!(message('mode.set', { mode: 'play' }));
   safe = false;
   runtime.hooks.advanceTime(17);
@@ -163,7 +166,7 @@ it('keeps transient arena state out of saved games and the last safe snapshot', 
   runtime.dispose();
 });
 
-it('keeps saving suspended when an arena reset fails before the panel closes', async () => {
+it('restores saving after a failed arena reset if closing restores the original game state', async () => {
   const game = createCounterGame().module;
   const mount = game.mount;
   game.manifest.editorPanels = [{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }];
@@ -186,7 +189,66 @@ it('keeps saving suspended when an arena reset fails before the panel closes', a
   runtime.hooks.advanceTime(17);
   bridge.send.mockClear();
   bridge.onMessage!(message('lifecycle.pause', {}));
+  expect(bridge.send.mock.calls.filter(([envelope]) => envelope.t === 'save.write')).toHaveLength(1);
+  runtime.dispose();
+});
+
+it('rejects arena entry when the current game state cannot be safely captured', async () => {
+  const game = createCounterGame().module;
+  const mount = game.mount;
+  const arena = vi.fn();
+  game.manifest.editorPanels = [{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }];
+  game.mount = async (...args) => ({ ...(await mount(...args)), canSaveNow: () => false, editorArena: arena });
+  const pending = boot(game, { hostOrigin: 'https://app.test', headless: true });
+  await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
+  bridge.onMessage!(message('hello', { protocol: 1, capabilities: [], mode: 'edit', build: 'draft', playerIndex: 0 }));
+  const runtime = await pending;
+  bridge.onMessage!(message('editor.arena', { phase: 'edit', layout: [], operationId: 'unsafe' }));
+  expect(arena).not.toHaveBeenCalled();
+  expect(bridge.send).toHaveBeenCalledWith(
+    expect.objectContaining({
+      t: 'error',
+      payload: expect.objectContaining({ code: 'editor_arena_edit_failed', operationId: 'unsafe' }),
+    }),
+  );
+  runtime.dispose();
+});
+
+it('keeps saves on hold until a failed arena rollback can be retried', async () => {
+  const game = createCounterGame().module;
+  const mount = game.mount;
+  let failRestore = true;
+  game.manifest.editorPanels = [{ id: 'arena', controls: [], arena: { enemies: [{ id: 'slime', label: 'Slime' }] } }];
+  game.mount = async (...args) => {
+    const instance = await mount(...args);
+    return {
+      ...instance,
+      editorArena: vi.fn(),
+      restore: (save) => {
+        if (failRestore) throw new Error('restore failed');
+        instance.restore(save);
+      },
+    };
+  };
+  const pending = boot(game, { hostOrigin: 'https://app.test', headless: true });
+  await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
+  bridge.onMessage!(message('hello', { protocol: 1, capabilities: [], mode: 'edit', build: 'draft', playerIndex: 0 }));
+  const runtime = await pending;
+  bridge.onMessage!(message('editor.arena', { phase: 'edit', layout: [] }));
+  bridge.onMessage!(message('editor.arena', { phase: 'close', layout: [], operationId: 'failed-close' }));
+  expect(bridge.send).toHaveBeenCalledWith(
+    expect.objectContaining({ t: 'error', payload: expect.objectContaining({ code: 'editor_arena_close_failed' }) }),
+  );
+  runtime.hooks.advanceTime(17);
+  bridge.send.mockClear();
+  bridge.onMessage!(message('lifecycle.pause', {}));
   expect(bridge.send.mock.calls.filter(([envelope]) => envelope.t === 'save.write')).toHaveLength(0);
+  bridge.onMessage!(message('lifecycle.resume', {}));
+  failRestore = false;
+  bridge.onMessage!(message('editor.arena', { phase: 'close', layout: [] }));
+  runtime.hooks.advanceTime(17);
+  bridge.onMessage!(message('lifecycle.pause', {}));
+  expect(bridge.send.mock.calls.filter(([envelope]) => envelope.t === 'save.write')).toHaveLength(1);
   runtime.dispose();
 });
 

@@ -104,7 +104,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   let reportInputHeld = false;
   let arenaInputHeld = false;
   let arenaSessionActive = false;
-  let arenaResetFailed = false;
+  let arenaSnapshot: SaveData<S> | undefined;
   let reportScreenshot: (() => string | undefined) | undefined;
   let eventCursor = 0;
   let lifecyclePaused = false;
@@ -558,7 +558,6 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
             active.releaseLocalActions(actions);
           };
           const reportArenaFailure = (error: unknown) => {
-            if (phase === 'reset') arenaResetFailed = true;
             if (phase === 'close') arenaInputHeld = false;
             else holdArenaInput();
             active.setLocalInputHeld(arenaInputHeld || reportInputHeld);
@@ -586,16 +585,28 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
             return;
           }
           try {
-            if (phase !== 'close') arenaSessionActive = true;
+            if (phase !== 'close' && !arenaSessionActive) {
+              try {
+                if (active.instance.canSaveNow?.() === false) throw new Error('game state is not safe to save');
+                arenaSnapshot = structuredClone(active.instance.serialize());
+                arenaSessionActive = true;
+              } catch (error) {
+                reportArenaFailure(error);
+                return;
+              }
+            }
             if (phase === 'edit' || phase === 'reset') holdArenaInput();
             try {
               active.instance.editorArena(structuredClone({ phase, layout }));
+              if (phase === 'close' && arenaSnapshot) active.instance.restore(structuredClone(arenaSnapshot));
             } catch (error) {
               reportArenaFailure(error);
               return;
             }
-            if (phase === 'reset') arenaResetFailed = false;
-            if (phase === 'close' && !arenaResetFailed) arenaSessionActive = false;
+            if (phase === 'close') {
+              arenaSnapshot = undefined;
+              arenaSessionActive = false;
+            }
             arenaInputHeld = phase === 'edit' || phase === 'reset';
             active.setLocalInputHeld(arenaInputHeld || reportInputHeld);
             if (phase === 'play') active.focusLocalInput();
