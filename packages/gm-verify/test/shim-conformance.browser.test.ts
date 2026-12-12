@@ -76,7 +76,8 @@ function browserFixture(flavor: Flavor): ShimConformanceFixture {
     return openGame(browser!, gameUrl.href, {
       viewport: 'phone',
       tier: 'mobile',
-      app: { url: shell.href, ...(storageState ? { storageState } : {}) },
+      app: { url: shell.href },
+      ...(storageState ? { contextOptions: { storageState } } : {}),
     });
   }
 

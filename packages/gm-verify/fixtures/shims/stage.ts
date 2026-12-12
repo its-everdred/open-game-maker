@@ -8,25 +8,28 @@ import { stageMgbaRuntime } from '../../../sdk/src/shim-mgba/stage.js';
 import type { Flavor } from './game.js';
 
 const hash = (content: Uint8Array) => createHash('sha256').update(content).digest('hex');
-const independentStage: ShimStageV1<string> = {
-  family: 'independent',
-  protocolVersion: 1,
-  async stage(root, pins) {
-    const content = await readFile(join(root, 'runtime.txt'));
-    const digest = hash(content);
-    if (
-      pins.upstreamVersion !== 'fixture@1' ||
-      pins.inputs.length !== 1 ||
-      pins.inputs[0]?.path !== 'runtime.txt' ||
-      pins.inputs[0].sha256 !== digest
-    ) {
-      throw new Error('Unsupported synthetic runtime pin');
-    }
-    await mkdir(join(root, 'public'));
-    await writeFile(join(root, 'public/runtime.txt'), content);
-    return { upstreamVersion: pins.upstreamVersion, outputs: [{ path: 'runtime.txt', sha256: digest }] };
-  },
-};
+function independentStage(checkPins: boolean): ShimStageV1<string> {
+  return {
+    family: 'independent',
+    protocolVersion: 1,
+    async stage(root, pins) {
+      const content = await readFile(join(root, 'runtime.txt'));
+      const digest = hash(content);
+      if (
+        checkPins &&
+        (pins.upstreamVersion !== 'fixture@1' ||
+          pins.inputs.length !== 1 ||
+          pins.inputs[0]?.path !== 'runtime.txt' ||
+          pins.inputs[0].sha256 !== digest)
+      ) {
+        throw new Error('Unsupported synthetic runtime pin');
+      }
+      await mkdir(join(root, 'public'));
+      await writeFile(join(root, 'public/runtime.txt'), content);
+      return { upstreamVersion: pins.upstreamVersion, outputs: [{ path: 'runtime.txt', sha256: digest }] };
+    },
+  };
+}
 
 export async function rejectInvalidInput(flavor: Flavor, allowInvalid = false) {
   const root = await mkdtemp(join(tmpdir(), 'ogm-shim-stage-'));
@@ -52,9 +55,9 @@ export async function rejectInvalidInput(flavor: Flavor, allowInvalid = false) {
       const bytes = new TextEncoder().encode('original synthetic fixture\n');
       await writeFile(join(root, 'runtime.txt'), bytes);
       try {
-        await independentStage.stage(root, {
+        await independentStage(!allowInvalid).stage(root, {
           upstreamVersion: 'fixture@1',
-          inputs: [{ path: 'runtime.txt', sha256: allowInvalid ? hash(bytes) : '0'.repeat(64) }],
+          inputs: [{ path: 'runtime.txt', sha256: '0'.repeat(64) }],
         });
       } catch (error) {
         if (!(error instanceof Error) || error.message !== 'Unsupported synthetic runtime pin') throw error;
