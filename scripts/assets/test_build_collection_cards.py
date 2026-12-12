@@ -430,11 +430,12 @@ class Library(unittest.TestCase):
         self.assertEqual(rep["failures"], {})
         pack = "smallscaleint-2d-character-knight"
         c = card_of(self.root, pack)
-        self.assertEqual((c["describe"]["style_family"], c["describe"]["set"], c["describe"]["world"]),
-                         ("isometric-2d", "smallscaleint", "fantasy"))
+        self.assertEqual((c["describe"]["set"], c["describe"]["world"]), ("smallscaleint", "fantasy"))
+        self.assertNotIn("style_family", c["describe"])
         cards = list((self.root / "packs" / pack / "cards").rglob("*.card.json"))
         self.assertEqual(len(cards), 1)
         item = json.loads(cards[0].read_text())
+        self.assertEqual(item["sprite"]["drawn_view"], "iso")
         self.assertEqual((item["subkind"], [a["name"] for a in item["sprite"]["animations"]]),
                          ("character", ["attack"]))
         self.assertRegex(item["previews"]["thumb"], r"^private/previews/[0-9a-f]{2}/[0-9a-f]{16}-thumb\.webp$")

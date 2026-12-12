@@ -1,6 +1,7 @@
 import type { CatalogAsset } from './catalog.js';
 import { setFor } from './families.js';
 import { classifyTaxonomy, type TaxonomyEvidence } from './taxonomy.js';
+import { taxonomyCardView } from './taxonomy-card.js';
 import type { ResolvedCard } from './types.js';
 
 // Keep only the facts lost by the catalogue projection, not whole cards or per-file media.
@@ -19,10 +20,16 @@ export function rememberCatalogTaxonomy(asset: CatalogAsset, card: ResolvedCard)
   }
   if (card.resolved.set) facts.set = card.resolved.set;
   if (card.image?.pixel_art && asset.style !== 'pixel-art') facts.pixelArt = true;
-  if (card.sprite?.drawn_view && card.sprite.drawn_view !== 'none') facts.drawnView = card.sprite.drawn_view;
-  if ((card.kind === 'model' || card.kind === 'anim') && card.resolved.pov_fit?.length)
+  const drawnView = taxonomyCardView(card, asset.pack.id);
+  if (drawnView) facts.drawnView = drawnView;
+  if (
+    (card.kind === 'model' || card.kind === 'anim' || asset.style === 'isometric-2d') &&
+    card.resolved.pov_fit?.length
+  )
     facts.pov = card.resolved.pov_fit;
   if (card.kind === 'audio' && card.describe?.moods?.length) facts.moods = card.describe.moods;
+  const keywords: readonly string[] | undefined = card.describe?.keywords;
+  if (keywords?.includes('hd-rendered')) facts.keywords = ['hd-rendered'];
   if (card.describe?.roles?.some((role) => role === 'enemy' || role === 'boss')) facts.roles = card.describe.roles;
   if (Object.keys(facts).length) evidence.set(asset, facts);
 }
@@ -47,6 +54,7 @@ export function catalogTaxonomy(asset: CatalogAsset, packSets?: ReadonlyMap<stri
     pov: item?.pov,
     genres: asset.genres,
     moods: item?.moods,
+    keywords: item?.keywords,
     roles: item?.roles,
     license: asset.license,
   });

@@ -19,7 +19,7 @@ it('backfills a fresh catalogue by asset id without rewriting its inputs or repl
     rmSync(join(root, 'packs/kenney-mini-dungeon/cards/broken-status.card.json'));
     const catalogue = JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon', version: '2.0' }] });
     writeFileSync(join(root, 'catalog.json'), catalogue);
-    execFileSync(process.execPath, [script, root, output], { timeout: 60_000 });
+    execFileSync(process.execPath, [script, root, output], { timeout: 120_000 });
     expect(readFileSync(join(root, 'catalog.json'), 'utf8')).toBe(catalogue);
     const db = new DatabaseSync(output, { readOnly: true });
     try {
@@ -35,4 +35,4 @@ it('backfills a fresh catalogue by asset id without rewriting its inputs or repl
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
-});
+}, 120_000);

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { classifyTaxonomy, taxonomyTree } from '../src/taxonomy.js';
+import { cardTaxonomy } from '../src/taxonomy-card.js';
+import type { ResolvedCard } from '../src/types.js';
 
 describe('asset taxonomy', () => {
   it('keeps a pixel-art view separate from the SmallScaleInt family', () => {
@@ -25,6 +27,42 @@ describe('asset taxonomy', () => {
       cameras: [],
       license: 'CC0-1.0',
     });
+  });
+
+  it('migrates an unambiguous legacy isometric label to a pixel-art view', () => {
+    const legacy = { id: 'one', pack: 'p', kind: 'sprite', styleFamily: 'isometric-2d', pixelArt: true };
+    expect(classifyTaxonomy(legacy)).toMatchObject({ family: null, views: ['iso'] });
+    expect(classifyTaxonomy({ ...legacy, pov: ['iso', 'topdown'] }).views).toEqual([]);
+    expect(classifyTaxonomy({ ...legacy, drawnView: 'topdown' }).views).toEqual(['topdown']);
+    expect(classifyTaxonomy({ ...legacy, kind: 'model', pov: ['iso'] }).views).toEqual([]);
+  });
+
+  it('respects an explicit HD-rendered look even when nearest-neighbour filtering is requested', () => {
+    expect(
+      classifyTaxonomy({
+        id: 'tile',
+        pack: 'ssi',
+        kind: 'sprite',
+        pixelArt: true,
+        set: 'smallscaleint',
+        keywords: ['hd-rendered'],
+      }),
+    ).toMatchObject({ look: 'hd', family: 'smallscaleint' });
+  });
+
+  it('corrects the old generated view for SmallScaleInt packs explicitly named top-down', () => {
+    const pack = 'smallscaleint-2d-zombie-pack-2-top-down';
+    const card = {
+      id: 'sprite',
+      kind: 'sprite',
+      image: { pixel_art: true },
+      sprite: { drawn_view: 'iso' },
+      provenance: { '*': { tool: 'smallscaleint-layout@0.1' } },
+      resolved: { pov_fit: ['iso', 'topdown'] },
+    } as unknown as ResolvedCard;
+    expect(cardTaxonomy(card, pack).views).toEqual(['topdown']);
+    card.provenance = { '*': { by: 'human' } };
+    expect(cardTaxonomy(card, pack).views).toEqual(['iso']);
   });
 
   it('uses authored audio metadata without inventing genres or an ambience classification', () => {
@@ -58,6 +96,13 @@ describe('asset taxonomy', () => {
     ).toBe('monsters');
   });
 
+  it('classifies a map inspiration as visual environment content', () => {
+    expect(classifyTaxonomy({ id: 'map', pack: 'a', kind: 'inspiration', subkind: 'map' })).toMatchObject({
+      type: 'visual',
+      content: 'environment',
+    });
+  });
+
   it('treats 3D viewpoints as camera choices and does not infer absent pixel views', () => {
     expect(
       classifyTaxonomy({ id: 'model', pack: 'kaykit', kind: 'model', styleFamily: 'chunky-low-poly', pov: ['iso'] }),
@@ -70,7 +115,15 @@ describe('asset taxonomy', () => {
 
   it('counts assets once in a branch, honours allowed ids, and makes view a hard filter', () => {
     const entries = [
-      classifyTaxonomy({ id: 'one', pack: 'a', kind: 'sprite', pixelArt: true, set: 'ssi', drawnView: 'iso' }),
+      classifyTaxonomy({
+        id: 'one',
+        pack: 'a',
+        kind: 'sprite',
+        pixelArt: true,
+        set: 'ssi',
+        drawnView: 'iso',
+        license: 'CC0-1.0',
+      }),
       classifyTaxonomy({ id: 'two', pack: 'b', kind: 'sprite', pixelArt: true, set: 'ssi', drawnView: 'side' }),
       classifyTaxonomy({ id: 'three', pack: 'b', kind: 'sprite', pixelArt: true, set: 'ssi' }),
     ];
@@ -79,5 +132,6 @@ describe('asset taxonomy', () => {
     expect(taxonomyTree(entries, { view: 'topdown' }).total).toBe(0);
     expect(taxonomyTree(entries, { view: 'side' }).total).toBe(1);
     expect(taxonomyTree(entries).total).toBe(3);
+    expect(taxonomyTree(entries).facets).toMatchObject({ license: { 'CC0-1.0': 1 }, view: { iso: 1, side: 1 } });
   });
 });

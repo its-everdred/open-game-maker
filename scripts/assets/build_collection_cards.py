@@ -248,8 +248,9 @@ def card(pj: Path, tags: dict, table: dict, old: dict | None) -> dict:
         prov = {**old.get("provenance", {}), "rights": prov["rights"]}
     else:
         if t:
-            describe = {"description": t["d"], "objects": t["o"], "environments": t["e"], "settings": t["s"], "roles": t["r"],
-                        "style_family": t["sf"]}
+            describe = {"description": t["d"], "objects": t["o"], "environments": t["e"], "settings": t["s"], "roles": t["r"]}
+            if t.get("sf"):
+                describe["style_family"] = t["sf"]
             if t["pov"]:
                 describe["pov_fit"] = t["pov"]
             prov["describe"] = {"by": "model", "model": "claude-opus-5-5", "tool": "gm-tag-collection@0.1", "at": NOW, "confidence": 0.7,
@@ -307,6 +308,9 @@ def card(pj: Path, tags: dict, table: dict, old: dict | None) -> dict:
     else:
         out["flags"] = ["missing-preview"]
     smallscaleint.decorate_collection(out, pid, pj.parent)
+    if out["describe"].get("style_family") == "isometric-2d":
+        out["describe"].pop("style_family")
+        out["provenance"].pop("describe.style_family", None)
     locks = {path: entry for path, entry in (old or {}).get("provenance", {}).items() if entry.get("locked") and path != "*"}
 
     def restore_locks():  # locked fields are never overwritten

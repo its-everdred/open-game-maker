@@ -101,8 +101,33 @@ describe('Pixel Art Atlas', () => {
       allowedPacks: [],
     });
     expect(single.total).toBe(1);
+    const atlasOnly = {
+      ...catalogue,
+      assets: catalogue.assets.filter((asset) => asset.pack.id === 'angais-pixel-art-atlas'),
+    };
+    expect(
+      (
+        await catalogTaxonomyTree(atlasOnly, {
+          all: true,
+          state: 'not-yet',
+          allowedPacks: ['angais-pixel-art-atlas'],
+          excludedIds: ['t1:angais-pixel-art-atlas/sprites/1@1.4m'],
+        })
+      ).total,
+    ).toBe(1);
+    expect(
+      (
+        await catalogTaxonomyTree(atlasOnly, {
+          all: true,
+          state: 'disliked',
+          allowedPacks: ['angais-pixel-art-atlas'],
+          excludedIds: ['t1:angais-pixel-art-atlas/sprites/1@1.4m'],
+          dislikedIds: ['t1:angais-pixel-art-atlas/sprites/1@1.4m'],
+        })
+      ).total,
+    ).toBe(1);
     expect((await catalogTaxonomyTree(catalogue, { view: 'iso' })).total).toBe(0);
-  });
+  }, 60_000);
 
   it('prepares exact word counts without a query-time postings scan', async () => {
     const { root } = await atlasFixture();

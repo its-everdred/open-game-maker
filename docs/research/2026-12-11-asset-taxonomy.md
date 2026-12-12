@@ -26,11 +26,17 @@ atlas. A backfill or count that walks only `CardIndex.cards` or only
 `scripts/assets/build_collection_cards.py` builds collection metadata from
 pack manifests, the licence table, `collection_tags.jsonl`, curated style sets,
 and pack-specific readers. Its readers may create individual cards from local
-file names, headers and manifests. `smallscaleint.py` currently writes
-`isometric-2d` plus the `smallscaleint` set; some collection tags also carry
-that family while explicitly listing top-down views. Consequently the old
-family must not be translated blindly into an isometric view. Preserve the
-explicit view and treat a missing view as unknown.
+file names, headers and manifests. Before this migration, `smallscaleint.py`
+wrote `isometric-2d` plus the `smallscaleint` set; some
+collection tags also carried that family while explicitly listing top-down
+views. The builders now retain the set and perspective data without writing
+the old family. The taxonomy converts an old isometric label to a pixel-art
+view only when no explicit sprite view or conflicting pack view exists.
+Existing locked source cards remain source evidence; the versioned taxonomy
+assignment is the migrated representation. The old SmallScaleInt generator
+also defaulted to `iso` for its explicitly top-down packs. The migration
+corrects that generator's records using the pack's top-down name and tool
+provenance, without changing a human-authored view.
 
 Audio cards contain stable IDs and can carry subkind, duration, mood and genre.
 `services/api/src/catalog/waveforms.ts` calculates bounded peaks from local
@@ -47,8 +53,10 @@ there is no suitable licensed image.
   `ambience` rather than collapsing it into SFX for the taxonomy. Leave an
   unknown subkind unclassified.
 - **Look:** use measured or explicitly tagged appearance. Do not infer pixel
-  art solely from a 2D file or a camera. A model rendered in a pixel finish
-  belongs to that finish when its metadata says so, regardless of source format.
+  art solely from a 2D file or a camera. The curated `hd-rendered` keyword
+  takes precedence over `image.pixel_art`, which also means nearest-neighbour
+  filtering and appears on rendered HD tiles. A model rendered in a pixel
+  finish belongs to that finish when its metadata says so, regardless of source format.
 - **Style family:** use an explicit compatible style/set assignment or curated
   pack membership, including generated assets made to fit that set. A missing
   assignment remains unknown; an artist name alone is not proof of a style.
@@ -56,8 +64,9 @@ there is no suitable licensed image.
   collection subjects are candidates for review, not proof that every item is a
   character or monster.
 - **View and camera:** use a sprite's explicit `drawn_view` for the hard
-  isometric, top-down and side facets. `pov_fit` expresses compatibility, not
-  necessarily what was drawn; it alone cannot prove the hard view. For 3D it
+  isometric, top-down and side facets, or an unambiguous legacy isometric
+  label as described above. `pov_fit` expresses compatibility, not necessarily
+  what was drawn; it alone cannot prove the hard view. For 3D it
   describes camera choices and must not become a style-family level. Unknown
   views do not pass a hard filter.
 - **Licence:** expose the resolved licence and keep the existing rights

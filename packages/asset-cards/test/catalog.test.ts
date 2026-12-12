@@ -27,7 +27,34 @@ describe('asset catalogue projection', () => {
       content: 'characters',
       views: ['side'],
     });
-  });
+  }, 60_000);
+
+  it('does not turn ambiguous or explicitly undrawn legacy views into hard filters', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const card = cards.cards.find((entry) => entry.id.includes('character-orc'))!;
+    card.kind = 'sprite';
+    card.image = { width_px: 16, height_px: 16, has_alpha: true, pixel_art: true };
+    card.resolved.style_family = 'isometric-2d';
+    card.resolved.pov_fit = ['iso', 'topdown'];
+    const project = () =>
+      catalogTaxonomy(
+        buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]).assets.find((entry) => entry.id === card.id)!,
+      );
+    expect(project().views).toEqual([]);
+    card.resolved.pov_fit = ['iso'];
+    card.sprite = { drawn_view: 'none' };
+    expect(project().views).toEqual([]);
+  }, 60_000);
+
+  it('retains a curated HD look in the catalogue projection', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const card = cards.cards.find((entry) => entry.id.includes('character-orc'))!;
+    card.kind = 'sprite';
+    card.image = { width_px: 128, height_px: 256, has_alpha: true, pixel_art: true };
+    card.describe = { ...card.describe, keywords: ['hd-rendered'] };
+    const asset = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]).assets.find((entry) => entry.id === card.id)!;
+    expect(catalogTaxonomy(asset).look).toBe('hd');
+  }, 60_000);
 
   it('keeps source-only image kind filters after a card is generated', async () => {
     const cards = await buildIndex(FIXTURE);

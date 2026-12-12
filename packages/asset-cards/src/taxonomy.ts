@@ -29,6 +29,7 @@ export type TaxonomyEvidence = {
   pov?: readonly string[];
   genres?: readonly string[];
   moods?: readonly string[];
+  keywords?: readonly string[];
   roles?: readonly string[];
   license?: string;
 };
@@ -83,15 +84,18 @@ function contentOf(kind: string, subkind: string, roles: readonly string[]): Con
 
 /** Classify only supported facts: absence is unknown, not an invented tag. */
 export function classifyTaxonomy(evidence: TaxonomyEvidence): TaxonomyAssignment {
-  const kind = evidence.kind.toLowerCase();
+  const rawKind = evidence.kind.toLowerCase();
   const subkind = (evidence.subkind ?? '').toLowerCase();
+  const kind = rawKind === 'inspiration' && subkind === 'map' ? 'map' : rawKind;
   const audio = ['audio', 'music', 'sfx', 'ambience', 'voice'].includes(kind);
   const visual = visualKinds.has(kind);
   const type = audio ? 'audio' : visual ? 'visual' : 'other';
   let look: Look | null = null;
   if (visual) {
-    if (evidence.pixelArt === true || evidence.styleFamily === 'pixel-art') look = 'pixel-art';
-    else if (evidence.styleFamily?.includes('low-poly')) look = 'low-poly';
+    if (evidence.keywords?.includes('hd-rendered')) look = 'hd';
+    else if (evidence.pixelArt === true || evidence.styleFamily === 'pixel-art') look = 'pixel-art';
+    else if (['chunky-low-poly', 'detailed-low-poly', 'simple-low-poly'].includes(evidence.styleFamily ?? ''))
+      look = 'low-poly';
     else if (evidence.styleFamily === 'photoreal') look = 'hd';
     else if (imageKinds.has(kind) || evidence.styleFamily === 'isometric-2d') look = '2d';
   }
@@ -101,6 +105,11 @@ export function classifyTaxonomy(evidence: TaxonomyEvidence): TaxonomyAssignment
     : null;
   const pov = unique(evidence.pov ?? []);
   const is3d = kind === 'model' || kind === 'anim' || kind === 'animation';
+  // The former family name is itself view evidence only when it does not
+  // conflict with a more specific sprite view or an alternate pack view.
+  const legacyView =
+    evidence.styleFamily === 'isometric-2d' && pov.every((value) => value === 'iso') ? 'iso' : undefined;
+  const drawnView = evidence.drawnView ?? legacyView;
   return {
     id: evidence.id,
     pack: evidence.pack,
@@ -110,10 +119,7 @@ export function classifyTaxonomy(evidence: TaxonomyEvidence): TaxonomyAssignment
     content: visual ? contentOf(kind, subkind, evidence.roles ?? []) : null,
     audioKind: audio ? audioKind : null,
     audioStyles: audio ? unique([...(evidence.genres ?? []), ...(evidence.moods ?? [])]) : [],
-    views:
-      look === 'pixel-art' && !is3d && evidence.drawnView && views.has(evidence.drawnView)
-        ? [evidence.drawnView as View]
-        : [],
+    views: look === 'pixel-art' && !is3d && drawnView && views.has(drawnView) ? [drawnView as View] : [],
     cameras: is3d ? pov : [],
     license: evidence.license ?? null,
   };
@@ -126,6 +132,7 @@ export type TaxonomyFilter = { allowedIds?: ReadonlySet<string>; view?: View; ca
 export function taxonomyTreeBuilder(filter: TaxonomyFilter = {}) {
   const roots: TaxonomyNode[] = [];
   const coverage = { type: 0, look: 0, family: 0, content: 0, audioKind: 0, audioStyle: 0, view: 0, license: 0 };
+  const facets: Record<'license' | 'view' | 'camera', Record<string, number>> = { license: {}, view: {}, camera: {} };
   let total = 0;
   const indexes = new WeakMap<TaxonomyNode[], Map<string, TaxonomyNode>>();
   const label = (id: string, labels: Label[]) => labels.find((entry) => entry.id === id)?.label ?? id;
@@ -156,6 +163,12 @@ export function taxonomyTreeBuilder(filter: TaxonomyFilter = {}) {
     if (item.audioStyles.length) coverage.audioStyle += weight;
     if (item.views.length) coverage.view += weight;
     if (item.license && item.license !== 'NOASSERTION') coverage.license += weight;
+    const countFacet = (name: keyof typeof facets, value: string) => {
+      facets[name][value] = (facets[name][value] ?? 0) + weight;
+    };
+    if (item.license) countFacet('license', item.license);
+    for (const value of item.views) countFacet('view', value);
+    for (const value of item.cameras) countFacet('camera', value);
     const root = add(roots, item.type, label(item.type, TAXONOMY.types), weight);
     if (item.type === 'visual') {
       const look = add(root, item.look ?? 'unknown', label(item.look ?? 'unknown', TAXONOMY.looks), weight);
@@ -183,7 +196,7 @@ export function taxonomyTreeBuilder(filter: TaxonomyFilter = {}) {
     add: include,
     result() {
       sort(roots);
-      return { version: TAXONOMY.version, total, coverage: { ...coverage }, nodes: roots };
+      return { version: TAXONOMY.version, total, coverage: { ...coverage }, facets, nodes: roots };
     },
   };
 }

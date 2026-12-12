@@ -16,16 +16,19 @@ export function taxonomyRoutes(
     const view = c.req.query('view');
     const camera = c.req.query('camera');
     const license = c.req.query('license');
+    const state = c.req.query('state');
     if (scope !== 'allowed' && scope !== 'all') return c.json({ error: 'invalid_scope' }, 400);
     if (view !== undefined && view !== 'iso' && view !== 'topdown' && view !== 'side')
       return c.json({ error: 'invalid_view' }, 400);
     if (camera !== undefined && !POV_IDS.includes(camera as PovId)) return c.json({ error: 'invalid_camera' }, 400);
     if (license !== undefined && (license.length === 0 || license.length > 200))
       return c.json({ error: 'invalid_license' }, 400);
+    if (state !== undefined && state !== 'allowed' && state !== 'not-yet' && state !== 'disliked')
+      return c.json({ error: 'invalid_state' }, 400);
     const catalog = await index();
     if (!catalog) return c.json({ error: 'catalog_unavailable' }, 503);
-    const options: CatalogTaxonomyOptions = { view, camera, license };
-    if (scope === 'allowed') {
+    const options: CatalogTaxonomyOptions = { view, camera, license, state, all: scope === 'all' };
+    if (scope === 'allowed' || state !== undefined) {
       const deps = c.get('deps');
       const client =
         commitFor?.(deps) ?? new HttpCommitClient(deps.config.commitInternalUrl, deps.config.commitServiceToken);
@@ -36,6 +39,7 @@ export function taxonomyRoutes(
           additions: [],
           removals: [],
           includePackRules: true,
+          ...(state !== undefined ? { includeDecisions: true } : {}),
         })
         .catch((error: unknown) => {
           if (error instanceof CommitUnavailable) return null;
@@ -43,9 +47,13 @@ export function taxonomyRoutes(
         });
       if (!result) return c.json({ error: 'commit_unavailable' }, 502);
       if (!result.ok || !result.allowlist) return c.json({ error: 'allowlist_unavailable' }, 502);
+      if (state !== undefined && !result.decisions) return c.json({ error: 'decisions_unavailable' }, 502);
       options.allowedIds = result.allowlist.assets.map((entry) => entry.id);
       options.allowedPacks = result.packRules?.packs.map((entry) => entry.id) ?? [];
       options.excludedIds = result.packRules?.excluded ?? [];
+      options.dislikedIds = result.decisions?.assets
+        .filter((entry) => entry.state === 'disliked')
+        .map((entry) => entry.id);
     }
     const pending = cachedTaxonomyTree(catalog, options);
     if (!pending) {

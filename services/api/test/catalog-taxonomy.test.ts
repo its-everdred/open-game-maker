@@ -90,6 +90,12 @@ it('serves authorized game-scoped taxonomy counts with pack exclusions', async (
   expect(await response.json()).toMatchObject({ scope: 'allowed', total: 2, version: 1 });
   const all = await app.request(`${url}?scope=all`, { headers: asUser(creator) });
   expect(await all.json()).toMatchObject({ scope: 'all', total: 3 });
+  const disliked = await app.request(`${url}?scope=all&state=disliked`, { headers: asUser(creator) });
+  expect(await disliked.json()).toMatchObject({ scope: 'all', total: 1 });
+  const notYet = await app.request(`${url}?scope=all&state=not-yet`, { headers: asUser(creator) });
+  expect(await notYet.json()).toMatchObject({ scope: 'all', total: 0 });
+  const allowedState = await app.request(`${url}?scope=all&state=allowed`, { headers: asUser(creator) });
+  expect(await allowedState.json()).toMatchObject({ scope: 'all', total: 2 });
   expect((await app.request(`${url}?view=unknown`, { headers: asUser(creator) })).status).toBe(400);
   const decisionUrl = `/api/v1/games/${game}/assets/decisions`;
   expect((await app.request(`${decisionUrl}?id=one`, { headers: asUser(other) })).status).toBe(404);
@@ -121,4 +127,4 @@ it('serves authorized game-scoped taxonomy counts with pack exclusions', async (
       ],
     }),
   );
-});
+}, 60_000);

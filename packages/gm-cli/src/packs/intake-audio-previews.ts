@@ -1,21 +1,22 @@
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, realpath, stat, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 
 import { generateWaveform, isWaveformPeaks } from '@ogm/asset-cards';
 import type { AssetCard } from '@ogm/contracts';
 import sharp from 'sharp';
 
-type Record = { sourceHash: string; size: number; mtimeMs: number; ctimeMs: number; peaks: number[] };
-const prepared = new WeakMap<AssetCard, Record>();
+type AudioPreviewRecord = { sourceHash: string; size: number; mtimeMs: number; ctimeMs: number; peaks: number[] };
+const prepared = new WeakMap<AssetCard, AudioPreviewRecord>();
 
 async function audioSource(packRoot: string, card: AssetCard): Promise<string | undefined> {
   const version = /@([^/@]+)$/.exec(card.id)?.[1];
   const source = card.source?.files.find((file) => file.role === 'primary');
   if (
     !version ||
+    !/^[A-Za-z0-9._-]+$/u.test(version) ||
+    version.includes('..') ||
     version === '.' ||
-    version === '..' ||
     !source ||
     source.path.includes('\\') ||
     isAbsolute(source.path) ||
@@ -44,7 +45,6 @@ async function cover(path: string, seed: Buffer, peaks: readonly number[]): Prom
       pixels[offset + 1] = bar ? 125 + (seed[1]! % 80) : 20 + (seed[1]! % 20);
       pixels[offset + 2] = bar ? 125 + (seed[2]! % 80) : 20 + (seed[2]! % 20);
     }
-  await mkdir(dirname(path), { recursive: true });
   const image = await sharp(pixels, { raw: { width, height: width, channels: 3 } })
     .png()
     .toBuffer();
@@ -57,9 +57,14 @@ async function cover(path: string, seed: Buffer, peaks: readonly number[]): Prom
 
 async function safeDerived(packRoot: string, name: string): Promise<string> {
   const base = await realpath(packRoot);
-  const directory = join(base, 'derived', name);
+  const derived = join(base, 'derived');
+  await mkdir(derived, { recursive: true });
+  if ((await lstat(derived)).isSymbolicLink() || (await realpath(derived)) !== derived)
+    throw new Error('Derived preview directory leaves its pack');
+  const directory = join(derived, name);
   await mkdir(directory, { recursive: true });
-  if ((await realpath(directory)) !== directory) throw new Error('Derived preview directory leaves its pack');
+  if ((await lstat(directory)).isSymbolicLink() || (await realpath(directory)) !== directory)
+    throw new Error('Derived preview directory leaves its pack');
   return directory;
 }
 

@@ -79,15 +79,19 @@ export async function refreshPublishedTaxonomy(
     throw error;
   }
   const directory = join(packRoot, 'cards');
-  const entries = await readdir(directory, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return [];
-    throw error;
-  });
+  const entries = await readdir(directory, { withFileTypes: true, recursive: true }).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    },
+  );
   const assets: AssetCard[] = [];
-  for (const entry of entries
+  const paths = entries
     .filter((item) => item.isFile() && item.name.endsWith('.card.json'))
-    .sort((a, b) => a.name.localeCompare(b.name))) {
-    assets.push(JSON.parse(await readFile(join(directory, entry.name), 'utf8')) as AssetCard);
+    .map((item) => join(item.parentPath, item.name))
+    .sort();
+  for (const path of paths) {
+    assets.push(JSON.parse(await readFile(path, 'utf8')) as AssetCard);
   }
   await publishTaxonomy(packRoot, { collection, assets, validationErrors: [] }, writeJson);
 }

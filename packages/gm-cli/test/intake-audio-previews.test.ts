@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -43,4 +43,22 @@ it('generates a local waveform and fallback cover by asset ID during intake', as
   } finally {
     await rm(root, { recursive: true, force: true });
   }
-});
+}, 60_000);
+
+it('does not write previews through a symlinked derived directory', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'audio-intake-link-'));
+  const packRoot = join(root, 'pack');
+  const outside = join(root, 'outside');
+  try {
+    await mkdir(packRoot);
+    await mkdir(outside);
+    await symlink(outside, join(packRoot, 'derived'));
+    const card = { id: 't1:sample/track@1', kind: 'audio' } as AssetCard;
+    await expect(prepareAudioPreviews(packRoot, 'sample', [card], async () => {})).rejects.toThrow(
+      'Derived preview directory leaves its pack',
+    );
+    expect(await readdir(outside)).toEqual([]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 60_000);

@@ -18,6 +18,9 @@ export function cachedTaxonomyTree(index: CatalogIndex, options: CatalogTaxonomy
     ids: sorted(options.allowedIds),
     packs: sorted(options.allowedPacks),
     excluded: sorted(options.excludedIds),
+    disliked: sorted(options.dislikedIds),
+    all: options.all,
+    state: options.state,
   });
   const hit = entries.get(key);
   if (hit) {
