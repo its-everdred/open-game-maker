@@ -156,6 +156,19 @@ function harness(
 afterEach(() => vi.useRealTimers());
 
 describe('HostBridge', () => {
+  it('correlates design acknowledgments with the sent update', async () => {
+    const test = harness(() => 'owner');
+    const applied = vi.fn();
+    test.bridge.on('design.applied', applied);
+    test.inbound(ready());
+    await test.bridge.whenReady;
+    const id = test.bridge.sendTracked('design.apply', { rev: 3, doc: {}, patches: [] });
+    expect(id).toBe(test.sent[0]?.id);
+    test.inbound({ v: 1, id: 'reply', replyTo: id, t: 'design.applied', payload: { rev: 3, result: 'live' } });
+    expect(applied).toHaveBeenCalledWith({ rev: 3, result: 'live' }, id);
+    test.bridge.close();
+  });
+
   it('allows mutations only for owner and editor roles', () => {
     expect(canApply('owner')).toBe(true);
     expect(canApply('editor')).toBe(true);

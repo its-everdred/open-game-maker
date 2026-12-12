@@ -301,12 +301,15 @@ describe('game frame adapter', () => {
     let options: GameFrameOptions | undefined;
     let resolveSave!: (save: { saveSchemaVersion: number; data: unknown }) => void;
     let restored!: () => void;
+    let applied!: () => void;
     let startupWrite!: (value: { saveSchemaVersion: number; data: unknown }) => void;
     const save = { saveSchemaVersion: 1, data: { room: 'crypt' } };
+    const confirmed = vi.fn();
     const frame = {
       bridge: { dropped: 0 },
       on: vi.fn((type: string, callback: (payload: never) => void) => {
         if (type === 'save.restored') restored = () => callback(undefined as never);
+        if (type === 'design.applied') applied = () => callback({ rev: 1, result: 'live' } as never);
         if (type === 'save.write') startupWrite = (value) => callback(value as never);
         return vi.fn();
       }),
@@ -330,21 +333,65 @@ describe('game frame adapter', () => {
         new Promise((resolve) => {
           resolveSave = resolve;
         }),
+      onStartupRestored: confirmed,
     });
     expect(options?.startupHold).toBe(true);
     options?.onReady?.(manifest, [], true);
+    applied();
     expect(controller.state().bridgeState).toBe('connecting');
     await vi.waitFor(() => expect(resolveSave).toBeTypeOf('function'));
     resolveSave(save);
     await vi.waitFor(() => expect(frame.send).toHaveBeenCalledWith('save.restore', save));
+    expect(confirmed).not.toHaveBeenCalled();
     expect(controller.state().bridgeState).toBe('connecting');
     startupWrite(save);
     restored();
     await vi.waitFor(() => expect(controller.state().bridgeState).toBe('ready'));
+    expect(confirmed).toHaveBeenCalledOnce();
     expect(frame.send.mock.calls.map(([type]) => type)).toEqual(['design.apply', 'save.restore', 'lifecycle.resume']);
     const onSaveWrite = vi.fn();
     controller.onSaveWrite(onSaveWrite);
     expect(onSaveWrite).toHaveBeenCalledWith(save);
+    controller.dispose();
+  });
+
+  it('restores a snapshot when the frame starts in edit mode', async () => {
+    let options: GameFrameOptions | undefined;
+    let restored!: () => void;
+    let applied!: () => void;
+    const save = { saveSchemaVersion: 1, data: { room: 'crypt' } };
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn((type: string, callback: (payload: never) => void) => {
+        if (type === 'save.restored') restored = () => callback(undefined as never);
+        if (type === 'design.applied') applied = () => callback({ rev: 1, result: 'live' } as never);
+        return vi.fn();
+      }),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const confirmed = vi.fn();
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'edit',
+      design: { rev: 1, doc: {} as DesignDoc },
+      create: (value) => {
+        options = value;
+        return frame;
+      },
+      startupRestore: async () => save,
+      onStartupRestored: confirmed,
+    });
+    options?.onReady?.(manifest, [], true);
+    applied();
+    await vi.waitFor(() => expect(frame.send).toHaveBeenCalledWith('save.restore', save));
+    restored();
+    await vi.waitFor(() => expect(confirmed).toHaveBeenCalledOnce());
     controller.dispose();
   });
   it('protects an existing save when a legacy game cannot hold startup', async () => {
@@ -564,15 +611,20 @@ describe('game frame adapter', () => {
   });
   it('does not treat a rejected startup restore as successful', async () => {
     let options: GameFrameOptions | undefined;
+    let restored!: () => void;
     const frame = {
       bridge: { dropped: 0 },
-      on: vi.fn(() => vi.fn()),
+      on: vi.fn((type: string, callback: (payload: never) => void) => {
+        if (type === 'save.restored') restored = () => callback(undefined as never);
+        return vi.fn();
+      }),
       setMode: vi.fn(),
       setSettings: vi.fn(),
       send: vi.fn(),
       dispose: vi.fn(),
     };
     const error = vi.fn();
+    const confirmed = vi.fn();
     const controller = mountGameFrame({
       container: document.createElement('div'),
       gamesOrigin: 'http://127.0.0.1:10001',
@@ -586,14 +638,58 @@ describe('game frame adapter', () => {
       },
       startupRestore: async () => ({ saveSchemaVersion: 1, data: {} }),
       onStartupRestoreError: error,
+      onStartupRestored: confirmed,
     });
     options?.onReady?.(manifest, [], true);
     await vi.waitFor(() => expect(frame.send).toHaveBeenCalledWith('save.restore', expect.anything()));
     options?.onError?.({ code: 'save_unsupported', message: 'unsupported' });
     await vi.waitFor(() => expect(controller.state()).toMatchObject({ bridgeState: 'ready', startupSaveError: true }));
     expect(error).toHaveBeenCalledOnce();
+    restored();
+    expect(confirmed).not.toHaveBeenCalled();
     controller.dispose();
   });
+  it('cannot confirm a snapshot after the game rejects the startup design', async () => {
+    let options: GameFrameOptions | undefined;
+    const listeners = new Map<string, (payload: never) => void>();
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn((type: string, callback: (payload: never) => void) => {
+        listeners.set(type, callback);
+        return vi.fn();
+      }),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const confirmed = vi.fn();
+    const failed = vi.fn();
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 1, doc: {} as DesignDoc },
+      create: (value) => {
+        options = value;
+        return frame;
+      },
+      startupRestore: async () => ({ saveSchemaVersion: 1, data: {} }),
+      onStartupRestored: confirmed,
+      onStartupRestoreError: failed,
+    });
+    options?.onReady?.(manifest, [], true);
+    await vi.waitFor(() => expect(frame.send).toHaveBeenCalledWith('save.restore', expect.anything()));
+    options?.onError?.({ code: 'apply_failed', message: 'invalid design' });
+    listeners.get('save.restored')?.(undefined as never);
+    await vi.waitFor(() => expect(controller.state().bridgeState).toBe('error'));
+    expect(confirmed).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledOnce());
+    controller.dispose();
+  });
+
   it('mounts through @gm/host, forwards mode, and counts rejected origins', async () => {
     const container = document.createElement('div');
     document.body.append(container);
@@ -627,7 +723,6 @@ describe('game frame adapter', () => {
       },
       onState: (state) => states.push({ bridgeState: state.bridgeState, dropped: state.dropped }),
     });
-
     expect(frameOptions).toMatchObject({
       gamesOrigin: 'http://127.0.0.1:10001',
       gameId: 'game',
@@ -638,6 +733,19 @@ describe('game frame adapter', () => {
       readyTimeoutMs: 30_000,
     });
     frameOptions?.onReady?.(manifest, []);
+    listeners.get('design.applied')?.({ rev: 4, result: 'live' } as never);
+    const changed = { schemaVersion: 1, globals: { gravity: 77 }, entities: {} };
+    controller.applyDesign(5, changed, []);
+    expect(() => controller.captureDesign?.()).toThrow();
+    listeners.get('design.applied')?.({ rev: 5, result: 'live' } as never);
+    expect(controller.captureDesign?.()).toEqual({ rev: 5, buildId: 'build', doc: changed });
+    frame.send.mockImplementationOnce(() => {
+      throw new Error('too large');
+    });
+    expect(() => controller.applyDesign(5, changed, [])).toThrow('too large');
+    controller.applyDesign(5, changed, []);
+    listeners.get('design.applied')?.({ rev: 5, result: 'live' } as never);
+    expect(controller.captureDesign?.()).toEqual({ rev: 5, buildId: 'build', doc: changed });
     frameOptions?.onLoad?.({
       t: 'load.progress',
       payload: { phase: 'stream', loaded: 10, total: 100, cachedBytes: 0 },
@@ -698,6 +806,84 @@ describe('game frame adapter', () => {
     controller.dispose();
     controller.dispose();
     expect(frame.dispose).toHaveBeenCalledOnce();
+  });
+
+  it('accepts an uncorrelated acknowledgment for the first and only design', () => {
+    let options: GameFrameOptions | undefined;
+    let applied!: (payload: { rev: number; result: 'live' }) => void;
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn((type: string, callback: (payload: never) => void) => {
+        if (type === 'design.applied') applied = (payload) => callback(payload as never);
+        return vi.fn();
+      }),
+      send: vi.fn(),
+      sendTracked: vi.fn(() => 'apply-1'),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const doc = { schemaVersion: 1, globals: {}, entities: {} };
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 4, doc },
+      create: (value) => {
+        options = value;
+        return frame;
+      },
+    });
+    options?.onReady?.(manifest, []);
+    applied({ rev: 4, result: 'live' });
+    expect(controller.captureDesign?.()).toEqual({ rev: 4, buildId: 'build', doc });
+    expect(controller.captureDesignVersion?.()).toBe(1);
+    controller.applyDesign(4, { ...doc, globals: { gravity: 2 } }, []);
+    expect(controller.captureDesignVersion?.()).toBe(2);
+    applied({ rev: 4, result: 'live' });
+    expect(() => controller.captureDesign?.()).toThrow('Design update is not confirmed');
+    controller.dispose();
+  });
+
+  it('accepts the confirmed latest design when an earlier same-revision acknowledgment is lost', () => {
+    let frameOptions: GameFrameOptions | undefined;
+    let applied!: (payload: { rev: number; result: 'live' }, replyTo?: string) => void;
+    let sequence = 0;
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn((type: string, callback: (payload: never, replyTo?: string) => void) => {
+        if (type === 'design.applied') applied = (payload, replyTo) => callback(payload as never, replyTo);
+        return vi.fn();
+      }),
+      send: vi.fn(),
+      sendTracked: vi.fn(() => `apply-${++sequence}`),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 4, doc: {} as DesignDoc },
+      create: (options) => {
+        frameOptions = options;
+        return frame;
+      },
+    });
+    frameOptions?.onReady?.(manifest, []);
+    applied({ rev: 4, result: 'live' }, 'apply-1');
+    const skipped = { schemaVersion: 1, globals: { gravity: 1 }, entities: {} };
+    const latest = { schemaVersion: 1, globals: { gravity: 2 }, entities: {} };
+    controller.applyDesign(4, skipped, []);
+    controller.applyDesign(4, latest, []);
+    applied({ rev: 4, result: 'live' }, 'apply-3');
+    expect(controller.captureDesign?.()).toEqual({ rev: 4, buildId: 'build', doc: latest });
+    controller.dispose();
   });
 
   it('adapts validated room envelopes in both directions', () => {

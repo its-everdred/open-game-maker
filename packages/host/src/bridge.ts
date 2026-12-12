@@ -55,7 +55,7 @@ export class HostBridge {
   readonly whenReady: Promise<ReadyPayload>;
 
   private readonly transport: Bridge;
-  private readonly handlers = new Map<string, Set<(payload: unknown) => void>>();
+  private readonly handlers = new Map<string, Set<(payload: unknown, replyTo?: string) => void>>();
   private readonly errors = new Set<(failure: HostFailure) => void>();
   private readonly queued: HostToGame[] = [];
   private readonly recentDrops: number[] = [];
@@ -109,21 +109,26 @@ export class HostBridge {
   }
 
   send<T extends HostType>(type: T, payload: HostPayload<T>): boolean {
+    return this.sendTracked(type, payload) !== undefined;
+  }
+
+  /** Return the envelope id so callers can match an acknowledgment to this particular update. */
+  sendTracked<T extends HostType>(type: T, payload: HostPayload<T>): string | undefined {
     if (
       (type === 'design.apply' || type === 'hd2d.apply' || type === 'mode.set' || type === 'editor.action') &&
       !canApply(this.options.role())
     ) {
       this.report({ code: 'forbidden', message: `${type} is not allowed for the current role` });
-      return false;
+      return undefined;
     }
     const parsed = hostToGameSchema.safeParse({ v: 1, id: this.nextId(), t: type, payload });
     if (!parsed.success) throw new TypeError(`invalid ${type} payload`);
     if (!this.readyPayload) {
       this.queued.push(parsed.data);
-      return true;
+      return parsed.data.id;
     }
     this.transport.send(parsed.data);
-    return true;
+    return parsed.data.id;
   }
 
   async request<T extends Extract<HostType, `test.${string}`>>(type: T, payload: HostPayload<T>): Promise<unknown> {
@@ -221,11 +226,11 @@ export class HostBridge {
     return result.data.payload.targets;
   }
 
-  on<T extends GameType>(type: T, callback: (payload: GamePayload<T>) => void): () => void {
+  on<T extends GameType>(type: T, callback: (payload: GamePayload<T>, replyTo?: string) => void): () => void {
     const callbacks = this.handlers.get(type) ?? new Set();
-    callbacks.add(callback as (payload: unknown) => void);
+    callbacks.add(callback as (payload: unknown, replyTo?: string) => void);
     this.handlers.set(type, callbacks);
-    return () => callbacks.delete(callback as (payload: unknown) => void);
+    return () => callbacks.delete(callback as (payload: unknown, replyTo?: string) => void);
   }
 
   onError(callback: (failure: HostFailure) => void): () => void {
@@ -281,7 +286,10 @@ export class HostBridge {
       if (code === 'runtime-unsupported') return this.fatal(code, message);
       this.report(parsed.data.payload);
     }
-    for (const callback of this.handlers.get(parsed.data.t) ?? []) callback(parsed.data.payload);
+    for (const callback of this.handlers.get(parsed.data.t) ?? []) {
+      if (parsed.data.replyTo) callback(parsed.data.payload, parsed.data.replyTo);
+      else callback(parsed.data.payload);
+    }
   }
 
   private armReadyTimer(): void {

@@ -50,11 +50,22 @@ export default new Hono<ApiBindings>()
   })
   .post('/grant', async (c) => {
     const principal = c.get('principal');
-    const body = (await c.req.json().catch(() => null)) as { gameId?: unknown; buildId?: unknown } | null;
+    const body = (await c.req.json().catch(() => null)) as {
+      gameId?: unknown;
+      buildId?: unknown;
+      snapshotId?: unknown;
+    } | null;
     if (principal.kind !== 'user' || typeof body?.gameId !== 'string' || typeof body.buildId !== 'string')
       return c.notFound();
     const deps = c.get('deps');
-    const token = await authorizedGrant(deps, principal, body.gameId, body.buildId, c.req.raw.headers);
+    const token = await authorizedGrant(
+      deps,
+      principal,
+      body.gameId,
+      body.buildId,
+      c.req.raw.headers,
+      typeof body.snapshotId === 'string' ? body.snapshotId : undefined,
+    );
     if (!token) return c.notFound();
     return c.json(
       {

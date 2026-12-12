@@ -9,6 +9,7 @@ import { actorFromPrincipal } from '../accounts/actor.js';
 import { getGameAccess, hasGameGrant } from '../games/games.js';
 import { isReviewAdmin } from '../games/review-admin.js';
 import { currentPublishedBuild, publishedBuilds, recentlySupersededBuild } from './published.js';
+import { isPlayableSnapshotBuild } from '../snapshots/playable-build.js';
 import { HttpError } from '../app/errors.js';
 import { authContextFor } from '../auth/routes.js';
 import {
@@ -27,6 +28,7 @@ interface Grant {
   headers: Headers;
   expires: number;
   kind?: 'player';
+  snapshotId?: string;
   previewSource?: string;
   userEpoch?: string;
   gameEpoch?: string;
@@ -146,6 +148,7 @@ export async function issueGrant(
   userId: string,
   headers: Headers,
   kind?: 'player' | 'operator',
+  snapshotId?: string,
 ): Promise<string> {
   if (kind === 'operator')
     return issueOperatorGrant(deps, gameId, buildId, headers.get('x-ogm-internal') ?? '', PREVIEW_TTL_MS);
@@ -153,7 +156,7 @@ export async function issueGrant(
   if (auth) {
     const session = await auth.api.getSession({ headers });
     if (!session || session.user.id !== userId) throw new HttpError(404, 'artifact_grant_session');
-    return issueSessionGrant(deps, session.session.id, userId, gameId, buildId, kind ?? 'owner');
+    return issueSessionGrant(deps, session.session.id, userId, gameId, buildId, kind ?? 'owner', snapshotId);
   }
   const ttl = DRAFT_TTL_MS;
   let entries = grants.get(deps);
@@ -169,6 +172,7 @@ export async function issueGrant(
       grant.buildId === buildId &&
       grant.userId === userId &&
       grant.kind === kind &&
+      grant.snapshotId === snapshotId &&
       grant.headers.get('cookie') === savedHeaders.get('cookie') &&
       grant.headers.get('authorization') === savedHeaders.get('authorization') &&
       grant.headers.get('x-ogm-internal') === savedHeaders.get('x-ogm-internal')
@@ -190,6 +194,7 @@ export async function issueGrant(
         buildId,
         userId,
         kind ?? 'owner',
+        snapshotId ?? null,
         savedHeaders.get('cookie'),
         savedHeaders.get('authorization'),
         savedHeaders.get('x-ogm-internal'),
@@ -204,6 +209,7 @@ export async function issueGrant(
     headers: savedHeaders,
     expires: Date.now() + ttl,
     ...(kind ? { kind } : {}),
+    ...(snapshotId ? { snapshotId } : {}),
   });
   expire(entries, token);
   return token;
@@ -262,9 +268,16 @@ async function validOwner(deps: AppDeps, grant: Grant): Promise<boolean> {
   if (!game) return false;
   if (
     grant.kind === 'player' &&
+    grant.snapshotId &&
+    !isPlayableSnapshotBuild(deps, game.id, grant.buildId, grant.snapshotId)
+  )
+    return false;
+  if (
+    grant.kind === 'player' &&
     currentPublishedBuild(deps, game.id) !== grant.buildId &&
     !publishedBuilds(deps).some((build) => build.game_id === game.id && build.build_id === grant.buildId) &&
-    !recentlySupersededBuild(deps, game.id, grant.buildId)
+    !recentlySupersededBuild(deps, game.id, grant.buildId) &&
+    (!grant.snapshotId || !isPlayableSnapshotBuild(deps, game.id, grant.buildId, grant.snapshotId))
   )
     return false;
   // Re-resolve the original session on every request so sign-out, allow-list changes,

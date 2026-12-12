@@ -33,6 +33,7 @@ type FrameLike = Pick<GameFrame, 'dispose' | 'on' | 'send' | 'setMode' | 'setSet
   bridge: Pick<GameFrame['bridge'], 'dropped'>;
   /** Optional so a test double need not answer diagnostics; `netInfo()` reports `undefined` when it cannot ask. */
   request?: GameFrame['request'];
+  sendTracked?: GameFrame['sendTracked'];
   captureStill?: GameFrame['captureStill'];
   captureReport?: GameFrame['captureReport'];
   captureSave?: GameFrame['captureSave'];
@@ -127,6 +128,10 @@ export type GameFrameController = {
   captureReport?(): Promise<string | undefined>;
   /** The running game serialized now, for a named snapshot (#2330); rejects when the build cannot answer. */
   captureSave?(): Promise<SaveData<unknown>>;
+  /** The design most recently sent to this game frame. */
+  captureDesign?(): { rev: number; buildId: string; doc: DesignDoc };
+  /** Changes whenever a design update is sent, including an update to the same revision. */
+  captureDesignVersion?(): number;
   captureReplay?(): Promise<ReplayRecord | undefined>;
   /** Seek a saved replay in this frame. The game keeps rendering through its own assets. */
   seekReplay?(replay: ReplayRecord, tick: number): Promise<void>;
@@ -159,6 +164,7 @@ export type MountGameFrameOptions = {
   params?: Readonly<Record<string, string>>;
   /** Load an initial save while a compatible SDK holds simulation. */
   startupRestore?(manifest: GameManifest): Promise<SaveData<unknown> | undefined>;
+  onStartupRestored?(): void;
   onStartupRestoreError?(error: unknown): void;
   resumeAfterStartup?(): boolean;
   create?(options: GameFrameOptions): FrameLike;
@@ -182,7 +188,27 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   let wrongOriginDrops = 0;
   let disposed = false;
   let current: Omit<GameFrameState, 'dropped'> = { bridgeState: 'connecting' };
+  let appliedDesign: { rev: number; doc: DesignDoc; buildId: string } | undefined;
+  const pendingDesigns: Array<{ rev: number; doc: DesignDoc; buildId: string; id?: string }> = [];
+  let sentDesignCount = 0;
   let frame!: FrameLike;
+  const sendDesign = (rev: number, doc: DesignDoc, patches: readonly Patch[]) => {
+    const pending: (typeof pendingDesigns)[number] = { rev, doc, buildId: options.buildId };
+    pendingDesigns.push(pending);
+    sentDesignCount += 1;
+    try {
+      if (frame.sendTracked) {
+        pending.id = frame.sendTracked('design.apply', { rev, doc, patches: [...patches] });
+        if (!pending.id) throw new Error('Design update was not sent');
+      } else if ((frame.send('design.apply', { rev, doc, patches: [...patches] }) as unknown) === false) {
+        throw new Error('Design update was not sent');
+      }
+    } catch (error) {
+      const index = pendingDesigns.indexOf(pending);
+      if (index >= 0) pendingDesigns.splice(index, 1);
+      throw error;
+    }
+  };
   let stopEntryVolume: (() => void) | undefined;
   let entryReleased = false;
   const sendEntryLevel = (type: string) =>
@@ -365,9 +391,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         }
         // The games host forwards the existing game-ready event for legacy builds; new SDKs also send load.frame.
         expectsFirstFrame = true;
-        frame.send('design.apply', { rev: options.design.rev, doc: options.design.doc, patches: [] });
+        sendDesign(options.design.rev, options.design.doc, []);
         const finish = () => {
-          if (disposed) return;
+          if (disposed || current.bridgeState === 'error') return;
           if (startupHold && (options.resumeAfterStartup?.() ?? true)) frame.send('lifecycle.resume', {});
           current = {
             ...current,
@@ -390,7 +416,8 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         let restoring = true;
         const restore = Promise.resolve().then(async () => {
           const save = await options.startupRestore!(manifest);
-          if (!restoring || disposed || currentMode !== 'play' || !save) return;
+          if (!restoring || disposed || (currentMode !== 'play' && !options.onStartupRestored) || !save) return;
+          if (current.bridgeState === 'error') throw new Error('startup design failed');
           if (!startupHold) {
             current = { ...current, startupRecoveryUnavailable: true };
             throw new Error('game cannot hold startup');
@@ -399,6 +426,12 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
             pendingStartupRestore = { resolve, reject };
             frame.send('save.restore', save);
           });
+          if (restoring && !disposed && (currentMode === 'play' || options.onStartupRestored)) {
+            if (options.onStartupRestored && (!appliedDesign || pendingDesigns.length)) {
+              throw new Error('startup design was not confirmed');
+            }
+            options.onStartupRestored?.();
+          }
         });
         void Promise.race([restore, deadline])
           .catch((error: unknown) => {
@@ -427,6 +460,11 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       onError: (failure) => {
         /* The game declined an optional command (a camera mode, selection) or an HD-2D edit, and keeps running. */
         if (failure.code === 'unsupported' || failure.code === 'hd2d_rejected') return;
+        if (failure.code === 'apply_failed') {
+          pendingDesigns.shift();
+          pendingStartupRestore?.reject(new Error(failure.message));
+          pendingStartupRestore = undefined;
+        }
         /*
          * Only a `save.restore` dispatch answers `save_unsupported`, so this is a Load the build cannot read, not a
          * broken frame: report it to the pause dialog and leave the game running.
@@ -453,6 +491,19 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   }
   if (options.gateEntryAudio) frame.iframe?.addEventListener('load', onEntryLoad);
 
+  const stopDesignApplied = frame.on('design.applied', ({ rev }, replyTo) => {
+    const index = pendingDesigns.findIndex(
+      (design) =>
+        design.rev === rev &&
+        (design.id
+          ? design.id === replyTo || (!replyTo && sentDesignCount === 1 && pendingDesigns.length === 1)
+          : !replyTo),
+    );
+    if (index < 0) return;
+    const confirmed = pendingDesigns[index]!;
+    appliedDesign = { rev: confirmed.rev, doc: confirmed.doc, buildId: confirmed.buildId };
+    pendingDesigns.splice(0, index + 1);
+  });
   const stopStartupRestore = frame.on('save.restored', () => {
     if (pendingStartupRestore) pendingStartupRestore.resolve();
     pendingStartupRestore = undefined;
@@ -576,6 +627,11 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     },
     captureReport: () => frame.captureReport?.() ?? Promise.resolve(undefined),
     captureSave: () => frame.captureSave?.() ?? Promise.reject(new Error('Snapshot capture unavailable')),
+    captureDesign: () => {
+      if (!appliedDesign || pendingDesigns.length) throw new Error('Design update is not confirmed');
+      return structuredClone(appliedDesign);
+    },
+    captureDesignVersion: () => sentDesignCount,
     captureReplay: () => frame.captureReplay?.() ?? Promise.resolve(undefined),
     seekReplay: async (replay, targetTick) => {
       if (!frame.request) throw new Error('game frame does not support replay');
@@ -641,7 +697,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       sendSettings();
     },
     applyDesign: (rev, doc, patches) => {
-      frame.send('design.apply', { rev, doc, patches: [...patches] });
+      sendDesign(rev, doc, patches);
     },
     editorAction: (id) => {
       frame.send('editor.action', { id });
@@ -758,6 +814,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       clearFirstFrameTimer();
       saveLoadErrors.clear();
       window.removeEventListener('message', observeOrigin);
+      stopDesignApplied();
       stopStartupRestore();
       stopStartupWrites();
       stopPlacement();
