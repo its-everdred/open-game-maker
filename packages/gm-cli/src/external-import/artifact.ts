@@ -1,5 +1,15 @@
 import { createHash } from 'node:crypto';
-import { closeSync, cpSync, lstatSync, mkdirSync, openSync, readSync, readdirSync } from 'node:fs';
+import {
+  chmodSync,
+  closeSync,
+  constants,
+  copyFileSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  readdirSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
 import { CommandError } from '../command.js';
@@ -22,7 +32,7 @@ export function artifactDigest(checkout: string, artifact: string): string {
     if (stat.isDirectory()) {
       hash.update(`d:${name.length}:`);
       hash.update(name);
-      hash.update(`:${stat.mode & 0o111}:`);
+      hash.update(`:${stat.mode & 0o777}:`);
       for (const name of readdirSync(absolute).sort())
         visit(join(absolute, name), relative ? `${relative}/${name}` : name);
       return;
@@ -31,7 +41,7 @@ export function artifactDigest(checkout: string, artifact: string): string {
     files += 1;
     hash.update(`f:${name.length}:`);
     hash.update(name);
-    hash.update(`:${stat.size}:${stat.mode & 0o111}:`);
+    hash.update(`:${stat.size}:${stat.mode & 0o777}:`);
     const fd = openSync(absolute, 'r');
     try {
       let read: number;
@@ -60,8 +70,20 @@ export function copyArtifact(source: string, checkout: string, artifact: string)
       if (!stat.isDirectory() || stat.isSymbolicLink()) throw new CommandError('artifact parent is not a directory');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      mkdirSync(parent);
+      mkdirSync(parent, { mode: 0o700 });
     }
   }
-  cpSync(join(source, artifact), join(checkout, artifact), { recursive: true, force: false, errorOnExist: true });
+  const copy = (from: string, to: string) => {
+    const stat = lstatSync(from);
+    if (stat.isDirectory()) {
+      mkdirSync(to, { mode: 0o700 });
+      for (const name of readdirSync(from)) copy(join(from, name), join(to, name));
+    } else if (stat.isFile()) {
+      copyFileSync(from, to, constants.COPYFILE_EXCL);
+    } else {
+      throw new CommandError('artifact contains a non-file entry');
+    }
+    chmodSync(to, stat.mode & 0o777);
+  };
+  copy(join(source, artifact), join(checkout, artifact));
 }

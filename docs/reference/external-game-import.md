@@ -111,8 +111,8 @@ adapter and license evidence, capability claims, latest attempt and artifact dig
 For a built record, the command reports `freshness: current` only while the source commit, working tree, ignored inputs,
 origin and artifact still match; otherwise it reports `stale`. `sha256-tree-v2` traverses directories depth-first, sorting
 each directory's entries by name in JavaScript code-unit order. A directory contributes `d:`, its UTF-8 path length,
-`:`, its path, `:`, its decimal execute-permission mask, and `:`. A file contributes `f:`, its path length, `:`, its
-path, `:`, its byte length, `:`, its decimal execute-permission mask, `:`, and its raw bytes. The root uses `.` as its
+`:`, its path, `:`, its decimal permission mask, and `:`. A file contributes `f:`, its path length, `:`, its
+path, `:`, its byte length, `:`, its decimal permission mask, `:`, and its raw bytes. The root uses `.` as its
 relative path. Older `sha256-tree-v1` records remain readable but are stale until rebuilt.
 The digest identifies the output, but does not establish a reproducible build: use a fresh isolated checkout and compare
 independent builds when reproducibility is required.

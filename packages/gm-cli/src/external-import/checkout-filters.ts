@@ -23,9 +23,9 @@ export function rejectCheckoutFilters(
     run(['read-tree', revision]);
     const paths = run(['ls-files', '-z']);
     if (!paths.length) return;
-    const fields = run(['check-attr', '--cached', '-z', '--stdin', 'filter'], paths).toString('utf8').split('\0');
-    for (let index = 2; index < fields.length; index += 3) {
-      if (fields[index] && fields[index] !== 'unspecified' && fields[index] !== 'unset')
+    const fields = run(['check-attr', '--cached', '--all', '-z', '--stdin'], paths).toString('utf8').split('\0');
+    for (let index = 1; index < fields.length; index += 3) {
+      if (fields[index] === 'filter')
         throw new CommandError('checkout filters are not supported; use a self-contained source tree');
     }
   } finally {

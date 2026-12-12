@@ -15,7 +15,7 @@ import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
-import { artifactDigest } from '../../src/external-import/artifact.js';
+import { artifactDigest, copyArtifact } from '../../src/external-import/artifact.js';
 import { buildImport, forkImport, inspectImportStatus, readImportStatus } from '../../src/external-import/import.js';
 import { parseRecipe } from '../../src/external-import/recipe.js';
 import { createImportSandbox } from '../../src/external-import/sandbox.js';
@@ -105,7 +105,7 @@ process.exit(result.status ?? 1);
           command: process.execPath,
           args: [
             '-e',
-            "require('fs').mkdirSync('dist'); require('fs').writeFileSync('dist/result.txt', process.env.GH_TOKEN || 'built')",
+            "require('fs').mkdirSync('dist'); require('fs').chmodSync('dist',0o755); require('fs').writeFileSync('dist/result.txt', process.env.GH_TOKEN || 'built'); require('fs').chmodSync('dist/result.txt',0o644)",
           ],
         },
       ],
@@ -181,7 +181,7 @@ describe('external game import', () => {
       status: 'built',
       sourceRevision: f.revision,
       adapter: { revision: 'a'.repeat(40) },
-      artifact: { path: 'dist', algorithm: 'sha256-tree-v2', sha256: digest('d:1:.:73:f:10:result.txt:5:0:built') },
+      artifact: { path: 'dist', algorithm: 'sha256-tree-v2', sha256: digest('d:1:.:493:f:10:result.txt:5:420:built') },
       capabilities: [{ name: 'pause', status: 'unknown' }],
     });
     expect(readImportStatus(f.destination)).toEqual(built);
@@ -275,6 +275,34 @@ describe('external game import', () => {
     const recipe = { ...f.recipe, upstream: { ...f.recipe.upstream, revision } };
     await expect(forkImport(recipe, 'maker', f.destination, f)).rejects.toThrow('checkout filters are not supported');
     expect(existsSync(marker)).toBe(false);
+  });
+
+  it.each(['unset', 'unspecified'])('refuses a checkout filter literally named %s', async (name) => {
+    const f = fixture();
+    writeFileSync(join(f.upstream, '.gitattributes'), `*.txt filter=${name}\n`);
+    git(f.upstream, 'add', '.gitattributes');
+    git(f.upstream, 'commit', '-qm', 'Add checkout filter');
+    const revision = git(f.upstream, 'rev-parse', 'HEAD');
+    git(f.upstream, 'push', '--quiet', f.bare, 'HEAD:main');
+    const recipe = { ...f.recipe, upstream: { ...f.recipe.upstream, revision } };
+    await expect(forkImport(recipe, 'maker', f.destination, f)).rejects.toThrow('checkout filters are not supported');
+  });
+
+  it('checks committed filters even when local attributes suppress them', async () => {
+    const f = fixture();
+    writeFileSync(join(f.upstream, '.gitattributes'), '*.txt filter=fixture\n');
+    git(f.upstream, 'add', '.gitattributes');
+    git(f.upstream, 'commit', '-qm', 'Add checkout filter');
+    const revision = git(f.upstream, 'rev-parse', 'HEAD');
+    git(f.upstream, 'push', '--quiet', f.bare, 'HEAD:main');
+    const recipe = { ...f.recipe, upstream: { ...f.recipe.upstream, revision } };
+    const cloneFork = async (repository: string, checkout: string) => {
+      await f.cloneFork(repository, checkout);
+      writeFileSync(join(checkout, '.git', 'info', 'attributes'), '*.txt !filter\n');
+    };
+    await forkImport(recipe, 'maker', f.destination, { ...f, cloneFork });
+    await expect(buildImport(f.destination, f.env, f.options)).rejects.toThrow('checkout filters are not supported');
+    expect(existsSync(join(f.destination, 'dist'))).toBe(false);
   });
 
   it('rejects unsafe paths before a fork can be requested', () => {
@@ -497,6 +525,35 @@ it('marks an executable artifact stale when its execute permission changes', asy
   const artifact = join(f.destination, 'dist', 'result.txt');
   chmodSync(artifact, 0o755);
   expect(inspectImportStatus(f.destination, f.env).freshness).toBe('stale');
+});
+
+it('marks an artifact stale when its directory becomes writable by other users', async () => {
+  const f = fixture();
+  await forkImport(f.recipe, 'maker', f.destination, f);
+  await buildImport(f.destination, f.env, f.options);
+  chmodSync(join(f.destination, 'dist'), 0o777);
+  expect(inspectImportStatus(f.destination, f.env).freshness).toBe('stale');
+});
+
+it.each([
+  { mode: 0o755, mask: 0o077 },
+  { mode: 0o700, mask: 0o022 },
+])('preserves artifact permissions with mode $mode and umask $mask', ({ mode, mask }) => {
+  const root = tempDir('ogm-import-copy-');
+  const source = join(root, 'source');
+  const destination = join(root, 'destination');
+  mkdirSync(join(source, 'dist', 'nested'), { recursive: true });
+  mkdirSync(destination);
+  writeFileSync(join(source, 'dist', 'nested', 'game'), 'built');
+  for (const path of [join(source, 'dist'), join(source, 'dist', 'nested'), join(source, 'dist', 'nested', 'game')])
+    chmodSync(path, mode);
+  const previous = process.umask(mask);
+  try {
+    copyArtifact(source, destination, 'dist');
+  } finally {
+    process.umask(previous);
+  }
+  expect(artifactDigest(destination, 'dist')).toBe(artifactDigest(source, 'dist'));
 });
 
 it('keeps older artifact identities readable but requires a rebuild', async () => {
@@ -789,7 +846,7 @@ process.exit(result.status ?? 1);
     { cwd: f.root, env },
   );
   expect(built.code, built.err.join('\n')).toBe(0);
-  expect(JSON.parse(built.out.join('\n')).artifact.sha256).toBe(digest('d:1:.:73:f:10:result.txt:5:0:built'));
+  expect(JSON.parse(built.out.join('\n')).artifact.sha256).toBe(digest('d:1:.:493:f:10:result.txt:5:420:built'));
 });
 
 it('refuses tracked source changes and unrelated untracked files produced by the build', async () => {

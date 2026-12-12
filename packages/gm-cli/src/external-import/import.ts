@@ -602,6 +602,7 @@ export async function buildImport(
             throw new CommandError('local Git excludes must be a regular file');
           copyFileSync(localExclude, join(snapshot, '.git', 'info', 'exclude'));
         }
+        rejectCheckoutFilters(snapshot, sourceRevision, isolatedGitEnvironment(env));
         git(snapshot, ['checkout', '--detach', sourceRevision], env);
         const sandbox = createImportSandbox(snapshot, env, {
           sandboxBinary: options.sandboxBinary,
