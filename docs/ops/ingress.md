@@ -196,6 +196,13 @@ To turn off the preview, remove the two `OGM_WEB_PREVIEW_*` entries from `web.en
 `tailscale serve --yes --https=8444 off`, and disable the preview service with
 `systemctl --user disable --now ogm-web-preview.service`.
 
+### Private game chat
+
+`VITE_PRIVATE_GAME_CONVERSATION=1` at web build time connects the editor and the game change dock to the private
+conversation API. Turn it on only for a build whose API runs with `OGM_GAME_CONVERSATION=on` (the headless answer
+path, #3429; see the runbook). An opted-in client shows a retryable error if that API is unavailable. History belongs
+to the signed-in account and game branch. A proposal queues a build only after the editor confirms it in chat.
+
 ## Staging preview through Cloudflare Tunnel
 
 The preview can also be reached from outside the tailnet through Cloudflare Tunnel (#3315), on `makeopen.games`
