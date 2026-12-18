@@ -7,6 +7,7 @@ import type { MemberJob } from '@ogm/contracts';
 
 import { buildChatJob } from '../../features/build-chat/test-fixtures';
 import { ExternalGameScreen } from './ExternalGameScreen';
+import { route } from './route';
 
 let fakeJobs: MemberJob[] = [];
 vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: 'owner' } } }) }));
@@ -59,11 +60,11 @@ const source = {
 };
 const available = { status: 'available', currentRevision: revision, upstreamRevision: nextRevision };
 
-function openScreen(update: object | Error) {
+function openScreen(update: object | Error, record: object = source) {
   const fetcher = vi.fn(async (input: string) => {
     if (input.endsWith('/upstream-update') && update instanceof Error) return new Response(null, { status: 503 });
     const body = input.endsWith('/external-source')
-      ? source
+      ? record
       : input.endsWith('/upstream-update')
         ? update
         : { jobs: fakeJobs };
@@ -119,7 +120,7 @@ it('keeps the selected job when integration finishes', async () => {
   expect(screen.getByText('Integration finished; source not yet confirmed')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Integrate with an agent' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Review finished integration' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Retry integration' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(screen.getByText(/^Key:/)).toHaveTextContent(':2:retry');
 });
 
@@ -153,6 +154,14 @@ it('shows recorded source and leaves unchecked adapter capabilities unclaimed', 
   expect(screen.getByText('Back to games')).toBeVisible();
 });
 
+it('explains what the remote update check verifies', async () => {
+  openScreen({ status: 'upToDate' });
+  expect(await screen.findByText('Up to date')).toBeVisible();
+  expect(screen.getByText('Up to date')).toHaveAttribute('title', 'Checks the declared pin, not integrated files');
+  expect(screen.queryByText('Checks the declared pin, not integrated files')).toBeNull();
+  expect(screen.queryByText(/host’s checkout/)).toBeNull();
+});
+
 it('defers a verified update and opens an actionable draft without sending it', async () => {
   openScreen(available);
   fireEvent.click(await screen.findByRole('button', { name: 'Later' }));
@@ -166,4 +175,19 @@ it('defers a verified update and opens an actionable draft without sending it', 
   fireEvent.click(screen.getByRole('button', { name: 'Send request' }));
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   await waitFor(() => expect(screen.getByText('Integration in progress')).toBeVisible());
+});
+
+it('ports the ExternalGames board shell and update card', async () => {
+  openScreen(available);
+  expect(route.chrome).toBe('bare');
+  expect(await screen.findByText('2222222')).toHaveClass('tag');
+  expect(screen.getByText('Update Available')).toHaveClass('h3');
+  expect(screen.getByRole('heading', { name: 'Source & updates' }).closest('.top')).not.toBeNull();
+  expect(screen.getByText('Your fork').closest('.ex-list .row')).not.toBeNull();
+  expect(screen.queryByRole('button', { name: 'Refresh status' })).toBeNull();
+});
+
+it('keeps an unverified upstream to the bare repo and names it in the tooltip', async () => {
+  openScreen({ status: 'unknown' }, { ...source, verified: false });
+  expect(await screen.findByText('upstream/game')).toHaveAttribute('title', 'upstream/game · Unverified source record');
 });
