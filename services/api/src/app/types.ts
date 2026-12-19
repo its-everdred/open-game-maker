@@ -98,6 +98,8 @@ export interface AppDeps {
   aiurClientForGame: (gameId: string) => Promise<AiurClient>;
   /** Configured only for a verified ticketless answer transport. */
   gameConversation?: import('../game-conversation/adapter.js').GameConversationAdapter;
+  /** The New Game talk step's ticketless answers; set with `gameConversation` from the same backends. */
+  draftConversation?: import('../new-game/draft-conversation.js').DraftConversation;
   version: string;
   startedAtMs: number;
   log: (line: LogLine) => void;
