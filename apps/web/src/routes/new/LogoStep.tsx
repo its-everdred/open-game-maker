@@ -1,33 +1,33 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import type { AiurComposer as ComposerElement } from '@aiur/conversation';
 import {
   CatalogueIcon,
   GlassButton,
   GlassChatMessage,
   GlassComposerChrome,
-  GlassLogoFontChip,
   GlassLogoOption,
   GlassLogoPreview,
   GlassOrb,
+  GlassPinnedNav,
   GlassStepDots,
 } from '../../components/glass';
 import { AiurComposer } from '../../features/build-chat/AiurComposer';
+import { GlowBackdrop } from '../../features/commands-inbox/GlowBackdrop';
 import { useSession } from '../../lib/api/session';
-import { LogoFontsDialog } from './LogoFontsDialog';
-import type { LogoFontFeedback, useNewGameLogo } from './new-game-logo';
+import { LogoFontPills } from './LogoFontPills';
+import type { useNewGameLogo } from './new-game-logo';
 import './logo-step.css';
 
 export function LogoStep({
   model,
   step,
   total,
-  visible = true,
   onBack,
   onContinue,
 }: {
   model: ReturnType<typeof useNewGameLogo>;
   step: number;
   total: number;
-  visible?: boolean;
   onBack(): void;
   onContinue(): void;
 }) {
@@ -41,34 +41,41 @@ export function LogoStep({
         : undefined,
     [creatorId],
   );
-  const [choosingFonts, setChoosingFonts] = useState(false);
-  if (!visible && choosingFonts) setChoosingFonts(false);
-  const history = useRef<HTMLDivElement>(null);
-  const historyVersion = model.turns.map(({ id, status }) => `${id}:${status}`).join(',');
+  const draft = useRef<ComposerElement | null>(null);
+  const results = useRef<HTMLDivElement>(null);
+  const resultsVersion = model.turns.map(({ id, status }) => `${id}:${status}`).join(',');
   useEffect(() => {
-    if (history.current) history.current.scrollTop = history.current.scrollHeight;
-  }, [historyVersion]);
+    if (results.current) results.current.scrollTop = 0;
+  }, [resultsVersion]);
 
   const advance = (action: 'skip' | 'next') => {
     model.confirm(action);
     onContinue();
   };
-
-  const recentFonts = model.turns.at(-1)?.fonts;
-  const showDraftFonts =
-    model.fonts.like?.id !== recentFonts?.like?.id || model.fonts.dislike?.id !== recentFonts?.dislike?.id;
+  // Kevin, 2026-12-19: "not a chat UI, more of a form": one description field and the font pills, sent by Generate.
+  const generate = () => {
+    const composer = draft.current;
+    if (composer?.value.trim()) void composer.send();
+    else void model.send('');
+  };
+  // Newest generations first, as one grid of options.
+  const turns = [...model.turns].reverse();
+  const options = turns.flatMap(({ batch }) =>
+    batch?.status === 'ready' ? batch.options.map((option) => ({ ...option, requestId: batch.id })) : [],
+  );
 
   return (
-    <section className="new-logo-step" inert={choosingFonts}>
-      <header className="new-logo-head" data-part="logo-head">
+    <section className="new-logo-step">
+      <GlowBackdrop presentation="canvas" />
+      <GlassPinnedNav className="new-logo-head" data-part="logo-head">
         <GlassOrb className="new-logo-back" size="sm" aria-label="Back" onClick={onBack}>
-          <CatalogueIcon name="back" size={20} />
+          <CatalogueIcon name="logoBack" size={20} />
         </GlassOrb>
         <div className="new-logo-heading">
           <h1>Logo</h1>
           <GlassStepDots step={step} total={total} />
         </div>
-      </header>
+      </GlassPinnedNav>
       <div className="new-logo-layout">
         <GlassLogoPreview
           className="new-logo-preview"
@@ -77,76 +84,86 @@ export function LogoStep({
           title={model.title}
         />
         <div className="new-logo-controls">
-          <div className="new-logo-history" role="log" aria-label="Logo chat" ref={history}>
-            <div className="new-logo-thread">
-              {model.turns.map((turn) => (
-                <LogoTurn
-                  key={turn.id}
-                  turn={turn}
-                  model={model}
-                  showProgress={turn.id !== 0 || model.turns.length === 1}
-                />
-              ))}
-            </div>
-          </div>
-          <div className="new-logo-compose" data-part="logo-compose">
-            {showDraftFonts && (model.fonts.like || model.fonts.dislike) && (
-              <div className="new-logo-draft-fonts">
-                <FontChips fonts={model.fonts} />
-                <GlassButton size="sm" onClick={() => void model.send('')}>
-                  Send fonts
-                </GlassButton>
+          <div className="new-logo-results" ref={results}>
+            {turns.map((turn) => (
+              <LogoStatus
+                key={turn.id}
+                turn={turn}
+                model={model}
+                showProgress={turn.id !== 0 || model.turns.length === 1}
+              />
+            ))}
+            {options.length > 0 && (
+              <div className="new-logo-options" role="group" aria-label="Generated logos" data-part="logo-options">
+                {options.map(({ index, url, requestId }, position) => (
+                  <GlassLogoOption
+                    key={`${requestId}:${index}`}
+                    logo={url}
+                    label={`Logo option ${position + 1}`}
+                    selected={model.selected?.index === index && model.selected.requestId === requestId}
+                    onSelect={() => model.select(requestId, index)}
+                  />
+                ))}
               </div>
             )}
-            <GlassOrb
-              className="new-logo-fonts"
-              aria-label="Fonts from the catalogue"
-              onClick={() => setChoosingFonts(true)}
-            >
-              <CatalogueIcon name="font" size={22} />
-            </GlassOrb>
+          </div>
+          <div className="new-logo-form" data-part="logo-compose">
             <GlassComposerChrome className="new-logo-composer">
               <AiurComposer
                 jobId="new-game-logo"
                 placeholder="Describe your logo"
                 dictationTarget={dictationTarget}
+                draftRef={draft}
                 attachmentsEnabled={false}
                 postText={(_id, text) => model.send(text)}
               />
             </GlassComposerChrome>
+            <LogoFontPills value={model.fonts} onChange={model.setFonts} />
+            <GlassButton className="new-logo-generate" size="sm" onClick={generate}>
+              Generate
+            </GlassButton>
           </div>
-          <footer className="new-logo-actions" data-part="logo-actions">
+          <footer className="new-logo-actions lg-foot" data-part="logo-actions">
             <GlassButton className="ogm-logo-skip" material="catalogue" onClick={() => advance('skip')}>
               Skip
             </GlassButton>
             <GlassButton
               className="ogm-logo-advance"
               tone="info"
+              glow={false}
               aria-label={model.selected ? 'Next' : 'Continue without choosing'}
               onClick={() => advance(model.selected ? 'next' : 'skip')}
             >
-              <CatalogueIcon name="next" size={24} />
+              <CatalogueIcon name="forward" size={24} />
             </GlassButton>
           </footer>
         </div>
       </div>
-      {visible && choosingFonts && (
-        <LogoFontsDialog
-          value={model.fonts}
-          onClose={() => setChoosingFonts(false)}
-          onAttach={(fonts) => {
-            model.setFonts(fonts);
-            setChoosingFonts(false);
-          }}
-        />
-      )}
     </section>
   );
 }
 
 type LogoModel = ReturnType<typeof useNewGameLogo>;
 
-function LogoTurn({
+const failureMessages: Record<string, string> = {
+  not_configured: 'Logo generation is not set up on this server. Skip for now.',
+  service_unavailable: 'The logo service is unavailable. Try again later or skip for now.',
+  hourly_limit: 'You reached the hourly logo limit. Try again later or skip for now.',
+  daily_limit: 'The daily logo limit has been reached. Try again later or skip for now.',
+  timed_out: 'Logo generation timed out. Retry or skip for now.',
+  invalid_image: 'The logo image could not be used. Retry or skip for now.',
+  storage_unavailable: 'The logo could not be saved. Retry or skip for now.',
+  not_queued: 'The logo request could not be started. Retry later or skip for now.',
+  not_completed: 'The logo request could not be completed. Retry or skip for now.',
+  invalid_response: 'The logo service returned an invalid response. Retry or skip for now.',
+  generation_failed: 'The logo service could not generate an image. Retry or skip for now.',
+  connection: 'Could not reach the logo service. Check your connection and retry.',
+  not_allowed: 'Your account cannot generate logos. Skip for now or ask an administrator for access.',
+  rate_limited: 'Too many logo requests. Try again later or skip for now.',
+  sign_in: 'Sign in again to generate logos, or skip for now.',
+};
+
+function LogoStatus({
   turn,
   model,
   showProgress,
@@ -155,34 +172,18 @@ function LogoTurn({
   model: LogoModel;
   showProgress: boolean;
 }) {
-  const batch = turn.batch;
-  const options = batch?.options ?? [];
   return (
     <>
-      {(turn.text || turn.fonts?.like || turn.fonts?.dislike) && (
-        <GlassChatMessage tone="self" className="new-logo-message">
-          {turn.text && <span>{turn.text}</span>}
-          {turn.fonts && <FontChips fonts={turn.fonts} />}
-        </GlassChatMessage>
-      )}
-      {batch && options.length > 0 && (
-        <GlassChatMessage tone="agent" className="new-logo-response">
-          <div className="new-logo-options" role="group" aria-label="Generated logos" data-part="logo-options">
-            {options.map(({ index, url }, position) => (
-              <GlassLogoOption
-                key={index}
-                logo={url}
-                label={`Logo option ${position + 1}`}
-                selected={model.selected?.index === index && model.selected.requestId === batch.id}
-                onSelect={() => model.select(batch.id, index)}
-              />
-            ))}
-          </div>
-        </GlassChatMessage>
-      )}
       {showProgress && (turn.status === 'sending' || turn.status === 'pending') && (
         <GlassChatMessage tone="system" role="status">
-          Generating logos…
+          {turn.status === 'sending' ? (
+            'Connecting to the logo service…'
+          ) : (
+            <>
+              <span>Generating logos…</span>{' '}
+              <span>This can take up to 20 minutes. You can skip and continue while they generate.</span>
+            </>
+          )}
         </GlassChatMessage>
       )}
       {turn.status === 'failed' && (
@@ -195,7 +196,11 @@ function LogoTurn({
               . Return here when you’re done.
             </span>
           ) : (
-            <span role="status">Logos couldn’t be generated.</span>
+            <span role="status">
+              {turn.reason && Object.hasOwn(failureMessages, turn.reason)
+                ? failureMessages[turn.reason]
+                : failureMessages.generation_failed}
+            </span>
           )}
           <GlassButton size="sm" disabled={turn.fetching} onClick={() => model.retry(turn.id)}>
             Retry
@@ -203,15 +208,5 @@ function LogoTurn({
         </GlassChatMessage>
       )}
     </>
-  );
-}
-
-function FontChips({ fonts }: { fonts: LogoFontFeedback }) {
-  if (!fonts.like && !fonts.dislike) return null;
-  return (
-    <div className="new-logo-font-chips">
-      {fonts.like && <GlassLogoFontChip preference="like" font={fonts.like.label} />}
-      {fonts.dislike && <GlassLogoFontChip preference="dislike" font={fonts.dislike.label} />}
-    </div>
   );
 }

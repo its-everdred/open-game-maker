@@ -13,7 +13,8 @@ export function GlassLogoPreview({
 }: HTMLAttributes<HTMLDivElement> & { logo?: string; title: string }) {
   return (
     <GlassPane {...props} className={['ogm-logo-preview', className].filter(Boolean).join(' ')}>
-      {logo && <img className="ogm-logo-artwork" {...apiMediaProps(logo)} alt={`${title} logo`} />}
+      {logo && <img className="ogm-logo-artwork lgo" {...apiMediaProps(logo)} alt={`${title} logo`} />}
+      {logo && <AiGenerated />}
     </GlassPane>
   );
 }
@@ -31,16 +32,26 @@ export function GlassLogoOption({
 }) {
   return (
     <GlassButton className="ogm-logo-option" shape="card" aria-label={label} aria-pressed={selected} onClick={onSelect}>
-      <img className="ogm-logo-artwork" {...apiMediaProps(logo)} alt="" />
+      <img className="ogm-logo-artwork lgo" {...apiMediaProps(logo)} alt="" />
+      <AiGenerated />
     </GlassButton>
+  );
+}
+
+/** Every logo here comes from image generation; NgLogo marks each one with this badge. */
+function AiGenerated() {
+  return (
+    <span className="ogm-logo-ai" role="img" aria-label="AI-generated">
+      <CatalogueIcon name="ai" size={14} />
+    </span>
   );
 }
 
 export function GlassLogoFontChip({ preference, font }: { preference: 'like' | 'dislike'; font: string }) {
   return (
-    <span className="ogm-logo-font-chip">
+    <span className="ogm-logo-font-chip fchip">
       <span role="img" aria-label={preference === 'like' ? 'Like' : 'Dislike'}>
-        <CatalogueIcon name={preference} size={15} />
+        <CatalogueIcon name={preference === 'like' ? 'logoLike' : 'logoDislike'} size={15} />
       </span>
       {font}
     </span>
