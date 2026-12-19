@@ -1,11 +1,29 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
-import { commandSource, targetPath, targetSource, type ReviewCommand, type ReviewTarget } from './review-command';
+import {
+  commandSource,
+  liveCommandForLedger,
+  hasReviewMedia,
+  hasUnsupportedCorePlayable,
+  targetPath,
+  targetSource,
+  type ReviewCommand,
+  type ReviewTarget,
+} from './review-command';
 import { GlassButton, GlassDialog, GlassOrb } from '../../components/glass';
-import { CommandReviewCard } from './CommandReviewCard';
+import { InboxCommand } from './InboxCommand';
+import type { CommandReviewCard } from './CommandReviewCard';
+import { sameDecisionLineage } from './useHistorySending';
 import { ReportReview } from '../commands-inbox/ReportReview';
 import { TicketConversation, type ConversationTarget } from './TicketConversation';
-import { commandConversation } from './review-conversation-target';
-import { ReviewInboxAnswers, buildAnswerRows, keyOf, commandKey, sentSummary } from './ReviewInboxAnswers';
+import { commandConversation, reviewConversation } from './review-conversation-target';
+import {
+  ReviewInboxAnswers,
+  buildAnswerRows,
+  keyOf,
+  commandKey,
+  commandLineageKey,
+  sentSummary,
+} from './ReviewInboxAnswers';
 import { MissingMediaStatus, useMissingMedia } from './MissingMedia';
 import { commandMediaPath, roundMediaPath } from './task-media-path';
 import { PreviewCard } from '../../routes/review/PreviewReviews';
@@ -15,6 +33,7 @@ import {
   useAnsweredReviews,
   type AnsweredScope,
   type AnsweredCommand,
+  type SentReview,
   type SessionAnsweredCommand,
 } from './useAnsweredReviews';
 import type { WorkerBuild } from './BuildTracker';
@@ -37,12 +56,15 @@ export function ReviewInbox({
   incomplete = false,
   initialReview,
   initialCommand,
+  initialChoice,
   initialTarget,
   embedded = false,
   onBusyChange,
   onCurrentChange,
   creatorId,
   answerScope,
+  onCommandSend,
+  onHistoryAnswered,
 }: {
   reviews: readonly WorkerReview[];
   commands: readonly ReviewCommand[];
@@ -54,12 +76,15 @@ export function ReviewInbox({
   incomplete?: boolean;
   initialReview?: WorkerReview;
   initialCommand?: ReviewCommand;
+  initialChoice?: ComponentProps<typeof CommandReviewCard>['initialChoice'];
   initialTarget?: ReviewTarget;
   embedded?: boolean;
   onBusyChange?(busy: boolean): void;
   onCurrentChange?(review?: WorkerReview, command?: ReviewCommand, target?: ReviewTarget): void;
   creatorId?: string;
   answerScope?: AnsweredScope;
+  onCommandSend?(command: ReviewCommand): ComponentProps<typeof CommandReviewCard>['onSend'];
+  onHistoryAnswered?(review: SentReview): void;
 }) {
   const [conversation, setConversation] = useState<ConversationTarget>();
   const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
@@ -81,7 +106,7 @@ export function ReviewInbox({
   const busy = sending;
   const [target, setTarget] = useState<ReviewTarget | undefined>(initialTarget);
   const answeredReviewData = useAnsweredReviews(reviews, commands, answerScope);
-  const { savedCommands, sessionAnsweredCommands, rememberCommand } = answeredReviewData;
+  const { savedCommands, sessionAnsweredCommands, rememberCommand, snapshotCommand } = answeredReviewData;
   const answeredReviews = reviews.filter((review) => answered.has(keyOf(review)));
   const answeredCommands = commands.filter((item) => answered.has(commandKey(item)));
   const pendingReviews = reviews.filter((review) => !answered.has(keyOf(review)));
@@ -109,11 +134,7 @@ export function ReviewInbox({
         : [],
     ),
     ...pendingCommands.flatMap((item) =>
-      readOnlyReviewGames.includes(commandSource(item)) ||
-      item.text_only ||
-      item.options.every(({ media, audio, audioClips, playable }) => media || audio || audioClips?.length || playable)
-        ? []
-        : [commandMediaPath(item)],
+      readOnlyReviewGames.includes(commandSource(item)) || hasReviewMedia(item) ? [] : [commandMediaPath(item)],
     ),
     ...pendingTargets.map(targetPath),
   ];
@@ -139,14 +160,13 @@ export function ReviewInbox({
       entry?.kind === 'command'
         ? entry.item
         : entry?.kind === 'saved-command'
-          ? commands.find(
-              (item) => commandSource(item) === entry.item.gameId && item.decision_id === entry.item.review.decision_id,
-            )
+          ? liveCommandForLedger(commands, entry.item.gameId, entry.item.review)
           : entry?.kind === 'session-command'
             ? commands.find(
                 (item) =>
                   commandSource(item) === commandSource(entry.item.command) &&
-                  item.decision_id === entry.item.command.decision_id,
+                  sameDecisionLineage(item, entry.item.command) &&
+                  item.version > entry.item.command.version,
               )
             : undefined,
     );
@@ -204,9 +224,7 @@ export function ReviewInbox({
       }
     } else if (command && !answered.has(commandKey(command))) {
       const replacement =
-        commands.find(
-          (item) => commandSource(item) === commandSource(command) && item.decision_id === command.decision_id,
-        ) ??
+        commands.find((item) => commandSource(item) === commandSource(command) && sameDecisionLineage(item, command)) ??
         (command.ticket
           ? commands.find((item) => commandSource(item) === commandSource(command) && item.ticket === command.ticket)
           : undefined);
@@ -289,7 +307,7 @@ export function ReviewInbox({
       </ReviewDialog>
     );
   }
-  if (command && 'source' in command && command.options.some((option) => option.playable)) {
+  if (command && (hasUnsupportedCorePlayable(command) || !hasReviewMedia(command))) {
     return (
       <ReviewDialog
         embedded={embedded}
@@ -302,22 +320,21 @@ export function ReviewInbox({
           <Icon name="close" />
         </GlassOrb>
         {queueControls}
+        {!hasUnsupportedCorePlayable(command) && collapsedAnswers}
         {newCommandKeys.has(commandKey(command)) ? (
           <p className="review-round-new" role="status">
             New round
           </p>
         ) : null}
-        <p role="alert">The playable preview is unavailable.</p>
+        {hasUnsupportedCorePlayable(command) ? (
+          <p role="alert">The playable preview is unavailable.</p>
+        ) : (
+          missingStatus(commandMediaPath(command))
+        )}
       </ReviewDialog>
     );
   }
-  if (
-    command &&
-    (command.text_only ||
-      command.options.every(
-        ({ media, audio, audioClips, playable }) => media || audio || audioClips?.length || playable,
-      ))
-  ) {
+  if (command && hasReviewMedia(command)) {
     return (
       <ReviewDialog
         embedded={embedded}
@@ -340,47 +357,34 @@ export function ReviewInbox({
             </p>
           ) : null}
           {error && <p role="alert">Could not load all reviews.</p>}
-          <CommandReviewCard
-            onLedgerPending={(review) => rememberCommand(command, review, true)}
-            key={`${commandSource(command)}:${command.decision_id}`}
+          <InboxCommand
+            onLedgerPending={onHistoryAnswered ? undefined : (review) => rememberCommand(command, review, true)}
+            key={commandLineageKey(command)}
             command={command}
+            initialChoice={initialChoice}
+            onSend={onCommandSend?.(command)}
+            keepCurrent={Boolean(onHistoryAnswered)}
             creatorId={creatorId}
+            sessionId={answerScope?.sessionId}
+            onSendStart={() => snapshotCommand(command)}
             readOnly={readOnlyReviewGames.includes(commandSource(command))}
             onSendingChange={setSending}
             ticketState={
               workers.find((worker) => worker.ticket === `${commandSource(command)}:${command.ticket}`)?.state
             }
-            onAnswered={(review) => {
+            onAnswered={(review, advancePending) => {
               setAnswered((seen) => new Set(seen).add(commandKey(command)));
-              rememberCommand(command, review);
-              const target = commandConversation(command, review.choice);
-              if (target) setConversation(target);
+              if (onHistoryAnswered) {
+                onHistoryAnswered(review);
+                if (!advancePending) onClose();
+              } else {
+                rememberCommand(command, review);
+                const target = commandConversation(command, review, answerScope?.sessionId);
+                if (target) setConversation(target);
+              }
             }}
           />
         </div>
-      </ReviewDialog>
-    );
-  }
-  if (command) {
-    return (
-      <ReviewDialog
-        embedded={embedded}
-        title="Needs Review"
-        className="build-review-dialog"
-        backdropClassName="job-conversation-backdrop"
-        onClose={onClose}
-      >
-        <GlassOrb size="sm" className="worker-dialog-close" aria-label="Close" onClick={onClose}>
-          <Icon name="close" />
-        </GlassOrb>
-        {queueControls}
-        {collapsedAnswers}
-        {newCommandKeys.has(commandKey(command)) ? (
-          <p className="review-round-new" role="status">
-            New round
-          </p>
-        ) : null}
-        {missingStatus(commandMediaPath(command))}
       </ReviewDialog>
     );
   }
@@ -428,12 +432,7 @@ export function ReviewInbox({
     setAnswered(seen);
     const ticket = current.kind === 'standalone-preview' ? current.preview.ticket : current.round.ticket;
     setAnsweredTickets((previous) => new Set(previous).add(`${current.gameId}:${ticket}`));
-    setConversation({
-      gameId: current.gameId,
-      ticket,
-      title: current.kind === 'standalone-preview' ? (current.preview.title ?? `Ticket ${ticket}`) : `Ticket ${ticket}`,
-      decisionChoice,
-    });
+    setConversation(reviewConversation(current, decisionChoice, answerScope?.sessionId, creatorId));
   };
   return (
     <ReviewDialog

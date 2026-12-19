@@ -10,6 +10,7 @@ import {
 import { commandSource, type ReviewCommand } from './review-command';
 import { reviewTaskSuffix, type WorkerReview } from './useWorkerReviews';
 import type { AnsweredCommand, SentReview, SessionAnsweredCommand } from './useAnsweredReviews';
+import { decisionIdentity, sameDecision } from './useHistorySending';
 
 type AnswerRow =
   | { kind: 'review'; item: WorkerReview; key: string }
@@ -36,12 +37,7 @@ export function buildAnswerRows(
         (item) =>
           !answeredCommands.some((command) => {
             const matched = matches.get(item.review.id)?.command;
-            return (
-              matched &&
-              commandSource(command) === item.gameId &&
-              command.decision_id === matched.decision_id &&
-              command.version === matched.version
-            );
+            return matched && commandSource(command) === item.gameId && sameDecision(command, matched);
           }),
       )
       .map((item) => ({
@@ -63,14 +59,13 @@ export function buildAnswerRows(
           !answeredCommands.some(
             (answeredCommand) =>
               commandSource(answeredCommand) === commandSource(session.command) &&
-              answeredCommand.decision_id === session.command.decision_id &&
-              answeredCommand.version === session.command.version,
+              sameDecision(answeredCommand, session.command),
           ) && !paired.has(session),
       )
       .map((item) => ({
         kind: 'session-command' as const,
         item,
-        key: `session-command:${commandSource(item.command)}:${item.command.decision_id}:${item.command.version}`,
+        key: `session-${commandKey(item.command)}`,
       })),
   ];
 }
@@ -80,7 +75,11 @@ export function keyOf(review: WorkerReview): string {
 }
 
 export function commandKey(command: ReviewCommand): string {
-  return `command:${commandSource(command)}:${command.decision_id}:${command.version}`;
+  return `command:${JSON.stringify([commandSource(command), ...decisionIdentity(command)])}`;
+}
+
+export function commandLineageKey(command: ReviewCommand): string {
+  return JSON.stringify([commandSource(command), ...decisionIdentity(command).slice(0, -1)]);
 }
 
 export function ReviewInboxAnswers({
@@ -116,8 +115,7 @@ export function ReviewInboxAnswers({
                     entry.item,
                     sessionAnsweredCommands.find(
                       ({ command: sent }) =>
-                        commandSource(sent) === commandSource(entry.item) &&
-                        sent.decision_id === entry.item.decision_id,
+                        commandSource(sent) === commandSource(entry.item) && sameDecision(sent, entry.item),
                     )?.review,
                   );
         const sent =
@@ -126,8 +124,7 @@ export function ReviewInboxAnswers({
             : entry.kind === 'command'
               ? sessionAnsweredCommands.find(
                   ({ command }) =>
-                    commandSource(command) === commandSource(entry.item) &&
-                    command.decision_id === entry.item.decision_id,
+                    commandSource(command) === commandSource(entry.item) && sameDecision(command, entry.item),
                 )
               : undefined;
         const choice =

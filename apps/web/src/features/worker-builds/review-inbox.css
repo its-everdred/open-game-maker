@@ -21,7 +21,8 @@
   gap: 8px;
 }
 /* Each answered review is a library row with its title above its answer. */
-.worker-review-answers > .worker-review-answered {
+.worker-review-answers > .worker-review-answered,
+.ticket-conversation-dialog .worker-review-answered {
   display: grid;
   gap: 4px;
 }
