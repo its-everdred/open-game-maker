@@ -68,7 +68,7 @@ export function buildPrompt(input: Input, facts: GameFacts): string {
 }
 
 // The first complete JSON object in the text: models wrap answers in prose or code fences, or repeat them.
-function firstObject(text: string): unknown {
+export function firstObject(text: string): unknown {
   const start = text.indexOf('{');
   if (start < 0) return undefined;
   let depth = 0;
@@ -106,7 +106,7 @@ const squash = (text: string) =>
     .replace(/[^a-z0-9]/gu, '');
 
 /** True when the answer contains a login email's name part (or the whole email) or a login's full name. */
-export function revealsLogin(answer: Answer, identity: string[]): boolean {
+export function revealsLogin(answer: unknown, identity: string[]): boolean {
   const text = squash(JSON.stringify(answer));
   return identity.some((value) => {
     const local = value.includes('@') ? squash(value.split('@')[0] ?? '') : '';
@@ -121,6 +121,42 @@ export function parseAnswer(text: string, scope: Input['scope']): Answer | null 
   if (!parsed.success) return null;
   // A player never gets a proposal, whatever the model wrote.
   return scope.kind === 'play' ? { reply: parsed.data.reply } : parsed.data;
+}
+
+/**
+ * One tool-free model call over the signed-in CLIs, shared by every ticketless chat (game, New Game scope). Backends
+ * are tried in order; only a certain refusal moves on. Every call that may have spent is charged: the CLI's reported
+ * cost, or the prompt-and-answer estimate.
+ */
+export async function askBackends(options: {
+  transports: Transport[];
+  prompt: string;
+  signal: AbortSignal;
+  charge: (microUsd: number) => void;
+  log: (line: LogLine) => void;
+}): Promise<string> {
+  const { prompt, signal } = options;
+  let last: unknown = new Error('no_conversation_backend');
+  for (const transport of options.transports) {
+    try {
+      const { text, costUsd } = await transport.run(prompt, signal);
+      options.charge(costUsd === undefined ? estimateMicroUsd(prompt.length + text.length) : costUsd * 1_000_000);
+      return text;
+    } catch (error) {
+      // After a timeout or crash the call may have spent, so the turn fails instead of moving on.
+      if (signal.aborted || !(error instanceof BackendRefused)) {
+        options.charge(
+          error instanceof BackendFailed && error.costUsd !== undefined
+            ? error.costUsd * 1_000_000
+            : estimateMicroUsd(prompt.length),
+        );
+        throw error;
+      }
+      last = error;
+      options.log({ event: 'conversation_backend_failed', backend: transport.name, error: (error as Error).name });
+    }
+  }
+  throw last;
 }
 
 /**
@@ -140,34 +176,14 @@ export function createHeadlessConversation(options: {
   const inflight = new Map<string, Promise<Answer>>();
   const threads = new Map<string, Promise<unknown>>();
 
-  async function ask(input: Input, prompt: string): Promise<string> {
-    let last: unknown = new Error('no_conversation_backend');
-    for (const transport of options.transports) {
-      try {
-        const { text, costUsd } = await transport.run(prompt, input.signal);
-        options.charge(
-          input.turnId,
-          costUsd === undefined ? estimateMicroUsd(prompt.length + text.length) : costUsd * 1_000_000,
-        );
-        return text;
-      } catch (error) {
-        // Only a certain refusal moves on: after a timeout or crash the call may have spent, so the turn fails instead,
-        // charged what the CLI reported or, failing that, the prompt's estimate.
-        if (input.signal.aborted || !(error instanceof BackendRefused)) {
-          options.charge(
-            input.turnId,
-            error instanceof BackendFailed && error.costUsd !== undefined
-              ? error.costUsd * 1_000_000
-              : estimateMicroUsd(prompt.length),
-          );
-          throw error;
-        }
-        last = error;
-        options.log({ event: 'conversation_backend_failed', backend: transport.name, error: (error as Error).name });
-      }
-    }
-    throw last;
-  }
+  const ask = (input: Input, prompt: string) =>
+    askBackends({
+      transports: options.transports,
+      prompt,
+      signal: input.signal,
+      charge: (microUsd) => options.charge(input.turnId, microUsd),
+      log: options.log,
+    });
 
   async function parsed(input: Input): Promise<Answer> {
     const prompt = buildPrompt(input, await options.facts(input.gameId));

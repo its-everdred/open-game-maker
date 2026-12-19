@@ -3,6 +3,7 @@ import { ConfigError } from '@ogm/config';
 import { loadRoleEnv } from '../app/role-env.js';
 import type { AppDeps } from '../app/types.js';
 import { gameFacts } from './facts.js';
+import { createHeadlessDraftConversation } from '../new-game/draft-conversation.js';
 import { createHeadlessConversation } from './headless.js';
 import { chargeTurn } from './store.js';
 import { loginIdentity, parseBackends, transportFor, type Backend } from './transports.js';
@@ -14,7 +15,7 @@ export const conversationEnvSpec = {
   OGM_GAME_CONVERSATION_DAILY_TURNS: { kind: 'int', default: '200' },
 } as const;
 
-/** Turns the game chats on from the environment, answering through the headless CLIs. */
+/** Turns the game chats and the New Game talk step on from the environment, answering through the headless CLIs. */
 export function configureGameConversation(deps: AppDeps, source?: Record<string, string | undefined>): void {
   const env = loadRoleEnv(conversationEnvSpec, source);
   const mode = env.OGM_GAME_CONVERSATION ?? 'off';
@@ -33,11 +34,14 @@ export function configureGameConversation(deps: AppDeps, source?: Record<string,
     throw new ConfigError('api', [], [{ name: 'OGM_GAME_CONVERSATION_BACKENDS', reason: 'claude or codex entries' }]);
   deps.config.gameConversationEnabled = true;
   deps.config.gameConversationDailyTurns = env.OGM_GAME_CONVERSATION_DAILY_TURNS;
+  const transports = backends.map(transportFor);
+  const identity = backends.flatMap(loginIdentity);
   deps.gameConversation = createHeadlessConversation({
-    transports: backends.map(transportFor),
+    transports,
     facts: (gameId) => gameFacts(deps, gameId),
     charge: (turnId, microUsd) => chargeTurn(deps.db, turnId, microUsd),
     log: deps.log,
-    identity: backends.flatMap(loginIdentity),
+    identity,
   });
+  deps.draftConversation = createHeadlessDraftConversation({ transports, log: deps.log, identity });
 }
