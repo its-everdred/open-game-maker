@@ -22,6 +22,89 @@ This fixture does not prove catalog reuse on another instance. For that acceptan
 
 ## Executor host verification
 
+The standalone flow records a candidate against the registered game, its dedicated repository and checkout,
+daemon port, PR head and main base. It follows the head check and merge-then-publish order in the affected-games
+`og-local-ci.sh`, `og-batch.sh` and `og-merge.sh` fixtures. On the isolated NUC, wire `ops/executor/standalone-ci.mjs`
+into the installed `executor/og-local-ci.sh` and `executor/og-publish.sh`. Use a listed and already released fixture
+whose slug does not start with `qa-`, so the release-health worker checks it. The repository fixtures use public inputs.
+
+The host needs Node 24, built `@ogm/gm-cli` and `@ogm/gm-verify`, their installed esbuild and Playwright dependencies,
+cached Chromium and WebKit with their system libraries, `ops/bin/ogm-publish`, the installed Executor directory,
+and `ops/patches/og-publish-{scope,sha,slots}.sh`. It also needs a trusted `codex` sandbox, `unshare`, `ip`, pnpm,
+and a preseeded offline dependency cache for the exact lockfile, owned by the host account with mode `0700`.
+Use `~/.config/ogm/pnpm-ci-store/<repo-hash>/<slug>` for the pnpm seed or
+`~/.config/ogm/npm-cache/<repo-hash>/<slug>` for a standalone npm recipe. The game must provide typecheck, lint,
+build and test scripts. The check and bound publish copy the same seed into separate disposable directories,
+so game scripts cannot modify the shared cache. One host-wide CI slot serializes the checks. Each gate runs in a
+systemd scope with 4 GiB memory, 512 tasks and a 30-minute runtime limit.
+The local gates run offline with public fixture inputs and receive no GitHub or API credentials.
+
+Configure the tailnet preview app and games origins in the existing `api.env`. Verify the authorized QA sessions in
+`qa.env` for `gm qa play-check` and `qa-health-player.env` or `qa-health-player-<game-id>.env` for game health, plus a
+writable Executor attention destination. Use the existing [QA setup](runbook.md#sign-a-qa-account-in) and
+[release-health setup](runbook.md#check-every-game-plays-on-prod).
+
+For a `source: "blob"` lock entry, the operator independently authorizes each digest and its exact licence and rights.
+Store the grant outside the game repository at
+`~/.config/ogm/blob-grants/<sha256-lowercase-owner/repo>/<game-id>.json`: the directory and its repo-hash child must be
+host-owned with mode `0700`, and the regular, unlinked file must be host-owned with mode `0600`. For example, after
+replacing the illustrative digest and rights with the operator's reviewed values:
+
+```json
+{
+  "version": 1,
+  "gameId": "g_fixture",
+  "slug": "fixture-game",
+  "repo": "example/fixture-game",
+  "blobs": [
+    {
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "license": "CC0-1.0",
+      "rights": { "uses": ["in-game"], "audience": "public", "redistribution": "free", "attribution": null }
+    }
+  ]
+}
+```
+
+Hash the lowercase `owner/repo` string without a newline. Include companion file hashes separately. The registered
+blob store must contain the authorized bytes. The publisher checks each grant against the game's lock and verifies the
+staged bytes; a lock entry alone is not a grant. Keep grant files, credentials, and private bytes off the repository and
+out of fixture CI. Standalone preview and daemon hook builds still reject shared blobs without their own authorization
+path; this grant enables the trusted operator publish path.
+
+Use the registered canonical checkout path and its daemon port. Save the currently serving build and release IDs
+before checking the fixture PR. The check logs the full `head` and `base` before the root gates and saves both in the
+passing receipt. It tests the merge of those commits in a detached worktree and runs frozen offline install, typecheck,
+lint, build, tests and the same phone and tablet boot verifier used by `gm check boot`, then rechecks the ready PR and
+source. The trusted ready-check runtime is staged separately from the masked core checkout. Receipts and locks live under
+`~/.local/state/ogm/standalone/<repo-hash>/<head>/<base>/` and contain no private bytes.
+
+Deploy the matching API and CLI before installing this flow. Enable the existing release-health and artifact release
+gates on the isolated host. Check a ready fixture PR, confirm that main still matches its recorded base, and use a
+two-parent merge commit with the recorded head. If either SHA moves, rerun the check before merging.
+
+```sh
+node ops/executor/standalone-ci.mjs check --slug <slug> --repo <owner/repo> --checkout <checkout> --port <port> --pr <number>
+test "$(gh api 'repos/<owner/repo>/branches/main' --jq .commit.sha)" = '<base>' &&
+  gh pr merge <number> -R '<owner/repo>' --merge --match-head-commit '<head>'
+node ops/executor/standalone-ci.mjs release --slug <slug> --repo <owner/repo> --checkout <checkout> --port <port> --pr <number> --head <head> --base <base> --executor <installed-executor-dir>
+node ops/executor/standalone-ci.mjs qa --slug <slug> --repo <owner/repo> --checkout <checkout> --port <port> --pr <number> --head <head> --base <base>
+```
+
+Release verifies the PR's actual merge commit is on main and has the tested tree, takes the installed publisher's
+game and slot locks, and passes that exact SHA and checkout to `gm publish`. The API also checks the registered binding
+while filing the publish job, preventing a repository rebind while the publish or its release check is pending.
+An intent receipt keyed by game and merged SHA prevents a duplicate publish. A wrapper preflight failure can be
+retried after correcting its cause. If the publisher reports a pending build, rerun the release command after it
+settles to reconcile its recorded artifact and build without submitting again. If it stopped without a receipt,
+reconcile the build and release on the host before any retry. The QA step runs `ops/bin/ogm-qa-release-health`, the
+targeted `ops/bin/ogm-qa-game-health` check and `gm qa play-check`. If the global sweep has pending work, the targeted
+check still needs fresh iPhone and Android passes for the same game and serving build. Save the installed entry
+point paths, cache and blob prerequisites, verified head and base, merge SHA, game ID, artifact digest, build ID,
+release ID and the passing QA receipt in the host handoff. Confirm there is one build and one release for that merge.
+Run `check` against a second fixture PR with a deliberately failing build. Leave it unmerged and confirm the first
+release still opens from its Games tile with the same build ID after refresh.
+
 Use a disposable, authorized standalone fork and an isolated instance. Capture the fork URL, full source commits,
 shim release, SDK version, recipe and credit or licence evidence for that fixture. Keep both verified artifacts until
 the exercise is complete.
